@@ -11,7 +11,7 @@
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepLib.hxx>
 #include <BRep_Builder.hxx>
-#include <GC_MakeSegment2d.hxx>
+#include <GCE2d_MakeSegment.hxx>
 #include <Geom2d_BSplineCurve.hxx>
 #include <Geom2d_TrimmedCurve.hxx>
 #include <Geom_CylindricalSurface.hxx>
@@ -196,7 +196,7 @@ void test_new_face_points_lie_on_it() {
   BRepBuilderAPI_MakeWire outline;
   outline.Add(BRepBuilderAPI_MakeEdge(end, bore).Edge());
   for (int i = 0; i < 3; ++i) {
-    outline.Add(BRepBuilderAPI_MakeEdge(GC_MakeSegment2d(corners[i], corners[i + 1]).Value(), bore).Edge());
+    outline.Add(BRepBuilderAPI_MakeEdge(GCE2d_MakeSegment(corners[i], corners[i + 1]).Value(), bore).Edge());
   }
   CHECK(outline.IsDone());
   const TopoDS_Face face = BRepBuilderAPI_MakeFace(bore, outline.Wire()).Face();

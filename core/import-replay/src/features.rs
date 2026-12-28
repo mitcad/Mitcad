@@ -3862,8 +3862,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             ("the stored bodies crossed", "the bodies before crossed")
         };
         // The bodies before the item and the stored ones at `depths`.
-        type Inside = [Vec<bool>; 2];
-        let look = |depths: &[f64]| -> Option<(Inside, Inside)> {
+        let look = |depths: &[f64]| -> Option<([Vec<bool>; 2], [Vec<bool>; 2])> {
             let first_in = crate::timed_step(first_step, || inside_any(first, &starts, depths))?;
             let n = starts.len();
             let size = n * depths.len();

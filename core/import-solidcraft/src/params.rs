@@ -484,21 +484,12 @@ impl Params {
                     }
                     None => false,
                 },
-                // Every item is walked, also after one that changed.
-                Value::Array(items) => {
-                    let mut changed = false;
-                    for item in items {
-                        changed |= walk(item, name_of);
-                    }
-                    changed
-                }
-                Value::Object(map) => {
-                    let mut changed = false;
-                    for item in map.values_mut() {
-                        changed |= walk(item, name_of);
-                    }
-                    changed
-                }
+                Value::Array(items) => items
+                    .iter_mut()
+                    .fold(false, |changed, i| walk(i, name_of) || changed),
+                Value::Object(map) => map
+                    .values_mut()
+                    .fold(false, |changed, i| walk(i, name_of) || changed),
                 _ => false,
             }
         }

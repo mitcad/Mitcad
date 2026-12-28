@@ -1384,7 +1384,7 @@ pub(super) fn add_imported<K: Kernel>(
             Ok((name, several)) => {
                 incoming.remarks.first_place += usize::from(several);
                 let takes_frame = incoming.made.last().is_some_and(|a| a.kind.takes_frame());
-                names[i] = takes_frame.then_some(name);
+                names[i] = Some(name).filter(|_| takes_frame);
                 added.push(i);
             }
             Err(why) => {

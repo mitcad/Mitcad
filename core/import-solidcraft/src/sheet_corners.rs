@@ -381,8 +381,10 @@ impl Standing {
             (held, Between::Gap)
         } else if let Some(bend) = self.bridge(p, held.panel) {
             (held, Between::Bend(bend))
+        } else if let Some(bend) = self.bridge(p, moved.panel) {
+            (moved, Between::Bend(bend))
         } else {
-            (moved, Between::Bend(self.bridge(p, moved.panel)?))
+            return None;
         };
         // A corner the flange closed its own way is a gap already.
         if self.gap(new.wall, old.wall) {

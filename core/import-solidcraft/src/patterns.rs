@@ -733,7 +733,7 @@ pub(super) fn pattern<K: Kernel>(
                         .find(|(steps, _)| *steps == at)
                         .map_or("0 mm".to_owned(), |(_, off)| off.clone())
                 };
-                let across = two.as_ref().map_or(vec![0], steps);
+                let across = two.as_ref().map_or(vec![0], &steps);
                 for j in across {
                     for i in steps(&one) {
                         let mut offs = vec![off(&one, i)];

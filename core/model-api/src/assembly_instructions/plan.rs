@@ -427,8 +427,8 @@ impl Design {
     /// Each part a step moves, one box a placement: its corners where the
     /// step shows it, and where it goes to.
     fn moved(&self, index: usize) -> Vec<(Vec<Vec3>, Vec<Vec3>)> {
-        type FromTo = (Vec<Vec3>, Vec<Vec3>);
-        let mut found: BTreeMap<(usize, &[OccurrenceUid]), FromTo> = BTreeMap::new();
+        let mut found: BTreeMap<(usize, &[OccurrenceUid]), (Vec<Vec3>, Vec<Vec3>)> =
+            BTreeMap::new();
         for b in &self.bodies {
             if !self.state.step_moves(index, &b.path, b.body) {
                 continue;

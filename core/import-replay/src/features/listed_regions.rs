@@ -772,8 +772,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         };
         let over = "the item's time was over before the stored bodies were read";
         // The bodies before the item and the stored ones at `depths`.
-        type Inside = [Vec<bool>; 2];
-        let look = |depths: &[f64]| -> Option<(Inside, Inside)> {
+        let look = |depths: &[f64]| -> Option<([Vec<bool>; 2], [Vec<bool>; 2])> {
             let first_in = crate::timed_step("the listed regions' bodies crossed", || {
                 inside_at(first, &starts, depths)
             })?;

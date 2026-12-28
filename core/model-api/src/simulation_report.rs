@@ -439,7 +439,7 @@ fn applied_to(item: &Value) -> String {
 }
 
 /// The International Table British thermal unit per hour in W.
-const BTU_PER_HOUR: f64 = 1_055.055_852_62 / 3600.0;
+const BTU_PER_HOUR: f64 = 1055.055_852_62 / 3600.0;
 /// The foot in m.
 const FOOT: f64 = 0.3048;
 
