@@ -1,0 +1,440 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset, arc join: the wall outside of a loft whose edges turn from convex to
+concave, with flat slivers between two cylinders at its foot (mitcad#6339).
+
+A plate, a loft of one face from its top to a circle and a tube on that
+circle: the loft leans outwards along a part of the circle and inwards along
+the rest, so that the circle is concave on one part and convex on the other,
+and tangent between. The offset splits such an edge where it turns (patch
+6761). Outside, the offsets are intersected along the concave parts and a
+tube is put round the convex ones; at the point between them the two offsets
+touch and the tube is pinched to a point. On a reported body, where two
+cylinders cross beside two slivers 0.014 wide under the ball next to the
+loft, the walls 1 and 2 outside and the closed offsets were not valid (the
+plate's bottom and the tube's end removed, partial intersection, 1e-6), each
+time at a loop that did not close:
+
+- BRepOffset_MakeOffset's GiveTubesAtLensTips: a crease 0.011 long at the tip
+  of a flat sliver, at 1.1 degrees, is typed tangent. When the same two faces
+  meet at the sliver's other tip along an edge that is intersected, the short
+  piece is intersected too; it had neither a tube nor a section.
+- BRepOffset_Tool::Inter3D (SectionsFromTouches): the section of two offsets
+  that touch starts at the touch, but the walk along it stops a hair short,
+  outside one of the faces. That end got no vertex, and the pave filler
+  dropped the piece. A section from touch to touch in one piece was taken
+  already; where it runs over a seam it comes in pieces, and the one at the
+  touch was missing (1 outside). The dropped piece is taken when it runs from
+  a touch into a piece the pave filler kept, on both faces, along no other
+  piece and along no edge the faces have, with the touch and that piece's
+  vertex for its ends.
+
+The patch's test: third_party/vcpkg-ports/docs/opencascade-patch-tests.md,
+section 6339.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index d0d35c14..041ce703 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -8774,6 +8774,11 @@ static void GiveSlightPiecesTheirKind(const TopoDS_Shape& theShape, BRepOffset_A
+ //! ends at a lens's tip. The tube along the lens's side ends at that tip, where
+ //! only the tube along the crease can end it (the lens has no offset any more).
+ //! Such a piece, with a tube at both its ends, is of the kind that gets one.
++//! (mitcad#6339) Along a crease of the other kind the two offsets are
++//! intersected, and along such a short piece they were not: the crease between
++//! the two faces beside the lens runs on past both its tips, one of them had
++//! no section, and the loops of both offsets were open there. The piece is of
++//! the kind of the crease past the lens's other tip.
+ static void GiveTubesAtLensTips(const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theDropped,
+                                 const double                                                  theOffset,
+                                 BRepOffset_Analyse&                                           theAnalyse)
+@@ -8783,6 +8788,37 @@ static void GiveTubesAtLensTips(const NCollection_Map<TopoDS_Shape, TopTools_Sha
+     return !BRep_Tool::Degenerated(theE) && !theAnalyse.Type(theE).IsEmpty()
+            && theAnalyse.Type(theE).First().Type() == aTubeKind;
+   };
++  // the two faces meet along an edge of the other kind at another vertex of
++  // the lens than theTip
++  const ChFiDS_TypeOfConcavity aOtherKind = theOffset < 0. ? ChFiDS_Convex : ChFiDS_Concave;
++  const auto aRunsPast = [&](const TopoDS_Shape& theLens,
++                             const TopoDS_Shape& theTip,
++                             const TopoDS_Shape& theF1,
++                             const TopoDS_Shape& theF2) {
++    for (TopExp_Explorer aExp(theLens, TopAbs_VERTEX); aExp.More(); aExp.Next())
++    {
++      if (aExp.Current().IsSame(theTip))
++      {
++        continue;
++      }
++      for (NCollection_List<TopoDS_Shape>::Iterator aIt(theAnalyse.Ancestors(aExp.Current())); aIt.More(); aIt.Next())
++      {
++        const TopoDS_Edge& aN = TopoDS::Edge(aIt.Value());
++        if (BRep_Tool::Degenerated(aN) || theAnalyse.Type(aN).IsEmpty()
++            || theAnalyse.Type(aN).First().Type() != aOtherKind || theAnalyse.Ancestors(aN).Extent() != 2)
++        {
++          continue;
++        }
++        const TopoDS_Shape& aA = theAnalyse.Ancestors(aN).First();
++        const TopoDS_Shape& aB = theAnalyse.Ancestors(aN).Last();
++        if ((aA.IsSame(theF1) && aB.IsSame(theF2)) || (aA.IsSame(theF2) && aB.IsSame(theF1)))
++        {
++          return true;
++        }
++      }
++    }
++    return false;
++  };
+   for (NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator aItF(theDropped); aItF.More(); aItF.Next())
+   {
+     NCollection_Sequence<TopoDS_Edge> aLE, aSides[2];
+@@ -8803,11 +8839,19 @@ static void GiveTubesAtLensTips(const NCollection_Map<TopoDS_Shape, TopTools_Sha
+         }
+         const TopoDS_Face& aF1 = TopoDS::Face(theAnalyse.Ancestors(aE).First());
+         const TopoDS_Face& aF2 = TopoDS::Face(theAnalyse.Ancestors(aE).Last());
+-        if (theDropped.Contains(aF1) || theDropped.Contains(aF2)
+-            || ChFi3d::DefineConnectType(aE, aF1, aF2, 1.e-3, false) != aTubeKind)
++        if (theDropped.Contains(aF1) || theDropped.Contains(aF2))
+         {
+           continue;
+         }
++        const ChFiDS_TypeOfConcavity aKind = ChFi3d::DefineConnectType(aE, aF1, aF2, 1.e-3, false);
++        if (aKind != aTubeKind)
++        {
++          if (aKind == aOtherKind && aRunsPast(aItF.Value(), aTip, aF1, aF2))
++          {
++            theAnalyse.SetType(aE, aOtherKind);
++          }
++          continue;
++        }
+         // the crease goes on past its other end, with a tube
+         TopoDS_Vertex aV1, aV2;
+         TopExp::Vertices(aE, aV1, aV2);
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+index b8ac9629..cbc5f7fd 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+@@ -1577,9 +1577,12 @@ static TopoDS_Edge Glue(const TopoDS_Edge&   E1,
+ 
+ //=================================================================================================
+ 
+-static void CheckIntersFF(const BOPDS_PDS&                                               pDS,
+-                          const TopoDS_Edge&                                             RefEdge,
+-                          NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>& TrueEdges)
++//! theMore: pieces of the section besides those of the pave filler
++//! (mitcad#6339, SectionsFromTouches).
++static void CheckIntersFF(const BOPDS_PDS&                                                     pDS,
++                          const TopoDS_Edge&                                                   RefEdge,
++                          const NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>& theMore,
++                          NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>&       TrueEdges)
+ {
+   NCollection_DynamicArray<BOPDS_InterfFF>& aFFs = pDS->InterfFF();
+   int                                       aNb  = aFFs.Length();
+@@ -1613,6 +1616,11 @@ static void CheckIntersFF(const BOPDS_PDS&
+       }
+     }
+   }
++  for (i = 1; i <= theMore.Extent(); ++i)
++  {
++    BB.Add(Edges, theMore(i));
++    nbe++;
++  }
+ 
+   if (nbe == 0)
+   {
+@@ -6624,6 +6632,248 @@ static bool SectionBetweenTouches(const BOPDS_PDS&                     theDS,
+   return aFound != nullptr;
+ }
+ 
++//=======================================================================
++// function : RunsAlong
++// purpose  : (mitcad#6339) Whether theC1 between its bounds lies within
++//            theTol of theC2 between its own.
++//=======================================================================
++static bool RunsAlong(const occ::handle<Geom_Curve>& theC1,
++                      const double                   theF1,
++                      const double                   theL1,
++                      const occ::handle<Geom_Curve>& theC2,
++                      const double                   theF2,
++                      const double                   theL2,
++                      const double                   theTol)
++{
++  const gp_Pnt                aP1 = theC2->Value(theF2);
++  const gp_Pnt                aP2 = theC2->Value(theL2);
++  GeomAPI_ProjectPointOnCurve aProj;
++  aProj.Init(theC2, theF2, theL2);
++  constexpr int aNb = 16;
++  for (int i = 0; i <= aNb; ++i)
++  {
++    const gp_Pnt aX = theC1->Value(theF1 + (theL1 - theF1) * i / aNb);
++    double       aD = std::min(aX.Distance(aP1), aX.Distance(aP2));
++    aProj.Perform(aX);
++    if (aProj.NbPoints() > 0)
++    {
++      aD = std::min(aD, aProj.LowerDistance());
++    }
++    if (aD > theTol)
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
++//=======================================================================
++// function : RunsAlongAnEdge
++// purpose  : (mitcad#6339) Whether theCurve lies within theTol and the
++//            edge's tolerance of an edge theF1 or theF2 has already. The
++//            pave filler makes no piece of such a section: the edge is it.
++//=======================================================================
++static bool RunsAlongAnEdge(const IntTools_Curve& theCurve,
++                            const TopoDS_Face&    theF1,
++                            const TopoDS_Face&    theF2,
++                            const double          theTol)
++{
++  double aF, aL;
++  gp_Pnt aPF, aPL;
++  theCurve.Bounds(aF, aL, aPF, aPL);
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aME;
++  TopExp::MapShapes(theF1, TopAbs_EDGE, aME);
++  TopExp::MapShapes(theF2, TopAbs_EDGE, aME);
++  for (int i = 1; i <= aME.Extent(); ++i)
++  {
++    const TopoDS_Edge& aE = TopoDS::Edge(aME(i));
++    if (BRep_Tool::Degenerated(aE))
++    {
++      continue;
++    }
++    double                        aEF, aEL;
++    const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(aE, aEF, aEL);
++    if (!aC.IsNull() && !Precision::IsInfinite(aEF) && !Precision::IsInfinite(aEL)
++        && RunsAlong(theCurve.Curve(), aF, aL, aC, aEF, aEL, theTol + BRep_Tool::Tolerance(aE)))
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
++//=======================================================================
++// function : TouchesOf
++// purpose  : (mitcad#6339) The points where the offsets theF1 and theF2 touch:
++//            the vertices of the one that are vertices of the other.
++//=======================================================================
++static void TouchesOf(const TopoDS_Face&                   theF1,
++                      const TopoDS_Face&                   theF2,
++                      NCollection_Sequence<TopoDS_Vertex>& theTouches)
++{
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aMV1, aMV2;
++  TopExp::MapShapes(theF1, TopAbs_VERTEX, aMV1);
++  TopExp::MapShapes(theF2, TopAbs_VERTEX, aMV2);
++  BRep_Builder aBB;
++  for (int i = 1; i <= aMV1.Extent(); ++i)
++  {
++    const TopoDS_Vertex& aV1 = TopoDS::Vertex(aMV1(i));
++    const gp_Pnt         aP1 = BRep_Tool::Pnt(aV1);
++    for (int k = 1; k <= aMV2.Extent(); ++k)
++    {
++      const TopoDS_Vertex& aV2  = TopoDS::Vertex(aMV2(k));
++      const double         aTol = BRep_Tool::Tolerance(aV1) + BRep_Tool::Tolerance(aV2) + Precision::Confusion();
++      if (aV1.IsSame(aV2) || aP1.Distance(BRep_Tool::Pnt(aV2)) <= aTol)
++      {
++        TopoDS_Vertex aV;
++        aBB.MakeVertex(aV, aP1, aTol);
++        theTouches.Append(aV);
++        break;
++      }
++    }
++  }
++}
++
++//=======================================================================
++// function : SectionsFromTouches
++// purpose  : (mitcad#6339) The pieces of the section of theF1 and theF2,
++//            the offsets of two faces tangent at an end of an edge between
++//            them, that the pave filler found and dropped at a touch. The
++//            offsets touch at the offset of that end, a vertex of both, and
++//            the walk along the section stops a little short of it; where it
++//            stopped a hair outside one of the faces, that end got no vertex
++//            and the piece was dropped. Where the section runs on over a
++//            vertex of the edges it is the offset of (the seam of one of the
++//            faces: a tube on a loft's circle leaning outwards along a
++//            stretch of it, the seam inside the stretch), it comes in
++//            pieces, and only the one at that touch was missing: the tube's
++//            and the loft's offsets had no closed loop. (A section from
++//            touch to touch in one piece: SectionBetweenTouches.)
++//            Such a piece is taken when it runs from a touch into a piece
++//            the pave filler kept, with the touch and that piece's vertex
++//            for its ends. The ends lie within ten times the piece's
++//            tolerance of them, or within a ten-thousandth of its length of
++//            the touch; the piece runs on both faces between them, along no
++//            other piece (the intersection may trace a section twice) and
++//            along no edge the faces have (that edge is the section).
++//=======================================================================
++static void SectionsFromTouches(const BOPDS_PDS&                                               theDS,
++                                const TopoDS_Face&                                             theF1,
++                                const TopoDS_Face&                                             theF2,
++                                const occ::handle<IntTools_Context>&                           theContext,
++                                NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>& theSections)
++{
++  // the dropped curves, and the curves and vertices of the pieces kept
++  NCollection_Sequence<const BOPDS_Curve*>                      aDropped;
++  NCollection_Sequence<const IntTools_Curve*>                   aTaken;
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aKeptV;
++  for (int iFF = 0; iFF < theDS->InterfFF().Length(); ++iFF)
++  {
++    const BOPDS_InterfFF& aFF = theDS->InterfFF()(iFF);
++    if (aFF.TangentFaces())
++    {
++      return;
++    }
++    for (int iC = 0; iC < aFF.Curves().Length(); ++iC)
++    {
++      const BOPDS_Curve& aCurve = aFF.Curves()(iC);
++      if (!aCurve.Curve().HasBounds())
++      {
++        continue;
++      }
++      if (aCurve.PaveBlocks().IsEmpty())
++      {
++        aDropped.Append(&aCurve);
++        continue;
++      }
++      aTaken.Append(&aCurve.Curve());
++      for (NCollection_List<occ::handle<BOPDS_PaveBlock>>::Iterator aIt(aCurve.PaveBlocks()); aIt.More(); aIt.Next())
++      {
++        TopExp::MapShapes(theDS->Shape(aIt.Value()->Edge()), TopAbs_VERTEX, aKeptV);
++      }
++    }
++  }
++  if (aDropped.IsEmpty() || aKeptV.IsEmpty())
++  {
++    return;
++  }
++
++  NCollection_Sequence<TopoDS_Vertex> aTouches;
++  TouchesOf(theF1, theF2, aTouches);
++  BRep_Builder aBB;
++  for (int i = 1; i <= aDropped.Length() && !aTouches.IsEmpty(); ++i)
++  {
++    const IntTools_Curve& aIC = aDropped(i)->Curve();
++    const double          aTol =
++      std::max(std::max(aDropped(i)->Tolerance(), aDropped(i)->TangentialTolerance()), Precision::Confusion());
++    double aT[2];
++    gp_Pnt aP[2];
++    aIC.Bounds(aT[0], aT[1], aP[0], aP[1]);
++    const double aReach = std::max(10. * aTol, 1.e-4 * aP[0].Distance(aP[1]));
++
++    // from a touch, and from one only
++    TopoDS_Vertex aV[2];
++    for (int j = 0; j < 2; ++j)
++    {
++      double aBest = aReach;
++      for (int k = 1; k <= aTouches.Length(); ++k)
++      {
++        const double aD = aP[j].Distance(BRep_Tool::Pnt(aTouches(k)));
++        if (aD <= aBest)
++        {
++          aBest = aD;
++          aV[j] = aTouches(k);
++        }
++      }
++    }
++    if (aV[0].IsNull() == aV[1].IsNull())
++    {
++      continue;
++    }
++
++    // into a piece kept
++    const int aFar  = aV[0].IsNull() ? 0 : 1;
++    double    aBest = 10. * aTol;
++    for (int k = 1; k <= aKeptV.Extent(); ++k)
++    {
++      const TopoDS_Vertex& aKept = TopoDS::Vertex(aKeptV(k));
++      const double aD = std::max(0., aP[aFar].Distance(BRep_Tool::Pnt(aKept)) - BRep_Tool::Tolerance(aKept));
++      if (aD <= aBest)
++      {
++        aBest    = aD;
++        aV[aFar] = aKept;
++      }
++    }
++    if (aV[aFar].IsNull())
++    {
++      continue;
++    }
++
++    bool isTaken = RunsAlongAnEdge(aIC, theF1, theF2, aReach);
++    for (int k = 1; k <= aTaken.Length() && !isTaken; ++k)
++    {
++      double aS[2];
++      gp_Pnt aQ[2];
++      aTaken(k)->Bounds(aS[0], aS[1], aQ[0], aQ[1]);
++      isTaken = RunsAlong(aIC.Curve(), aT[0], aT[1], aTaken(k)->Curve(), aS[0], aS[1], aReach);
++    }
++    if (isTaken || !theContext->IsValidBlockForFaces(aT[0], aT[1], aIC, theF1, theF2, aTol))
++    {
++      continue;
++    }
++    aTaken.Append(&aIC);
++
++    for (int j = 0; j < 2; ++j)
++    {
++      aBB.UpdateVertex(aV[j], aP[j].Distance(BRep_Tool::Pnt(aV[j])) + aTol);
++    }
++    TopoDS_Edge aSection;
++    BOPTools_AlgoTools::MakeEdge(aIC, aV[0], aT[0], aV[1], aT[1], aTol, aSection);
++    BOPTools_AlgoTools::MakePCurve(aSection, theF1, theF2, aIC, true, true, theContext);
++    theSections.Add(aSection);
++  }
++}
++
+ //=======================================================================
+ // function : SectionWithoutVertex
+ // purpose  : (mitcad#5367) The section of a tube and a face's offset that
+@@ -6767,9 +7017,12 @@ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+   aPF.Perform();
+ 
+   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> TrueEdges;
++  // (mitcad#6339) the pieces of the section dropped where the offsets touch
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aFromTouches;
+   if (!RefEdge.IsNull())
+   {
+-    CheckIntersFF(aPF.PDS(), RefEdge, TrueEdges);
++    SectionsFromTouches(aPF.PDS(), F1, F2, aPF.Context(), aFromTouches);
++    CheckIntersFF(aPF.PDS(), RefEdge, aFromTouches, TrueEdges);
+     // All the pieces of the intersection, connected or not.
+     NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aAllEdges;
+     for (int iFF = 0; iFF < aPF.PDS()->InterfFF().Length(); ++iFF)
+@@ -6785,6 +7038,10 @@ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+         }
+       }
+     }
++    for (int iT = 1; iT <= aFromTouches.Extent() && !aAllEdges.IsEmpty(); ++iT)
++    {
++      aAllEdges.Add(aFromTouches(iT));
++    }
+     TopoDS_Edge aMerged;
+     NCollection_List<TopoDS_Shape> aCut;
+     // (mitcad#2418) Where the crease turns from concave to convex inside
+@@ -7104,6 +7361,22 @@ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+       }
+     }
+   }
++  for (i = 1; i <= aFromTouches.Extent(); ++i)
++  {
++    const TopoDS_Edge& anEdge = TopoDS::Edge(aFromTouches(i));
++    if (!TrueEdges.IsEmpty() && !TrueEdges.Contains(anEdge))
++    {
++      continue;
++    }
++    OrientSection(anEdge, F1, F2, O1, O2);
++    if (Side == TopAbs_OUT)
++    {
++      O1 = TopAbs::Reverse(O1);
++      O2 = TopAbs::Reverse(O2);
++    }
++    L1.Append(anEdge.Oriented(O1));
++    L2.Append(anEdge.Oriented(O2));
++  }
+   if (!RefEdge.IsNull())
+   {
+     PiecesOnToTouches(F1, F2, L1, L2);

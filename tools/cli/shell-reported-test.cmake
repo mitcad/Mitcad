@@ -23,9 +23,17 @@ cmake_minimum_required(VERSION 3.24)
 # report's archive is found in its folder under MITCAD_MITCAD_REPORTED by
 # its content id (the first 8 hex digits of the SHA-256), the design in it
 # by its own, unpacked into WORK so that nothing is written beside the
-# reported files, and opened by mitcad-cli run with its script
-# (shell_reported*.json): the Shell builds into one solid with walls of the
+# reported files, and opened once by mitcad-cli run with its scripts
+# (shell_reported*.json), each taken back before the next
+# (join-scripts.cmake): the Shell builds into one solid with walls of the
 # thickness given. Skipped when the folder or every archive is not there.
+#
+# The unpacked designs and the joined scripts go into the folder the test
+# runner made for this test alone (TMPDIR, `mitcad-test-...`: on the machine
+# it runs on, removed after it), without that runner into WORK. WORK is in
+# the build folder, which a check node reaches over the network: with the
+# file server busy the test took 28 s with its usual 18 s of processor time
+# (mitcad#7551).
 #
 # cmake -DCLI=<mitcad-cli> -DSCRIPTS=<tools/cli/tests> -DWORK=<folder> -P shell-reported-test.cmake
 
@@ -34,16 +42,22 @@ foreach(var CLI SCRIPTS WORK)
     message(FATAL_ERROR "shell-reported-test.cmake needs -D${var}=...")
   endif()
 endforeach()
+include("${CMAKE_CURRENT_LIST_DIR}/join-scripts.cmake")
+file(TO_CMAKE_PATH "$ENV{TMPDIR}" own)
+if(own MATCHES "/mitcad-test-[^/]*/?$" AND IS_DIRECTORY "${own}")
+  string(REGEX REPLACE "/$" "" own "${own}")
+  set(WORK "${own}/shell-reported")
+endif()
 
 # Each case: the report's folder, the reporter's archive, the design in it
-# (content ids) and the script that opens it.
+# (content ids) and the scripts that open it, joined in one run.
 set(cases
-  "github-466:53c6486f:b6232239:shell_reported466.json" # 2 mm inside, two faces open
-  "github-466:53c6486f:b6232239:shell_reported466_plain.json" # the same without its roundings
+  # 2 mm inside, two faces open; the same without its roundings
+  "github-466:53c6486f:b6232239:shell_reported466.json:shell_reported466_plain.json"
   "github-641:26657c01:92b2040d:shell_reported641.json" # the three-way pipe joined, 5 mm inside Rounded and Sharp
   "github-829:80e58de0:3993d4b3:shell_reported829.json" # two equal pipes joined, 2 mm inside Sharp and Rounded
-  "cloud-1496:1747d5ef:32cfe70a:shell_reported1496.json" # a sweep past a tight arc's axis, its bottom open, Sharp
-  "cloud-1496:1747d5ef:32cfe70a:shell_reported1496_whole.json") # the whole design, its dome and mirror, 4 mm inside Sharp and Rounded, Rounded outside
+  # a sweep past a tight arc's axis, its bottom open, Sharp; the whole design, its dome and mirror, 4 mm inside Sharp and Rounded, Rounded outside
+  "cloud-1496:1747d5ef:32cfe70a:shell_reported1496.json:shell_reported1496_whole.json")
 
 set(reported "$ENV{MITCAD_MITCAD_REPORTED}")
 if(reported STREQUAL "" OR NOT IS_DIRECTORY "${reported}")
@@ -58,7 +72,8 @@ foreach(case IN LISTS cases)
   list(GET fields 0 folder)
   list(GET fields 1 archive_id)
   list(GET fields 2 design_id)
-  list(GET fields 3 script)
+  list(SUBLIST fields 3 -1 scripts)
+  list(JOIN scripts ", " names)
   file(GLOB archives LIST_DIRECTORIES false "${reported}/${folder}/*.zip")
   set(archive "")
   foreach(candidate IN LISTS archives)
@@ -89,12 +104,14 @@ foreach(case IN LISTS cases)
   if(design STREQUAL "")
     message(FATAL_ERROR "the archive ${archive_id} holds no design ${design_id}")
   endif()
-  execute_process(COMMAND "${CLI}" run "${SCRIPTS}/${script}" --open "${design}"
+  list(TRANSFORM scripts PREPEND "${SCRIPTS}/")
+  mitcad_join_scripts("${WORK}/${design_id}.json" where ${scripts})
+  execute_process(COMMAND "${CLI}" run "${WORK}/${design_id}.json" --open "${design}"
                   RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
   if(NOT status EQUAL 0)
-    message(FATAL_ERROR "${script} failed (${status}):\n${out}${err}")
+    message(FATAL_ERROR "${names} failed (${status}):\n${out}${err}\n${where}")
   endif()
-  message(STATUS "ok   ${script}")
+  message(STATUS "ok   ${names}")
   math(EXPR ran "${ran} + 1")
 endforeach()
 if(ran EQUAL 0)

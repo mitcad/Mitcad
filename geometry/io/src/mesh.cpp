@@ -27,6 +27,8 @@
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
+#include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepMesh_Context.hxx>
 #include <BRepMesh_Deflection.hxx>
@@ -44,7 +46,11 @@
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <Bnd_Box2d.hxx>
+#include <BndLib_Add3dCurve.hxx>
+#include <GCPnts_AbscissaPoint.hxx>
 #include <Geom2d_Curve.hxx>
+#include <GeomAbs_Shape.hxx>
+#include <GeomAdaptor_Curve.hxx>
 #include <Geom_Curve.hxx>
 #include <Geom_Plane.hxx>
 #include <Geom_Surface.hxx>
@@ -73,6 +79,7 @@
 #include <Standard_Failure.hxx>
 #include <Standard_NumericError.hxx>
 #include <Standard_OutOfMemory.hxx>
+#include <NCollection_Array1.hxx>
 #include <NCollection_DataMap.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
@@ -95,9 +102,11 @@
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 #include <gp_XY.hxx>
+#include <gp_XYZ.hxx>
 
 #include "mitcad/io/apex_mesh.hpp"
 #include "mitcad/io/body.hpp"
+#include "mitcad/io/mesh_hold.hpp"
 
 namespace mitcad::io {
 
@@ -691,6 +700,134 @@ EdgePairs crossing_wire_edges(const IMeshData::IFaceHandle& face) {
   return pairs;
 }
 
+// Whether the distance to an edge's curve can be measured: not to a
+// degenerate edge, one without a curve in space, an endless one or one no
+// longer than the confusion.
+bool measurable(const TopoDS_Edge& edge) {
+  if (BRep_Tool::Degenerated(edge)) {
+    return false;
+  }
+  double first = 0.0;
+  double last = 0.0;
+  const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, first, last);
+  if (curve.IsNull() || Precision::IsInfinite(first) || Precision::IsInfinite(last) || !(last > first)) {
+    return false;
+  }
+  return GCPnts_AbscissaPoint::Length(GeomAdaptor_Curve(curve, first, last)) > Precision::Confusion();
+}
+
+// The most pairs of smooth pieces of two curves that OCCT's search takes
+// whole: its own bound for changing from C2 to C1 pieces. It has none for
+// the C1 ones, and searches each pair of them.
+constexpr double kWholeCurvePairs = 100.0;
+
+// Whether two edges' curves have more pairs of pieces than that.
+bool many_curve_pieces(const TopoDS_Edge& first, const TopoDS_Edge& second) {
+  const BRepAdaptor_Curve a(first);
+  const BRepAdaptor_Curve b(second);
+  const auto pairs = [&a, &b](GeomAbs_Shape continuity) {
+    return static_cast<double>(a.NbIntervals(continuity)) * static_cast<double>(b.NbIntervals(continuity));
+  };
+  return pairs(GeomAbs_C2) > kWholeCurvePairs && pairs(GeomAbs_C1) > kWholeCurvePairs;
+}
+
+// A C1 piece of an edge's curve: an edge of its own (its start's vertex
+// where it is too short for one), its box, and the box's range along the
+// axis the pieces are swept.
+struct CurvePiece {
+  TopoDS_Shape shape;
+  gp_Pnt start;
+  Bnd_Box box;
+  double low = 0.0;
+  double high = 0.0;
+};
+
+std::vector<CurvePiece> curve_pieces(const TopoDS_Edge& edge) {
+  double first = 0.0;
+  double last = 0.0;
+  const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, first, last);
+  const GeomAdaptor_Curve adaptor(curve, first, last);
+  NCollection_Array1<double> ends(1, adaptor.NbIntervals(GeomAbs_C1) + 1);
+  adaptor.Intervals(ends, GeomAbs_C1);
+  std::vector<CurvePiece> pieces;
+  pieces.reserve(static_cast<std::size_t>(ends.Length()));
+  for (int i = ends.Lower(); i < ends.Upper(); ++i) {
+    CurvePiece piece;
+    piece.start = adaptor.Value(ends(i));
+    BRepBuilderAPI_MakeEdge made(curve, ends(i), ends(i + 1));
+    if (made.IsDone()) {
+      piece.shape = made.Edge();
+    } else {
+      piece.shape = BRepBuilderAPI_MakeVertex(piece.start).Vertex();
+    }
+    BndLib_Add3dCurve::Add(adaptor, ends(i), ends(i + 1), 0.0, piece.box);
+    piece.box.Add(piece.start);
+    pieces.push_back(std::move(piece));
+  }
+  return pieces;
+}
+
+// The distance of two edges' curves as the least one of their C1 pieces'
+// (mitcad#6833): swept along the axis the curves are longest in, each piece
+// of one is measured against those of the other whose boxes are nearer than
+// the least distance so far. Ends at the first distance within `touching`;
+// 0 when a pair of pieces cannot be measured.
+double distance_by_pieces(const TopoDS_Edge& first, const TopoDS_Edge& second, double touching) {
+  std::vector<CurvePiece> a = curve_pieces(first);
+  std::vector<CurvePiece> b = curve_pieces(second);
+  if (a.empty() || b.empty()) {
+    return 0.0;
+  }
+  Bnd_Box all;
+  for (const std::vector<CurvePiece>* pieces : {&a, &b}) {
+    for (const CurvePiece& piece : *pieces) {
+      all.Add(piece.box);
+    }
+  }
+  const gp_XYZ size = all.CornerMax().XYZ() - all.CornerMin().XYZ();
+  int axis = 1;
+  for (int i = 2; i <= 3; ++i) {
+    if (size.Coord(i) > size.Coord(axis)) {
+      axis = i;
+    }
+  }
+  double longest = 0.0; // of b's pieces, along the axis
+  for (std::vector<CurvePiece>* pieces : {&a, &b}) {
+    for (CurvePiece& piece : *pieces) {
+      piece.low = piece.box.CornerMin().Coord(axis);
+      piece.high = piece.box.CornerMax().Coord(axis);
+      if (pieces == &b) {
+        longest = std::max(longest, piece.high - piece.low);
+      }
+    }
+  }
+  std::sort(b.begin(), b.end(), [](const CurvePiece& s, const CurvePiece& t) { return s.low < t.low; });
+  // No more than from one curve's start to the nearest start of a piece of
+  // the other.
+  double least = std::numeric_limits<double>::infinity();
+  for (const CurvePiece& piece : b) {
+    least = std::min(least, a.front().start.Distance(piece.start));
+  }
+  for (const CurvePiece& piece : a) {
+    auto other = std::lower_bound(b.begin(), b.end(), piece.low - least - longest,
+                                  [](const CurvePiece& s, double low) { return s.low < low; });
+    for (; other != b.end() && other->low <= piece.high + least; ++other) {
+      if (least <= touching) {
+        return least;
+      }
+      if (piece.box.Distance(other->box) >= least) {
+        continue;
+      }
+      const BRepExtrema_DistShapeShape extrema(piece.shape, other->shape);
+      if (!extrema.IsDone() || extrema.NbSolution() == 0) {
+        return 0.0;
+      }
+      least = std::min(least, extrema.Value());
+    }
+  }
+  return least;
+}
+
 // How many times separate_close_wires cuts the edges of wires that still
 // cross more finely, at most.
 constexpr int kSeparationRounds = 4;
@@ -717,7 +854,8 @@ constexpr int kSeparationRounds = 4;
 // are left as BRepMesh has them. After BRepMesh's healer, before the faces'
 // deviations are set: the faces at an edge discretized again take its new
 // polygon as their boundary (one with a triangulation from before too: it
-// is triangulated again, outdate_torn_faces, mitcad#3490).
+// is triangulated again, outdate_torn_faces, mitcad#3490). A pair that
+// cannot be measured (edges_apart) is left as one that touches.
 void separate_close_wires(const occ::handle<IMeshData_Model>& model, const IMeshTools_Parameters& parameters) {
   if (model.IsNull()) {
     return;
@@ -754,18 +892,7 @@ void separate_close_wires(const occ::handle<IMeshData_Model>& model, const IMesh
         const auto key = a < b ? std::make_pair(a, b) : std::make_pair(b, a);
         auto known = apart.find(key);
         if (known == apart.end()) {
-          double distance = 0.0;
-          try {
-            BRepExtrema_DistShapeShape extrema(first->GetEdge(), second->GetEdge());
-            if (extrema.IsDone() && extrema.NbSolution() > 0) {
-              distance = extrema.Value();
-            }
-          } catch (const Standard_Failure&) {
-            distance = 0.0;
-          }
-          const double touching =
-              2.0 * std::max(BRep_Tool::Tolerance(first->GetEdge()), BRep_Tool::Tolerance(second->GetEdge()));
-          known = apart.emplace(key, distance > touching ? distance : 0.0).first;
+          known = apart.emplace(key, edges_apart(first->GetEdge(), second->GetEdge())).first;
         }
         if (!(known->second > 0.0)) {
           continue; // the curves touch
@@ -882,6 +1009,8 @@ struct MeshShared {
   // MeshOptions::face_seconds, and whether the abandon gave up faces for
   // their time (MeshReport::overdue) rather than after a stop.
   double face_seconds = 0.0;
+  // MeshOptions::abandon_seconds.
+  double abandon_seconds = kMeshAbandonSeconds;
   bool overdue = false;
   // The faces given up for their time, by their index in the mesher's
   // model (mitcad#3066): their threads may still write their status flags,
@@ -1671,9 +1800,9 @@ void work_on_faces(std::shared_ptr<FaceWork> work) {
 // one at a time by detached workers of the meshing's own, which hold what
 // they need (FaceWork, MeshShared), while this thread watches the range.
 // Once stopped, the workers take no other face and the faces under way get
-// kMeshAbandonSeconds to end; then the meshing is abandoned: the faces still
-// under way are counted (MeshShared::left), their results discarded when
-// they end (PrivateFaceAlgo), and this returns as stopped; the workers
+// MeshOptions::abandon_seconds to end; then the meshing is abandoned: the
+// faces still under way are counted (MeshShared::left), their results
+// discarded when they end (PrivateFaceAlgo), and this returns as stopped; the workers
 // still running count in abandoned_faces until they end (mitcad#936).
 // With MeshOptions::face_seconds, a face under way longer than that is
 // late: another worker takes the faces not taken yet in place of its own,
@@ -1724,7 +1853,8 @@ protected:
       }
       work->run(); // no thread to be had: here, to the end
     }
-    const auto grace = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(kMeshAbandonSeconds));
+    const auto grace =
+        std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(m_shared->abandon_seconds));
     const auto face_limit =
         std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(m_shared->face_seconds));
     bool stopped = false;
@@ -1925,6 +2055,7 @@ public:
         m_report(report), m_shared(std::make_shared<MeshShared>()) {
     m_shared->timed = m_report != nullptr;
     m_shared->face_seconds = options.face_seconds;
+    m_shared->abandon_seconds = options.abandon_seconds;
     SetFaceDiscret(new StoppableFaceDiscret(
         new FaceAlgoFactory(options.fast_planes, options.check_planes, m_heldTriangles, m_smallCircles, m_shared),
         m_shared));
@@ -2518,6 +2649,27 @@ bool same_boundary(const std::vector<gp_Pnt>& a, const std::vector<gp_Pnt>& b) {
   return along(false) || along(true);
 }
 
+double edges_apart(const TopoDS_Edge& first, const TopoDS_Edge& second) {
+  try {
+    if (!measurable(first) || !measurable(second)) {
+      return 0.0;
+    }
+    const double touching = 2.0 * std::max(BRep_Tool::Tolerance(first), BRep_Tool::Tolerance(second));
+    double distance = 0.0;
+    if (many_curve_pieces(first, second)) {
+      distance = distance_by_pieces(first, second, touching);
+    } else {
+      const BRepExtrema_DistShapeShape extrema(first, second);
+      if (extrema.IsDone() && extrema.NbSolution() > 0) {
+        distance = extrema.Value();
+      }
+    }
+    return distance > touching ? distance : 0.0;
+  } catch (const Standard_Failure&) {
+    return 0.0;
+  }
+}
+
 std::size_t torn_edges(const TopoDS_Shape& shape) {
   if (shape.IsNull()) {
     return 0;
@@ -2905,6 +3057,60 @@ std::size_t reuse_triangulations(const TopoDS_Shape& shape, const std::vector<To
   return reused;
 }
 
+std::size_t reusable_faces(const TopoDS_Shape& shape, const std::vector<TopoDS_Shape>& donors) {
+  if (shape.IsNull()) {
+    return 0;
+  }
+  const auto surface_of = [](const TopoDS_Face& face) -> const Geom_Surface* {
+    TopLoc_Location location;
+    return BRep_Tool::Surface(face, location).get();
+  };
+  std::unordered_set<const Geom_Surface*> needed;
+  for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next()) {
+    if (const Geom_Surface* surface = surface_of(TopoDS::Face(it.Current())); surface != nullptr) {
+      needed.insert(surface);
+    }
+  }
+  // The donors' meshed faces on those surfaces, by their first edge's curve:
+  // a plane that thousands of a drawing's islands lie on is one surface, and
+  // same faces have the same curves in the same order.
+  const auto first_curve = [](const FaceKey& key) -> const Geom_Curve* {
+    return key.edges.empty() ? nullptr : key.edges.front().curve;
+  };
+  std::unordered_set<const Geom_Surface*> on_offer;
+  std::unordered_map<const Geom_Curve*, std::vector<FaceKey>> offered;
+  for (const TopoDS_Shape& donor : donors) {
+    if (donor.IsNull()) {
+      continue;
+    }
+    for (TopExp_Explorer it(donor, TopAbs_FACE); it.More(); it.Next()) {
+      const TopoDS_Face& face = TopoDS::Face(it.Current());
+      const Geom_Surface* surface = surface_of(face);
+      TopLoc_Location location;
+      if (needed.count(surface) > 0 && !BRep_Tool::Triangulation(face, location).IsNull()) {
+        on_offer.insert(surface);
+        FaceKey key = face_key(face);
+        const Geom_Curve* curve = first_curve(key);
+        offered[curve].push_back(std::move(key));
+      }
+    }
+  }
+  std::size_t reusable = 0;
+  for (TopExp_Explorer it(shape, TopAbs_FACE); it.More() && !on_offer.empty(); it.Next()) {
+    const TopoDS_Face& face = TopoDS::Face(it.Current());
+    if (on_offer.count(surface_of(face)) == 0) {
+      continue;
+    }
+    const FaceKey key = face_key(face);
+    const auto found = offered.find(first_curve(key));
+    if (found != offered.end() && std::any_of(found->second.begin(), found->second.end(),
+                                              [&key](const FaceKey& other) { return key.same(other); })) {
+      ++reusable;
+    }
+  }
+  return reusable;
+}
+
 bool triangulation_on_face(const TopoDS_Face& face) {
   if (face.IsNull()) {
     return false;
@@ -2946,7 +3152,7 @@ bool is_mesh(const TopoDS_Shape& shape) {
   return any;
 }
 
-TopoDS_Shape triangulate(const TopoDS_Shape& shape, const MeshOptions& options) {
+TopoDS_Shape triangulate(const TopoDS_Shape& shape, const MeshOptions& options, const Message_ProgressRange& range) {
   if (shape.IsNull()) {
     throw Error("cannot triangulate a null shape");
   }
@@ -2960,7 +3166,10 @@ TopoDS_Shape triangulate(const TopoDS_Shape& shape, const MeshOptions& options) 
   BoundedMesh mesher(options);
   mesher.SetShape(copy);
   mesher.ChangeParameters() = parameters;
-  mesher.Perform();
+  mesher.Perform(range);
+  if ((mesher.GetStatusFlags() & IMeshData_UserBreak) != 0) {
+    throw Cancelled();
+  }
   if (!mesher.IsDone()) {
     throw Error("triangulation failed");
   }
@@ -3190,8 +3399,18 @@ FaceError untriangulated_face(const TopoDS_Shape& shape, const TopoDS_Face& face
   return FaceError(faces.FindIndex(face) - 1, surface);
 }
 
-IndexedMesh indexed_mesh(const TopoDS_Shape& shape, const MeshOptions& options) {
-  const TopoDS_Shape meshed = triangulate(shape, options);
+namespace {
+
+// Whether the face has a surface: a mesh body's has none.
+bool has_surface(const TopoDS_Face& face) {
+  TopLoc_Location location;
+  return !BRep_Tool::Surface(face, location).IsNull();
+}
+
+} // namespace
+
+IndexedMesh indexed_mesh(const TopoDS_Shape& shape, const MeshOptions& options, const Message_ProgressRange& range) {
+  const TopoDS_Shape meshed = triangulate(shape, options, range);
   IndexedMesh mesh;
   VertexMerger merger(1e-6, mesh.vertices);
   std::vector<std::uint32_t> nodes;
@@ -3209,28 +3428,45 @@ IndexedMesh indexed_mesh(const TopoDS_Shape& shape, const MeshOptions& options) 
       throw untriangulated_face(meshed, face);
     }
     const gp_Trsf placement = location.Transformation();
-    nodes.resize(static_cast<std::size_t>(triangulation->NbNodes()));
+    FaceTriangles own;
+    own.points.reserve(static_cast<std::size_t>(triangulation->NbNodes()));
     for (int i = 1; i <= triangulation->NbNodes(); ++i) {
       gp_Pnt p = triangulation->Node(i);
       if (!location.IsIdentity()) {
         p.Transform(placement);
       }
-      nodes[static_cast<std::size_t>(i - 1)] = merger.add(p);
+      own.points.push_back(p);
+    }
+    own.triangles.reserve(static_cast<std::size_t>(triangulation->NbTriangles()));
+    for (int t = 1; t <= triangulation->NbTriangles(); ++t) {
+      std::array<int, 3> corners{};
+      triangulation->Triangle(t).Get(corners[0], corners[1], corners[2]);
+      own.triangles.push_back({corners[0] - 1, corners[1] - 1, corners[2] - 1});
+    }
+    if (options.measured && triangulation->HasUVNodes() && has_surface(face)) {
+      for (int i = 1; i <= triangulation->NbNodes(); ++i) {
+        own.parameters.push_back(triangulation->UVNode(i));
+      }
+      const std::size_t added = hold_deviation(face, own, options.linear_deflection);
+      if (added > 0 && mesh_tracing()) {
+        std::fprintf(stderr, "mesh-trace: face %u held to %.4g mm: %zu points added to %d\n", index,
+                     options.linear_deflection, added, triangulation->NbNodes());
+      }
+    }
+    nodes.clear();
+    for (const gp_Pnt& p : own.points) {
+      nodes.push_back(merger.add(p));
     }
     // A face's triangles follow its surface's normal: turned round where
     // the face is reversed, or mirrored by its placement.
     const bool turned = (face.Orientation() == TopAbs_REVERSED) != placement.IsNegative();
-    for (int t = 1; t <= triangulation->NbTriangles(); ++t) {
-      int a = 0;
-      int b = 0;
-      int c = 0;
-      triangulation->Triangle(t).Get(a, b, c);
+    for (auto [a, b, c] : own.triangles) {
       if (turned) {
         std::swap(b, c);
       }
-      const std::array<std::uint32_t, 3> triangle{nodes[static_cast<std::size_t>(a - 1)],
-                                                  nodes[static_cast<std::size_t>(b - 1)],
-                                                  nodes[static_cast<std::size_t>(c - 1)]};
+      const std::array<std::uint32_t, 3> triangle{nodes[static_cast<std::size_t>(a)],
+                                                  nodes[static_cast<std::size_t>(b)],
+                                                  nodes[static_cast<std::size_t>(c)]};
       if (triangle[0] == triangle[1] || triangle[1] == triangle[2] || triangle[2] == triangle[0]) {
         continue; // collapsed by the merge
       }

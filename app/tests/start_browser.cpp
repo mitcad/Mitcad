@@ -10,14 +10,18 @@
 // logs' lines.
 #include "UnitTests.hpp"
 #include "files/StartBrowser.hpp"
+#include "files/StartCardDrag.hpp"
+#include "framework/HeldRows.hpp"
 
 #include <cstdio>
+#include <optional>
 
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QPoint>
 #include <QSettings>
 #include <QString>
 #include <QStringList>
@@ -352,6 +356,48 @@ void designEditTests(const QString& top) {
   }
   // A recent design's card has no project path to rename in.
   CHECK(start::renamedDesignPath(start::recentCard(lone), QStringLiteral("other")).isEmpty());
+
+  // A card dropped on a folder (mitcad#7379): deeper, and back to the top,
+  // the file's name kept.
+  const QString sub = QStringLiteral("parts/sub");
+  CHECK(start::movedDesignPath(gear, shop->root, sub, projects) == QStringLiteral("parts/sub/gear.mitcad"));
+  CHECK(start::movedDesignPath(gear, shop->root, QString(), projects) == QStringLiteral("gear.mitcad"));
+  // Not the folder it is in, another project's, a folder that is not there,
+  // nor a design whose project is not edited here.
+  CHECK(start::movedDesignPath(gear, shop->root, QStringLiteral("parts"), projects).isEmpty());
+  CHECK(start::movedDesignPath(gear, team->root, QStringLiteral("bolts"), projects).isEmpty());
+  CHECK(start::movedDesignPath(gear, shop->root, QStringLiteral("gone"), projects).isEmpty());
+  CHECK(start::movedDesignPath(gear, shop->root, sub, cloudCopy).isEmpty());
+  // The projects read again while the card is dragged: the drop goes by what
+  // they list then, the design and the folder both.
+  HeldRows rows(nullptr, [] {}); // none waits here (tests/held_rows.cpp)
+  start::CardDrag drag(rows);
+  drag.press(gear, QPoint(100, 100));
+  CHECK(!drag.move(QPoint(103, 102), 10) && !drag.taken());
+  CHECK(drag.move(QPoint(120, 100), 10) && drag.taken());
+  QVector<ProjectRow> readAgain = projects;
+  for (ProjectRow& row : readAgain) {
+    row.folders.removeAll(sub);
+    row.designs.removeIf([&sub](const ProjectDesignRow& each) { return each.path.startsWith(sub); });
+  }
+  const std::optional<start::Card> dropped = drag.release();
+  CHECK(dropped && start::movedDesignPath(*dropped, shop->root, sub, readAgain).isEmpty());
+  CHECK(dropped && start::movedDesignPath(*dropped, shop->root, QString(), readAgain) == QStringLiteral("gear.mitcad"));
+  for (ProjectRow& row : readAgain) {
+    row.designs.removeIf([&gear](const ProjectDesignRow& each) { return each.path == gear.projectPath; });
+  }
+  CHECK(dropped && start::movedDesignPath(*dropped, shop->root, QString(), readAgain).isEmpty());
+  // One drop for a drag, none for a click.
+  CHECK(!drag.release());
+  drag.press(gear, QPoint(100, 100));
+  CHECK(!drag.release());
+  // Canceled: the button's events stay the drag's until it goes up (no
+  // click), and nothing is dropped.
+  drag.press(gear, QPoint(100, 100));
+  CHECK(drag.move(QPoint(100, 140), 10));
+  drag.cancel();
+  CHECK(!drag.move(QPoint(100, 180), 10) && drag.taken());
+  CHECK(!drag.release() && !drag.taken());
 }
 
 // The project view's New Folder… (mitcad#5961): where it is offered, and

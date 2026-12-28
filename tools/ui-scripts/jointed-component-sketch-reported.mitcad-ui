@@ -4,8 +4,7 @@
 # axle's end, at (-65, 0, 0). The curves, dimensions and constraints are
 # there together from the first frame, a dimension's drag moves neither,
 # and Finish Sketch leaves the pulley on the axle.
-# Run by tools/ui-jointed-component-sketch-test.sh when the private test
-# files have the design.
+# Run by tools/ui-jointed-component-sketch-reported-test.sh.
 wait-idle 30
 expect-ever '^Timeline Sketch2 at ' 30
 mark

@@ -630,10 +630,12 @@ fn closed_lowest_matches_the_search() {
         Cutter {
             radius: 3.0,
             profile: Profile::Ball,
+            undercut: None,
         },
         Cutter {
             radius: 0.5,
             profile: Profile::Ball,
+            undercut: None,
         },
         Cutter {
             radius: 3.0,
@@ -641,6 +643,7 @@ fn closed_lowest_matches_the_search() {
                 tip: 0.0,
                 slope: 1.0,
             },
+            undercut: None,
         },
         Cutter {
             radius: 2.0,
@@ -648,6 +651,7 @@ fn closed_lowest_matches_the_search() {
                 tip: 0.3,
                 slope: 0.577,
             },
+            undercut: None,
         },
         Cutter {
             radius: 4.0,
@@ -655,6 +659,7 @@ fn closed_lowest_matches_the_search() {
                 tip: 0.1,
                 slope: 3.7,
             },
+            undercut: None,
         },
     ];
     let mut worst: f64 = 0.0;

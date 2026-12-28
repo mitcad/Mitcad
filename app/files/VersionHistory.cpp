@@ -3,7 +3,9 @@
 
 #include <algorithm>
 #include <exception>
+#include <utility>
 
+#include <QCursor>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFileInfo>
@@ -13,22 +15,31 @@
 #include <QHash>
 #include <QHeaderView>
 #include <QJsonArray>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QMessageBox>
+#include <QMouseEvent>
 #include <QPixmap>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QStandardPaths>
+#include <QTextBlock>
+#include <QTextCharFormat>
+#include <QTextCursor>
+#include <QTextDocument>
 #include <QThread>
+#include <QToolTip>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/PanelTree.hpp"
+#include "../framework/TestSync.hpp"
 #include "../platform/MacDialogs.hpp"
 #include "VersionComparison.hpp"
 #include "mitcad_bridge/lib.h"
@@ -54,7 +65,9 @@ QString shownChanges(const QString& english) { return shownVersionChanges(englis
 
 // The whole comparison in the interface language, part by part
 // (mitcad#3148).
-QString shownComparison(const QString& english) { return shownVersionComparison(english, shownModelText); }
+QString shownComparison(const VersionComparisonAnswer& answer) {
+  return shownVersionComparison(answer.text, withCamLabels(answer.cam, shownModelText));
+}
 
 enum Column { kVersion, kRelease, kSaved, kAuthor, kDescription, kChanges, kColumns };
 
@@ -206,9 +219,16 @@ VersionHistoryDialog::VersionHistoryDialog(QWidget* parent, const QString& file,
   layout->addLayout(compareRow);
 
   m_comparison = new QPlainTextEdit;
+  m_comparison->setObjectName(QStringLiteral("versionHistoryComparison"));
   m_comparison->setReadOnly(true);
   m_comparison->setLineWrapMode(QPlainTextEdit::NoWrap);
   m_comparison->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+  // A click on a setup or an operation of the comparison, or Enter on its
+  // line, selects its row in the Browser (mitcad#7223).
+  m_comparison->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
+  m_comparison->installEventFilter(this);
+  m_comparison->viewport()->installEventFilter(this);
+  m_comparison->viewport()->setMouseTracking(true);
   layout->addWidget(m_comparison, 3);
 
   auto* buttons = new QDialogButtonBox;
@@ -289,7 +309,8 @@ VersionHistoryDialog::VersionHistoryDialog(QWidget* parent, const QString& file,
         const QJsonObject releases = parseObject(project->command(rustStr(compactJson(command))));
         QMetaObject::invokeMethod(this, [this, releases] { showReleases(releases); }, Qt::QueuedConnection);
       } catch (const std::exception& e) {
-        qWarning().noquote() << QStringLiteral("Version History releases not read: %1").arg(errorText(e));
+        qWarning().noquote() << QStringLiteral("Version History releases not read: %1")
+                                    .arg(logname::text(errorText(e)));
       }
       if (QThread::currentThread()->isInterruptionRequested()) {
         return;
@@ -404,7 +425,7 @@ void VersionHistoryDialog::showChanges(const QJsonObject& history) {
 
 void VersionHistoryDialog::showLoadError(const QString& error) {
   m_heading->setText(tr("Could not read the versions of %1: %2").arg(m_name, error));
-  qWarning().noquote() << QStringLiteral("Version History failed: %1").arg(error);
+  qWarning().noquote() << QStringLiteral("Version History failed: %1").arg(logname::text(error));
 }
 
 const FileVersion* VersionHistoryDialog::current() const {
@@ -481,8 +502,106 @@ void VersionHistoryDialog::selected() {
   compare();
 }
 
-void VersionHistoryDialog::showComparison(const QString& heading, const QString& text) {
-  m_comparison->setPlainText(heading.isEmpty() ? text : heading + QLatin1Char('\n') + text);
+void VersionHistoryDialog::showComparison(const QString& heading, const QString& text, const QJsonObject& cam) {
+  const QString shown = heading.isEmpty() ? text : heading + QLatin1Char('\n') + text;
+  m_comparison->setPlainText(shown);
+  m_camLines = camComparisonLines(shown, cam);
+  // Their names as links are drawn.
+  QTextCharFormat link;
+  link.setForeground(palette().brush(QPalette::Link));
+  link.setFontUnderline(true);
+  for (const CamComparisonLine& line : std::as_const(m_camLines)) {
+    const QTextBlock block = m_comparison->document()->findBlockByNumber(line.line);
+    const qsizetype at = block.text().indexOf(line.name);
+    if (at < 0) {
+      continue;
+    }
+    QTextCursor cursor(block);
+    cursor.setPosition(block.position() + static_cast<int>(at));
+    cursor.setPosition(cursor.position() + static_cast<int>(line.name.size()), QTextCursor::KeepAnchor);
+    cursor.mergeCharFormat(link);
+  }
+  if (!m_camLines.isEmpty() && uiPlacesLogged()) {
+    TestSync::singleShot(0, this, [this] { logCamLines(); });
+  }
+}
+
+void VersionHistoryDialog::logCamLines() const {
+  if (!isVisible() || parentWidget() == nullptr) {
+    return;
+  }
+  // In the main window's coordinates, as the other logged places.
+  const QPoint origin = parentWidget()->window()->mapToGlobal(QPoint(0, 0));
+  for (const CamComparisonLine& line : m_camLines) {
+    const QTextBlock block = m_comparison->document()->findBlockByNumber(line.line);
+    const qsizetype at = block.text().indexOf(line.name);
+    if (at < 0) {
+      continue;
+    }
+    QTextCursor cursor(block);
+    cursor.setPosition(block.position() + static_cast<int>(at + line.name.size() / 2));
+    const QPoint middle = m_comparison->cursorRect(cursor).center();
+    if (!m_comparison->viewport()->rect().contains(middle)) {
+      continue;
+    }
+    const QPoint place = m_comparison->viewport()->mapToGlobal(middle) - origin;
+    qDebug().noquote() << QStringLiteral("Version History line %1 at %2,%3").arg(line.name).arg(place.x()).arg(place.y());
+  }
+}
+
+const CamComparisonLine* VersionHistoryDialog::camLineAt(const QPoint& position) const {
+  const QTextCursor cursor = m_comparison->cursorForPosition(position);
+  // Not beside the text: the cursor is then at the nearest line's end.
+  const QRect row = m_comparison->cursorRect(cursor);
+  if (position.y() < row.top() || position.y() > row.bottom() ||
+      (cursor.atBlockEnd() && position.x() > row.right() + row.height())) {
+    return nullptr;
+  }
+  const auto found = std::find_if(m_camLines.cbegin(), m_camLines.cend(), [&cursor](const CamComparisonLine& line) {
+    return line.line == cursor.blockNumber();
+  });
+  return found == m_camLines.cend() ? nullptr : &*found;
+}
+
+void VersionHistoryDialog::selectCamLine(const CamComparisonLine& line) {
+  const bool selected = m_host.selectCam && m_host.selectCam(line.target);
+  qInfo().noquote() << QStringLiteral("Version History selects %1: %2")
+                           .arg(line.name, selected ? QStringLiteral("in the Browser")
+                                                    : QStringLiteral("not in the open design"));
+  if (!selected) {
+    QToolTip::showText(QCursor::pos(), tr("%1 is not in the open design.").arg(line.name), m_comparison);
+  }
+}
+
+bool VersionHistoryDialog::eventFilter(QObject* watched, QEvent* event) {
+  if (watched == m_comparison->viewport()) {
+    if (event->type() == QEvent::MouseMove) {
+      const auto* mouse = static_cast<QMouseEvent*>(event);
+      const bool over = mouse->buttons() == Qt::NoButton && camLineAt(mouse->position().toPoint()) != nullptr;
+      m_comparison->viewport()->setCursor(over ? Qt::PointingHandCursor : Qt::IBeamCursor);
+    } else if (event->type() == QEvent::MouseButtonRelease) {
+      // Not the end of a selection of the text.
+      const auto* mouse = static_cast<QMouseEvent*>(event);
+      const CamComparisonLine* line = mouse->button() == Qt::LeftButton && !m_comparison->textCursor().hasSelection()
+                                          ? camLineAt(mouse->position().toPoint())
+                                          : nullptr;
+      if (line != nullptr) {
+        selectCamLine(*line);
+      }
+    }
+  } else if (watched == m_comparison && event->type() == QEvent::KeyPress) {
+    const auto* key = static_cast<QKeyEvent*>(event);
+    if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
+      const int block = m_comparison->textCursor().blockNumber();
+      for (const CamComparisonLine& line : std::as_const(m_camLines)) {
+        if (line.line == block) {
+          selectCamLine(line);
+          return true;
+        }
+      }
+    }
+  }
+  return QDialog::eventFilter(watched, event);
 }
 
 void VersionHistoryDialog::compare() {
@@ -497,13 +616,15 @@ void VersionHistoryDialog::compare() {
   QString heading;
   QString text;
   QString with;
+  VersionComparisonAnswer compared;
   if (m_withOpen->isChecked()) {
     with = QStringLiteral("the open design");
     heading = m_modified ? tr("Changes from %1 to the open design (with its unsaved changes):").arg(version->labelWithId())
                          : tr("Changes from %1 to the open design:").arg(version->labelWithId());
     // The model's text for a person, in the interface language part by
     // part (mitcad#3148); an error of the application's stays its own.
-    text = m_host.compareWithOpen ? shownComparison(m_host.compareWithOpen(*version)) : QString();
+    compared = m_host.compareWithOpen ? m_host.compareWithOpen(*version) : VersionComparisonAnswer();
+    text = shownComparison(compared);
   } else {
     const FileVersion* older = before(*version);
     if (older == nullptr || older->deleted()) {
@@ -526,16 +647,18 @@ void VersionHistoryDialog::compare() {
       // For a person (mitcad#1741): names, no internal ids; `text` is the
       // agents'.
       const QJsonObject answer = parseObject(project->command(rustStr(compactJson(command))));
-      text = answer.value(QStringLiteral("plain_text")).toString(answer.value(QStringLiteral("text")).toString());
+      compared.text =
+          answer.value(QStringLiteral("plain_text")).toString(answer.value(QStringLiteral("text")).toString());
+      compared.cam = answer.value(QStringLiteral("cam")).toObject();
       // In the interface language, part by part (mitcad#3148).
-      text = shownComparison(text);
+      text = shownComparison(compared);
     } catch (const std::exception& e) {
       text = tr("Could not compare them: %1").arg(errorText(e));
     }
   }
-  showComparison(heading, text);
+  showComparison(heading, text, compared.cam);
   qInfo().noquote() << QStringLiteral("Version History compare %1 with %2: %3")
-                           .arg(version->label(), with, oneLine(heading + QLatin1Char('\n') + text));
+                           .arg(version->label(), with, logname::text(oneLine(heading + QLatin1Char('\n') + text)));
 }
 
 void VersionHistoryDialog::compareGeometry() {
@@ -554,11 +677,12 @@ void VersionHistoryDialog::compareGeometry() {
                : tr("Changes from %1 to %2, with the geometry:").arg(older->labelWithId(), version->labelWithId());
   qInfo().noquote() << QStringLiteral("Version History geometry %1 with %2: computing").arg(version->label(), with);
   std::optional<QString> text;
+  QJsonObject cam;
   try {
-    text = m_host.compareGeometry(older, *version);
-    if (text) {
+    if (const std::optional<VersionComparisonAnswer> compared = m_host.compareGeometry(older, *version)) {
       // In the interface language, part by part (mitcad#3148).
-      text = shownComparison(*text);
+      text = shownComparison(*compared);
+      cam = compared->cam;
     }
   } catch (const std::exception& e) {
     text = tr("Could not compare the geometry: %1").arg(errorText(e));
@@ -567,9 +691,9 @@ void VersionHistoryDialog::compareGeometry() {
     qInfo().noquote() << QStringLiteral("Version History geometry %1 with %2: cancelled").arg(version->label(), with);
     return;
   }
-  showComparison(heading, *text);
+  showComparison(heading, *text, cam);
   qInfo().noquote() << QStringLiteral("Version History geometry %1 with %2: %3")
-                           .arg(version->label(), with, oneLine(*text));
+                           .arg(version->label(), with, logname::text(oneLine(*text)));
 }
 
 const FileRelease* VersionHistoryDialog::releaseOf(const FileVersion& version) const {
@@ -635,7 +759,7 @@ void VersionHistoryDialog::readReleases() {
     const QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("releases")}, {QStringLiteral("path"), m_file}};
     showReleases(parseObject(project->command(rustStr(compactJson(command)))));
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Version History releases not read: %1").arg(errorText(e));
+    qWarning().noquote() << QStringLiteral("Version History releases not read: %1").arg(logname::text(errorText(e)));
   }
 }
 
@@ -681,7 +805,7 @@ void VersionHistoryDialog::markRelease() {
     }
     return;
   }
-  qInfo().noquote() << QStringLiteral("Version History marked: %1").arg(result.message);
+  qInfo().noquote() << QStringLiteral("Version History marked: %1").arg(logname::text(result.message));
   readReleases();
   // The version marked stays selected.
   for (std::size_t row = 0; row < m_versions.size(); ++row) {

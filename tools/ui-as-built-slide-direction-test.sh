@@ -183,7 +183,7 @@ slide() {
   ui_step "reverse"                        ui_click_logged "Panel As-Built Joint input slide_reverse"
   ui_expect_new "As-Built Joint: Reverse = on" "$name: reversed"
   ui_expect_new "$ARROW$reversed" "$name: Reverse turned the arrow over"
-  ui_expect_log "Preview As-Built Joint: ok" "$name: previewed the other way"
+  ui_expect_new "Preview As-Built Joint: ok" "$name: previewed the other way"
   ui_mark
   ui_step "OK (Enter)"                     ui_key Return
   ui_expect_new "Added as-built joint AsBuiltJoint1 (slider): " "$name: the slider added"
@@ -204,15 +204,18 @@ slide() {
   ui_step "edit"                           ui_menu_choose "Edit AsBuiltJoint1"
   ui_expect_new "Editing F8 with As-Built Joint" "$name: editing AsBuiltJoint1"
   ui_expect_new "As-Built Joint Slide Direction: 1 edge [edge " "$name: Slide Direction came from the joint"
-  ui_expect_log "Panel As-Built Joint input slide_reverse at" "$name: Reverse shows"
+  ui_expect_new "Panel As-Built Joint input slide_reverse at" "$name: Reverse shows"
   ui_expect_new "$ARROW$reversed" "$name: Reverse came from the joint (the arrow as it was)"
+  ui_sync
+  [[ $(grep -F "Panel As-Built Joint input slide_reverse at" "$UI_LOG" | tail -1) == *"(hidden)" ]] &&
+    ui_fail "$name: Reverse is hidden in the edited joint's panel"
   show_axis_row "$name"
   ui_mark
   ui_step "the Slide Direction input"      ui_click_logged "Panel As-Built Joint input slide_direction"
   ui_step "the rack's Axis1 in the browser" ui_click_logged "Browser Root/Rack:1/Construction/Axis1"
   ui_expect_new "As-Built Joint Slide Direction: 1 axis [axis F7 in O2]" "$name: Slide Direction on the rack's axis"
   ui_expect_new "${ARROW}-0.866,-0.500,0.000" "$name: the arrow along the axis, reversed"
-  ui_expect_log "Preview As-Built Joint: ok" "$name: previewed along the axis"
+  ui_expect_new "Preview As-Built Joint: ok" "$name: previewed along the axis"
   ui_mark
   ui_step "OK (Enter)"                     ui_key Return
   ui_expect_new "Edited F8" "$name: AsBuiltJoint1 edited"
@@ -229,5 +232,7 @@ slide() {
 
 ui_start_display
 slide "Floating" --chrome=floating
-slide "Docked" --chrome=docked
+if ui_layout_part docked; then
+  slide "Docked" --chrome=docked
+fi
 ui_finish "UI As-Built Joint Slide Direction"

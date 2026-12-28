@@ -285,39 +285,44 @@ ui_expect_new "Configuration panel: expanded, remembered" "expanded, remembered"
 wait_for "the heights of the start again" heights_are "$CH0" "$BH0"
 quit
 
-echo "--- 6. Docked: the Configuration dock above the browser's; hidden without options"
-ui_start_app --open "$FILE" --no-native-dialogs
-UI_MARK=0
-ui_expect_log "Opened $FILE" "the design with options opened"
-ui_expect_log "Configuration panel: shown" "the dock shows with the options"
-ui_expect_log "Configuration bar SizeX at " "the bar's choosers are placed"
-ui_mark
-ui_step "a tall window"                  xdotool windowsize "$UI_WINDOW" 1400 960
-ui_expect_new "Window layout: " "the window logged its docks"
-ui_wait_idle
-ui_sync
-docked_order() {
-  local cx cy cw ch bx by bw bh
-  read -r cx cy cw ch <<< "$(dock_rect configurationDock)"
-  read -r bx by bw bh <<< "$(dock_rect browserDock)"
-  [ -n "$cx" ] && [ -n "$bx" ] && [ "$cx" = "$bx" ] && [ $((cy + ch)) -le "$by" ] &&
-    choosers_in "$(dock_rect configurationDock)" &&
-    ! inside "$(logged_place "Configuration bar SizeX")" "$(dock_rect browserDock)"
-}
-for _ in $(seq 1 50); do
-  docked_order && break
-  sleep 0.2
-done
-docked_order || ui_fail "the Configuration dock is not above the browser's with the bar in it ($(grep "^Window layout:" "$UI_LOG" | tail -1))"
-echo "ok   the Configuration dock is above the browser's, the bar in it"
-ui_mark
-ui_step "open (Ctrl+O)"                  ui_key ctrl+o
-ui_type_path "Open" "$PLAIN"
-ui_focus_main
-ui_expect_new "Opened $PLAIN" "the design without options opened" 20
-ui_expect_new "Configuration panel: hidden" "the dock is hidden without options"
-ui_expect_new "Configuration bar: none" "the bar has nothing to show"
-quit
+# The window's default layout is Floating (mitcad#5991): the Docked part
+# chooses its layout and runs in the test's Docked run.
+if ui_layout_part docked; then
+  echo "--- 6. Docked: the Configuration dock above the browser's; hidden without options"
+  ui_start_app --chrome=docked --open "$FILE" --no-native-dialogs
+  UI_MARK=0
+  ui_expect_log "Opened $FILE" "the design with options opened"
+  ui_expect_log "Configuration panel: shown" "the dock shows with the options"
+  ui_expect_log "Configuration bar SizeX at " "the bar's choosers are placed"
+  ui_mark
+  ui_step "a tall window"                  xdotool windowsize "$UI_WINDOW" 1400 960
+  ui_expect_new "Window layout: " "the window logged its docks"
+  ui_wait_idle
+  ui_sync
+  docked_order() {
+    local cx cy cw ch bx by bw bh
+    read -r cx cy cw ch <<< "$(dock_rect configurationDock)"
+    read -r bx by bw bh <<< "$(dock_rect browserDock)"
+    [ -n "$cx" ] && [ -n "$bx" ] && [ "$cx" = "$bx" ] && [ $((cy + ch)) -le "$by" ] &&
+      choosers_in "$(dock_rect configurationDock)" &&
+      ! inside "$(logged_place "Configuration bar SizeX")" "$(dock_rect browserDock)"
+  }
+  for _ in $(seq 1 50); do
+    docked_order && break
+    sleep 0.2
+  done
+  docked_order ||
+    ui_fail "the Configuration dock is not above the browser's with the bar in it ($(grep "^Window layout:" "$UI_LOG" | tail -1))"
+  echo "ok   the Configuration dock is above the browser's, the bar in it"
+  ui_mark
+  ui_step "open (Ctrl+O)"                  ui_key ctrl+o
+  ui_type_path "Open" "$PLAIN"
+  ui_focus_main
+  ui_expect_new "Opened $PLAIN" "the design without options opened" 20
+  ui_expect_new "Configuration panel: hidden" "the dock is hidden without options"
+  ui_expect_new "Configuration bar: none" "the bar has nothing to show"
+  quit
+fi
 
 echo "--- 7. The Projects card above them: its boundary dragged past the rows moves nothing (mitcad#1152)"
 # The Projects panel shown, as for a user who turned it on, with an empty

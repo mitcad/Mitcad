@@ -60,5 +60,7 @@ redo_run() {
 }
 
 redo_run "Floating" --chrome=floating
-redo_run "Docked" --chrome=docked
+if ui_layout_part docked; then
+  redo_run "Docked" --chrome=docked
+fi
 ui_finish 'UI sketch Cancel Redo'

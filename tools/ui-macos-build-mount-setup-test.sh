@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/BuildMountCommand.cpp app/commands/BuildCommands.cpp app/build/BuildModel.cpp
+# check-all sources: app/build/MainWindowMountView.cpp app/view/PickFaceView.cpp app/view/PickFaceView.hpp
+# check-all sources: app/view/PickFaceGlide.cpp app/framework/CommandSession.cpp app/framework/TestDriverViewCamera.cpp
 # check-all sources: app/MainWindow.cpp app/framework/TestDriver.cpp core/model-build core/model-api/src/build.rs tools/cli
 # check-all sources: tools/ui-scripts/build-mount-setup.mitcad-ui tools/ui-scripts/build-mount-setup.json
 # Mount Component of a component without its mount setup (mitcad#4533) on
@@ -11,7 +13,9 @@
 # four holes and no mount setup beside it: the face pick picks its four
 # holes, the side pick previews them before the setup is made, Mount sets
 # the plate up and mounts it with its frames hidden and closes the panel,
-# one undo takes it back.
+# one undo takes it back. The view goes to the plate's largest face for the
+# mount face, and back after the pick, after Esc and after the user's own
+# orbit (mitcad#7326).
 # Usage: tools/ui-macos-build-mount-setup-test.sh <app> <mitcad-cli> [output directory]
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -45,6 +49,8 @@ setup "$1" "$2" > "$UI_OUT/setup.log" 2>&1 || {
 MITCAD_TEST_STEP_MS=70 MITCAD_TEST_INPUT=$here/ui-scripts/build-mount-setup.mitcad-ui \
   ui_run_app build-mount-setup --ui=qt --no-recovery --no-mcp --open "$files/build-mount-setup.mitcad"
 ui_expect_log 'needs its mount setup' 'a plate without its mount setup asks for its setup picks'
+ui_expect_log 'the view for the mount face: 45\.0 degrees to its face' 'the view goes to the plate for its mount face'
+ui_expect_log 'the view goes back to where it was' 'the view goes back after the face'
 ui_expect_log 'mount face picked, 4 hole\(s\) of its most common size' 'the face pick picks its four holes'
 ui_expect_log 'drill M5, drill M5, drill M5, drill M5' 'the preview lists four drilled M5 holes before the setup'
 ui_expect_log 'mounted, 4 hole\(s\), 0 hardware' 'the plate set up and mounted with its four holes'

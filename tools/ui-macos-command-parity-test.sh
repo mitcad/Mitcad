@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/FilletCommands.cpp app/commands/SweepCommands.cpp app/commands/InspectCommands.cpp
 # check-all sources: app/framework/CommandPanel app/platform/macos/NativeForms app/platform/macos/NativeMacWindow app/framework/TestDriver
-# Recent declarative command additions in Qt and AppKit, light and dark:
+# Recent declarative command additions in Qt (light) and AppKit (light and dark):
 # All Edges, Sweep Distance 1/2, and Section Axis/Angle/miss warnings.
 # Synthetic fixtures, actual input, previews, committed geometry and undo.
 # Usage: tools/ui-macos-command-parity-test.sh <app> <cli> <output> [qt|native|both]
@@ -73,7 +73,10 @@ header() {
 }
 
 for frontend in $frontends; do
-  for scheme in light dark; do
+  # Nothing in the Qt steps looks at the theme: qt runs light, native both.
+  schemes=light
+  [ "$frontend" = qt ] || schemes='light dark'
+  for scheme in $schemes; do
     # All Edges switches body/edge inputs in both dress-up commands. The
     # fillet is committed and undone; the chamfer preview is cancelled.
     script=$UI_OUT/all-edges-$frontend-$scheme.mitcad-ui
@@ -256,4 +259,4 @@ for frontend in $frontends; do
     done
   done
 done
-echo 'PASS: recent declarative command controls agree in Qt and AppKit, light and dark'
+echo "PASS: recent declarative command controls ($frontends)"

@@ -166,7 +166,7 @@ curve's range (a circle's p-curve that is a circle, reversed as the circle
 is) is no longer made a B-spline, whose other parametrization put its
 points off the circle's at equal parameters and raised the edge's
 tolerance to 1.5e-4 (OCCT's bugs/modalg_7 bug28828_16, a throat chamfer,
-allows 1e-4; now 8.7e-5) (`test_fillet_occt_cases.cpp`).
+allows 1e-4; now 8.7e-5).
 
 ## 0740 to 0742: a bore's wall in three faces, a recess's rim, a thread's root
 
@@ -339,7 +339,7 @@ the post: within 7e-5), not at any vertex within the angular tolerance
 (mitcad#1883): two cylinders of one radius whose axes miss each other by
 1e-3 cross at 0.008 rad where their intersection curves come nearest
 (OCCT's blend/bfuseblend B7), and the rounding of those curves, stopped
-there, failed; it walks through such a vertex as before (`test_fillet_occt_cases.cpp`).
+there, failed; it walks through such a vertex as before (`geometry.draw_occt`).
 
 ### 0772-chfi3d-stripes-joined-across-a-corner-of-the-solid
 
@@ -434,7 +434,8 @@ Each of these tests fails without its patch.
   `geometry/tests/test_sweeps.cpp` (valid, its vertices within 1e-3, the
   volume added and each face's gain against the section the ball fills).
 - 0750: mitcad#343 and the thread whose crest is rounded on both edges
-  between end planes in `geometry/tests/test_fillet_thread_crests.cpp`
+  between end planes in
+  `geometry/tests/port/p0750-thread-crest-rounded-on-both-edges.cpp`
   (valid, the crest consumed, and a turn of thread more taking away the
   section's volume swept round the axis at its centroid).
 - 0770 and 0771: mitcad#343 and the block on a post as wide as the block in

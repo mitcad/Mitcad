@@ -1,6 +1,6 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
-  {"comment": "mitcad#5720 (MitCad Cloud report #2198): the reporter's design (mitcad-reported/cloud-2198/), opened; twice a day (mitcad#6052: the bundle checks weld it as reported, weld_branch_reported.json): the weld found on the joint, each edge picked alone, both, cosmetic and rebuilt. The main pipe Body1 (F6.b0, 70 round outside, 66 inside, along x), the branch Body4 (F12.b0, 53 round outside, 50 inside), its axis through (20, 0, 0) at 30 degrees to the main pipe's, extruded down to the main pipe's outer face (Extrude4) and its bore cut through the main pipe's wall (Extrusion3); the flange Body3 (F9.b0) left out. The branch's outer seam on the main pipe closes round it, 534.904962 mm long in two edges split where it crosses the main pipe's top line (at x = 35.244 and x = 247.244); there the faces meet at 150 and 30 degrees, at its sides at up to 153.9 degrees. A toe a leg along a tangent lies up to 0.064 mm off the main pipe, which refused the weld before."},
+  {"comment": "mitcad#5720 (MitCad Cloud report #2198): the reporter's design (mitcad-reported/cloud-2198/), opened; twice a day (mitcad#6052): the weld found on the joint, each edge picked alone, both, cosmetic and solid again. The main pipe Body1 (F6.b0, 70 round outside, 66 inside, along x), the branch Body4 (F12.b0, 53 round outside, 50 inside), its axis through (20, 0, 0) at 30 degrees to the main pipe's, extruded down to the main pipe's outer face (Extrude4) and its bore cut through the main pipe's wall (Extrusion3); the flange Body3 (F9.b0) left out. The branch's outer seam on the main pipe closes round it, 534.904962 mm long in two edges split where it crosses the main pipe's top line (at x = 35.244 and x = 247.244); there the faces meet at 150 and 30 degrees, at its sides at up to 153.9 degrees. A toe a leg along a tangent lies up to 0.064 mm off the main pipe, which refused the weld before."},
   {"expect": {"bodies": 3}},
   {"expect": {"body": "F6.b0", "keep": "main"}},
   {"expect": {"body": "F12.b0", "keep": "branch"}},
@@ -58,10 +58,9 @@
   {"expect": {"query": {"query": "welds"}, "tolerance": 0.01, "result": {"welds": [{"name": "Weld1", "bead": "cosmetic",
     "all_around": true, "length": 534.904962, "volume": 1699.27}]}}},
 
-  {"comment": "Solid again and rebuilt: the same bead."},
+  {"comment": "Solid again: the same bead."},
   {"cmd": "edit_feature", "uid": "F13", "def": {"type": "weld", "kind": "fillet", "body": "F12.b0", "other": "F6.b0", "size": 3,
     "edges": ["E{F12:end(r{c5})|F12:side(c5)}#0", "E{F12:end(r{c5})|F12:side(c5)}#1"], "side": "arrow", "bead": "solid"}},
-  {"cmd": "recompute", "all": true},
   {"expect": {"feature": "Weld1", "status": "ok"}},
   {"expect": {"body": "F13.b0", "volume_kept": "bead", "tolerance": 1e-6}}
 ]

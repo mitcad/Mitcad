@@ -34,7 +34,6 @@ expect-never '^Library browser versions of the Community library example-bolts: 
 expect-never '^Cloud sign-in: shown$'
 expect-never '^Library browser: getting '
 expect-never '^Inserted component'
-screenshot-dialog ${MITCAD_TEST_WORK}/link-bolt.png
 mark
 key Escape
 focus-main

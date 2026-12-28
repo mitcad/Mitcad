@@ -116,6 +116,7 @@ mod tests {
             bend: None,
             crossing: None,
             along: None,
+            leg: None,
         }
     }
 

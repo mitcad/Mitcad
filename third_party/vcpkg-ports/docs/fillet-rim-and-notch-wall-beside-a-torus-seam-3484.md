@@ -29,8 +29,8 @@ to 2r halfway, [3304's third round](fillet-rim-beside-a-seam-3304.md#third-round
 are still inside-out solids. MitCad gives a variable set's radii as a law
 of its own along the chain (`add_variable` in `geometry/src/dressup.cpp`,
 through patch 0920's law of the callers), not as DRAW's points, and builds
-one closed body (`cli.fillet_variable_rim_beside_seam`, the volumes of the
-run on dev). Which difference of the two laws keeps the DRAW construction
+one closed body (seen in a run on dev). Which difference of the two laws
+keeps the DRAW construction
 inside out was not traced: no MitCad item shows it.
 
 ## The notch wall's edge on a torus
@@ -135,12 +135,6 @@ the seam, not the end corner.)
   wall's edge; both rims and the wall's edge) and 2e-5 clear of it (both
   rims and the wall's edge), one valid solid each, the volume within 2e-4
   of the notch turned 0.3 rad away.
-- `cli.fillet_rim_and_notch_wall_beside_torus_seam`: the stress corpus'
-  three items (S3849, S4684, S5356) with MitCad's commands, ok, about 61.17
-  taken from each body (the lab's volume, within 1e-4 of the body).
-- `cli.fillet_variable_rim_beside_seam`: the variable-radius cylinders and
-  spheres (S5325, S6123, S7471, S9250, S5918, S2842) with MitCad's
-  commands, ok, with the volumes of the run on dev 40103d819d.
 - OCCT lab case `3484-rim-and-notch-wall-rounded-beside-a-torus-seam`; the
   case `3304-seam-items-left-after-the-rim-fix` changes with it (its torus
   row with the wall's edge valid, 61.1716). The before/after proof is in

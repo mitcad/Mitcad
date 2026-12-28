@@ -115,7 +115,7 @@ ShapePtr plate_with_neck() {
   return joined.pieces.size() == 1 ? joined.pieces.front().shape : nullptr;
 }
 
-void test_built_or_refused_in_words() {
+void test_built_with_the_neck_left_solid() {
   const ShapePtr body = plate_with_neck();
   CHECK(body != nullptr);
   if (!body) {
@@ -157,7 +157,7 @@ void test_built_or_refused_in_words() {
 } // namespace test
 
 MITCAD_BUNDLED_TEST(shell_neck_thinner_than_the_wall) {
-  test::guarded("test_built_or_refused_in_words", test::test_built_or_refused_in_words);
+  test::guarded("test_built_with_the_neck_left_solid", test::test_built_with_the_neck_left_solid);
   if (test::failures == 0) {
     std::puts("test_shell_neck_thinner_than_the_wall: all checks passed");
   }

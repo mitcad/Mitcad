@@ -33,7 +33,6 @@ expect-model-bodies 0 0
 sleep 1500
 expect-document-windows 1
 expect-no-log '^Document windows closed'
-screenshot '${MITCAD_TEST_WORK}/last-design-closed.png'
 
 # 2. Open from the Start page: the design again, in the same window.
 mark

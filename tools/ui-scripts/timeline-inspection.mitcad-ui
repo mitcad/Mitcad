@@ -3,6 +3,20 @@
 wait-idle 30
 window-resize 1280 900
 expect-viewport
+# The orientation cube out of the view's pictures (mitcad#5991): it keeps
+# to the corner the cards leave free, so it moves aside when a selection
+# brings up the Command card, and the pictures would differ by it, not by
+# the highlight they compare.
+command tools.preferences.view3d
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property preferencesOrientationCube checked true
+button '^Show the orientation cube$' preferencesOrientationCube
+expect-widget-property preferencesOrientationCube checked false
+key Return
+wait-log '^Preferences: orientation cube hidden$'
+focus-main
+wait-log '^Orientation cube hidden$'
+wait-idle
 command view.fit
 expect-ever 'Timeline Inner at '
 expect-selection 0 0
@@ -14,7 +28,6 @@ expect-log '^Timeline hover highlighted: F1 6$'
 expect-timeline-tooltip '(?s)Box: Inner.*Component: Root.*Length: 10.*Width: 10.*Height: 10'
 expect-selection 0 0
 expect-view-image '${MITCAD_TEST_SHOTS}/baseline.png' changed
-screenshot '${MITCAD_TEST_SHOTS}/hidden-hover.png'
 timeline-leave
 expect-timeline-hover none
 expect-log '^Timeline hover highlighted: none$'
@@ -25,7 +38,6 @@ timeline-leave
 expect-selection 1 0
 expect-selection-info '(?s)\A(?!.*F1)(?!.*O1).*Selected: Inner.*Box: Inner.*Component: Root.*Length: 10.*Width: 10.*Height: 10'
 expect-view-image '${MITCAD_TEST_SHOTS}/baseline.png' changed
-screenshot '${MITCAD_TEST_SHOTS}/hidden-selected.png'
 key Escape
 expect-selection 0 0
 expect-view-image '${MITCAD_TEST_SHOTS}/baseline.png' same
@@ -49,7 +61,6 @@ wait-log '^Notice hover highlighted: timeline: .*face F3:side1.*[(][1-9][0-9]* d
 expect-timeline-tooltip '(?s)Fillet: Failed round.*No geometry to show'
 expect-view-image '${MITCAD_TEST_SHOTS}/baseline.png' changed
 expect-no-log '^Timeline hover highlighted: .*F4'
-screenshot '${MITCAD_TEST_SHOTS}/failed-places.png'
 mark
 timeline-leave
 expect-timeline-hover none
@@ -82,7 +93,6 @@ expect-selection 1 0
 expect-log '^Feature inputs highlighted: Fillet1 edges 4$'
 expect-selection-info '(?s)Fillet: Fillet1.*4 edges; Radius: 2 mm'
 expect-view-image '${MITCAD_TEST_SHOTS}/baseline.png' changed
-screenshot '${MITCAD_TEST_SHOTS}/fillet-edges.png'
 key Escape
 expect-selection 0 0
 expect-log '^Feature inputs highlighted: none$'

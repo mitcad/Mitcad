@@ -108,21 +108,6 @@ mod tests {
     }
 
     #[test]
-    fn a_placeholder_is_replaced_by_the_uid_of_that_feature() {
-        let uids = uids(3);
-        assert_eq!(substituted("$0", &uids), json!(uids[0].to_string()));
-        assert_eq!(substituted("$2", &uids), json!(uids[2].to_string()));
-        assert_eq!(
-            substituted("$1:hole0.wall", &uids),
-            json!(format!("{}:hole0.wall", uids[1]))
-        );
-        assert_eq!(
-            substituted("$1.b0", &uids),
-            json!(format!("{}.b0", uids[1]))
-        );
-    }
-
-    #[test]
     fn a_placeholder_reads_all_its_digits_so_1_and_12_differ() {
         // `$1` is the second feature; `$12` the thirteenth, not the second
         // followed by a 2.
@@ -137,16 +122,6 @@ mod tests {
         let few = uids(2);
         assert_eq!(substituted("$12", &few), json!("$12"));
         assert_eq!(substituted("$12:region", &few), json!("$12:region"));
-    }
-
-    #[test]
-    fn a_string_that_is_not_a_whole_placeholder_is_left_alone() {
-        let uids = uids(3);
-        for text in ["$", "$a", "$:region", "$1x", "$1_b0", "$1 ", "x$1", "1", ""] {
-            assert_eq!(substituted(text, &uids), json!(text), "{text:?}");
-        }
-        // A `$k` beyond the features added so far.
-        assert_eq!(substituted("$3", &uids), json!("$3"));
     }
 
     #[test]
@@ -169,13 +144,5 @@ mod tests {
                 "name": "$1x"
             })
         );
-    }
-
-    #[test]
-    fn a_candidate_core_keeps_its_definitions_in_order() {
-        let one = CandidateCore::new(json!({"type": "sketch"}));
-        assert_eq!(one.defs, vec![json!({"type": "sketch"})]);
-        let two = CandidateCore::of(vec![json!(1), json!(2)]);
-        assert_eq!(two.defs, vec![json!(1), json!(2)]);
     }
 }

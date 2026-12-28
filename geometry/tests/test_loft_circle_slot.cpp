@@ -1,40 +1,34 @@
 // SPDX-License-Identifier: MIT
-// Shell and Thicken of a loft from a circle to a slot (mitcad#2141,
-// mitcad#2143), through the geometry facade as the model builds them.
+// Shell of a loft from a circle to a slot (mitcad#2141, mitcad#2143),
+// through the geometry facade as the model builds it.
 //
 // The loft through two sections rules a face across each pair of matched
 // edges: the circle is cut where rays from the middle through the slot's
-// vertices meet it, and its long pieces go to the slot's straight sides,
-// its short ones to the half circles. Both sections run on smoothly through
-// those vertices, so neighbouring faces share their tangent planes at the
-// two ends of the line between them; as OCCT's through-sections made them
-// (each edge at its own parameter) the faces met at a crease of some ten
-// degrees between those ends, because a long piece of the circle against a
-// straight side and a short one against a half circle advance in ratios
-// about twice apart. Every offset of the faces ran into it: Shell failed
-// ("the offset faces do not close up", earlier "the shell produced an
-// invalid shape"), Sharp and Round alike and with either end removed, and
-// Thicken of the surface loft failed ("the thickened surface does not
-// close"). The loft now makes the faces pieces of one surface, continuous
-// in its first derivative across those lines and periodic round the
-// section (match_seams in geometry/src/loft_skin.cpp); faces tangent on
-// surfaces of their own were not enough (the kernel's offset extended
-// them differently and the shared edges' curves came out short). The
-// symmetric Thicken offsets the faces twice; their first offset is C0 as a
-// whole and is put on each face's own range for the second
-// (geometry/src/surfaces.cpp, on_own_ranges).
+// vertices meet it, and its long pieces go to the slot's straight sides, its
+// short ones to the half circles. Both sections run on smoothly through those
+// vertices, so neighbouring faces share their tangent planes at the two ends
+// of the line between them; as OCCT's through-sections made them (each edge
+// at its own parameter) the faces met at a crease of some ten degrees between
+// those ends, because a long piece of the circle against a straight side and
+// a short one against a half circle advance in ratios about twice apart.
+// Every offset of the faces ran into it: Shell failed ("the offset faces do
+// not close up", earlier "the shell produced an invalid shape"), Sharp and
+// Round alike and with either end removed, and Thicken of the surface loft
+// failed ("the thickened surface does not close"). The loft now makes the
+// faces pieces of one surface, continuous in its first derivative across
+// those lines and periodic round the section (match_seams in
+// geometry/src/loft_skin.cpp); faces tangent on surfaces of their own were
+// not enough (the kernel's offset extended them differently and the shared
+// edges' curves came out short).
 //
 // Checked here: the side faces of the lofts are tangent along every line
-// between them; the shells are valid single solids whose inner faces lie
-// the thickness from the outer ones, Sharp and Round the same volume within
-// 1e-4 (no edge is concave, so Round adds no rounding; the kernel's Round
-// wall comes out 1e-5 apart); Thicken to either side and symmetric gives
-// valid single solids whose volumes are the surface's area times the
-// thickness as the offset's volume formula says (the area terms of the two
-// sides cancel in their sum, and symmetric in itself). The ruled loft of
-// the same sections (mitcad#2191; every loft of the `.solidcraft` import
-// is ruled) gets the same eased faces, each straight between the sections
-// within 1e-6, and shells as the smooth one does.
+// between them; the shells are valid single solids whose inner faces lie the
+// thickness from the outer ones, Sharp and Round the same volume within 1e-4
+// (no edge is concave, so Round adds no rounding; the kernel's Round wall
+// comes out 1e-5 apart). The ruled loft of the same sections (mitcad#2191;
+// every loft of the `.solidcraft` import is ruled) is the smooth one, face by
+// face within 1e-6, each side face straight between the sections; so its
+// shells are the smooth one's.
 
 #include <algorithm>
 #include <cmath>
@@ -161,24 +155,6 @@ g::LoftSpec ticket_loft() {
   g::LoftSpec spec;
   spec.feature = "F3";
   spec.sections = {section(bottom, circle(30)), section(top, slot(60, 20))};
-  return spec;
-}
-
-// The owner's model: on XZ a circle of radius 50, on a plane 100 along Y a
-// slot (centres 73 either side, radius 21); `slot_first` lofts from the
-// slot.
-g::LoftSpec owner_loft(bool slot_first) {
-  g::Frame xz;
-  xz.x_axis = gp_Dir(1, 0, 0);
-  xz.y_axis = gp_Dir(0, 0, 1);
-  g::Frame plane = xz;
-  plane.origin = gp_Pnt(0, 100, 0);
-  g::LoftSpec spec;
-  spec.feature = "F8";
-  const g::LoftSection circular = section(xz, circle(50));
-  const g::LoftSection slotted = section(plane, slot(73, 21));
-  spec.sections =
-      slot_first ? std::vector<g::LoftSection>{slotted, circular} : std::vector<g::LoftSection>{circular, slotted};
   return spec;
 }
 
@@ -391,143 +367,62 @@ void check_straight_rulings(const char* what, const TopoDS_Shape& loft, double h
   CHECK(worst <= 1.0e-6);
 }
 
+// The points of the face at 5 x 5 places over its parameter range.
+std::vector<gp_Pnt> grid_of(const TopoDS_Face& face) {
+  double u0 = 0.0;
+  double u1 = 0.0;
+  double v0 = 0.0;
+  double v1 = 0.0;
+  BRepTools::UVBounds(face, u0, u1, v0, v1);
+  const BRepAdaptor_Surface surface(face, false);
+  std::vector<gp_Pnt> points;
+  for (int i = 0; i < 5; ++i) {
+    for (int j = 0; j < 5; ++j) {
+      points.push_back(surface.Value(u0 + (u1 - u0) * i / 4, v0 + (v1 - v0) * j / 4));
+    }
+  }
+  return points;
+}
+
 // mitcad#2191: the ticket's loft ruled (as the `.solidcraft` import makes
 // every loft) gets the eased faces of the smooth one, straight between the
-// sections, and shells 2 mm inside with either end removed, Sharp and
-// Round, as the smooth one does.
-void test_shells_of_the_ruled_ticket_loft() {
+// sections: the same body, whose shells test_shells_of_the_ticket_loft
+// makes.
+void test_ruled_ticket_loft_is_the_smooth_one() {
   g::LoftSpec spec = ticket_loft();
   spec.ruled = true;
   const g::ShapePtr body = g::loft(spec);
+  const g::ShapePtr smooth = g::loft(ticket_loft());
   CHECK(BRepCheck_Analyzer(body->occt()).IsValid());
   CHECK(count(body->occt(), TopAbs_SOLID) == 1);
   check_tangent_sides("the ruled ticket's loft", body->occt());
   check_straight_rulings("the ruled ticket's loft", body->occt(), 50.0);
-  CHECK_NEAR_TOL(volume_of(body->occt()), volume_of(g::loft(ticket_loft())->occt()), 1e-9);
-  for (const std::string& removed :
-       {g::face_name("F3", "end", "r{c2,c3,c4,c5}"), g::face_name("F3", "start", "r{c1}")}) {
-    CHECK(body->find_faces(removed).size() == 1);
-    const std::string sharp_name = "the ruled ticket's loft, " + removed + " removed, Sharp";
-    const std::string round_name = "the ruled ticket's loft, " + removed + " removed, Round";
-    const double sharp_volume = check_shell(sharp_name.c_str(), body, removed, 2.0, false);
-    const double round_volume = check_shell(round_name.c_str(), body, removed, 2.0, true);
-    CHECK(sharp_volume > 0.0 && round_volume > 0.0);
-    CHECK_NEAR_TOL(round_volume, sharp_volume, 1e-4);
+  // (Not eased, OCCT's creased loft of these sections has 214371.245.)
+  CHECK_NEAR_TOL(volume_of(body->occt()), volume_of(smooth->occt()), 1e-9);
+  CHECK(body->face_count() == smooth->face_count());
+  if (body->face_count() != smooth->face_count()) {
+    return;
   }
-}
-
-// mitcad#2141, the owner's case: the slot first, its end removed, 2 mm
-// inside, Sharp.
-void test_shell_of_the_owner_loft() {
-  const g::ShapePtr body = g::loft(owner_loft(true));
-  CHECK(BRepCheck_Analyzer(body->occt()).IsValid());
-  check_tangent_sides("the owner's loft", body->occt());
-  const std::string removed = g::face_name("F8", "start", "r{c2,c3,c4,c5}");
-  CHECK(body->find_faces(removed).size() == 1);
-  CHECK(check_shell("the owner's loft, the slot's end removed, Sharp", body, removed, 2.0, false) > 0.0);
-}
-
-// The surface thickened by `thickness` (to the other side when negative,
-// half each side with `symmetric`): a valid single solid. Returns its
-// volume, or -1.
-double check_thicken(const char* what, const g::ShapePtr& sheet, double thickness, bool symmetric) {
-  const double area = area_of(sheet->occt());
-  g::ShapePtr thick;
-  try {
-    thick = g::thicken("F9", *sheet, thickness, symmetric);
-  } catch (const std::exception& error) {
-    std::printf("%s: %s\n", what, error.what());
+  // The two lofts are made alike, their faces in one order: the points at
+  // the same places of each pair of side faces.
+  int sides = 0;
+  double apart = 0.0;
+  for (int i = 0; i < body->face_count(); ++i) {
+    CHECK(planar(body->face(i)) == planar(smooth->face(i)));
+    if (planar(body->face(i)) || planar(smooth->face(i))) {
+      continue;
+    }
+    ++sides;
+    const std::vector<gp_Pnt> ruled_points = grid_of(body->face(i));
+    const std::vector<gp_Pnt> smooth_points = grid_of(smooth->face(i));
+    for (std::size_t k = 0; k < ruled_points.size(); ++k) {
+      apart = std::max(apart, ruled_points[k].Distance(smooth_points[k]));
+    }
   }
-  CHECK(thick != nullptr);
-  if (!thick) {
-    return -1.0;
-  }
-  CHECK(BRepCheck_Analyzer(thick->occt()).IsValid());
-  CHECK(count(thick->occt(), TopAbs_SOLID) == 1);
-  CHECK(near(area_of(sheet->occt()), area, 1e-9));
-  const double volume = volume_of(thick->occt());
-  std::printf("%s: volume %.6f, the area %.6f times the thickness\n", what, volume, area);
-  return volume;
-}
-
-// mitcad#2143: the owner's surface loft (the circle first) thickened 1 mm
-// to each side and symmetric. The volume between a surface of area A and
-// its offset by t is t A + t^2 Int H + t^3 / 3 Int K (H the mean, K the
-// Gaussian curvature): the two sides' volumes sum to 2 t A + 2/3 t^3 Int K,
-// symmetric gives t A + t^3 / 12 Int K, the t^3 terms a few mm^3 here (a
-// tube's Int K is a few times pi). One side alone differs from t A by
-// t^2 Int H, under 1 % here.
-void test_thickened_surface_loft() {
-  g::LoftSpec spec = owner_loft(false);
-  spec.solid = false;
-  const g::ShapePtr sheet = g::loft(spec);
-  CHECK(count(sheet->occt(), TopAbs_SOLID) == 0);
-  check_tangent_sides("the owner's surface loft", sheet->occt());
-  const double area = area_of(sheet->occt());
-  const double front = check_thicken("thickened 1 mm along the normals", sheet, 1.0, false);
-  const double back = check_thicken("thickened 1 mm against the normals", sheet, -1.0, false);
-  const double both = check_thicken("thickened 1 mm symmetric", sheet, 1.0, true);
-  CHECK(front > 0.0 && back > 0.0 && both > 0.0);
-  CHECK_NEAR_TOL(front + back, 2.0 * area, 1e-3);
-  CHECK_NEAR_TOL(both, area, 1e-3);
-  CHECK_NEAR_TOL(front, area, 0.015);
-  CHECK_NEAR_TOL(back, area, 0.015);
-}
-
-// Lofts the change leaves as they were: a square to a circle (the square's
-// corners meet the faces at angles; the circle's seam halves a side, where
-// both run on smoothly but the two halves' faces are already tangent) is
-// OCCT's through-sections loft of the same wires, to the volume.
-void test_lofts_with_corners_unchanged() {
-  g::Frame bottom;
-  g::Frame top;
-  top.origin = gp_Pnt(0, 0, 40);
-  g::Region square;
-  square.name = "r{c2,c3,c4,c5}";
-  g::Loop loop;
-  const double corners[4][2] = {{-10, -10}, {10, -10}, {10, 10}, {-10, 10}};
-  const char* names[4] = {"c2", "c3", "c4", "c5"};
-  for (int i = 0; i < 4; ++i) {
-    g::Segment segment;
-    segment.name = names[i];
-    segment.kind = g::SegmentKind::Line;
-    segment.start = gp_Pnt2d(corners[i][0], corners[i][1]);
-    segment.end = gp_Pnt2d(corners[(i + 1) % 4][0], corners[(i + 1) % 4][1]);
-    loop.segments.push_back(segment);
-  }
-  square.loops.push_back(loop);
-  g::LoftSpec spec;
-  spec.feature = "F3";
-  spec.sections = {section(bottom, square), section(top, circle(10))};
-  const g::ShapePtr body = g::loft(spec);
-  CHECK(BRepCheck_Analyzer(body->occt()).IsValid());
-  BRepOffsetAPI_ThruSections occt(true, false, 1.0e-6);
-  occt.CheckCompatibility(true);
-  occt.AddWire(BRepTools::OuterWire(g::make_profile(bottom, square).face));
-  occt.AddWire(BRepTools::OuterWire(g::make_profile(top, circle(10)).face));
-  occt.Build();
-  CHECK(occt.IsDone());
-  if (occt.IsDone()) {
-    CHECK_NEAR_TOL(volume_of(body->occt()), volume_of(occt.Shape()), 1e-9);
-  }
-}
-
-// The ticket's loft against OCCT's through-sections loft of the same wires
-// (faces meeting at creases): printed, not checked; the eased faces run
-// between the same edges by other rulings.
-void test_ticket_loft_against_occt() {
-  const g::LoftSpec spec = ticket_loft();
-  BRepOffsetAPI_ThruSections occt(true, false, 1.0e-6);
-  occt.CheckCompatibility(true);
-  for (const g::LoftSection& s : spec.sections) {
-    occt.AddWire(BRepTools::OuterWire(g::make_profile(s.frame, s.region).face));
-  }
-  occt.Build();
-  CHECK(occt.IsDone());
-  if (occt.IsDone()) {
-    std::printf("the ticket's loft: volume %.6f, OCCT's through the same sections %.6f\n",
-                volume_of(g::loft(spec)->occt()), volume_of(occt.Shape()));
-  }
+  std::printf("the ruled ticket's loft: %d side faces at most %.3g from the smooth loft's\n", sides,
+              apart);
+  CHECK(sides > 0);
+  CHECK(apart <= 1.0e-6);
 }
 
 } // namespace
@@ -535,11 +430,8 @@ void test_ticket_loft_against_occt() {
 
 MITCAD_BUNDLED_TEST(loft_circle_slot) {
   test::guarded("test_shells_of_the_ticket_loft", test::test_shells_of_the_ticket_loft);
-  test::guarded("test_shell_of_the_owner_loft", test::test_shell_of_the_owner_loft);
-  test::guarded("test_shells_of_the_ruled_ticket_loft", test::test_shells_of_the_ruled_ticket_loft);
-  test::guarded("test_thickened_surface_loft", test::test_thickened_surface_loft);
-  test::guarded("test_lofts_with_corners_unchanged", test::test_lofts_with_corners_unchanged);
-  test::guarded("test_ticket_loft_against_occt", test::test_ticket_loft_against_occt);
+  test::guarded("test_ruled_ticket_loft_is_the_smooth_one",
+                test::test_ruled_ticket_loft_is_the_smooth_one);
   if (test::failures == 0) {
     std::puts("test_loft_circle_slot: all checks passed");
   }

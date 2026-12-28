@@ -1489,7 +1489,7 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
                                     } else {
                                         format!(
                                             "it does not hold where the file places the \
-                                         occurrences: the centres are {r:.6} mm apart there"
+                                         occurrences: the centers are {r:.6} mm apart there"
                                         )
                                     });
                                 }

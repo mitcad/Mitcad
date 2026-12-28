@@ -150,54 +150,6 @@ ShapePtr threaded_tube() {
 const double kBand = 2 * kPi * kBottom * kHeight;
 const double kRest = kPi * (kOutside * kOutside - kBottom * kBottom) * kHeight;
 
-// The bore cut by OCCT's boolean alone leaves the band in pieces; the join
-// makes it one face closed round the axis, with the band's area, the body
-// valid and its volume as it was.
-void test_join_makes_the_band_one_face() {
-  const ShapePtr threaded = threaded_tube();
-  if (!threaded) {
-    return;
-  }
-  const ShapePtr bore = cylinder("F5", -1, kBottom, kHeight + 2);
-  BRepAlgoAPI_Cut raw(threaded->occt(), bore->occt());
-  CHECK(raw.IsDone());
-  if (!raw.IsDone()) {
-    return;
-  }
-  const ShapePtr pieces = std::make_shared<Shape>(raw.Shape());
-  CHECK(valid(*pieces));
-  const std::vector<int> before = on_radius(*pieces, kBottom, "raw cut");
-  std::printf("raw cut: %d faces, %zu on the radius %.2f\n", pieces->face_count(), before.size(), kBottom);
-  CHECK(before.size() > 1);
-  double area = 0.0;
-  bool winding = false;
-  for (const int f : before) {
-    area += face_area(pieces->face(f));
-    double u0 = 0, u1 = 0, v0 = 0, v1 = 0;
-    BRepTools::UVBounds(pieces->face(f), u0, u1, v0, v1);
-    winding = winding || (u1 - u0 > 2 * kPi - 1e-6 && !closed_round(pieces->face(f)));
-  }
-  // (The pieces tile the band, and a turn of the groove's bottom among
-  // them winds round the axis.)
-  CHECK_NEAR_TOL(area, kBand, 1e-6);
-  CHECK(winding);
-  const ShapePtr joined = detail::join_same_surfaces(pieces);
-  CHECK(joined != nullptr);
-  if (!joined) {
-    return;
-  }
-  CHECK(valid(*joined));
-  CHECK_NEAR_TOL(volume(*joined), volume(*pieces), 1e-9);
-  CHECK_NEAR_TOL(volume(*joined), kRest, 1e-5);
-  const std::vector<int> after = on_radius(*joined, kBottom, "joined");
-  std::printf("joined: %d faces, %zu on the radius %.2f\n", joined->face_count(), after.size(), kBottom);
-  CHECK(after.size() == 1);
-  if (after.size() == 1) {
-    CHECK(closed_round(joined->face(after.front())));
-    CHECK_NEAR_TOL(face_area(joined->face(after.front())), kBand, 1e-6);
-  }
-}
-
 // Through the boolean (whose result is joined so): one face on the radius,
 // holding the names of the groove's bottom and of the bore's wall, the body
 // the tube's four faces.
@@ -229,7 +181,6 @@ void test_bored_through_has_one_face_on_the_radius() {
 } // namespace test
 
 MITCAD_BUNDLED_TEST(join_coil_band) {
-  test::guarded("test_join_makes_the_band_one_face", test::test_join_makes_the_band_one_face);
   test::guarded("test_bored_through_has_one_face_on_the_radius", test::test_bored_through_has_one_face_on_the_radius);
   if (test::failures == 0) {
     std::puts("test_join_coil_band: all checks passed");

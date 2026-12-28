@@ -1,0 +1,15 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-convert-view.mitcad-ui (mitcad#6966): a 40 x 30 x 20 block and Drawing1 (D1, A3), each view at 1:1: the front view (view 1, its middle at (100, 120)), the view projected to its right (view 2, at (200, 120)) with a dimension of the block's depth (annotation 1), a right base view (view 3, at (300, 180)) with one too (annotation 2), and a top base view (view 4, at (100, 220))."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "add_drawing", "size": "A3", "projection": "third_angle"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front", "at": [100, 120], "scale": "1:1"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "projected", "parent": 1, "side": "right", "at": [200, 120]},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 2, "type": "linear", "picks": [[185, 120], [215, 121]], "at": [200, 95]},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "right", "at": [300, 180], "scale": "1:1"},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 3, "type": "linear", "picks": [[285, 180], [315, 181]], "at": [300, 155]},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "top", "at": [100, 220], "scale": "1:1"}
+]

@@ -40,12 +40,14 @@
 #include "../framework/Dialogs.hpp"
 #include "../framework/GlassCard.hpp"
 #include "../framework/Icons.hpp"
+#include "../framework/KeptCallback.hpp"
 #include "../framework/Language.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/PlaceWatcher.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UiSizes.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -161,10 +163,11 @@ private:
 };
 
 // A tutorial's card: the recent designs' cards' surface (StartPage.cpp's
-// RecentCard), its context menu by a function.
+// RecentCard), its context menu by a function, kept while the menu is open:
+// a refresh of the list deletes the card meanwhile.
 class TutorialCard : public QWidget {
 public:
-  explicit TutorialCard(std::function<void(const QPoint&)> menu, QWidget* parent = nullptr)
+  explicit TutorialCard(KeptCallback<void(const QPoint&)> menu, QWidget* parent = nullptr)
       : QWidget(parent), m_menu(std::move(menu)) {
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
   }
@@ -186,7 +189,7 @@ protected:
   }
 
 private:
-  std::function<void(const QPoint&)> m_menu;
+  KeptCallback<void(const QPoint&)> m_menu;
 };
 
 // A language's name in itself with a capital first letter ("Deutsch");
@@ -436,7 +439,7 @@ void TutorialChoice::refresh() {
     const QJsonObject source = value.toObject();
     for (const QJsonValue& problem : source.value(QStringLiteral("problems")).toArray()) {
       qWarning().noquote() << QStringLiteral("Tutorials: %1: %2")
-                                  .arg(source.value(QStringLiteral("url")).toString(), problem.toString());
+                                  .arg(source.value(QStringLiteral("url")).toString(), logname::text(problem.toString()));
     }
   }
   m_listed = listedTutorials(sources, settings.sources);
@@ -499,6 +502,9 @@ void TutorialChoice::refresh() {
         entries << entry->text();
       }
       qInfo().noquote() << QStringLiteral("Context menu: %1").arg(entries.join(QStringLiteral(" | ")));
+      if (m_host.menuShown) {
+        m_host.menuShown(QStringLiteral("tutorial"));
+      }
       QAction* chosen = execMenu(&menu, global);
       if (chosen != nullptr && (chosen == start || chosen == over)) {
         startTutorial(listed, chosen == over);
@@ -669,7 +675,7 @@ void TutorialChoice::addSource() {
   // tutorials open also where the web browser runs without its sandbox.
   if (!confirmTutorialTrust(this, tr("Add Source"), tr("Add %1 as a source of tutorials?").arg(tutorialSourceName(url)),
                             tutorialSourceWarning(), tr("Add Source"))) {
-    qInfo().noquote() << QStringLiteral("Tutorials: source not added: %1").arg(url);
+    qInfo().noquote() << QStringLiteral("Tutorials: source not added: %1").arg(logname::text(url));
     return;
   }
   settings.add(url);
@@ -763,7 +769,7 @@ QString TutorialChoice::pictureFile(const ListedTutorial& listed) const {
   if (answer.contains(QStringLiteral("error"))) {
     qWarning().noquote() << QStringLiteral("Tutorials: no picture of %1: %2")
                                 .arg(listed.id(),
-                                     answer.value(QStringLiteral("error")).toObject().value(QStringLiteral("message")).toString());
+                                     logname::text(answer.value(QStringLiteral("error")).toObject().value(QStringLiteral("message")).toString()));
     return QString();
   }
   return file;

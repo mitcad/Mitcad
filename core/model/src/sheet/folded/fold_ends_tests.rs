@@ -126,6 +126,7 @@ fn the_moving_tool_takes_all_past_the_bend_and_keeps_its_seam_line() {
     // No end stops short: the rectangle past the far tangent line.
     let plain = moving_tool(
         FeatureUid(0),
+        0,
         TANGENT,
         FAR,
         -100.0,
@@ -145,6 +146,7 @@ fn the_moving_tool_takes_all_past_the_bend_and_keeps_its_seam_line() {
     // across the continuation on the fixed side at v = 10.5 and v = -2.
     let tool = moving_tool(
         FeatureUid(0),
+        0,
         TANGENT,
         FAR,
         -100.0,

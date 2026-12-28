@@ -31,6 +31,9 @@
 //!   sketch's evaluation) the curve's points are placed again from the
 //!   formulas with the parameters as they are, the same number of them;
 //!   an edit of the curve places as many as its tolerance needs.
+//! - **Units of its own** (mitcad#6908, [`ExpressionUnits`]): a curve
+//!   copied from another design keeps that design's default units, and
+//!   "the design's length unit" and "angle unit" above are then these.
 //! - **The record.** The sketch keeps the formulas beside the spline
 //!   ([`EquationCurve`], `SketchDef::equations`); the spline is an
 //!   ordinary fit point spline for everything else (profiles, offsets,
@@ -174,6 +177,54 @@ pub fn variable_value(value: f64, unit: VariableUnit, design: &EvalContext) -> Q
     }
 }
 
+/// The default units that the formulas and the range of an equation curve
+/// copied from another design are read in (mitcad#6908): that design's, as
+/// a copied parameter keeps them ([`crate::expr::ParamSpec`]'s
+/// `expression_context`). In files `{"length": "mm", "angle": "deg"}`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "UnitSymbols", into = "UnitSymbols")]
+pub struct ExpressionUnits(pub EvalContext);
+
+/// [`ExpressionUnits`] as files and commands write them.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UnitSymbols {
+    length: String,
+    angle: String,
+}
+
+impl From<ExpressionUnits> for UnitSymbols {
+    fn from(units: ExpressionUnits) -> Self {
+        Self {
+            length: units.0.default_length_unit.symbol().to_owned(),
+            angle: units.0.default_angle_unit.symbol().to_owned(),
+        }
+    }
+}
+
+impl TryFrom<UnitSymbols> for ExpressionUnits {
+    type Error = String;
+
+    fn try_from(symbols: UnitSymbols) -> Result<Self, String> {
+        let read = |text: &str| Unit::parse(text).ok().map(|u| (u.length(), u.angle()));
+        let text = &symbols.length;
+        let Some((Some((length, 1)), None)) = read(text) else {
+            return Err(format!("“{text}” is not a length unit"));
+        };
+        let text = &symbols.angle;
+        let Some((None, Some((angle, 1)))) = read(text) else {
+            return Err(format!("“{text}” is not an angle unit"));
+        };
+        Ok(Self(EvalContext::new(length, angle)))
+    }
+}
+
+/// The default units a curve's formulas and range are read in, in a design
+/// whose own are `design`: the curve's own when it has them.
+pub fn curve_context(own: Option<ExpressionUnits>, design: EvalContext) -> EvalContext {
+    own.map_or(design, |units| units.0)
+}
+
 fn default_tolerance() -> f64 {
     DEFAULT_TOLERANCE
 }
@@ -204,6 +255,10 @@ pub struct EquationCurve {
     /// out), an angle or a length.
     #[serde(default, skip_serializing_if = "VariableUnit::is_plain")]
     pub variable_unit: VariableUnit,
+    /// The default units its formulas and range are read in, of a curve
+    /// copied from another design (mitcad#6908); none: the design's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expression_units: Option<ExpressionUnits>,
 }
 
 impl EquationCurve {
@@ -319,6 +374,30 @@ impl EquationCurve {
             ));
         }
         Ok(())
+    }
+
+    /// Its formulas and the ends of its range, each with the variable that
+    /// hides a parameter of the same name there (none in the range).
+    pub fn expressions(&self) -> Vec<(&str, Option<&'static str>)> {
+        let variable = self.mode.variable();
+        self.formulas()
+            .into_iter()
+            .map(|(_, text)| (text, Some(variable)))
+            .chain([(self.start.as_str(), None), (self.end.as_str(), None)])
+            .collect()
+    }
+
+    /// Puts what `rewrite` gives for each of [`Self::expressions`] in its
+    /// place.
+    pub fn rewrite_expressions(&mut self, rewrite: &dyn Fn(&str, Option<&str>) -> String) {
+        let variable = self.mode.variable();
+        for field in self.mode.fields() {
+            let text = self.formula_mut(field);
+            *text = rewrite(text, Some(variable));
+        }
+        for text in [&mut self.start, &mut self.end] {
+            *text = rewrite(text, None);
+        }
     }
 
     /// The parameters its formulas and range name (the variable is none).
@@ -491,18 +570,19 @@ struct Prepared<'a> {
     formulas: Vec<(&'static str, Expr)>,
     start: f64,
     end: f64,
-    /// Millimetres per unit of the design's length unit.
+    /// Millimetres per length unit of `design`.
     length_factor: f64,
-    /// The design's own context: its length and angle units.
+    /// The design's length and angle units, or the curve's own
+    /// ([`curve_context`]).
     design: EvalContext,
-    /// The formulas' context: the design's length unit, radians.
+    /// The formulas' context: that length unit, radians.
     context: EvalContext,
 }
 
 impl<'a> Prepared<'a> {
     fn new(curve: &EquationCurve, table: &'a ParameterTable) -> Result<Self, String> {
         curve.check_fields()?;
-        let design = table.context();
+        let design = curve_context(curve.expression_units, table.context());
         let context = formula_context(design);
         let length_factor = Unit::of_length(design.default_length_unit).to_canonical(1.0);
         let mut formulas = Vec::new();
@@ -1113,6 +1193,7 @@ impl SketchEdit<'_> {
             end: String::new(),
             tolerance: DEFAULT_TOLERANCE,
             variable_unit: VariableUnit::Plain,
+            expression_units: None,
         };
         input.apply(&mut curve, self.params.context())?;
         let construction = input.construction.unwrap_or(false);
@@ -1149,7 +1230,9 @@ impl SketchEdit<'_> {
     /// many as its tolerance needs. The start point, and the end point of
     /// an open curve, keep their ids, so that geometry joined there stays
     /// joined; points it no longer needs are deleted with what holds them,
-    /// unless another curve uses them (they then stay, no longer fixed).
+    /// unless another curve uses them (they then stay, no longer fixed). A
+    /// curve with units of its own keeps them: the new formulas are read in
+    /// them too, as a copied parameter's new expression is.
     pub fn edit_equation_curve(
         &mut self,
         id: EntityUid,

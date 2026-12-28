@@ -14,7 +14,9 @@
 //! prints on one plate, its body's (`Document::plate_of_body`,
 //! mitcad#1310): an occurrence item leaves out the bodies under it that
 //! have an item of their own, or lie under an outer occurrence item, on
-//! another plate (with a warning when that leaves it nothing).
+//! another plate (with a warning when that leaves it nothing). A wing that
+//! a wing structure stands in the place of prints only by an item of its
+//! own (`Document::left_off_plates`, mitcad#7196).
 //!
 //! **Layout.** Within each plate by the export's arranger (`bed.rs`): each
 //! piece on its print bed face, else the automatic orientation's, dropped
@@ -343,6 +345,7 @@ impl<K: Kernel> Document<K> {
                         instances
                             .iter()
                             .filter(|i| i.path.starts_with(path) && self.printed_body(i.body))
+                            .filter(|i| !self.left_off_plates(i.body))
                             .collect(),
                     );
                     // Each placement prints on one plate (mitcad#1310): a

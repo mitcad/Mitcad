@@ -2,9 +2,11 @@
 #include "bridge/step_tree.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "mitcad/geometry/shape.hpp"
 #include "mitcad/io/step.hpp"
@@ -40,10 +42,27 @@ io::LengthUnit length_unit(TreeUnit unit) {
   }
 }
 
+std::uint8_t reason_of(io::StepUnwritten::Why why) {
+  switch (why) {
+  case io::StepUnwritten::Why::PickNotWritten:
+    return 0;
+  case io::StepUnwritten::Why::SeveralParts:
+    return 1;
+  case io::StepUnwritten::Why::DatumMissing:
+    return 2;
+  case io::StepUnwritten::Why::KindUnknown:
+    break;
+  }
+  return 3;
+}
+
 } // namespace
 
-void write_step_tree(rust::Str path, const ShapeList& shapes, rust::Slice<const TreeBody> bodies,
-                     rust::Slice<const TreeDefinition> definitions, bool ap242, TreeUnit unit) {
+rust::Vec<TreeUnwritten> write_step_tree(rust::Str path, const ShapeList& shapes,
+                                         rust::Slice<const TreeBody> bodies,
+                                         rust::Slice<const TreeDefinition> definitions,
+                                         const AnnotationList& annotations, rust::Slice<const TreeView> views,
+                                         bool ap242, TreeUnit unit) {
   if (shapes.size() != bodies.size()) {
     throw std::invalid_argument("write_step_tree: one body per shape is needed");
   }
@@ -75,10 +94,40 @@ void write_step_tree(rust::Str path, const ShapeList& shapes, rust::Slice<const 
     for (const TreeInstance& instance : from.instances) {
       definition.instances.push_back(io::StepTree::Instance{instance.definition, placement_of(instance.placement)});
     }
+    if (from.first_annotation > annotations.items.size() ||
+        from.annotation_count > annotations.items.size() - from.first_annotation) {
+      throw std::invalid_argument("write_step_tree: a definition's annotations are not in the list");
+    }
+    for (std::size_t i = 0; i < from.annotation_count; ++i) {
+      definition.annotations.push_back(annotations.items[from.first_annotation + i]);
+    }
     tree.definitions.push_back(std::move(definition));
   }
-  io::write_step_tree(std::string(path), tree,
-                      io::StepWriteOptions{ap242 ? io::StepSchema::AP242 : io::StepSchema::AP214, length_unit(unit)});
+  for (const TreeView& from : views) {
+    io::StepView view;
+    view.name = std::string(from.name);
+    view.eye = from.eye;
+    view.target = from.target;
+    view.up = from.up;
+    view.height = from.height;
+    for (const std::size_t annotation : from.annotations) {
+      view.annotations.push_back(annotation);
+    }
+    tree.views.push_back(std::move(view));
+  }
+  const std::vector<io::StepUnwritten> unwritten = io::write_step_tree(
+      std::string(path), tree,
+      io::StepWriteOptions{ap242 ? io::StepSchema::AP242 : io::StepSchema::AP214, length_unit(unit)});
+  rust::Vec<TreeUnwritten> out;
+  for (const io::StepUnwritten& one : unwritten) {
+    TreeUnwritten to;
+    to.definition = one.definition;
+    to.annotation = one.annotation;
+    to.reason = reason_of(one.why);
+    to.picture = one.picture;
+    out.push_back(to);
+  }
+  return out;
 }
 
 } // namespace mitcad::bridge

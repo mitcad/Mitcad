@@ -23,19 +23,19 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 trap 'ui_cleanup' EXIT
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-# The design and the screenshots, written again by each run.
-work=$root/build/ui-measure-system-text-size
+# The design, written again by each run.
+work=$root/build/ui-measure-system-text-size${UI_PASS_SUFFIX-}
 mkdir -p "$work"
 # Without the design locks of a run stopped while its design was open (mitcad#6030).
 ui_clear_design_locks "$work"
-export MITCAD_TEST_WORK=$work MITCAD_TEST_SYSTEM_TEXT_SIZE=175
+export MITCAD_TEST_SYSTEM_TEXT_SIZE=175
 export MITCAD_TEST_INPUT=$here/ui-scripts/measure-system-text-size.mitcad-ui
 "$cli" run "$here/cli/tests/measure_planar.json" --save "$work/stack.mitcad" > "$work/cli.log" 2>&1 ||
   { cat "$work/cli.log"; ui_fail "mitcad-cli"; }
 
 ui_start_display
 for layout in floating docked; do
-  export MITCAD_TEST_LAYOUT=$layout
+  ui_layout_pass "$layout" || continue
   echo "--- $layout, system text size 175%"
   ui_start_app --ui=qt --no-mcp "--chrome=$layout" --open "$work/stack.mitcad"
   for _ in $(seq 1 600); do

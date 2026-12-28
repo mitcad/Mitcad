@@ -143,9 +143,14 @@ fn bad_patterns_are_refused_in_words() {
         ..linear(1, 1.0)
     };
     assert!(refused(many).contains("at most 10000 copies"));
-    let mut missing = linear(3, 10.0);
-    missing.skipped = vec![4];
-    assert!(refused(missing).contains("no copy 4"));
+    let mut none = linear(3, 10.0);
+    none.skipped = vec![0];
+    assert!(refused(none).contains("no copy 0"));
+    // A number past the last copy is kept and leaves nothing out: the count
+    // may follow a parameter.
+    let mut later = linear(3, 10.0);
+    later.skipped = vec![2, 4];
+    assert_eq!(later.copies().unwrap().len(), 2);
     let mut all = linear(2, 10.0);
     all.skipped = vec![1, 2];
     assert!(refused(all).contains("keep at least one"));

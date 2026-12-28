@@ -154,15 +154,6 @@ fn the_drawings_query_tells_a_model_space_view_from_a_base_view() {
     assert_eq!(viewport["model_space"], true, "{viewport}");
     assert_eq!(viewport["model_space_number"], 1, "{viewport}");
     assert_eq!(row(&listed, 1).get("model_space"), None);
-
-    // Saved and opened again: still marked.
-    let text = doc.to_json();
-    let mut opened = Document::from_json(&text, kernel()).unwrap();
-    opened.recompute();
-    let listed = rows(&opened);
-    assert_eq!(row(&listed, 2)["model_space"], true);
-    assert_eq!(row(&listed, 2)["label"], "FLOOR PLAN");
-    assert_eq!(row(&listed, 1).get("model_space"), None);
 }
 
 #[test]

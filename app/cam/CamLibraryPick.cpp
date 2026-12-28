@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "CamLibraryPick.hpp"
+#include "CamLibraryItems.hpp"
 #include "CamMachinesShared.hpp"
 
 #include <QCheckBox>
@@ -7,6 +8,7 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
+#include <QHash>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
@@ -17,11 +19,15 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <exception>
+#include <functional>
 
 #include "../framework/ModelMessages.hpp"
 #include "../framework/PanelTree.hpp"
 #include "../framework/UserText.hpp"
+#include "../print/LibraryPlaces.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad::campick {
 
@@ -43,7 +49,7 @@ QJsonObject ask(const Host& host, QJsonObject query) {
     return host.query(query).toObject();
   } catch (const std::exception& e) {
     qInfo().noquote() << QStringLiteral("CAM library pick: %1 not read: %2")
-                             .arg(query.value(QStringLiteral("query")).toString(), QString::fromUtf8(e.what()));
+                             .arg(query.value(QStringLiteral("query")).toString(), logname::text(QString::fromUtf8(e.what())));
     return {};
   }
 }
@@ -58,7 +64,7 @@ bool run(QWidget* parent, const Host& host, QJsonObject command, const QString& 
   }
   const QString error = host.lastError ? host.lastError() : QString();
   qInfo().noquote() << QStringLiteral("CAM library pick: %1 refused: %2")
-                           .arg(command.value(QStringLiteral("cmd")).toString(), error);
+                           .arg(command.value(QStringLiteral("cmd")).toString(), logname::text(error));
   QMessageBox::warning(parent, title, QStringLiteral("%1:\n%2").arg(failed, modelMessage(userText(error))));
   return false;
 }
@@ -67,26 +73,74 @@ QString lengthOf(const Host& host, double mm) {
   return host.lengthText ? host.lengthText(mm) : cammachines::plain(mm);
 }
 
+// The rows that are a choice, in the tree's order.
+void collectRows(QTreeWidgetItem* under, QList<QTreeWidgetItem*>& rows) {
+  for (int i = 0; i < under->childCount(); ++i) {
+    QTreeWidgetItem* row = under->child(i);
+    if (row->data(0, kEntryRole).isValid()) {
+      rows << row;
+    } else {
+      collectRows(row, rows);
+    }
+  }
+}
+
+QList<QTreeWidgetItem*> choices(QTreeWidget* tree) {
+  QList<QTreeWidgetItem*> rows;
+  collectRows(tree->invisibleRootItem(), rows);
+  return rows;
+}
+
 // Typed text narrows the tree's rows (any column); a heading stays while a
 // row under it is shown.
 void filterTree(QTreeWidget* tree, const QString& typed) {
   const QStringList words = typed.simplified().split(QLatin1Char(' '), Qt::SkipEmptyParts);
-  for (int top = 0; top < tree->topLevelItemCount(); ++top) {
-    QTreeWidgetItem* group = tree->topLevelItem(top);
+  const std::function<int(QTreeWidgetItem*)> filter = [&](QTreeWidgetItem* under) {
     int shown = 0;
-    for (int i = 0; i < group->childCount(); ++i) {
-      QTreeWidgetItem* row = group->child(i);
-      QString all;
-      for (int c = 0; c < tree->columnCount(); ++c) {
-        all += row->text(c) + QLatin1Char(' ');
+    for (int i = 0; i < under->childCount(); ++i) {
+      QTreeWidgetItem* row = under->child(i);
+      int here = 0;
+      if (row->data(0, kEntryRole).isValid()) {
+        QString all;
+        for (int c = 0; c < tree->columnCount(); ++c) {
+          all += row->text(c) + QLatin1Char(' ');
+        }
+        here = std::all_of(words.begin(), words.end(),
+                           [&all](const QString& w) { return all.contains(w, Qt::CaseInsensitive); })
+                   ? 1
+                   : 0;
+      } else {
+        here = filter(row);
       }
-      const bool match = std::all_of(words.begin(), words.end(),
-                                     [&all](const QString& w) { return all.contains(w, Qt::CaseInsensitive); });
-      row->setHidden(!match);
-      shown += match ? 1 : 0;
+      row->setHidden(here == 0);
+      shown += here;
     }
-    group->setHidden(shown == 0);
-  }
+    return shown;
+  };
+  filter(tree->invisibleRootItem());
+}
+
+// The place's heading, bold, not a choice: the groups and the order of the
+// CNC Libraries window (mitcad#7226).
+QTreeWidgetItem* placeRow(QTreeWidget* tree, const QString& place) {
+  auto* heading = new QTreeWidgetItem(tree, {placeName(place)});
+  heading->setFlags(Qt::ItemIsEnabled);
+  QFont bold = heading->font(0);
+  bold.setBold(true);
+  heading->setFont(0, bold);
+  return heading;
+}
+
+// The window's host as the item lists take it.
+CamMachinesDialog::Host listHost(const Host& host) {
+  CamMachinesDialog::Host made;
+  made.query = host.query;
+  made.run = host.run;
+  made.lastError = host.lastError;
+  made.lengthText = host.lengthText;
+  made.projectFolder = host.projectFolder;
+  made.design = false; // the libraries' items alone
+  return made;
 }
 
 } // namespace
@@ -116,46 +170,32 @@ QString machineFromLibrary(QWidget* parent, const Host& host, const QJsonArray& 
   QHash<QString, QTreeWidgetItem*> groups;
   QStringList listedIds;
   int count = 0;
-  for (const QJsonValue& value :
-       ask(host, {{QStringLiteral("query"), QStringLiteral("cam_library")}}).value(QStringLiteral("machines")).toArray()) {
-    const QJsonObject entry = value.toObject();
-    const QString library = text(entry, "library");
-    QTreeWidgetItem*& group = groups[library];
-    if (group == nullptr) {
-      group = new QTreeWidgetItem(tree, {libraryLabel(library)});
-      group->setFlags(Qt::ItemIsEnabled);
-      QFont bold = group->font(0);
-      bold.setBold(true);
-      group->setFont(0, bold);
-      group->setExpanded(true);
+  for (const LibraryItem& item : camlibrary::machines(listHost(host))) {
+    if (item.hidden) {
+      continue; // out of the pickers too, as the print library's
     }
-    auto* row = new QTreeWidgetItem(group, {text(entry, "name").isEmpty() ? text(entry, "id") : text(entry, "name"),
-                                            text(entry, "controller"),
-                                            QString::number(entry.value(QStringLiteral("tools")).toInt())});
-    row->setData(0, kEntryRole, entry);
-    listedIds << QStringLiteral("%1/%2").arg(library, text(entry, "id"));
+    QTreeWidgetItem*& group = groups[item.place];
+    if (group == nullptr) {
+      group = placeRow(tree, item.place);
+    }
+    auto* row = new QTreeWidgetItem(group, {item.name, text(item.row, "controller"),
+                                            QString::number(item.row.value(QStringLiteral("tools")).toInt())});
+    row->setData(0, kEntryRole, item.row);
+    listedIds << QStringLiteral("%1/%2").arg(item.library, item.id);
     ++count;
   }
   tree->expandAll();
   if (count == 0) {
-    said->setText(QObject::tr("Your machine library has no machines yet: make one in Libraries › Machines (New "
+    said->setText(QObject::tr("Your machine library has no machines yet: make one in CNC Libraries › Machines (New "
                               "Machine…, or Save to My Library from a design)."));
   }
   QObject::connect(search, &QLineEdit::textChanged, tree, [tree](const QString& typed) {
     filterTree(tree, typed);
     // One machine left: chosen.
-    QTreeWidgetItem* only = nullptr;
-    int shown = 0;
-    for (int top = 0; top < tree->topLevelItemCount(); ++top) {
-      for (int i = 0; i < tree->topLevelItem(top)->childCount(); ++i) {
-        if (!tree->topLevelItem(top)->child(i)->isHidden()) {
-          only = tree->topLevelItem(top)->child(i);
-          ++shown;
-        }
-      }
-    }
-    if (shown == 1) {
-      tree->setCurrentItem(only);
+    QList<QTreeWidgetItem*> left = choices(tree);
+    left.removeIf([](const QTreeWidgetItem* row) { return row->isHidden(); });
+    if (left.size() == 1) {
+      tree->setCurrentItem(left.first());
     }
   });
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
@@ -260,16 +300,18 @@ int toolFromLibrary(QWidget* parent, const Host& host, const QJsonObject& machin
   auto* tree = new QTreeWidget;
   tree->setObjectName(QStringLiteral("camPickToolTree"));
   panel::setCompactIndentation(tree, panel::Indent::GroupedList);
-  tree->setHeaderLabels({QObject::tr("Name"), QObject::tr("Kind"), QObject::tr("Diameter"), QObject::tr("Flutes"),
-                         QObject::tr("Flute Length")});
+  tree->setColumnCount(5);
   tree->setColumnWidth(0, 300);
   tree->setColumnWidth(1, 140);
   layout->addWidget(tree, 1);
   int count = 0;
-  for (const QJsonValue& value : ask(host, {{QStringLiteral("query"), QStringLiteral("cam_tool_libraries")}})
-                                     .value(QStringLiteral("libraries"))
-                                     .toArray()) {
-    const QJsonObject library = value.toObject();
+  QStringList kinds;
+  QHash<QString, QTreeWidgetItem*> places;
+  for (const LibraryItem& item : camlibrary::tools(listHost(host))) {
+    if (item.kind != QStringLiteral("tool_library")) {
+      continue;
+    }
+    const QJsonObject library = item.row;
     QTreeWidgetItem* group = nullptr;
     for (const QJsonValue& entryValue : library.value(QStringLiteral("tools")).toArray()) {
       const QJsonObject entry = entryValue.toObject();
@@ -278,13 +320,17 @@ int toolFromLibrary(QWidget* parent, const Host& host, const QJsonObject& machin
         continue;
       }
       if (group == nullptr) {
-        group = new QTreeWidgetItem(tree, {text(library, "name")});
+        QTreeWidgetItem*& place = places[item.place];
+        if (place == nullptr) {
+          place = placeRow(tree, item.place);
+        }
+        group = new QTreeWidgetItem(place, {item.name});
         group->setFlags(Qt::ItemIsEnabled);
-        QFont bold = group->font(0);
-        bold.setBold(true);
-        group->setFont(0, bold);
       }
       const QString kind = text(tool.value(QStringLiteral("shape")).toObject(), "kind");
+      if (!kinds.contains(kind)) {
+        kinds << kind;
+      }
       auto* row = new QTreeWidgetItem(group);
       row->setText(0, text(tool, "name"));
       row->setText(1, shapeName(kind));
@@ -304,10 +350,17 @@ int toolFromLibrary(QWidget* parent, const Host& host, const QJsonObject& machin
       ++count;
     }
   }
+  // The sizes named for the tools listed: a lathe tool's are its holder
+  // size and depth of cut, and it has no flutes.
+  const cammachines::SizeNames sizes = cammachines::sizeNames(kinds);
+  tree->setHeaderLabels({QObject::tr("Name"), QObject::tr("Kind"), sizes.diameter, QObject::tr("Flutes"), sizes.fluteLength});
+  tree->setColumnHidden(3, !kinds.isEmpty() && std::all_of(kinds.begin(), kinds.end(), [](const QString& k) {
+    return cammachines::latheKinds().contains(k);
+  }));
   tree->expandAll();
   if (count == 0) {
-    said->setText(QObject::tr("Your standard libraries have no tool this operation cuts with: add one in Libraries › "
-                              "Tools."));
+    said->setText(QObject::tr("Your standard libraries have no tool this operation cuts with: add one in CNC "
+                              "Libraries › Tools."));
   }
   QObject::connect(search, &QLineEdit::textChanged, tree, [tree](const QString& typed) { filterTree(tree, typed); });
 
@@ -416,7 +469,7 @@ int toolFromLibrary(QWidget* parent, const Host& host, const QJsonObject& machin
   QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("cam_machine_put")}, {QStringLiteral("machine"), put}};
   if (!host.run(command, nullptr)) {
     const QString error = host.lastError ? host.lastError() : QString();
-    qInfo().noquote() << QStringLiteral("CAM library pick: cam_machine_put refused: %1").arg(error);
+    qInfo().noquote() << QStringLiteral("CAM library pick: cam_machine_put refused: %1").arg(logname::text(error));
     QMessageBox::warning(parent, title,
                          QStringLiteral("%1:\n%2").arg(toCrib ? QObject::tr("The tool crib has the tool now, but it "
                                                                             "could not be added to the design")

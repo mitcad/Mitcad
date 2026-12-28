@@ -10,6 +10,8 @@
 
 #include "SimulationResults.hpp"
 
+#include <vector>
+
 #include <QJsonObject>
 #include <QString>
 #include <QStringList>
@@ -37,14 +39,20 @@ public:
   // `swing`: a mode shape, moved to both sides; else a static deformed
   // shape (mitcad#3352), moved from rest to its deformed places and back.
   ModeAnimation(const ResultsMesh& rest, const ResultsMesh& deformed, bool swing = true);
+  // A swing whose places each have a phase of their own (a vibration
+  // study's, mitcad#6852): `motion` is that of simulation_field's answer,
+  // the drawn points at rest and both parts of their swing. The points at a
+  // phase φ are those at rest plus the scale shown times
+  // (re cos φ − im sin φ). Empty unless it is of `shown`'s vertices.
+  static ModeAnimation phased(const QJsonObject& motion, const ResultsMesh& shown);
 
   bool empty() const { return m_deformed.empty(); }
   // Whether it moves to both sides.
   bool swings() const { return m_swing; }
   // The mesh at `phase` (0 to 1 a full swing): its points at rest plus
   // sin(2π phase) times the displacement shown, or (1 - cos(2π phase)) / 2
-  // times it when it does not swing; values and legend those of the
-  // deformed mesh.
+  // times it when it does not swing; a phased swing by its two parts.
+  // Values and legend are those of the deformed mesh.
   ResultsMesh frame(double phase) const;
   // "Simulation animation: Bracket Mode 1, 480 vertices": the log line the
   // UI tests read.
@@ -55,6 +63,9 @@ private:
   GlyphSet m_restGlyphs; // the supports and loads at rest (mitcad#6728)
   ResultsMesh m_deformed;
   bool m_swing = true;
+  // A phased swing's two parts, x, y, z per vertex; empty: none.
+  std::vector<float> m_re;
+  std::vector<float> m_im;
 };
 
 } // namespace mitcad::simulate

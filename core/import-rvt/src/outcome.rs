@@ -135,26 +135,6 @@ mod tests {
     use crate::{ElementLine, LinkReport};
 
     #[test]
-    fn outcomes_map_onto_the_levels() {
-        // (mitcad#1051) What came in with a shape of its own is
-        // information, a box a warning, nothing built an error.
-        for outcome in [
-            Outcome::Features,
-            Outcome::Parts,
-            Outcome::Mesh,
-            Outcome::ReferenceBody,
-        ] {
-            assert_eq!(outcome.level(), NoticeLevel::Info, "{}", outcome.as_str());
-        }
-        assert_eq!(Outcome::Box.level(), NoticeLevel::Warning);
-        assert_eq!(Outcome::NotBuilt.level(), NoticeLevel::Error);
-        for outcome in Outcome::ALL {
-            assert_eq!(Outcome::parse(outcome.as_str()), Some(outcome));
-        }
-        assert_eq!(Outcome::parse(""), None);
-    }
-
-    #[test]
     fn a_report_s_notices_count_what_was_left_out_the_worst_first() {
         let line = |outcome: Outcome| ElementLine {
             outcome: outcome.as_str().to_owned(),

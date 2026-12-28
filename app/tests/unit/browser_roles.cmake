@@ -4,8 +4,11 @@
 # them (a transparent body, a body inside a hidden occurrence).
 # Qt Widgets on the offscreen platform; the panel's own sources and the
 # ones it calls that test_app has not had (the chrome style, the card it
-# sits in, the panels' row style, the UI tests' sync, the bound icon).
+# sits in, the panels' row style, the UI tests' sync, the bound icon, the
+# components' origins, a load case's loads and the Center of Mass row).
 target_sources(test_app PRIVATE tests/browser_roles.cpp browser/BrowserPanel.cpp browser/BrowserPanel.hpp
+               browser/ComponentOrigin.cpp browser/ComponentOrigin.hpp simulate/LoadCases.cpp
+               simulate/LoadCases.hpp view/CenterOfMass.cpp view/CenterOfMass.hpp
                framework/ChromeStyle.cpp framework/ChromeStyle.hpp framework/GlassCard.cpp
                framework/GlassCard.hpp framework/WindowStyle.cpp framework/WindowStyle.hpp
                framework/TestSync.cpp framework/TestSync.hpp browser/Bindings.cpp browser/Bindings.hpp

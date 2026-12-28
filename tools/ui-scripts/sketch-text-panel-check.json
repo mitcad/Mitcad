@@ -1,0 +1,9 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"The UI saved Sketch1 with the texts of the Text tool's panel (mitcad#6990): one with a font, an alignment and a height of the panel's, one typed in the view at the default height, one in a frame, centered in Edit Text; the text cancelled in the panel is not there."},
+  {"expect":{"query":{"query":"sketch","uid":"F1"},"result":{"texts":[
+    {"text":"Set","font":"Relief SingleLine CAD","align":"right","height":8},
+    {"text":"Plain","height":5},
+    {"text":"Box","align":"center","height":5,"wrap":true,"valign":"top"}
+  ]}}}
+]

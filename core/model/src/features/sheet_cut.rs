@@ -168,7 +168,7 @@ impl FeatureInfo for SheetCutDef {
         r.features.extend(self.stationary.map(|s| s.feature));
         r.features.extend(self.second_stationary.map(|s| s.feature));
         r.features.extend(self.open_bends.iter().map(|b| b.feature));
-        r.features.extend(self.profiles.iter().map(|p| p.sketch));
+        super::extrude::profile_references(&self.profiles, &mut r);
         if let Some(plane) = &self.plane {
             plane.add_to(&mut r);
         }

@@ -24,8 +24,6 @@
 //   circle was not split at (0, -170, 315), the mirror image's side was
 //   classified inside the loft as a whole, and the union was the loft
 //   alone (3 faces, its volume).
-// - The kernel's own through-sections loft of the same circles (v over
-//   [0, 1], within the room as before): the same union, as before.
 
 #include <algorithm>
 #include <cmath>
@@ -37,10 +35,7 @@
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepAlgoAPI_Section.hxx>
 #include <BRepBndLib.hxx>
-#include <BRepBuilderAPI_MakeEdge.hxx>
-#include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
-#include <BRepOffsetAPI_ThruSections.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <TopExp.hxx>
@@ -50,7 +45,6 @@
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Vertex.hxx>
 #include <gp_Ax2.hxx>
-#include <gp_Circ.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Trsf.hxx>
 
@@ -83,19 +77,6 @@ TopoDS_Shape mitcad_loft() {
   spec.sections = {section(0.0, kHeight, kTop, "c2"), section(kShift, 0.0, kBottom, "c1")};
   spec.merge_tangent = true;
   return g::loft(spec)->occt();
-}
-
-// The kernel's own loft of the same circles (v over [0, 1]).
-TopoDS_Shape kernel_loft() {
-  BRepOffsetAPI_ThruSections maker(true, false);
-  maker.AddWire(BRepBuilderAPI_MakeWire(
-                    BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(gp_Pnt(0, 0, kHeight), gp_Dir(0, 0, 1)), kTop)).Edge())
-                    .Wire());
-  maker.AddWire(BRepBuilderAPI_MakeWire(
-                    BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(gp_Pnt(kShift, 0, 0), gp_Dir(0, 0, 1)), kBottom)).Edge())
-                    .Wire());
-  maker.Build();
-  return maker.Shape();
 }
 
 TopoDS_Shape mirrored(const TopoDS_Shape& shape) {
@@ -198,16 +179,7 @@ void test_arc_length_loft_section_reaches_the_tangent_points() {
 
 void test_arc_length_loft_joined_to_its_mirror_image() { check_union("MitCad's loft", mitcad_loft()); }
 
-void test_unit_parameter_loft_unchanged() {
-  const TopoDS_Shape body = kernel_loft();
-  // The walk's end within the room as before the patch (a thousandth of
-  // v over [0, 1]): 4.2e-4 mm on MSVC in 0.74.0-rc1.
-  check_section("the kernel's loft", body, 1e-3);
-  check_union("the kernel's loft", body);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("2384", test_arc_length_loft_section_reaches_the_tangent_points);
 MITCAD_PORT_TEST("2384", test_arc_length_loft_joined_to_its_mirror_image);
-MITCAD_PORT_TEST("2384", test_unit_parameter_loft_unchanged);

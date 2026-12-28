@@ -11,6 +11,8 @@
 # and the panel's error box and the Distance field typed
 # in lie within the page's view ("Panel Extrude view y A to B") without the
 # test scrolling to the box; Docked, the page scrolled to it by itself.
+# The box shows its text from the first line, not scrolled down it
+# (mitcad#1430; the shared steps check it).
 # Usage: tools/ui-macos-panel-message-reveal-test.sh <app> <mitcad-cli> [output directory]
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -49,7 +51,7 @@ for layout in docked floating; do
     MITCAD_TEST_INPUT=$here/ui-scripts/panel-message-reveal.mitcad-ui \
     ui_run_app "panel-message-reveal-$layout" --ui=qt --no-recovery --no-mcp --chrome=$layout --open "$design"
   ui_expect_log '^Panel Extrude message box: error: ' "$layout: its error in the panel's box"
-  ui_expect_log 'TestDriver: done' "$layout: the error is brought into view"
+  ui_expect_log 'TestDriver: done' "$layout: the error is brought into view, its box at its first line"
   ui_expect_no_log 'TestDriver: FAIL' "$layout: no failed driver assertion"
   lines=$(sed -n '/^Panel Extrude message box: error: /,/^Command Extrude cancelled/p' "$UI_LOG_FILE")
   view=$(printf '%s\n' "$lines" | grep -E '^Panel Extrude view y [0-9-]+ to [0-9-]+, ' | tail -1)

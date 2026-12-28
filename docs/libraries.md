@@ -47,6 +47,7 @@ A library holds data only:
   "name": "Mitcad parts",
   "description": "ISO metric screws, nuts and washers, and the Build tab's components.",
   "library_version": "2.0.0",
+  "min_mitcad": "0.97.0",
   "license": "MIT",
   "authors": ["Mitcad contributors"],
   "homepage": "",
@@ -70,6 +71,7 @@ A library holds data only:
 | `id` | 2 to 64 characters of `a-z`, `0-9` and `-`. It is the same for every version |
 | `name`, `description` | For people |
 | `library_version` | The library's own version. It is the same as its tag (`v1.0.0`) |
+| `min_mitcad` | Optional: the oldest MitCad that can use this version (`0.97.0`, [Versions for a newer MitCad](#versions-for-a-newer-mitcad)) |
 | `license` | An SPDX licence expression for every component without a licence of its own |
 | `non_printable` | Optional, `true` or `false`: the components are not for print services ([Not for print services](#not-for-print-services)). Printable when left out |
 | `not_sectioned` | Optional, `true` or `false`: the components are drawn whole in drawing sections ([Not sectioned in drawings](#not-sectioned-in-drawings)). Cut when left out |
@@ -669,6 +671,11 @@ on a pipe's end, of a body without such a frame. All the fields:
              "thread": {"side": "outside", "designation": "R 1/2", "length": 13, "shoulder": -13, "gap": 2}}]}
 ```
 
+**Pipe ends.** A frame can say that it is an end of a piping component
+(mitcad#7161): its `port` has the way of joining, the size, the pipe's
+outside diameter and what the joint needs. The format is under
+[Piping components](#piping-components).
+
 **Sizes by the hole.** Place Component chooses a component's size by the
 hole that is clicked (mitcad#6920), when its sizes tell what goes into the
 hole. For a component of your library:
@@ -680,12 +687,31 @@ hole. For a component of your library:
   or a thread whose size follows the table's columns;
 - a **pipe's end**: `thread` on its frame, with a size for each row, or
   `diameter`, the thread's outside diameter, on a frame of a design that has
-  pipe threads (`G`, `R`, `Rp`, `Rc`, `NPT`).
+  pipe threads (`G`, `R`, `Rp`, `Rc`, `NPT`);
+- a **press end** or another bore: `diameter` on its `hole` frame, that of
+  the pipe or the shaft it goes onto.
 
 The other options (length, material) stay as chosen, so give each size the
 same ones where the standard has them. A component without these is placed
 in the size that the user chose. All the rules:
 [Placing on a hole frame](../core/model-api/src/reference/linked-designs.md#placing-on-a-hole-frame).
+
+**The end that fits.** With Mount Frame on *Automatic*, Place Component
+compares every frame of the component with the place that is clicked and
+takes the one that fits it (mitcad#7310): by the thread, else by the
+diameter, else the first of the right kind. For a component with several
+ends, make sure that each frame tells what it is:
+
+- a frame for each end, at the end, its z pointing out of the component;
+- `kind`: `shaft` for an end that goes into something, `hole` for one that
+  goes onto something;
+- `thread` on a threaded end, with its `side`;
+- `diameter` on an end without a thread, a value that the size sets.
+
+An end that gives neither is taken only by its kind. The order of the frames
+matters between ends that fit equally well, a nipple's, and where none fits:
+put the end that is used most first. The rules:
+[The frame that fits](../core/model-api/src/reference/linked-designs.md#the-frame-that-fits).
 
 **Publishing writes them.** `library_add` (Publish to Library,
 `mitcad-cli library add`) writes the design's mount frames into the
@@ -722,6 +748,8 @@ design's default). `library check` checks the block:
 - A grid and a foot have no `thread`. A shaft's is `outside`, a hole's
   `inside`, a face's either; its `length` is above 0 and its `gap` 0 or
   more.
+- A grid and a foot have no `port`. A `port` has what its way of joining
+  needs ([Piping components](#piping-components)).
 - A grid or a foot has no `groove`. A `groove` has a known `standard`,
   and only a key's has `length`.
 
@@ -782,7 +810,8 @@ without mount frames shows at the origin, and Place puts it there: the
 message band says so (`Inserted <name> at the origin: no mount frame; join
 it with Joint.`), and you join it later with Joint. For a component with
 mount frames, a click on a
-face, a hole or a grid snaps the selected frame to it and makes the
+face, a hole or a grid snaps the selected frame to it, with *Automatic*
+the one that fits it (*The end that fits* above), and makes the
 joint that the frame asks for. What was selected before Insert from
 Library is the click when the frame takes it (mitcad#1197): a hole's rim
 or round face, or an axis, for a `shaft` or `hole` frame, a flat face or
@@ -937,6 +966,288 @@ stands in the sockets, with `footprint` its size in cells, `pitch`
 like the baseplate's on the grid inside it. Ready-made Gridfinity models
 are third-party files. They stay out of MitCad's repositories.
 
+### Flow data
+
+A component of pipework or ductwork can say how a liquid or a gas flows
+through it (mitcad#7193): the loss of a pipe, a bend, a tee or a valve, and
+what a pump or a fan raises. MitCad keeps these data with the part, in its
+size and options, and gives them with the `flow_data` query. MitCad does not
+calculate with them yet. Libraries give them now, so that a design made
+today can be calculated later without its libraries.
+
+The commands `set_flow_data`, `edit_flow_data` and `remove_flow_data` write
+them
+([reference/linked-designs.md](../core/model-api/src/reference/linked-designs.md#flow-data-of-components)).
+The design file keeps them in its top-level `flow`, with a block for each
+component by its uid. The design itself, which a library's component is, is
+`C0`:
+
+```json
+"flow": {
+  "version": 1,
+  "sources": {"sheet": {"kind": "maker", "text": "Data sheet, edition J", "date": "2026-12-26"}},
+  "components": {
+    "C0": {
+      "ends": {"end_a": {"bore": "D", "mark": "A"}, "end_b": {"bore": "D", "mark": "B"}},
+      "paths": [{"id": "main", "from": "end_a", "to": "end_b",
+                 "laws": [{"kind": "kv", "kv": 8, "source": "sheet"}]}]
+    }
+  }
+}
+```
+
+An older MitCad opens such a design and warns about the field that it does
+not know. When it saves the design, the flow data are lost.
+
+#### The block
+
+| Key | What it is |
+|---|---|
+| `ends` | an object by the names of the component's [mount frames](#mount-frames): `bore`, the inside diameter, and `mark`, the maker's letter for the end. An end is never called an inlet or an outlet by its shape |
+| `nodes` | names of places inside, where paths meet |
+| `closed` | ends that nothing flows through |
+| `positions` | what is set on the component: `id`, `default`, and a `range` of two numbers with its `unit` (`share` for 0 to 1, or `deg`), or `values`, a list of names |
+| `paths` | the ways through it: `id`, `from`, `to` (an end or a node each) and `laws`, one after another. `one_way` for a check valve. `when`, a condition |
+| `junctions` | the losses where paths meet in a node |
+| `stores` | open surfaces and gas cushions |
+
+Each value is a number or an expression of the design's parameters
+(`"D"`, `"if(Size == 'DN20'; 6.3; 10)"`). A text is what is written, or
+`{"param": "Model & ' 3'"}` for a text that an expression gives.
+
+The units are fixed. An expression that gives a length or an angle is
+converted. A number without a unit is already in the unit of the table:
+
+| Value | Unit |
+|---|---|
+| diameters, lengths, radii, levels, roughness | mm |
+| angles | degrees |
+| flow | m³/h |
+| pressure | kPa, above the air around |
+| a pump's head and NPSH | m of the liquid that it was measured with |
+| Kv | m³/h of water at 1 bar |
+| power, speed | W, rpm |
+| temperature, density, viscosity | °C, kg/m³, mm²/s |
+| volume | litres |
+
+#### Laws
+
+A law gives the drop of **total pressure** from `from` to `to`, without the
+difference of height. The laws of a path add up. A flow the other way has the
+same loss, except in a path that is `one_way`.
+
+- `pipe`: friction of a straight pipe, by `diameter`, `length` and
+  `roughness`.
+- `local`: a loss at one place. `of` says what it is: `bend` (`angle`,
+  `radius`), `expansion`, `contraction` (`diameter_to`, and `length` for a
+  cone), or another word. `zeta` is the maker's coefficient with the velocity in
+  `diameter`. Leave it out when the maker gives none: a calculation then uses
+  a published formula for a bend, an expansion or a contraction, and says so.
+  Do not write a coefficient that you worked out yourself.
+- `kv`: a valve or another part with a flow coefficient. `kv` is one number.
+  A valve that can be set has `by`, the id of a position, and `points` with
+  `position` and `kv`. A Kv of 0 at a position means that nothing goes through.
+- `curve`: a maker's points of `flow` and `pressure`, measured with `fluid`.
+  `times` repeats it: a hose's curve for one metre, `times` its metres.
+- `mover`: a pump or a fan, below.
+
+`"laws": []` is a path without a loss. `"laws": null` is a path whose loss is
+not known: a calculation then says that the path is not calculated.
+
+A **pipe** goes over its whole cut length. A **fitting** goes over the way between
+the places where the ends of seated pipes stand:
+
+```json
+{"ends": {"end_a": {"bore": "D"}, "end_b": {"bore": "D"}},
+ "paths": [{"id": "main", "from": "end_a", "to": "end_b", "laws": [
+   {"kind": "pipe", "diameter": "D", "length": "Length", "roughness": 0.045, "source": "table"}]}]}
+```
+
+A **bend** says its angle and radius:
+
+```json
+{"ends": {"end_a": {"bore": "D"}, "end_b": {"bore": "D"}},
+ "paths": [{"id": "main", "from": "end_a", "to": "end_b", "laws": [
+   {"kind": "local", "of": "bend", "angle": "Angle", "radius": "R", "diameter": "D",
+    "zeta": 0.6, "source": "sheet"}]}]}
+```
+
+A **tee** has a node in which its three paths meet, and a junction there. Each
+of the junction's `losses` is for one leg and one way of the flow: `common` is
+the end that all of the flow goes through, `to` the leg that a part of it goes
+to, or `from` the leg that a part of it comes from. `share` is the leg's part of
+the flow, `zeta` the coefficient with the velocity in the **common** end. It
+can be negative. `branch` says which end is the branch, and `angle` is the
+angle between the branch and the run:
+
+```json
+{"ends": {"end_a": {"bore": "D"}, "end_b": {"bore": "D"}, "end_c": {"bore": "D"}},
+ "nodes": ["mid"],
+ "paths": [{"id": "a", "from": "end_a", "to": "mid", "laws": []},
+           {"id": "b", "from": "mid", "to": "end_b", "laws": []},
+           {"id": "c", "from": "mid", "to": "end_c", "laws": []}],
+ "junctions": [{"node": "mid", "angle": 90, "branch": "end_c", "source": "sheet", "losses": [
+   {"common": "end_a", "to": "end_b", "share": [0, 0.5, 1], "zeta": [0.4, 0.02, 0]},
+   {"common": "end_a", "to": "end_c", "share": [0, 0.5, 1], "zeta": [0.95, 0.9, 1.3]},
+   {"common": "end_b", "from": "end_c", "share": [0, 0.5, 1], "zeta": [-1.2, 0.1, 0.9]}]}]}
+```
+
+A calculation works out a missing way by a published formula when the junction
+has its `branch` and `angle`, and says so. Without them it gives no number for
+that way.
+
+A **two-way valve** has a position:
+
+```json
+{"ends": {"end_a": {"bore": "D"}, "end_b": {"bore": "D"}},
+ "positions": [{"id": "opening", "unit": "share", "range": [0, 1], "default": 1}],
+ "paths": [{"id": "main", "from": "end_a", "to": "end_b", "laws": [
+   {"kind": "kv", "by": "opening", "points": {"position": [0, 0.5, 1], "kv": [0, 5, 10]},
+    "source": "sheet"}]}]}
+```
+
+A **three-way valve** has a path from each leg to the common end, each with its own Kv
+over the same position:
+
+```json
+{"ends": {"a": {"bore": "D", "mark": "A"}, "b": {"bore": "D", "mark": "B"},
+          "ab": {"bore": "D", "mark": "AB"}},
+ "positions": [{"id": "opening", "unit": "share", "range": [0, 1], "default": 0.5}],
+ "paths": [
+   {"id": "a", "from": "a", "to": "ab", "laws": [
+     {"kind": "kv", "by": "opening", "points": {"position": [0, 0.5, 1], "kv": [0, 3, 6]}, "source": "sheet"}]},
+   {"id": "b", "from": "b", "to": "ab", "laws": [
+     {"kind": "kv", "by": "opening", "points": {"position": [0, 0.5, 1], "kv": [6, 3, 0]}, "source": "sheet"}]}]}
+```
+
+A **check valve** is `one_way`. Its `opening` is the pressure in kPa that opens it,
+which adds to the loss of its laws:
+
+```json
+{"ends": {"end_a": {"bore": "D"}, "end_b": {"bore": "D"}},
+ "paths": [{"id": "main", "from": "end_a", "to": "end_b", "one_way": {"opening": 2}, "laws": [
+   {"kind": "kv", "kv": 12, "source": "sheet"}]}]}
+```
+
+A **pump** has the settings that a person can choose. `rise` is `head` (m) or
+`pressure` (kPa). `basis` is `total` or `static`: a fan's static rise is without the
+velocity pressure at its outlet. `fluid` is what the maker measured with.
+
+```json
+{"ends": {"inlet": {"bore": 25}, "outlet": {"bore": 25}},
+ "paths": [{"id": "main", "from": "inlet", "to": "outlet", "laws": [
+   {"kind": "mover", "rise": "head", "basis": "total",
+    "fluid": {"name": "water", "temperature": 20}, "default": "2", "source": "sheet",
+    "settings": [
+      {"id": "1", "name": "Speed 1", "type": "fixed", "last_point": "zero_rise",
+       "points": {"table": "Curves", "key": "1"}},
+      {"id": "2", "name": "Speed 2", "type": "fixed", "last_point": "zero_rise",
+       "points": {"flow": [0, 1.5, 3.2], "head": [6, 4.6, 0], "power": [20, 38, 45]}},
+      {"id": "cp", "name": "Constant pressure", "type": "constant_pressure",
+       "set": [0.5, 6], "limit": "2"}],
+    "off": {"kind": "kv", "kv": 6}}]}]}
+```
+
+- `fixed`: a curve. `last_point` is `zero_rise` when the curve ends where the
+  pump raises nothing, and `printed` when the maker only stops drawing there.
+  `power` and `npsh` can have `null` where the maker gives none. `speed` is the
+  curve's speed in rpm.
+- `constant_pressure`: `set` is the range in the unit of `rise`. `limit` is the
+  setting whose curve the pump cannot go above.
+- `proportional_pressure`: also `at_no_flow`, the part of the set value that is
+  left without a flow.
+- `speed`: a speed that is set, between the two `speeds` of the law, worked out
+  from the curve of `limit` by the affinity laws. That curve needs its `speed`.
+- `off`: what goes through the pump when it stands. Without it, a calculation
+  with a stopped pump gives no number.
+
+A curve that rises with the flow needs `"rising": true` in its setting, so that
+`library check` sees that you mean it.
+
+A **tank** has an open surface: its `level` above the end `datum`, from the
+lowest to the highest. An expansion vessel is a `gas` store with its `volume` and
+the `precharge` it can be filled to:
+
+```json
+{"ends": {"outlet": {"bore": 25}},
+ "stores": [{"id": "water", "at": "outlet", "kind": "open", "datum": "outlet",
+             "level": [100, 1400], "default": 1000}]}
+```
+
+#### Points in a table
+
+A curve can be in a design table: one row for each point, and a column that says
+which curve the point is of. `key` picks the rows. It is a text, a number, or
+`{"param": …}`. Without `key` all the rows are read.
+
+| `Key` | `Flow_m3h` | `Head_m` | `Power_W` |
+|---|---|---|---|
+| 1 | 0 | 4 | 12 |
+| 1 | 1 | 3 | 18 |
+| 2 | 0 | 6 | 20 |
+
+The columns are `Key`, `Flow_m3h`, `Head_m`, `Pressure_kPa`, `Power_W`,
+`NPSH_m`, `Position`, `Kv`, `Share` and `Zeta`, without units. Another name of a
+column is given with `columns`, `{"flow": "Q"}`. MitCad writes that when you rename a
+column.
+
+#### Sources
+
+Each law and each junction names a `source`, one of the design's `sources` by its
+id: `text` (the document and its edition), and `kind`, `date`, `page`, `url` when
+you know them. A `note` beside it is free text. Take 6 to 12 points of a curve
+at flows that you choose, not all of a maker's exported table. Do not copy a
+maker's texts or pictures.
+
+#### What follows what
+
+- When you rename a mount frame, a parameter, a table or a column, MitCad
+  rewrites the flow data. What they use cannot be deleted.
+- A path, a junction or a store whose `when` is false is left out. So is a path to an
+  end whose mount frame is suppressed in the row.
+- A part that is inserted with options gives its data in its row and options. One
+  inserted without options keeps the values that its design gave it, and takes the
+  new ones when its design or its row changes. A copy with its features keeps the
+  expressions, and the parameters and tables that they use come with it.
+- The data of a component take the place of those of the components inside it.
+- A mirrored component has no mount frames of its own, so it is not calculated.
+- MitCad keeps a key that it does not know as it was written. In `paths`,
+  `junctions` and `stores` such a key makes that part "not calculated", so that no
+  wrong number comes from it.
+- The ids of settings and positions are a promise, as the names of mount frames
+  are: keep them the same in later versions of the library.
+
+#### What `library check` says
+
+It looks at the data in every row of the design's table.
+
+- **Refused:** an end without a mount frame or a `bore`, or in no path, store or
+  `closed`; a name in a path, a store or a junction that is neither an end nor a node; flows,
+  shares or positions that do not rise; a pump's curve that rises without
+  `rising`; a pressure that falls with the flow; a Kv of 0 without a position;
+  both `kv` and `points`; a law or a junction without a source; a position or a
+  mover without its default; a `limit` that is not a curve; a length where a
+  plain number belongs; a table, a column or a row that is not there; a law or a
+  key that MitCad does not know.
+- **Warned about:** values that look like another unit. For example a Kv higher than
+  the bore lets through (a Cv in gallons a minute), a flow far too fast for
+  the bore (litres a minute as m³/h), a roughness in micrometres.
+- **Printed:** the drop of each path at 1 m/s, or what a pump raises there. Compare
+  one with the maker's sheet. A Cv of a throttling valve typed as its Kv is
+  only seen here.
+
+[The index](#the-index) says which laws a component has and whether all
+of its paths are known.
+
+#### What version 1 leaves out
+
+Regulators and relief valves, thermostatic valves, limits of pressure and temperature,
+liquid content, heat (insulation, radiators, heat exchangers), a pump's own
+automatic mode, coefficients that change with the Reynolds number, crosses, tables of two
+variables, and rectangular ducts. Compressed air at large differences of
+pressure does not fit the laws. These come later as new kinds and keys. `version`
+rises only when a key changes its meaning.
+
 ### Parts
 
 One design can make several components that share their options. A
@@ -1035,6 +1346,133 @@ part, its features while it is active, `ground_occurrence` and
 [with options and parts](../core/model-api/src/reference/assemblies.md#joints-of-library-designs-with-options)).
 To let an option set a limit, give the limit as the parameter's name
 (`"max": "Open"`).
+
+### Piping components
+
+A pipe, a fitting or a flange that the Build tab's Piping tool places
+(mitcad#7161) has two things: its design says of each end how it is joined,
+and the manifest says what the component is.
+
+**The ends.** Each end of the component is a mount frame
+([Mount frames](#mount-frames)) with a `port`. The frame lies at the end with
+its z out of the component: at a pipe's cut end, at the rim of a socket, on a
+flange's sealing face. On a flange its x axis lies midway between two bolt
+holes.
+
+```json
+{"type": "joint_origin", "geometry": "F5",
+ "mount": {"name": "end_a", "kind": "hole",
+           "port": {"joint": "press", "side": "inside", "size": "Size",
+                    "diameter": "D", "depth": "Depth"}}}
+```
+
+| Field of `port` | Value |
+|---|---|
+| `joint` | `thread`, `press`, `butt_weld`, `socket_weld`, `flange`, `solder`, `compression`, `push_fit`, `glue` or `groove` |
+| `side` | `outside` for an end that goes into the other, `inside` for one that takes it. None for a butt weld and a flange. An outside end is on a `shaft` or a `face` frame, an inside one on a `hole` or a `face` frame, the others on a `face` frame |
+| `size` | The size as the library writes it (`DN 25`, `22`, `1`) |
+| `diameter` | The outside diameter of the pipe that the end is, or is for. A thread's and a flange's may be left out |
+| `wall` | The wall of a welded end |
+| `depth` | How far the pipe goes into a socket, required on an inside end; on an outside end the longest that it can go in. Not for a thread |
+| `gap` | A butt weld's root gap, or the thickness of a flange's gasket: the joint's own unless another is given |
+| `class` | A flange's pressure class (`PN 16`, `Class 150`) |
+| `standard` | The standard that the end is made to (`EN 1092-1`) |
+| `bolts` | A flange's bolt circle: `count`, `circle` (its diameter), `size` (`M16`), `hole` (the holes' diameter) and `thickness` (from the sealing face to the face that the bolt's head or the nut bears on) |
+
+Each value is a number, a text, or a parameter or an expression of the
+design, so every row has its own. A threaded end also has the frame's
+`thread` ([Threaded ends](#mount-frames)); the `port` does not repeat it. The
+frames stay with the component in the design, so a pipe line goes on from it
+without the library.
+
+**The block.** `piping` in the manifest says what the component is:
+
+```json
+{"id": "elbow-90", "path": "press/elbow-90.mitcad", "name": "Press elbow 90°",
+ "piping": {"shape": "elbow_90",
+            "material": {"option": "Grade", "values": {"1.4404": "Stainless steel", "E195": "Steel"}},
+            "ends": [{"name": "end_a", "joint": "press", "side": "inside"},
+                     {"name": "end_b", "joint": "press", "side": "inside"}]}}
+```
+
+- `shape`: `pipe`, `elbow_90`, `elbow_45`, `tee`, `cross`, `reducer`,
+  `coupling`, `nipple`, `union`, `cap`, `flange` or `gasket`. A gasket is
+  placed with a flange and is not in the panel; its ends are of the joint
+  `flange`, their `gap` is its thickness.
+- `material`: the name that the panel lists the component under (`Stainless
+  steel`, `Steel`, `Malleable iron`, `Cast iron`, `Brass`, `Bronze`,
+  `Copper`, `Aluminum`, `PVC`, `Polypropylene`, `Polyethylene`, or another).
+- One design can have several shapes or materials: `option` names the
+  option that it follows and `values` gives the shape or the material of
+  each of the option's values.
+- `length`, for a pipe: the `parameter` that sets its length, an option of
+  the design, and the shortest and longest length (`"min": "50 mm"`,
+  `"max": "6 m"`).
+- `ends`: every pipe end of the design with its `joint` and `side`. When an
+  option that the rows leave open changes how the ends join (a pipe with
+  threads at both ends, at one end or at none), list them as they are in one
+  of its choices, best the one that the design is saved with. Piping takes the
+  joints of each choice from the design.
+
+A component's `rows` give the standards and suppliers of its sizes
+([Standards and suppliers of rows](#standards-and-suppliers-of-rows)), which
+the panel's **Standard** and **Supplier** filter by. A component with a
+`build` block or `parts` has no `piping`.
+
+**The options.** Each row of the design's table is a size, in each of the
+listed values of the options that the rows leave open (an `open` option of a
+closed table: a material, the form of a flange's face) as far as the design's
+rules allow them. The panel asks for the options in the order of the table, so
+write them in the order in which they decide: the size, the wall, the ends,
+the material. It does not ask for one that follows from the others.
+
+`library check` checks the block and compares it with the design in each of
+its sizes: the ends are the design's pipe ends, the shape has as many ends as
+it should, the options that it names are the design's and all their values are
+listed. The block's joints and sides are, all together, those of one choice of
+the open options, and every row that has that choice has them there. An option
+that the rows give cannot change a joint: leave it open, or make a component
+of each. `library index` keeps the ends of every size in the index.
+
+An index written before MitCad kept the values of the open options
+(mitcad#7429) has the rows alone, with those options as the design is saved.
+`library check` says that it does not match. The library works all the same:
+once it is on the computer, Piping reads such a design itself and offers every
+choice (`library index` spares that). A library that MitCad Cloud only offers
+has no design on the computer, so Piping shows its rows with the saved options;
+its other choices are there when the library is. A library without this data is
+as before.
+
+A design has at most 5000 sizes, its rows times the values of its open options:
+`library check` refuses more. Of such a component in a library that is on the
+computer already, Piping offers the rows with the saved options.
+
+**In the Community library.** Piping lists the components of a library that
+is not on the computer when MitCad Cloud lets the account download it, and
+gets the library when one of them is placed. It finds these libraries by the
+curated group **Piping** at the top: a library whose components are there,
+or in a group below it. It reads the library's manifest and index only, so a
+library published without an index is not listed before it is on the
+computer. A version that needs a newer MitCad is not listed; Piping has the
+components of the newest version that this MitCad can use.
+
+#### Bolts, nuts and washers
+
+The bolts, nuts and washers of a flange pair come from any library on the
+computer. MitCad takes a component for one of them by its `standard`, or by
+the `standards` of its rows, not by its id or name:
+
+| What | Standards |
+|---|---|
+| Bolt | ISO 4014, ISO 4017, ISO 8676, ISO 8765, DIN 931, DIN 933, DIN 960, DIN 961, ASME B18.2.1 |
+| Nut | ISO 4032, ISO 4033, ISO 8673, ISO 8674, DIN 934, ASME B18.2.2 |
+| Washer | ISO 7089, ISO 7090, ISO 7091, DIN 125, DIN 126, ASME B18.21.1, ASME B18.22.1 |
+
+The thread and the length of a row are values of its options, whatever the
+options are called: the thread as `M16`, `M16x1.5`, `1/2-13 UNC` or `1 1/8-8
+UN` (a washer's size also as `7/8`), the length as `60`, `60 mm` or `2 1/4 in`;
+or both in one, as `M16x60` and `1/2-13 UNC x 2 1/4 in`. The component has a
+mount frame at the face that bears on the flange.
 
 ### Build components
 
@@ -1653,13 +2091,45 @@ A library's versions are its commits. Released versions are tags
 branch's tip as "latest, unreleased". The newest tag is found by its
 numbers, part by part: `v2.10.0` and `v2.11.0` are newer than `v2.9.0`, and
 a pre-release such as `v3.0.0-rc1` comes before `v3.0.0`. Insert from
-Library and the BUILD pickers read each library at its newest version;
-after Update the log says which one (`Library fetched: … ; the pickers read v2.11.0 (…)`).
+Library, the BUILD pickers and Piping read each library at its newest
+version; after Update the log says which one (`Library fetched: … ; the pickers read v2.11.0 (…)`).
 
 A design records, for each component, the commit of the version that you
 selected. When you open the design, MitCad reads that commit, also after
 the library has moved on. Only Components in This Design › Update changes it. Keep
 old tags. Designs refer to their commits.
+
+#### Versions for a newer MitCad
+
+A version can use something that older MitCads do not have. Its manifest
+then names the oldest MitCad that can use it in `min_mitcad`
+(mitcad#7272). Set it in the version that starts to need it, and keep the
+versions before it: an older MitCad goes on with those.
+
+A MitCad older than a version's `min_mitcad`:
+
+- uses the newest version that it can use, wherever MitCad reads a library
+  at its newest version (Insert from Library, the pickers, the materials and
+  print profiles, a component inserted without a version). It says that a
+  newer version waits for a newer MitCad.
+- lists the library with its components when no version works, says
+  `<library> needs MitCad 0.97.0 or newer.` and inserts nothing from it.
+  Piping leaves such a library out.
+- downloads nothing of such a version from MitCad Cloud, and never changes
+  a component to it. The fetch of a git library brings every version, as
+  always.
+- shows a design that already has a component of such a version with the
+  bodies saved in the design, and says why.
+
+The numbers are compared part by part; a missing part counts as 0, and a
+label after `-` is not compared. A manifest without the field, or with an
+empty one, works with every MitCad. A value that is no version (`soon`, or a
+number without quotes) stops nothing either: `library check` warns of it,
+and MitCad writes it into its log once. The field is read also when the
+rest of the manifest has a form that this MitCad does not know.
+
+A MitCad released before mitcad#7272 does not look at the field: for its
+users the field changes nothing.
 
 ### The index
 
@@ -1685,6 +2155,16 @@ design:
   MitCad then asks the design). An index written before MitCad kept them
   has none: MitCad reads the design when you select the component. Write
   the index again to spare that.
+- `flow`: the design's [flow data](#flow-data) (mitcad#7193): `any` (it has
+  them), `laws` (the kinds of its laws) and `all_known` (every path is
+  known in every row). An index written before MitCad kept them has none:
+  MitCad does not know then whether the component has flow data. Write the
+  index again.
+- `pipe_ends`: the pipe ends of a piping component's design in each of its
+  sizes ([Piping components](#piping-components)), so that the Piping panel
+  opens without reading a design. An index written before MitCad kept them,
+  or before it kept the values of the open options, does not have them all:
+  MitCad then reads the design.
 - `choices`: the design's user parameters, their groups and form
   properties, the tables that they look values up in and the
   configuration table, as a design file without features. A design with
@@ -1708,6 +2188,27 @@ library without an index works as before.
 
 The index of the parts library 2.13.0 (780 designs, 61 MB) is about
 570 KB, 63 KB compressed.
+
+### What is kept of a version
+
+(mitcad#7269.) While MitCad runs, it keeps what it read of the last eight
+versions of libraries that it used: the manifest, the index, and of each
+design that it had to read the table, options, threads and mount frames.
+The details of a component, its sizes and options, the Build pickers and
+the installed libraries take it from there, so a design is read once.
+
+- A version never changes, so what is kept stays right. When you update a
+  library, its new version is another one and is read.
+- MitCad always reads the folder of a library that you are making from its
+  files.
+- Your own part numbers are not kept with a version. A change in the list
+  shows at once.
+
+Insert from Library asks for the selected component alone (`library_show`
+with `component`) and reads that design only. A search for a supplier's
+part number needs the sizes of every design: in a library without an index
+MitCad reads them for the first such search, while the window stays usable.
+Write [an index](#the-index) to spare that.
 
 ## Licences
 
@@ -1830,7 +2331,11 @@ components: Insert from Community… shows them in a window of its own.
 A Community library component is shown before its library is fetched,
 from the catalogue (`GET /library-components`): its picture (the
 catalogue's `preview_url`), the library's version and its number of
-sizes (the rows of its configuration table). The Version row lists the
+sizes (the rows of its configuration table). While an account is signed in,
+the picture is asked for with its sign-in; when MitCad Cloud answers that
+there were too many requests, the pictures still to come are asked for once
+the time it names has passed, those in sight first, and their tiles show the
+ordinary placeholder until then (mitcad#7304). The Version row lists the
 library's versions from `library_info` (`GET /libraries/{ref}`, newest
 first, hidden versions left out). Nothing is fetched when a component is
 selected: a library's files need an account, count against the daily
@@ -1925,18 +2430,24 @@ MitCad's own libraries can be for the subscribers of MitCad Cloud
   whether the application shows these libraries to the caller
   (`subscriber_libraries_shown`; missing or false: hidden). While they are
   hidden, MitCad has no check box, badge or text for them, and a version in
-  the library cache is listed as any other library's.
+  the library cache is listed as any other library's: without the check box
+  there would be no way to it.
 - **Seen without a subscription:** the pictures, the details, the versions
   and the sizes, signed in or not. **Show Pro and Enterprise libraries** in
   Insert from Library lists them (off at first, remembered; the search
   asks with `subscriber`), with a badge Pro or Enterprise in the picture's
-  corner.
+  corner. Off, none of them is in that list, those in the library cache
+  neither (mitcad#7159). The version that the component's tile inserts
+  decides: a library whose newer version is open to everyone stays in the
+  list.
 - **Downloaded with a subscription only.** MitCad Cloud decides, before
   any file goes out. MitCad then says which subscription the library needs
   and downloads nothing.
 - **Used without one, for good.** A version in the library cache is
   inserted, changed to another size, given other options and copied
-  whatever became of the subscription, also signed out and offline.
+  whatever became of the subscription, also signed out and offline. The
+  check box changes nothing in a design: its components keep working, and
+  Components in This Design changes their size and version.
   MitCad never asks MitCad Cloud whether it may, and never removes a
   library because a subscription ended.
 - **Newer versions** are listed in Version as
@@ -2676,12 +3187,12 @@ a library, checks it, and opens and configures each design (`bins.json`,
 the opened design shows no construction plane, axis or point and no
 sketch in the `timeline` query, mitcad#5614: the case closed, open,
 without a hinge and on a narrower grid with nothing overlapping, and its
-rows). In the library's folder it seats bins
-linked with their options in a baseplate's sockets and stacks bins on lip
+rows). In the library's folder it stacks bins
+linked with their options on a bin with lip
 notches (`seated.json`), and places them on the grid by their foot frames
 (`place.json`), and seats bins in a closed 3 x 2 x 6 carry case under its
 lid without overlapping (`case-seated.json`). It puts a 3 x 2 baseplate and bins 1x1x3, 2x1x6 and 1x2x3
-placed on its cells on a print plate each, and exports them as one 3MF.
+seated in its sockets, nothing overlapping, on a print plate each, and exports them as one 3MF.
 The cmake script reads the four plates in that file (`export.json`). Last
 it edits the bin. A pocket cut into the floor of the first compartment
 stays when Width goes from 2 to 3. Wall Thickness typed as 2 mm keeps the
@@ -2698,7 +3209,7 @@ every step's time and each feature's time in the last recompute.
 **The usability review's pictures on Linux** (mitcad#2866):
 `tools/ui-gridfinity-review-look.sh <dir>` builds the designs into a library
 of its own and captures the windows the designs use. These are Insert from
-Library with the bin's form, Place Component's card with its options, the
+Library on the bin, Place Component's card with the bin's form, the
 Edit Options card, the Configuration panel with the baseplate's form, and
 Edit Parameters' Parameters and Form tabs. Form Properties is captured too.
 Each is taken in the Floating and Docked layouts, in a narrow and a wide
@@ -2712,8 +3223,9 @@ A reviewer judges the pictures against
 [ui-conventions.md](ui-conventions.md).
 
 So that each picture shows what it is for (mitcad#5577): Insert from
-Library is taken a second time scrolled to the form's end (its Walls and
-Interior sections), and Place Component's and Edit Options' cards are
+Library is taken a second time scrolled to the end of its details (Linked
+or Copy; the form is on the card, mitcad#6923), and Place Component's and
+Edit Options' cards are
 taken scrolled too (the `-lower` picture, and the cards' `-walls` and
 `-interior` ones below: in the narrow window the top shows only Preset
 and the headings). The hidden
@@ -2728,9 +3240,8 @@ Library shows a design without a thumbnail beside those with one.
 
 So that the pictures can be judged (mitcad#5612): the wide Docked variant
 opens the Command panel 480 px wide (its remembered width), so it shows a
-wide Docked card; the narrow one keeps the 300 px it opens with. Insert
-from Library is taken a third time between the two, scrolled to the Walls
-heading (`-middle`: the Size and Base sections). The cards' second and
+wide Docked card; the narrow one keeps the 300 px it opens with. The
+cards' second and
 third pictures are scrolled to the end of the Walls section and of the
 Interior section (`-walls`, `-interior`), where the logs tell of elided
 labels. A picture that a scroll left unchanged (the whole form in sight)
@@ -3088,10 +3599,11 @@ gets the previous version, and the new components are not available
    --libraries tools/libraries --library <clone>` (every Build part of
    the group files is in the manifest with its material, each row's too,
    or none when the part says why; mitcad#3734), and the ctests
-   `build.profiles` and `build.timber` with `MITCAD_PROFILES_LIBRARY`
-   set to a packed copy of the clone (`git clone --no-local <clone>
-   <copy>`; their placed parts, among them the metal parts' materials on
-   a placed part). The tests fetch the folder they are given as a
+   `build.profiles`, `build.timber` and `cli.profile-slot-frames-library`
+   with `MITCAD_PROFILES_LIBRARY` set to a packed copy of the clone
+   (`git clone --no-local <clone> <copy>`; the first two's placed parts,
+   among them the metal parts' materials on a placed part, and the slot
+   frames of every profile's section). The tests fetch the folder they are given as a
    library, and the clone itself holds the new commit's objects
    unpacked: 2.13.0's clone measured 217 MB, while its packed history,
    what a fetch from the repository gets, is 181 MB. The generator
@@ -3748,7 +4260,8 @@ MitCad's one library of components. MitCad fetches it when you ask.
   It also runs on a round, a square and a furniture tube, a rectangular
   tube and a rectangular furniture tube (mitcad#892). It checks
   their rows' corner radii, masses per metre and tolerances, and their
-  volumes against the exact areas and the standards' masses. It checks
+  volumes against the exact areas (compared with the standards' masses
+  when they were written). It checks
   that the furniture tube's rows switch its bores, and that the tubes are
   among the profiles in the pickers.
 
@@ -3857,7 +4370,9 @@ wins.
 | base | MitCad's component library, its newest version fetched | read only |
 
 The user's and the project's folders also hold the Flex types, one file
-for a type in `flex-types/` (the model reference, "Flex types").
+for a type in `flex-types/` (the model reference, "Flex types"), and the
+sheet rules, one file for each in `sheet-rules/` (the model reference,
+"The Sheet Rules Library").
 
 The user's and the project's library are managed in the application by
 the Materials, Printers and Processes managers

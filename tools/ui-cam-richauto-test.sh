@@ -57,5 +57,7 @@ richauto() {
 }
 
 richauto "Floating" floating
-richauto "Docked" docked
+if ui_layout_part docked; then
+  richauto "Docked" docked
+fi
 ui_finish "UI CAM RichAuto DSP: chosen, refused by hand, posted and copied in both layouts"

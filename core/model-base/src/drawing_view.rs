@@ -28,6 +28,14 @@ pub struct CutPlane {
     /// the plane leaves whole (`ViewSpec::uncut`) shows only the outline
     /// of where the plane meets it, not hatched.
     pub cross_section: bool,
+    /// How far behind the plane the view shows (mitcad#6983), along the
+    /// normal, millimetres above 0: what lies farther behind it (within
+    /// `bound` when there is one; behind each leg's own plane within the
+    /// leg's stretch for a cutting line of more than one leg) goes too,
+    /// also of a shape the plane leaves whole. The cut faces stay as they
+    /// are. None: everything behind the plane; always None for a
+    /// cross-section.
+    pub depth: Option<f64>,
 }
 
 /// A section limited to the line drawn on its parent view (mitcad#2479):
@@ -61,13 +69,12 @@ pub enum CutPath {
         /// The cutting legs in turn along `along`.
         legs: Vec<OffsetLeg>,
     },
-    /// An aligned section (Angled Section): a first leg and a second one
-    /// meeting it at a bend at an angle. What lies on the first leg's side
-    /// of the plane between the legs (through the bend axis, halving their
-    /// angle) is cut by the first leg's plane; what lies on the second
-    /// leg's side by the second leg's plane, and is then turned about the
-    /// bend axis into the first leg's plane, so that the view shows the
-    /// second leg's cut in its true shape.
+    /// An aligned section (Angled Section): legs meeting at bends at an
+    /// angle (two and one bend, or more, mitcad#6983). Each leg shows what
+    /// lies between the planes at its bends (through the bend's axis,
+    /// halving the legs' angle), cut by its own plane, and turned about its
+    /// bends into the first leg's plane, so that the view shows every leg's
+    /// cut in its true shape.
     Aligned(AlignedCut),
 }
 
@@ -84,24 +91,37 @@ pub struct OffsetLeg {
     pub to: f64,
 }
 
-/// The second leg of an aligned section and its bend (mitcad#3954).
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// An aligned section's legs (mitcad#3954; any number of them from two,
+/// mitcad#6983). Where the stretches between the bends' planes of legs that
+/// are not neighbours overlap (a line folded back beside itself), what lies
+/// there is shown by the leg whose plane is nearest
+/// ([`AlignedCut::leg_of`]), so that nothing is shown twice.
+#[derive(Debug, Clone, PartialEq)]
 pub struct AlignedCut {
-    /// A point of the bend axis, where the legs' planes meet.
-    pub bend: Vec3,
-    /// The bend axis' direction: the parent view's direction of sight, a
+    /// The bend axes' direction: the parent view's direction of sight, a
     /// unit vector.
     pub axis: Vec3,
-    /// The first leg's direction towards the bend and the second's from
-    /// it, unit vectors at right angles to `axis`, not opposite.
-    pub first: Vec3,
-    pub second: Vec3,
-    /// The second leg's plane's unit normal: what lies on its side goes.
+    /// The legs in turn from the line's start to its end, two at least,
+    /// each starting where the one before it ends.
+    pub legs: Vec<AlignedLeg>,
+}
+
+/// A cutting leg of an aligned section (mitcad#3954).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AlignedLeg {
+    /// Where it starts: the line's start for the first leg, the bend
+    /// before it for the others.
+    pub start: Vec3,
+    /// Its direction from there, a unit vector at right angles to the
+    /// axis.
+    pub along: Vec3,
+    /// Its plane's unit normal: what lies on its side goes.
     pub normal: Vec3,
-    /// How far the first leg runs to the bend and the second from it, mm;
-    /// infinite unless the section is limited to its line.
-    pub before: f64,
-    pub after: f64,
+    /// Its stretch, mm along it from `start`: 0 to its length; the first
+    /// leg's `from` and the last leg's `to` infinite unless the section is
+    /// limited to its line.
+    pub from: f64,
+    pub to: f64,
 }
 
 /// A local section of a view (mitcad#3519): an in-place cut within a
@@ -474,6 +494,10 @@ pub enum ViewEdgeKind {
     /// kernel: a view of an explode view adds it from where a part was to
     /// where a step took it.
     Trail,
+    /// The arrowhead at the end of a trail line in a view of one step of an
+    /// explode view (mitcad#7285), where what the step adds goes to:
+    /// continuous narrow. Never from the kernel.
+    TrailArrow,
     /// A bend line of a Flat Pattern view (mitcad#2280): `up` when the
     /// bend's inside is on the side the pattern is seen from. Never from
     /// the kernel: the drawing adds it on the developed blank, thin, up

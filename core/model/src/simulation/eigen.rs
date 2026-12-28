@@ -160,15 +160,15 @@ pub fn solve(
             Err(format!("{} is a thermal study", study.name))
         }
         StudyKind::Nonlinear => Err(format!("{} is a nonlinear study", study.name)),
-        StudyKind::Topology => Err(format!("{} is a topology study", study.name)),
+        StudyKind::Topology => Err(format!("{} is a topology optimization", study.name)),
         StudyKind::PrintStrength => Err(format!("{} is a print strength study", study.name)),
         StudyKind::Propeller => Err(format!("{} is a propeller study", study.name)),
-        StudyKind::Airflow => Err(format!("{} is an airflow study", study.name)),
+        StudyKind::Airflow => Err(format!("{} is an external flow study", study.name)),
         StudyKind::Pump => Err(format!("{} is a pump study", study.name)),
-        StudyKind::Aerodynamics => Err(format!("{} is an aerodynamics study", study.name)),
+        StudyKind::Aerodynamics => Err(format!("{} is an aircraft study", study.name)),
         StudyKind::Fatigue => Err(format!("{} is a fatigue study", study.name)),
         StudyKind::Vibration => Err(format!("{} is a vibration study", study.name)),
-        StudyKind::Drop => Err(format!("{} is a drop study", study.name)),
+        StudyKind::Drop => Err(format!("{} is a drop test", study.name)),
         StudyKind::Cooling => Err(format!("{} is a cooling study", study.name)),
     }
 }

@@ -16,7 +16,6 @@ command inspect.interference
 wait-log '^Command Interference started' 20
 wait-log '^Inspect Interference: Body1 x Body2: 400; Body3 x Body4: 2000$' 60
 wait-idle 60
-sleep 300
 capture shown '^Floating cards: .*; commandDock -?[0-9]+,-?[0-9]+ ([0-9]+)x'
 expect-near ${shown} ${kept} 0 10
 expect-less ${least} ${shown}

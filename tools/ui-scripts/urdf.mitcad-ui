@@ -15,7 +15,6 @@ command file.export
 focus-dialog '^Export$'
 key ctrl+a
 type "${MITCAD_TEST_WORK}/robot.urdf"
-sleep 300
 key Return
 focus-main
 wait-log 'Export dialog: URDF robot for ROS 2 \(\*\.urdf\) to ${MITCAD_TEST_WORK:re}/robot\.urdf, refinement [a-z]+'

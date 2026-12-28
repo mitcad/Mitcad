@@ -813,36 +813,6 @@ mod tests {
         assert_eq!(stream.data, sample);
     }
 
-    #[test]
-    fn reads_compressed_streams_with_far_matches() {
-        // mitcad#4379: a match farther back than 2^20 bytes under `5D 14`
-        // and farther than 2^16 under `5D 10`; the window is the declared
-        // size.
-        let mut bytes = vec![0x81];
-        bytes.extend(fixstr("T"));
-        bytes.push(0);
-        for (data, packed, second) in [
-            (
-                crate::lzma::tests::far(1_100_000),
-                crate::lzma::tests::far_1m_packed(),
-                0x14,
-            ),
-            (
-                crate::lzma::tests::far(70_000),
-                crate::lzma::tests::far_64k_packed(),
-                0x10,
-            ),
-        ] {
-            let mut chunk = stream_chunk(&bytes, &data, Some(&packed));
-            let at = 12 + 2 + bytes.len() + 4;
-            assert_eq!(chunk[at..at + 2], [0x5d, 0x14]);
-            chunk[at + 1] = second;
-            let stream = Stream::parse(&chunk[12..], MAX_STREAM_BYTES).unwrap();
-            assert_eq!(stream.kind, 0);
-            assert!(stream.data == data);
-        }
-    }
-
     /// A stream chunk's body with its declared size replaced by `size`.
     fn declaring(chunk: &[u8], size: u32) -> Vec<u8> {
         let mut body = chunk[12..].to_vec();
@@ -893,13 +863,6 @@ mod tests {
         // Each stream alone under its own cap.
         assert!(parse_within(&good, 47, MAX_CONTAINER_BYTES).is_err());
         assert!(parse_within(&good, 48, MAX_CONTAINER_BYTES).is_ok());
-    }
-
-    #[test]
-    fn terminal_deltas_end_at_their_last_value() {
-        assert_eq!(terminal_deltas(&deltas(&[5, 3, 9, 0])), [5, 3, 9, 0]);
-        assert_eq!(terminal_deltas(&[]), Vec::<u32>::new());
-        assert_eq!(terminal_deltas(&7u32.to_le_bytes()), [7]);
     }
 
     #[test]

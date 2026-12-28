@@ -12,7 +12,7 @@
   {"expect": {"feature": "Fillet5", "status": "ok"}},
   {"expect": {"bodies": 1}},
   {"expect": {"body": "Body1", "min": [-310, -170, -15], "max": [310, 170, 375], "tolerance": 1e-5}},
-  {"comment": "The reporter's Shell of the three ends, 5 mm inside, Rounded, Tangent Chain on: one body."},
+  {"comment": "The reporter's Shell of the three ends, 5 mm inside, Rounded, Tangent Chain on: one body. Until OCCT port patch 6761 this was a valid solid whose inside crossed itself along the convex parts of the rims, by up to 0.24 mm (the kernel rolled a rounding along each whole rim); Shell now refuses such a wall, and the patch builds the right one, so ok here says that the inside does not cross itself (mitcad#6761)."},
   {"cmd": "add_feature", "def": {"type": "shell", "body": "F4.b0",
     "faces": ["F19:end(F4:start(r{c2}))", "F20:end(F4:end(r{c1}))", "F21:inst1(F20:end(F4:end(r{c1})))"],
     "inside": 5, "tangent_chain": true, "rounded": true}},

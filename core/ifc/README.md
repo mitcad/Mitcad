@@ -81,14 +81,10 @@ the limits of mitcad#930 (a record of 100 000 nested parentheses,
 40-level self-doubling booleans and composite curves, B-spline
 multiplicities that would wrap).
 
-The corpus test (`tests/read/corpus.rs`) reads every `.ifc` that the index of
-`MITCAD_IFC_CORPUS` lists (`index.tsv`; files named by the first 8 hex
-digits of their SHA-256): each opens without records it cannot read, its
-schema is the one the index gives, it has a project, units and readable
-placements, and every body item of every product (and of the
-representation maps they use) decodes. Skipped without the corpus. The
-import's corpus test is the ctest `ifc.corpus`
+The corpus test is the ctest `ifc.corpus`
 ([tools/cli/ifc-corpus.cmake](../../tools/cli/ifc-corpus.cmake)), which
-imports each file in a child process of its own, several at once
+imports each `.ifc` that the index of `MITCAD_IFC_CORPUS` lists
+(`index.tsv`; files named by the first 8 hex digits of their SHA-256) in a
+child process of its own, several at once
 (`mitcad_run_parallel`, mitcad#4897; `MITCAD_CORPUS_JOBS=1` imports them one
 after another).

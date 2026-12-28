@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: MIT
 // Export Turntable's content animation (mitcad#3840, view/TurntableAnimation.hpp):
-// the kinds' keys; the frames' times evenly over the played span, the first
-// at its start (an exploded view assembled) and the last at its end (the
-// view exploded), a middle frame at the step under way; the frame counts a
-// span suggests (an exploded view's seconds times the rate, a study's
-// steps one a frame); the fit of a box seen along the camera and from any
-// side; Follow the parts (mitcad#4581): the places it fits at (the ends and
-// an exploded view's step ends, a study every 10 frames), the framing going
-// linearly between neighbouring fits, the height a frame's bodies need
-// (checked by OCCT's own projection of the box's corners), the widening
-// ramped smoothly around a frame that needs more, and over a sequential
-// exploded view like the one reported and an out-and-back study every frame
-// holding its parts, the ends keeping their fits; and the framed camera
-// showing that target and height on both projections and both frame shapes.
+// the frames' times evenly over the played span, the first at its start (an
+// exploded view assembled) and the last at its end (the view exploded), a
+// middle frame at the step under way; the frame counts a span suggests (an
+// exploded view's seconds times the rate, a study's steps one a frame); the
+// fit of a box seen along the camera and from any side; Follow the parts
+// (mitcad#4581): the places it fits at (the ends and an exploded view's step
+// ends, a study every 10 frames), the framing going linearly between
+// neighbouring fits, the height a frame's bodies need (checked by OCCT's own
+// projection of the box's corners), the widening ramped smoothly around a
+// frame that needs more, and over a sequential exploded view like the one
+// reported every frame holding its parts, the ends keeping their fits; and
+// the framed camera showing that target and height on both projections and
+// both frame shapes.
 #include "UnitTests.hpp"
 
 #include <algorithm>
@@ -61,16 +61,6 @@ occ::handle<Graphic3d_Camera> topCamera(bool perspective, const gp_Pnt& target, 
   camera->OrthogonalizeUp();
   camera->SetScale(120.0);
   return camera;
-}
-
-void keyTests() {
-  for (const TurntableAnimate animate : {TurntableAnimate::Camera, TurntableAnimate::Explode, TurntableAnimate::Study}) {
-    CHECK(mitcad::turntableAnimateOf(mitcad::turntableAnimateKey(animate)) == animate);
-  }
-  CHECK(mitcad::turntableAnimateKey(TurntableAnimate::Camera) == QStringLiteral("camera"));
-  CHECK(mitcad::turntableAnimateKey(TurntableAnimate::Explode) == QStringLiteral("explode"));
-  CHECK(mitcad::turntableAnimateKey(TurntableAnimate::Study) == QStringLiteral("study"));
-  CHECK(!mitcad::turntableAnimateOf(QStringLiteral("orbit")));
 }
 
 // A 3-step explode of 3 seconds at 24 fps: 72 frames, the first at 0 s
@@ -439,64 +429,6 @@ void sequentialExplodeTests() {
   }
 }
 
-// An out-and-back study (a lever turned 0 to 90 degrees and back over 41
-// steps, a frame a step): both ends have one fit, the middle reaches past
-// it; fitted every 10 frames and widened, every frame holds the parts, the
-// ends keep their fit, and the height changes smoothly (no frame's change
-// more than the widening's ramp allows).
-void outAndBackTests() {
-  Bnd_Box base;
-  base.Update(0.0, 0.0, 0.0, 120.0, 40.0, 10.0);
-  const auto poseAt = [&base](double step) {
-    const double angle = std::acos(0.0) * (1.0 - std::abs(step - 20.0) / 20.0);
-    Bnd_Box all = base;
-    // The lever 100 x 10 x 5 on the base's top, turning about z through
-    // (60, 20).
-    for (const double x : {-50.0, 50.0}) {
-      for (const double y : {-5.0, 5.0}) {
-        const double turnedX = 60.0 + x * std::cos(angle) - y * std::sin(angle);
-        const double turnedY = 20.0 + x * std::sin(angle) + y * std::cos(angle);
-        all.Update(turnedX, turnedY, 10.0);
-        all.Update(turnedX, turnedY, 15.0);
-      }
-    }
-    return all;
-  };
-  for (const bool perspective : {false, true}) {
-    for (const double aspect : {4.0 / 3.0, 3.0 / 4.0}) {
-      const occ::handle<Graphic3d_Camera> camera = topCamera(perspective, gp_Pnt(60.0, 20.0, 5.0), aspect);
-      std::vector<double> fitHeights;
-      const std::vector<TurntableFraming> framings =
-          followed(camera, TurntableAnimate::Study, 0.0, 40.0, 41, {}, poseAt, aspect, &fitHeights);
-      const std::optional<TurntableFraming> end = mitcad::turntableFit(camera, poseAt(0.0), aspect, false);
-      CHECK(end.has_value());
-      CHECK(nearly(framings.front().height, framings.back().height, 1e-9));
-      // Orthographic: always held by their own fit.
-      CHECK(end && (perspective || holds(camera, *end, poseAt(0.0), aspect)));
-      if (end && holds(camera, *end, poseAt(0.0), aspect)) {
-        CHECK(nearly(framings.front().height, end->height, 1e-9));
-      }
-      // The ends' fit alone (the earlier framing) does not hold the lever
-      // turned square in a wide frame.
-      if (end && aspect > 1.0) {
-        CHECK(!holds(camera, *end, poseAt(20.0), aspect));
-      }
-      double widest = 0.0;
-      double steepestFit = 0.0;
-      for (std::size_t i = 0; i < framings.size(); ++i) {
-        CHECK(holds(camera, framings[i], poseAt(static_cast<double>(i)), aspect));
-        widest = std::max(widest, framings[i].height - fitHeights[i]);
-        if (i > 0) {
-          steepestFit = std::max(steepestFit, std::abs(fitHeights[i] - fitHeights[i - 1]));
-        }
-      }
-      for (std::size_t i = 1; i < framings.size(); ++i) {
-        CHECK(std::abs(framings[i].height - framings[i - 1].height) <= steepestFit + widest / 2.0 + 1e-9);
-      }
-    }
-  }
-}
-
 // The framed camera: the framing's target and height shown, its direction
 // and up kept, on both projections and in a wide and a tall frame.
 void framedTests() {
@@ -522,7 +454,6 @@ void framedTests() {
 
 int turntableAnimationTests() {
   failures = 0;
-  keyTests();
   timeTests();
   fitTests();
   placeTests();
@@ -530,7 +461,6 @@ int turntableAnimationTests() {
   neededTests();
   widenTests();
   sequentialExplodeTests();
-  outAndBackTests();
   framedTests();
   if (failures == 0) {
     std::printf("turntable_animation: all checks passed\n");

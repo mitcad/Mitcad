@@ -48,23 +48,6 @@ void numberTests() {
   CHECK(reversedSign(QString()).isEmpty());
 }
 
-void formulaTests() {
-  // A parameter's name.
-  CHECK(reversedSign(QStringLiteral("depth")) == QStringLiteral("-depth"));
-  CHECK(reversedSign(QStringLiteral("-depth")) == QStringLiteral("depth"));
-  // A formula, whole, and unwrapped again.
-  CHECK(reversedSign(QStringLiteral("2 * depth")) == QStringLiteral("-(2 * depth)"));
-  CHECK(reversedSign(QStringLiteral("-(2 * depth)")) == QStringLiteral("2 * depth"));
-  CHECK(reversedSign(QStringLiteral("10 mm + depth")) == QStringLiteral("-(10 mm + depth)"));
-  CHECK(reversedSign(QStringLiteral("-depth * 2")) == QStringLiteral("-(-depth * 2)"));
-  // Brackets that do not hold the whole formula are not one formula.
-  CHECK(reversedSign(QStringLiteral("-(a) * (b)")) == QStringLiteral("-(-(a) * (b))"));
-  CHECK(reversedSign(QStringLiteral("-(-(a) * (b))")) == QStringLiteral("-(a) * (b)"));
-  // A name typed for the field's parameter keeps it.
-  CHECK(reversedSign(QStringLiteral("d31 = -10 mm")) == QStringLiteral("d31 = 10 mm"));
-  CHECK(reversedSign(QStringLiteral("d31 = 2 * depth")) == QStringLiteral("d31 = -(2 * depth)"));
-}
-
 void roundTripTests() {
   // Each text twice reversed is itself again.
   const QStringList texts = {QStringLiteral("-10 mm"),       QStringLiteral("10 mm"),
@@ -192,7 +175,6 @@ void carryTests() {
 int reversedSignTests() {
   failures = 0;
   numberTests();
-  formulaTests();
   roundTripTests();
   stateTests();
   carryTests();

@@ -78,6 +78,12 @@ drawing-sheet-click 122.5 209
 wait-log '^Drawing pick: nothing at '
 expect-no-log '^Drawing picked '
 wait-idle
+# Its hint fades before the next press (mitcad#5991): in the Floating
+# layout the message band's row going fits the sheet again, larger, and a
+# held press that the fade overtook was taken where the sheet had moved
+# (nothing there). The same after each click that takes nothing.
+wait-log '^Message band freed: hint Nothing to pick there: .*[(]faded[)]$' 30
+wait-idle
 mark
 drawing-sheet-hold 122.5 209
 wait-log '^Drawing pick list at [0-9]+,[0-9]+: [0-9]+ items: (?=.*Tangent edge of )(?=.*Hidden round face of )'
@@ -101,6 +107,8 @@ mark
 drawing-sheet-click 122.5 225
 wait-log '^Drawing pick: nothing at '
 expect-no-log '^Drawing picked '
+wait-idle
+wait-log '^Message band freed: hint Nothing to pick there: .*[(]faded[)]$' 30
 wait-idle
 mark
 drawing-sheet-hold 122.5 225
@@ -144,6 +152,8 @@ mark
 drawing-sheet-click 122.5 109
 wait-log '^Drawing pick: nothing at '
 expect-no-log '^Drawing picked '
+wait-idle
+wait-log '^Message band freed: hint Nothing to pick there: .*[(]faded[)]$' 30
 wait-idle
 mark
 drawing-sheet-hold 122.5 109

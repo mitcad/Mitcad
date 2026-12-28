@@ -38,7 +38,12 @@ done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'preferences restore driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 # The orientation cube's size (mitcad#2071): 150 % at once, back on Cancel.
-ui_expect_log 'Orientation cube size 100 %' 'Cancel put the orientation cube size back'
+# Before the next dialog's OK, which sets the saved 100 % again itself.
+awk '/^Orientation cube size 150 %$/ { on = 1 }
+  /^Preferences: small circles full$/ { exit }
+  on && /^Orientation cube size 100 %$/ { found = 1 }
+  END { exit !found }' "$UI_LOG" || ui_fail 'Cancel did not put the orientation cube size back'
+echo 'ok   Cancel put the orientation cube size back'
 grep -q '^Preferences: orientation cube size ' "$UI_LOG" && ui_fail 'the cancelled cube size was saved'
 ui_expect_log 'Preferences: small circles full' 'preferences changed on 3D View'
 ui_expect_log 'Preferences: ghost inactive components off' 'and on Browser and Timeline'

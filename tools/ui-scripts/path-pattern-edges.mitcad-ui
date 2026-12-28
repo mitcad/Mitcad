@@ -5,11 +5,20 @@
 #   1. Pattern on Path of the cube; Path is the block's top edge along c1
 #      alone. Its hover shows the whole tangent chain (the edge, the two
 #      arcs and the edges along c2 and c3: five), Tangent Chain is on by
-#      default and shown once the path holds an edge; 77.854 mm apart the
-#      copies follow the chain round the rounded corners. Tangent Chain off
-#      and on again, each previewed; OK.
-#   2. The pattern edited: its edge and Tangent Chain loaded; Escape.
-#   3. Saved; the shell checks the copies' places with mitcad-cli
+#      default and shown once the path holds an edge. The run markers of
+#      the preview (mitcad#3477, after mitcad#3419), three copies 5 mm
+#      apart on the chain, which runs open from (0, 0, 20) along +x to the
+#      first rounded corner at x = 55, up the side at x = 60 (y = 5 to 35)
+#      and back along y = 40: with Start Point 0 the Start Point marker at
+#      the path's start, its arrow along +x, End of run at (10, 0, 20) and
+#      First bend at the corner; with 0.5 (the middle of the side, (60, 20,
+#      20)) the arrow along +y, End of run at (60, 30, 20), First bend at
+#      (60, 35, 20); with Flip the arrow along -y, End of run at (60, 10,
+#      20), First bend at (60, 5, 20). Flip off and Start Point 0 again.
+#   2. 77.854 mm apart the copies follow the chain round the rounded
+#      corners. Tangent Chain off and on again, each previewed; OK.
+#   3. The pattern edited: its edge and Tangent Chain loaded; Escape.
+#   4. Saved; the shell checks the copies' places with mitcad-cli
 #      (path-pattern-edges-check.json).
 # Run by tools/ui-path-pattern-edges-test.sh (Linux),
 # tools/ui-windows-path-pattern-edges-test.ps1 (Windows) and
@@ -38,6 +47,81 @@ click-pick 'edge F2[.]b0/E[{]F2:end[^|]*[|]F2:side[(]c1[[]c4,c2[]][)][}] '
 wait-log '^Pattern on Path Path: ' 30
 wait-log '^Panel Pattern on Path input tangent_chain at ' 30
 wait-idle 30
+# The run markers, three copies 5 mm apart: the run ends short of the bend.
+mark
+type-in '^Panel Pattern on Path input distance at ' '5 mm'
+wait-log '^Preview Pattern on Path: ok' 120
+wait-idle 120
+wait-log '^Preview marker direction Pattern on Path Start Point: 1[.]000,0[.]000,0[.]000$' 30
+wait-log '^Preview marker Pattern on Path End of run world ' 30
+wait-log '^Preview marker Pattern on Path First bend world ' 30
+capture sx '^Preview marker Pattern on Path Start Point world ([-0-9.e+]+),'
+capture sy '^Preview marker Pattern on Path Start Point world [-0-9.e+]+,([-0-9.e+]+),'
+capture sz '^Preview marker Pattern on Path Start Point world [-0-9.e+]+,[-0-9.e+]+,([-0-9.e+]+) '
+expect-near ${sx} 0 0 0.01
+expect-near ${sy} 0 0 0.01
+expect-near ${sz} 20 0 0.01
+capture ex '^Preview marker Pattern on Path End of run world ([-0-9.e+]+),'
+capture ey '^Preview marker Pattern on Path End of run world [-0-9.e+]+,([-0-9.e+]+),'
+expect-near ${ex} 10 0 0.01
+expect-near ${ey} 0 0 0.01
+capture bx '^Preview marker Pattern on Path First bend world ([-0-9.e+]+),'
+capture by '^Preview marker Pattern on Path First bend world [-0-9.e+]+,([-0-9.e+]+),'
+expect-near ${bx} 55 0 0.05
+expect-near ${by} 0 0 0.05
+# The run ends short of the bend: the copies stand in a straight row.
+expect-less ${ex} ${bx}
+
+# Start Point 0.5: the middle of the side at x = 60.
+mark
+type-in '^Panel Pattern on Path input start at ' '0.5'
+wait-log '^Preview Pattern on Path: ok' 120
+wait-idle 120
+wait-log '^Preview marker direction Pattern on Path Start Point: 0[.]000,1[.]000,0[.]000$' 30
+capture sx '^Preview marker Pattern on Path Start Point world ([-0-9.e+]+),'
+capture sy '^Preview marker Pattern on Path Start Point world [-0-9.e+]+,([-0-9.e+]+),'
+expect-near ${sx} 60 0 0.01
+expect-near ${sy} 20 0 0.01
+capture ex '^Preview marker Pattern on Path End of run world ([-0-9.e+]+),'
+capture ey '^Preview marker Pattern on Path End of run world [-0-9.e+]+,([-0-9.e+]+),'
+expect-near ${ex} 60 0 0.01
+expect-near ${ey} 30 0 0.01
+capture bx '^Preview marker Pattern on Path First bend world ([-0-9.e+]+),'
+capture by '^Preview marker Pattern on Path First bend world [-0-9.e+]+,([-0-9.e+]+),'
+expect-near ${bx} 60 0 0.05
+expect-near ${by} 35 0 0.05
+
+# Flip: the run goes back down the side.
+mark
+click-logged '^Panel Pattern on Path input flip at '
+wait-log '^Preview Pattern on Path: ok' 120
+wait-idle 120
+wait-log '^Preview marker direction Pattern on Path Start Point: 0[.]000,-1[.]000,0[.]000$' 30
+capture sx '^Preview marker Pattern on Path Start Point world ([-0-9.e+]+),'
+capture sy '^Preview marker Pattern on Path Start Point world [-0-9.e+]+,([-0-9.e+]+),'
+expect-near ${sx} 60 0 0.01
+expect-near ${sy} 20 0 0.01
+capture ex '^Preview marker Pattern on Path End of run world ([-0-9.e+]+),'
+capture ey '^Preview marker Pattern on Path End of run world [-0-9.e+]+,([-0-9.e+]+),'
+expect-near ${ex} 60 0 0.01
+expect-near ${ey} 10 0 0.01
+capture bx '^Preview marker Pattern on Path First bend world ([-0-9.e+]+),'
+capture by '^Preview marker Pattern on Path First bend world [-0-9.e+]+,([-0-9.e+]+),'
+expect-near ${bx} 60 0 0.05
+expect-near ${by} 5 0 0.05
+# Flip off and Start Point 0 again.
+mark
+click-logged '^Panel Pattern on Path input flip at '
+wait-log '^Preview Pattern on Path: ok' 120
+wait-idle 120
+wait-log '^Preview marker direction Pattern on Path Start Point: 0[.]000,1[.]000,0[.]000$' 30
+mark
+type-in '^Panel Pattern on Path input start at ' '0'
+wait-log '^Preview Pattern on Path: ok' 120
+wait-idle 120
+wait-log '^Preview marker direction Pattern on Path Start Point: 1[.]000,0[.]000,0[.]000$' 30
+
+# 2. 77.854 mm apart, round the corners.
 mark
 type-in '^Panel Pattern on Path input distance at ' '77.85398163397448 mm'
 wait-log '^Preview Pattern on Path: ok' 120
@@ -60,7 +144,7 @@ wait-log '^Added Pattern on Path' 60
 wait-idle 60
 screenshot '${MITCAD_TEST_WORK}/path-pattern-edges.png'
 
-# 2. Edited: the edge and Tangent Chain loaded.
+# 3. Edited: the edge and Tangent Chain loaded.
 mark
 dblclick-logged '^Timeline PathPattern1 at '
 expect-log 'Editing F6 with Pattern on Path'
@@ -70,7 +154,7 @@ wait-idle 30
 key Escape
 wait-idle 30
 
-# 3. Saved for the check.
+# 4. Saved for the check.
 command file.save
 wait-log '^Saved '
 expect-never 'Preview Pattern on Path: failed|TestDriver: FAIL'

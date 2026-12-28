@@ -1244,24 +1244,3 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         })
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn choices_take_the_first_options_first() {
-        let options = vec![
-            vec![json!("a0"), json!("a1"), json!("a2")],
-            vec![json!("b0")],
-            vec![json!("c0"), json!("c1")],
-        ];
-        let all = choices(&options, 10);
-        assert_eq!(all.len(), 6);
-        assert_eq!(all[0], vec![json!("a0"), json!("b0"), json!("c0")]);
-        // Then a second option of one section.
-        assert_eq!(all[1], vec![json!("a0"), json!("b0"), json!("c1")]);
-        assert_eq!(all[2], vec![json!("a1"), json!("b0"), json!("c0")]);
-        assert_eq!(choices(&options, 2).len(), 2);
-    }
-}

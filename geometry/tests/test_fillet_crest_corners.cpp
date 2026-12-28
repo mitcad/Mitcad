@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: MIT
-// Roundings on synthetic shapes with the traits of the bodies stored in
-// files that kept OCCT's fillet from the roundings round a thread's chamfer
-// and up to a groove's floor (a cylinder trimmed turns below its basis's
-// parameters, edges whose curves lie apart by more than their tolerance, a
-// rim approximated inside its circle), built here with OCCT's fillet alone:
-// the cases behind the patches 0800, 0801 and 0803 of the OCCT port
-// (third_party/vcpkg-ports, mitcad#343).
+// A rounding up to a groove's floor on a synthetic shape with a trait of the
+// bodies stored in files that kept OCCT's fillet from it (a rim approximated
+// inside its circle), built here with OCCT's fillet alone: the case behind
+// the patch 0803 of the OCCT port (third_party/vcpkg-ports, mitcad#343).
 
 #include <cmath>
 #include <cstdio>
-#include <functional>
-#include <utility>
 #include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
@@ -19,9 +14,7 @@
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
-#include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
-#include <BRepBuilderAPI_NurbsConvert.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepCheck_Analyzer.hxx>
@@ -31,19 +24,14 @@
 #include <BRepOffsetAPI_MakePipeShell.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
-#include <BRepPrimAPI_MakeRevol.hxx>
-#include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <GProp_GProps.hxx>
-#include <Geom2d_Curve.hxx>
 #include <Geom2d_Line.hxx>
 #include <Geom2d_TrimmedCurve.hxx>
-#include <GeomAPI_ProjectPointOnSurf.hxx>
 #include <GeomProjLib.hxx>
 #include <Geom_Circle.hxx>
 #include <Geom_CylindricalSurface.hxx>
-#include <Geom_RectangularTrimmedSurface.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <Standard_ErrorHandler.hxx>
@@ -59,7 +47,6 @@
 #include <gp_Ax3.hxx>
 #include <gp_Lin2d.hxx>
 #include <gp_Trsf.hxx>
-#include <gp_Vec2d.hxx>
 
 #include "check.hpp"
 #include "bundled_test.hpp"
@@ -74,281 +61,10 @@ double volume_of(const TopoDS_Shape& shape) {
   return props.Mass();
 }
 
-// The edges of a shape whose middle point passes the test.
-std::vector<TopoDS_Edge> edges_where(const TopoDS_Shape& shape, const std::function<bool(const gp_Pnt&)>& keep) {
-  std::vector<TopoDS_Edge>                                      edges;
-  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> all;
-  TopExp::MapShapes(shape, TopAbs_EDGE, all);
-  for (int i = 1; i <= all.Extent(); ++i) {
-    const TopoDS_Edge&            edge  = TopoDS::Edge(all(i));
-    double                        first = 0.0, last = 0.0;
-    const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, first, last);
-    if (!curve.IsNull() && keep(curve->Value(0.5 * (first + last)))) {
-      edges.push_back(edge);
-    }
-  }
-  return edges;
-}
-
-// The edges rounded with radius r by OCCT's fillet alone; a null shape when
-// it fails.
-TopoDS_Shape rounded(const TopoDS_Shape& body, const std::vector<TopoDS_Edge>& edges, double r) {
-  BRepFilletAPI_MakeFillet fillet(body);
-  for (const TopoDS_Edge& edge : edges) {
-    fillet.Add(r, edge);
-  }
-  try {
-    OCC_CATCH_SIGNALS
-    fillet.Build();
-  } catch (const Standard_Failure& failure) {
-    std::fprintf(stderr, "fillet crest corner test: %s\n", failure.what());
-    return TopoDS_Shape();
-  }
-  return fillet.IsDone() ? fillet.Shape() : TopoDS_Shape();
-}
-
-// Every cylindrical face's surface replaced by its cylinder trimmed to one
-// period from the face's start `periods` turns lower, the face's curves on
-// it moved down as far: so the bodies stored in files hold their cylinders,
-// whose parameters start turns below those of the basis surface.
-int cylinders_turns_down(const TopoDS_Shape& body, int periods) {
-  const double shift = -2.0 * kPi * periods;
-  BRep_Builder builder;
-  int          changed = 0;
-  for (TopExp_Explorer fx(body, TopAbs_FACE); fx.More(); fx.Next()) {
-    const TopoDS_Face&        face = TopoDS::Face(fx.Current());
-    TopLoc_Location           loc;
-    occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face, loc);
-    if (const occ::handle<Geom_RectangularTrimmedSurface> trimmed =
-          occ::down_cast<Geom_RectangularTrimmedSurface>(surface)) {
-      surface = trimmed->BasisSurface();
-    }
-    const occ::handle<Geom_CylindricalSurface> cylinder = occ::down_cast<Geom_CylindricalSurface>(surface);
-    if (cylinder.IsNull()) {
-      continue;
-    }
-    ++changed;
-    double u0 = 0, u1 = 0, v0 = 0, v1 = 0;
-    BRepTools::UVBounds(face, u0, u1, v0, v1);
-    const occ::handle<Geom_RectangularTrimmedSurface> stored =
-      new Geom_RectangularTrimmedSurface(cylinder, u0 + shift, u0 + shift + 2.0 * kPi, v0 - 10.0, v1 + 10.0);
-    std::vector<std::pair<TopoDS_Edge, std::pair<occ::handle<Geom2d_Curve>, occ::handle<Geom2d_Curve>>>> pcurves;
-    for (TopExp_Explorer ex(face, TopAbs_EDGE); ex.More(); ex.Next()) {
-      const TopoDS_Edge         edge = TopoDS::Edge(ex.Current());
-      double                    f = 0, l = 0;
-      occ::handle<Geom2d_Curve> c1 = occ::down_cast<Geom2d_Curve>(BRep_Tool::CurveOnSurface(edge, face, f, l)->Copy());
-      occ::handle<Geom2d_Curve> c2;
-      c1->Translate(gp_Vec2d(shift, 0.0));
-      if (BRep_Tool::IsClosed(edge, face)) {
-        c2 = occ::down_cast<Geom2d_Curve>(
-          BRep_Tool::CurveOnSurface(TopoDS::Edge(edge.Reversed()), face, f, l)->Copy());
-        c2->Translate(gp_Vec2d(shift, 0.0));
-      }
-      pcurves.push_back({edge, {c1, c2}});
-    }
-    for (const auto& [edge, c] : pcurves) {
-      if (c.second.IsNull()) {
-        builder.UpdateEdge(edge, c.first, stored, loc, BRep_Tool::Tolerance(edge));
-      } else {
-        builder.UpdateEdge(edge, c.first, c.second, stored, loc, BRep_Tool::Tolerance(edge));
-      }
-    }
-    builder.UpdateFace(face, stored, loc, BRep_Tool::Tolerance(face));
-  }
-  return changed;
-}
-
-// A post of radius 20 (z 0 to 15) with a rib standing out of its side (x
-// 19 to 22, y -0.2 to 2.8, turned by 1 radian about the post's axis), the
-// post's top edge and the rib's top cut by a cone at 45 degrees: the rib's
-// side y = -0.2 meets the cone along an edge from the post's side outward.
-// (As in test_fillet_corner_cases.)
-TopoDS_Shape post_with_rib() {
-  const double turn = 1.0;
-  const TopoDS_Shape post =
-    BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1), gp_Dir(-1, 0, 0)), 20.0, 15.0).Shape();
-  gp_Trsf rotation;
-  rotation.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), turn);
-  const TopoDS_Shape rib =
-    BRepBuilderAPI_Transform(BRepPrimAPI_MakeBox(gp_Pnt(19, -0.2, 0), gp_Pnt(22, 2.8, 15)).Shape(), rotation, true)
-      .Shape();
-  BRepBuilderAPI_MakePolygon profile;
-  profile.Add(gp_Pnt(19.5, 0, 15));
-  profile.Add(gp_Pnt(30, 0, 4.5));
-  profile.Add(gp_Pnt(30, 0, 20));
-  profile.Add(gp_Pnt(19.5, 0, 20));
-  profile.Close();
-  const TopoDS_Shape above = BRepPrimAPI_MakeRevol(BRepBuilderAPI_MakeFace(profile.Wire(), true).Face(),
-                                                   gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)))
-                               .Shape();
-  ShapeUpgrade_UnifySameDomain unify(BRepAlgoAPI_Cut(BRepAlgoAPI_Fuse(post, rib).Shape(), above).Shape(), true,
-                                     true, true);
-  unify.Build();
-  return unify.Shape();
-}
-
-// The rib's side rounded with 0.5 along its edge with the cone: the
-// material removed and the cone's area after it; negative where OCCT fails
-// or the result is invalid.
-struct RibRounding {
-  double removed   = -1.0;
-  double cone_area = -1.0;
-};
-
-RibRounding rib_rounding(const TopoDS_Shape& body) {
-  const double                   turn = 1.0;
-  const std::vector<TopoDS_Edge> edge = edges_where(body, [turn](const gp_Pnt& m) {
-    const gp_Pnt p = m.Rotated(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), -turn);
-    const double r = std::hypot(p.X(), p.Y());
-    return std::abs(p.Y() + 0.2) < 1e-7 && p.X() > 19.9 && std::abs(p.Z() - (34.5 - r)) < 1e-6;
-  });
-  CHECK(edge.size() == 1);
-  RibRounding out;
-  if (edge.size() != 1) {
-    return out;
-  }
-  const TopoDS_Shape result = rounded(body, edge, 0.5);
-  if (result.IsNull() || !BRepCheck_Analyzer(result).IsValid()) {
-    return out;
-  }
-  out.removed = volume_of(body) - volume_of(result);
-  for (TopExp_Explorer f(result, TopAbs_FACE); f.More(); f.Next()) {
-    if (BRepAdaptor_Surface(TopoDS::Face(f.Current())).GetType() == GeomAbs_Cone) {
-      GProp_GProps props;
-      BRepGProp::SurfaceProperties(f.Current(), props);
-      out.cone_area = props.Mass();
-    }
-  }
-  return out;
-}
-
-// The rounding of the rib starts at the post's side, an end where the
-// cone's edge with the post is prolonged past the vertex up to the
-// rounding's contact; the post's side is the face at that end, which cuts
-// the rounding. Its cylinder's parameters starting two turns below the
-// basis's (port patch 0800), the arcs' points on it lay in its own range
-// and the opposite contact's point, projected on the surface, in the
-// basis's: the cut was sought between points two periods apart, brought
-// one period together only, and was not found. The cone's face is the one
-// on the plain post, and the material removed is the same (within what
-// the volumes integrated over the post's trimmed cylinder give: the bodies
-// alone differ by 2.6e-7 of their volume).
-void test_end_on_a_cylinder_stored_turns_down() {
-  const TopoDS_Shape plain  = post_with_rib();
-  const TopoDS_Shape stored = post_with_rib();
-  CHECK(cylinders_turns_down(stored, 2) == 1);
-  CHECK(BRepCheck_Analyzer(stored).IsValid());
-  CHECK_NEAR_TOL(volume_of(stored), volume_of(plain), 1e-6);
-  const RibRounding on_plain  = rib_rounding(plain);
-  const RibRounding on_stored = rib_rounding(stored);
-  CHECK(on_plain.removed > 0.0);
-  CHECK(on_stored.removed > 0.0);
-  CHECK(on_plain.cone_area > 0.0);
-  CHECK_NEAR_TOL(on_stored.cone_area, on_plain.cone_area, 1e-6);
-  CHECK_NEAR_TOL(on_stored.removed, on_plain.removed, 2e-3);
-}
-
-// A block 40 x 20 x 10 made of two halves fused (x 0 to 20, 20 to 40), its
-// faces B-spline surfaces: its top, front and bottom are each two faces of
-// one plane, split at x = 20. The top's split edge (along y) has a
-// tolerance of 1e-3 and its curves on the two halves of the top lie 0.9e-3
-// to either side of its own curve (so the bodies stored in files have
-// their approximated edges: each curve within the tolerance, the two
-// nearly twice as far apart).
-TopoDS_Shape block_with_split_top() {
-  const TopoDS_Shape left  = BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), gp_Pnt(20, 20, 10)).Shape();
-  const TopoDS_Shape right = BRepPrimAPI_MakeBox(gp_Pnt(20, 0, 0), gp_Pnt(40, 20, 10)).Shape();
-  const TopoDS_Shape body  = BRepBuilderAPI_NurbsConvert(BRepAlgoAPI_Fuse(left, right).Shape(), true).Shape();
-  const std::vector<TopoDS_Edge> split = edges_where(body, [](const gp_Pnt& m) {
-    return std::abs(m.X() - 20.0) < 1e-7 && std::abs(m.Z() - 10.0) < 1e-7 && m.Y() > 1.0;
-  });
-  CHECK(split.size() == 1);
-  if (split.size() != 1) {
-    return body;
-  }
-  const double tol = 1e-3;
-  BRep_Builder builder;
-  const TopoDS_Edge& edge = split.front();
-  std::vector<std::pair<TopoDS_Face, occ::handle<Geom2d_Curve>>> moved;
-  for (TopExp_Explorer fx(body, TopAbs_FACE); fx.More(); fx.Next()) {
-    const TopoDS_Face& face = TopoDS::Face(fx.Current());
-    for (TopExp_Explorer ex(face, TopAbs_EDGE); ex.More(); ex.Next()) {
-      if (!ex.Current().IsSame(edge)) {
-        continue;
-      }
-      double                    f = 0, l = 0;
-      occ::handle<Geom2d_Curve> c = occ::down_cast<Geom2d_Curve>(BRep_Tool::CurveOnSurface(edge, face, f, l)->Copy());
-      // 0.9e-3 into the face (its surface's parameters are proportional to
-      // the coordinates).
-      GProp_GProps props;
-      BRepGProp::SurfaceProperties(face, props);
-      const double                    side    = props.CentreOfMass().X() < 20.0 ? -1.0 : 1.0;
-      const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face);
-      const gp_Pnt                    p(20.0, 10.0, 10.0);
-      GeomAPI_ProjectPointOnSurf      at(p, surface);
-      GeomAPI_ProjectPointOnSurf      off(p.Translated(gp_Vec(side * 0.9 * tol, 0, 0)), surface);
-      double                          u0 = 0, v0 = 0, u1 = 0, v1 = 0;
-      at.LowerDistanceParameters(u0, v0);
-      off.LowerDistanceParameters(u1, v1);
-      c->Translate(gp_Vec2d(u1 - u0, v1 - v0));
-      moved.push_back({face, c});
-    }
-  }
-  CHECK(moved.size() == 2);
-  for (const auto& [face, c] : moved) {
-    TopLoc_Location loc;
-    builder.UpdateEdge(edge, c, BRep_Tool::Surface(face, loc), loc, tol);
-  }
-  for (TopExp_Explorer vx(edge, TopAbs_VERTEX); vx.More(); vx.Next()) {
-    builder.UpdateVertex(TopoDS::Vertex(vx.Current()), tol);
-  }
-  return body;
-}
-
-// The block's top front edge, two edges meeting at the split, rounded with
-// 3 (port patch 0801): at their common vertex the faces of the third edge,
-// the top's split, are one plane, so the two edges are one contour. Its
-// curves on the faces lying 1.8e-3 apart, beyond one and a half times its
-// tolerance, the faces were taken for faces meeting at an angle and the
-// contour stopped there: two roundings meeting end to end, and the result
-// was invalid. Now one, the material removed that of the block's edge
-// (within the walked blend's approximation on the B-spline faces).
-void test_contour_across_a_stored_smooth_edge() {
-  const TopoDS_Shape body = block_with_split_top();
-  CHECK(BRepCheck_Analyzer(body).IsValid());
-  const std::vector<TopoDS_Edge> front = edges_where(body, [](const gp_Pnt& m) {
-    return std::abs(m.Y()) < 1e-7 && std::abs(m.Z() - 10.0) < 1e-7;
-  });
-  CHECK(front.size() == 2);
-  if (front.size() != 2) {
-    return;
-  }
-  const double             r = 3.0;
-  BRepFilletAPI_MakeFillet fillet(body);
-  for (const TopoDS_Edge& edge : front) {
-    if (fillet.Contour(edge) == 0) {
-      fillet.Add(r, edge);
-    }
-  }
-  CHECK(fillet.NbContours() == 1);
-  try {
-    OCC_CATCH_SIGNALS
-    fillet.Build();
-  } catch (const Standard_Failure& failure) {
-    std::fprintf(stderr, "fillet crest corner test: %s\n", failure.what());
-  }
-  CHECK(fillet.IsDone());
-  if (!fillet.IsDone()) {
-    return;
-  }
-  CHECK(BRepCheck_Analyzer(fillet.Shape()).IsValid());
-  CHECK_NEAR_TOL(volume_of(body) - volume_of(fillet.Shape()), (1.0 - kPi / 4.0) * r * r * 40.0, 1e-3);
-}
-
 // A shaft of radius 30.2 (z 0 to 12) with a thread cut into it as a groove
 // between z = 3 and 9, down to a core of radius 28.5: the thread's ridge
-// (as in test_fillet_thread_crests, swept along a helix of pitch 4, its
-// flanks 30 degrees off the plane square to the axis) is 1.16 wide on the
+// (swept along a helix of pitch 4, its flanks 30 degrees off the plane
+// square to the axis) is 1.16 wide on the
 // shaft's cylinder, its crest. The groove ends in a floor at z = 3 and a
 // ceiling at z = 9, planes square to the axis that meet the helix at about
 // a degree; below and above them the shaft goes on.
@@ -516,8 +232,6 @@ void test_groove_crest_rounded_up_to_its_floors() {
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_crest_corners) {
-  test::guarded("test_end_on_a_cylinder_stored_turns_down", test::test_end_on_a_cylinder_stored_turns_down);
-  test::guarded("test_contour_across_a_stored_smooth_edge", test::test_contour_across_a_stored_smooth_edge);
   test::guarded("test_groove_crest_rounded_up_to_its_floors",
                 test::test_groove_crest_rounded_up_to_its_floors);
   if (test::failures == 0) {

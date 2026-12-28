@@ -1,0 +1,149 @@
+# SPDX-License-Identifier: MIT
+# What one Mount Component panel mounts one after the other is one cell of
+# the timeline (mitcad#7328), on build-mount.json with the profile library
+# the runner makes (as build-mount.mitcad-ui): the bracket (C2) mounted at
+# 50, 150 and 350 from End A with Shift + click on Mount, the panel kept.
+#   1. One cell, "Mount Bracket × 3", of the mounts of a series, each with a
+#      place of its own.
+#   2. A click on the cell shows each mount's cell instead of editing: a
+#      click on one edits that one alone.
+#   3. Take Out of Set of the last one asks nothing: two and one. Its own
+#      cell again, one undo step; Undo joins it.
+#   4. A mount from a panel opened again is a cell of its own.
+# Run by tools/ui-timeline-mount-sets-test.sh and its Windows and macOS
+# twins.
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+wait-idle
+command view.right
+wait-idle
+command view.fit
+wait-idle
+
+mark
+command build.mount
+wait-log '^Command Mount Component started' 30
+wait-idle
+mark
+click-view-point 4,80,250
+wait-log '^Mount Component: .* has its mount setup' 30
+wait-idle
+button '.*' input_hole_drill
+wait-idle
+mark
+click-view-point 10,1.5,250
+wait-log '^Inspect Mount Component: mount Bracket on .*: drill M5, drill M5, drill M5, drill M5$' 30
+wait-idle
+qt-choice input_from 'End A'
+wait-idle
+mark
+type-in '^Panel Mount Component input offset at ' '50'
+wait-log '^Inspect Mount Component: mount Bracket on .* from a 50: ' 30
+wait-idle
+mark
+click-logged '^Panel Mount Component OK at ' shift
+wait-log '^Panel Mount Component OK Shift-clicked$' 30
+wait-log '^Mount Component: C2 mounted, 4 hole[(]s[)], 0 hardware' 60
+wait-log '^Applied Mount Component [(]1[)]$' 30
+wait-idle 30
+mark
+click-view-point 10,1.5,250
+wait-log '^Inspect Mount Component: mount Bracket on .*: drill M5, drill M5, drill M5, drill M5$' 30
+wait-idle
+qt-choice input_from 'End A'
+wait-idle
+mark
+type-in '^Panel Mount Component input offset at ' '150'
+wait-log '^Inspect Mount Component: mount Bracket on .* from a 150: ' 30
+wait-idle
+mark
+click-logged '^Panel Mount Component OK at ' shift
+wait-log '^Mount Component: C[0-9]+ joined to the mounts of C2$' 60
+wait-log '^Applied Mount Component [(]2[)]$' 30
+wait-idle 30
+mark
+click-view-point 10,1.5,250
+wait-log '^Inspect Mount Component: mount Bracket on .*: drill M5, drill M5, drill M5, drill M5$' 30
+wait-idle
+qt-choice input_from 'End A'
+wait-idle
+mark
+type-in '^Panel Mount Component input offset at ' '350'
+wait-log '^Inspect Mount Component: mount Bracket on .* from a 350: ' 30
+wait-idle
+mark
+click-logged '^Panel Mount Component OK at '
+wait-log '^Mount Component: C[0-9]+ joined to the mounts of C2$' 60
+wait-log '^Done Mount Component$' 60
+
+# 1. One cell for the three.
+wait-log '^Timeline mounts: Bracket x3 [(][0-9]+ features[)]$' 30
+wait-idle 30
+expect-model-text '{"query": "build_mounts"}' 'count' '^3$'
+expect-model-text '{"query": "build_mounts"}' 'mounts.2.operation' '^C2$'
+expect-model-text '{"query": "build_mounts"}' 'mounts.2.operation_kind' '^series$'
+
+# 2. A click shows each; one is edited alone.
+timeline-leave
+wait-idle
+mark
+click-logged '^Timeline mount Bracket x3 at '
+wait-log '^Timeline mount Bracket x3 clicked: show each mount$' 30
+wait-log '^Timeline mounts: Bracket [(]14 features[)](?:, Bracket [(][0-9]+[)] [(]15 features[)]){2}$' 30
+expect-no-log '^Editing F'
+wait-idle
+mark
+click-logged '^Timeline mount Bracket [(]1[)] at '
+wait-log '^Timeline mount Bracket [(]1[)] clicked: edit the mount$' 30
+wait-log '^Mount Component: editing the mount of .* [(]150( mm)? from a, drill hole' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Mount Component cancelled$' 30
+wait-idle
+
+# 3. The last one taken out.
+capture-undo-depth start
+timeline-leave
+wait-idle
+mark
+context-menu-logged '^Timeline mount Bracket [(]2[)] at ' 'Take Out of Set'
+wait-log '^Took Bracket [(]2[)] out of its set$' 60
+wait-idle 30
+expect-model-text '{"query": "build_mounts"}' 'count' '^3$'
+expect-undo-depth ${start} 1
+timeline-leave
+wait-idle
+mark
+click-logged '^Timeline mount Bracket x2 arrow at '
+wait-log '^Timeline mounts: Bracket x2 [(]29 features[)], Bracket [(]2[)] [(]15 features[)]$' 30
+wait-idle
+mark
+command edit.undo
+wait-log '^Timeline mounts: Bracket x3 [(][0-9]+ features[)]$' 30
+wait-idle 30
+
+# 4. A panel opened again begins an operation of its own.
+mark
+command build.mount
+wait-log '^Command Mount Component started' 30
+wait-idle
+mark
+click-view-point 14,1.5,70
+wait-log '^Mount Component: .* has its mount setup' 30
+wait-idle
+button '.*' input_hole_drill
+wait-idle
+mark
+click-view-point 10,1.5,250
+wait-log '^Inspect Mount Component: mount Bracket on .*: drill M5, drill M5, drill M5, drill M5$' 30
+wait-idle
+mark
+key Return
+wait-log '^Done Mount Component$' 60
+wait-log '^Timeline mounts: Bracket x3 [(][0-9]+ features[)], Bracket [(]3[)] [(]15 features[)]$' 30
+expect-no-log ' joined to the mounts of '
+wait-idle 30
+expect-model-text '{"query": "build_mounts"}' 'count' '^4$'
+expect-never 'TestDriver: FAIL'

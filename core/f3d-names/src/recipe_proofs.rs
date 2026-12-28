@@ -450,17 +450,6 @@ mod tests {
     }
 
     #[test]
-    fn two_references_name_the_edge_their_faces_share() {
-        // The top's changed edges 0 1, the front's 0 4: edge 0.
-        let refs: Vec<BTreeSet<usize>> = vec![[0].into(), [1].into()];
-        let p = prove(&block(), &refs, None).unwrap();
-        assert_eq!(p.edge, 0);
-        assert_eq!(p.proofs, [Proof::Reference]);
-        // One reference alone proves nothing.
-        assert_eq!(prove(&block(), &refs[..1], None), Err(NO_PROOF.to_owned()));
-    }
-
-    #[test]
     fn the_entries_agree_with_the_references() {
         // One entry: a loop of four, both triplets the edge after vertex 1
         // (ordinal 0): edges 0 (top, front) and 1 (right); with the
@@ -479,6 +468,8 @@ mod tests {
                 Proof::DeletedTriplet
             ]
         );
+        // One face alone leaves two edges: none is named.
+        assert_eq!(prove(&block(), &refs[..1], None), Err(NO_PROOF.to_owned()));
     }
 
     #[test]

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Blocks with holes, round stubs and a library of threaded parts for the
-//! tests of what a hole asks of the part placed in it (mitcad#6920), with
+//! tests of what a hole asks of the part placed in it (mitcad#6920) and of
+//! which of the part's ends goes there (mitcad#7310), with
 //! the mock kernel, whose holes' walls are told where they are.
 //!
 //! The document's first features are planes: the library's designs have
@@ -26,7 +27,7 @@ pub(crate) const EPS: f64 = 1e-6;
 
 /// A round wall from `from` down to `to` on the z axis: a hole's when
 /// `internal`.
-fn round(diameter: f64, from: f64, to: f64, internal: bool) -> Cylinder {
+pub(crate) fn round(diameter: f64, from: f64, to: f64, internal: bool) -> Cylinder {
     Cylinder {
         axis: Axis {
             origin: [0.0, 0.0, from],
@@ -39,7 +40,7 @@ fn round(diameter: f64, from: f64, to: f64, internal: bool) -> Cylinder {
 }
 
 /// A kernel that knows the round sides of the library's designs.
-fn kernel() -> MockKernel {
+pub(crate) fn kernel() -> MockKernel {
     let kernel = MockKernel::default();
     kernel.box_faces.set(true);
     for (face, diameter) in [("F1:side0", 5.0), ("F2:side0", 33.249)] {
@@ -67,14 +68,14 @@ pub(crate) fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     }
 }
 
-fn add(doc: &mut Document<MockKernel>, def: Value) -> String {
+pub(crate) fn add(doc: &mut Document<MockKernel>, def: Value) -> String {
     run(doc, json!({"cmd": "add_feature", "def": def}))["uid"]
         .as_str()
         .unwrap()
         .to_owned()
 }
 
-fn parameters(doc: &mut Document<MockKernel>, all: &[(&str, &str)]) {
+pub(crate) fn parameters(doc: &mut Document<MockKernel>, all: &[(&str, &str)]) {
     for (name, expression) in all {
         run(
             doc,
@@ -83,7 +84,12 @@ fn parameters(doc: &mut Document<MockKernel>, all: &[(&str, &str)]) {
     }
 }
 
-fn table(doc: &mut Document<MockKernel>, options: &[&str], others: &[&str], rows: &[Value]) {
+pub(crate) fn table(
+    doc: &mut Document<MockKernel>,
+    options: &[&str],
+    others: &[&str],
+    rows: &[Value],
+) {
     run(
         doc,
         json!({"cmd": "set_configurations", "configurations": {"options": options,
@@ -92,8 +98,9 @@ fn table(doc: &mut Document<MockKernel>, options: &[&str], others: &[&str], rows
 }
 
 /// A screw: its seat under its head, its cosmetic thread M5 in every row, as
-/// in the published library.
-fn screw() -> String {
+/// in the published library. `joined`: its shank was threaded as a body of
+/// its own and joined to its head afterwards (mitcad#7252).
+fn screw(joined: bool) -> String {
     let mut doc = Document::new(kernel());
     parameters(
         &mut doc,
@@ -114,6 +121,18 @@ fn screw() -> String {
         json!({"type": "thread", "faces": [{"body": "F1.b0", "face": "F1:side0"}],
                "thread": {"designation": "M5x0.8", "class": "6g"}}),
     );
+    if joined {
+        let head = add(
+            &mut doc,
+            json!({"type": "box", "plane": "xy", "corner": [-4, -4], "length": 8, "width": 8,
+                   "height": -5, "operation": "new_body"}),
+        );
+        add(
+            &mut doc,
+            json!({"type": "combine", "target": format!("{head}.b0"), "tools": ["F1.b0"],
+                   "operation": "join"}),
+        );
+    }
     let mut rows = Vec::new();
     for (size, d) in [("M5", 5), ("M6", 6), ("M8", 8), ("M8x1", 8), ("M10", 10)] {
         // (No M10 is 20 long.)
@@ -291,13 +310,23 @@ pub(crate) struct Shop {
 }
 
 pub(crate) fn shop() -> Shop {
-    let designs = BTreeMap::from([
-        ("screw".to_owned(), screw()),
+    shop_with(Vec::new())
+}
+
+/// A shop whose library has the designs `more` too, each by its name.
+pub(crate) fn shop_with(more: Vec<(&str, String)>) -> Shop {
+    let mut designs = BTreeMap::from([
+        ("screw".to_owned(), screw(false)),
+        ("joined_screw".to_owned(), screw(true)),
         ("nipple".to_owned(), nipple()),
         ("pin".to_owned(), pin()),
         ("plug".to_owned(), threaded(true)),
         ("socket".to_owned(), threaded(false)),
     ]);
+    designs.extend(
+        more.into_iter()
+            .map(|(name, design)| (name.to_owned(), design)),
+    );
     let mut doc = Document::new(kernel());
     doc.set_link_resolver(Some(Arc::new(Parts(designs))));
     let mut shop = Shop { doc };
@@ -431,6 +460,19 @@ impl Shop {
         }
         json!({"library": {"id": "test-parts", "url": "https://example.org/parts.git", "rev": V1,
                            "component": component, "config": config}, "mount": mount})
+    }
+
+    /// A preview or an insert (`cmd` or `query` in `what`) of a component of
+    /// the library, with a placement as it is given; without a table its
+    /// `config` is empty.
+    pub fn asked(component: &str, config: &str, mount: &Value, what: (&str, &str)) -> Value {
+        let mut fields = Self::fields(component, config, &Value::Null, None);
+        fields["mount"] = mount.clone();
+        if config.is_empty() {
+            fields["library"].as_object_mut().unwrap().remove("config");
+        }
+        fields[what.0] = json!(what.1);
+        fields
     }
 
     /// A placement's preview.

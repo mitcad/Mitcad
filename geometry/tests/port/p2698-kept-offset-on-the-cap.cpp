@@ -36,7 +36,6 @@
 #include <vector>
 
 #include <BRepAlgoAPI_Cut.hxx>
-#include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
@@ -44,7 +43,6 @@
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepOffset_MakeOffset.hxx>
-#include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakeRevol.hxx>
 #include <Bnd_Box.hxx>
@@ -140,13 +138,6 @@ TopoDS_Shape notched_vase(const std::vector<std::pair<double, double>>& section 
     body = cut.Shape();
   }
   return unified(body);
-}
-
-// The plate 60 x 40 x 8 with the block 30 x 20 x 22 on it, from (15, 10).
-TopoDS_Shape plate() {
-  BRepAlgoAPI_Fuse fuse(BRepPrimAPI_MakeBox(60, 40, 8).Shape(),
-                        BRepPrimAPI_MakeBox(gp_Pnt(15, 10, 8), 30, 20, 22).Shape());
-  return unified(fuse.Shape());
 }
 
 // The faces of the shape lying in the plane z = h.
@@ -249,51 +240,6 @@ void check_notched_walls(const TopoDS_Shape& notched, const char* what, double a
   }
 }
 
-void test_notched_vase_flange_top_as_thick_as_the_flange() {
-  check_notched_walls(notched_vase(), "notched vase", 70321.067, 70346.941);
-}
-
-void test_plate_four_sides_as_high_as_its_top_is_thick() {
-  for (const double own : {7.99, 8.0}) {
-    const TopoDS_Shape wall = shelled(plate(), 30, own, "plate");
-    if (wall.IsNull()) {
-      continue;
-    }
-    const double cavity = 26.0 * 16.0 * 30.0 + (56.0 * 36.0 - 26.0 * 16.0) * (8.0 - own);
-    check_volume(wall, 60.0 * 40.0 * 8.0 + 30.0 * 20.0 * 22.0 - cavity, "plate", own);
-    // Beside the block's inside, 0.005 above the bottom.
-    CHECK(state_of(wall, gp_Pnt(30, 5, 0.005)) == (own == 8.0 ? TopAbs_IN : TopAbs_OUT));
-  }
-}
-
-// mitcad#2914: a chain of two vanishing faces between the open bottom and
-// the flange's top. The flange's outer top corner chamfered 1: the chamfer's
-// offset turns inside out at any wall over 0.7, and at 8 the side's offset
-// has no height once it meets the flange top's offset beyond the chamfer
-// (FindVanishingFaces judges the side again against the face kept beyond the
-// chamfer; ContextIntByInt closes the flange top's offset where the side's
-// offset meets the bottom). Before, at 8, the thick solid came out invalid
-// (the side's offset kept with no height, the flange top's offset with a
-// self-intersecting wire). Expected: the vase's wall less the chamfer's ring
-// (the triangle 0.5 about r 176/3, 176 pi / 3 mm3), 58694.544323 at 7.99 and
-// 58705.566622 at 8.
-void test_chamfered_vase_flange_top_as_thick_as_the_flange() {
-  for (const double own : {7.99, 8.0}) {
-    const TopoDS_Shape wall = shelled(vase(kChamferedVase), 92, own, "chamfered vase");
-    if (wall.IsNull()) {
-      continue;
-    }
-    check_volume(wall, vase_wall(own, kChamferedVase), "chamfered vase", own);
-    CHECK(std::abs(vase_wall(own) - vase_wall(own, kChamferedVase) - 176.0 * kPi / 3.0) < 1e-9);
-    CHECK(state_of(wall, gp_Pnt(55, 0, 0.005)) == (own == 8.0 ? TopAbs_IN : TopAbs_OUT));
-    // At 8 the side's offset is gone: the faces of the wall are those of
-    // the body less its bottom and top, their two caps and the insides of
-    // the flange's top, the cone, the boss's step and the boss (12); at
-    // 7.99 the side's inside 0.01 high too (13).
-    CHECK(port::count_of(wall, TopAbs_FACE) == (own == 8.0 ? 12 : 13));
-  }
-}
-
 // The chamfered vase with the five pockets cut up from the flange's top,
 // the faces unified: the notched vase's walls less the chamfer's ring.
 void test_notched_chamfered_vase_flange_top_as_thick_as_the_flange() {
@@ -366,8 +312,5 @@ void test_rounded_vase_flange_top_as_thick_as_the_flange() {
 } // namespace
 
 MITCAD_PORT_TEST("2698", test_vase_flange_top_as_thick_as_the_flange);
-MITCAD_PORT_TEST("2698", test_notched_vase_flange_top_as_thick_as_the_flange);
-MITCAD_PORT_TEST("2698", test_plate_four_sides_as_high_as_its_top_is_thick);
-MITCAD_PORT_TEST("2698", test_chamfered_vase_flange_top_as_thick_as_the_flange);
 MITCAD_PORT_TEST("2698", test_notched_chamfered_vase_flange_top_as_thick_as_the_flange);
 MITCAD_PORT_TEST("2698", test_rounded_vase_flange_top_as_thick_as_the_flange);

@@ -13,13 +13,15 @@
 //! goes where an operation without it keeps its list as it was (a value
 //! that is not set adds nothing).
 
-use super::pattern::{CamPattern, CamPatternKind};
+use super::nest::{CamNest, NestStock};
+use super::pattern::{CamPattern, CamPatternKind, CopyCount};
 use super::{
     AdaptiveSettings, BoreFinish, CamInput, CamOperation, CamSetup, CamText, CamValue, ContourRamp,
     CutSize, CuttingInput, DepthsInput, Entry, FinishingPasses, FinishingStepdowns, HandOverSetup,
     HeightsInput, HoleSelection, HoleSizes, LatheSetup, Lead, LivePlaneAngles, OperationKind,
     PointsProfile, PointsRow, Stock, Tabs, TurningInput, ValueKind,
 };
+use crate::drawing::cut_sheet_def::CutSheet;
 use ValueKind::{Angle, Length, Number};
 
 /// The values found so far: `V` is `&CamValue` or `&mut CamValue`.
@@ -172,10 +174,13 @@ value_lists!(CamOperation, |operation, out| {
         stock_contours: _,
         extension_method: _,
         stock_offset,
+        tool_containment: _,
+        boundary_offset,
         flipped_outlines: _,
         suppressed: _,
         visible: _,
         generated: _,
+        threads_told: _,
         turning,
         live: _,
         plane,
@@ -188,6 +193,7 @@ value_lists!(CamOperation, |operation, out| {
     out.add(Length, stock_to_leave);
     out.add(Length, axial_stock_to_leave);
     out.add(Length, stock_offset);
+    out.add(Length, boundary_offset);
     out.list(entry);
     out.list(tabs);
     out.list(lead);
@@ -349,6 +355,11 @@ value_lists!(CamInput, |input, out| {
         } => out.list(text),
         CamInput::Stock
         | CamInput::Face {
+            body: _,
+            face: _,
+            occurrence: _,
+        }
+        | CamInput::Avoid {
             body: _,
             face: _,
             occurrence: _,
@@ -629,6 +640,34 @@ value_lists!(OperationKind, |kind, out| {
             out.add(Angle, slope);
             out.list(center);
         }
+        OperationKind::SlopeFinish {
+            avoid_clearance,
+            shallow: _,
+            areas: _,
+            slope_from,
+            slope_to,
+            order: _,
+            by_depth: _,
+            spiral_steep: _,
+            spiral_shallow: _,
+            angle,
+            slope,
+            cusp,
+            overlap,
+            exclude_flats: _,
+            both_ways: _,
+            no_engagement_feed,
+        } => {
+            out.add(Angle, angle);
+            out.add(Angle, slope);
+            out.add(Angle, slope_from);
+            out.add(Angle, slope_to);
+            out.add(Length, cusp);
+            out.add(Length, overlap);
+            // A feed: millimetres per minute.
+            out.add(Length, no_engagement_feed);
+            out.add(Length, avoid_clearance);
+        }
     }
 });
 
@@ -697,6 +736,7 @@ value_lists!(CamSetup, |setup, out| {
         fixtures: _,
         stock,
         stock_material: _,
+        cut_as: _,
         wcs: _,
         work_offset: _,
         safe_height,
@@ -833,22 +873,133 @@ value_lists!(CamPatternKind, |kind, out| {
     match kind {
         CamPatternKind::Linear {
             direction: _,
-            count: _,
+            count,
             spacing,
-        } => out.add(Length, spacing),
+        } => {
+            out.add(Length, spacing);
+            out.list(count);
+        }
         CamPatternKind::Grid {
             direction: _,
-            count: _,
+            count,
             spacing,
             direction2: _,
-            count2: _,
+            count2,
             spacing2,
         } => {
             out.add(Length, spacing);
             out.add(Length, spacing2);
+            out.list(count);
+            out.list(count2);
+        }
+        CamPatternKind::Circular {
+            axis: _,
+            count,
+            angle,
+            rotate_copies: _,
+        } => {
+            out.list(count);
+            out.add(Angle, angle);
         }
     }
 });
+
+value_lists!(CopyCount, |count, out| {
+    match count {
+        // As patterns kept it before it took expressions: no value, so that
+        // the fingerprints of those designs hold.
+        CopyCount::Number(_) => {}
+        CopyCount::Value(value) => out.add(Number, [value]),
+    }
+});
+
+// Sheet cutting (mitcad#7222): a nest and a cut sheet, whose layouts are
+// out of date when one of these changed.
+
+value_lists!(CamNest, |nest, out| {
+    let CamNest {
+        id: _,
+        name: _,
+        parts: _,
+        stocks,
+        spacing,
+        edge,
+        thickness,
+        layout: _,
+        places: _,
+    } = nest;
+    out.list(stocks);
+    out.add(Length, [spacing]);
+    out.add(Length, [edge]);
+    out.add(Length, thickness);
+});
+
+value_lists!(NestStock, |stock, out| {
+    match stock {
+        NestStock::Rectangle {
+            width,
+            height,
+            count: _,
+            grain: _,
+        } => {
+            out.add(Length, [width]);
+            out.add(Length, [height]);
+        }
+        NestStock::Offcut {
+            sketch: _,
+            region: _,
+            grain: _,
+        } => {}
+    }
+});
+
+value_lists!(CutSheet, |sheet, out| {
+    let CutSheet {
+        width,
+        height,
+        parts: _,
+        kerf,
+        // The torch's settings are numbers.
+        cutting: _,
+        kerf_from_rules: _,
+        spacing,
+        edge,
+        grain: _,
+        offcut: _,
+        nested: _,
+    } = sheet;
+    out.add(Length, [width]);
+    out.add(Length, [height]);
+    out.add(Length, kerf);
+    out.add(Length, spacing);
+    out.add(Length, edge);
+});
+
+impl CamNest {
+    /// Every length it has.
+    pub fn values(&self) -> Vec<(&CamValue, ValueKind)> {
+        Values::of(self)
+    }
+
+    /// Every length it has, as [`CamNest::values`] lists them, to be
+    /// changed.
+    pub fn values_mut(&mut self) -> Vec<(&mut CamValue, ValueKind)> {
+        Values::of(self)
+    }
+}
+
+impl CutSheet {
+    /// Every length it has.
+    pub fn values(&self) -> Vec<(&CamValue, ValueKind)> {
+        Values::of(self)
+    }
+
+    /// Every length it has, as [`CutSheet::values`] lists them, to be
+    /// changed.
+    pub fn values_mut(&mut self) -> Vec<(&mut CamValue, ValueKind)> {
+        Values::of(self)
+    }
+}
 
 impl CamOperation {
     /// Every value it has, with what it measures, for the fingerprint.

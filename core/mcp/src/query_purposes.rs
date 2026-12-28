@@ -91,7 +91,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "interference",
-        "Finds the pairs of bodies that pass through each other and the volume each pair shares, each body once per occurrence that shows it. Pairs that could not be computed are in uncomputed; threads that fit, one or both cosmetic, are no interference (kind thread), and threads that differ are told.",
+        "Finds bodies that pass through each other and their shared volume, per occurrence; with motion (a joint's range or a motion study): first contact, ranges, least clearance. Lists uncomputed pairs and accepted overlaps (grown: more than accepted); fitting threads are no interference (kind thread).",
     ),
     (
         "section",
@@ -119,7 +119,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "dependents",
-        "Lists the features that refer to a feature, directly or through others: what deleting it with its dependents deletes too.",
+        "Lists the features that refer to a feature, directly or through others: what deleting it with its dependents deletes too. In cam, the setups, operations and nests that pick any of them: they stay, without it.",
     ),
     (
         "can_reorder",
@@ -748,6 +748,18 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "Lists the end caps of the BUILD profiles; with ends and a thickness it also previews new caps without changing the design.",
     ),
     (
+        "build_piping_choices",
+        "Tells which piping components of the libraries fit the choices and the picked end, with sizes, depth and angle steps.",
+    ),
+    (
+        "build_piping_ends",
+        "Lists the pipe ends of the design, each with its place, joint, size and whether something is joined to it.",
+    ),
+    (
+        "build_piping_part",
+        "Gives a placed piping component's choices, angle, depth and length, as an edit starts from them.",
+    ),
+    (
         "build_clashes",
         "Lists the nuts, screws and washers of the slot connectors that touch each other, their connector or other fasteners, with how far they overlap in mm.",
     ),
@@ -768,6 +780,10 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "Gives a CAM tool as it would be kept, with the outlines of a turning tool's insert and holder, or a milling tool's outline and its holder of the holder library.",
     ),
     (
+        "cam_lathe_code",
+        "Reads the holder's or insert's code of a grooving, parting or threading tool (MGEHR 2020-3, 16ER AG60): width, size, hand, inside or outside, thread angle. Null when it is no such code.",
+    ),
+    (
         "cam_tool_bodies",
         "Gives what the simulation draws for each operation's tool of a setup: a milling tool's revolved outline with its holder or the spindle nose, a turning tool's insert and holder outlines with their thickness.",
     ),
@@ -777,7 +793,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "cam_table",
-        "Gives the table of a CAM setup's machine (T-slot table, grid plate with named holes, or a flat bed) in the setup's work coordinates, as the simulation draws it: at its known position on the machine, otherwise centred under the stock.",
+        "Gives the table of a CAM setup's machine (T-slot table, grid plate with named holes, or a flat bed) in the setup's work coordinates, as the simulation draws it: at its known position on the machine, otherwise centered under the stock.",
     ),
     (
         "cam_holders",
@@ -785,7 +801,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "cam_holder_from_body",
-        "Gives the tool holder a body would save as: modelled with its axis on Z, the gauge line on the XY plane and the holder down along -Z; its outline, gauge length and diameter.",
+        "Gives the tool holder a body would save as: modeled with its axis on Z, the gauge line on the XY plane and the holder down along -Z; its outline, gauge length and diameter.",
     ),
     (
         "min_radius_analysis",
@@ -857,7 +873,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "cam_setup_work",
-        "Gives the work zero, axes and stock a new or edited CAM setup would have with the fields given, or why those fields would be refused or could not be machined, without changing the design.",
+        "Gives the work zero, axes, stock and stock material a new or edited CAM setup would have with the fields given, and where its toolpath patterns' copies would be, or why those fields would be refused or could not be machined, without changing the design.",
     ),
     (
         "cam_points_path",
@@ -889,7 +905,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "simulation_field",
-        "Gives the outside of a solved study's mesh colored by a result (a stress, a temperature, the air's speed or pressure), with the lowest and highest values, the probes labeled and, when asked, a section; a study solved over time at a chosen time.",
+        "Gives the outside of a solved study's mesh colored by a result (a stress, a temperature, the flow's speed or pressure), with the lowest and highest values, the probes labeled and, when asked, a section; a study solved over time at a chosen time.",
     ),
     (
         "board_options",
@@ -917,7 +933,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "cam_setup_sheet",
-        "Gives a setup's sheet for the operator as one HTML page to print: setup facts, the program's code and when it was posted, the tools in load order, the operations with speeds, feeds, depths and notes, manual stops and pattern copies, without changing the design.",
+        "Gives a setup's sheet for the operator as one HTML page to print, in the setup's program units: the parts, the setup's facts, the design's version, the program's code, the tools in load order, the operations with speeds, feeds, depths and notes, and the pattern copies, without changing the design.",
     ),
     (
         "cam_setup_sheet_labels",
@@ -946,7 +962,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "cam_tools_export",
-        "Gives the text of a file of a CAM machine's tools: a CSV or tab-separated table in millimetres, a MitCad tools file, or the machine file with its tools.",
+        "Gives the text of a file of a CAM machine's tools: a CSV or tab-separated table in millimeters, a MitCad tools file, or the machine file with its tools.",
     ),
     // Purchased items of a design (mitcad#2913).
     (
@@ -962,6 +978,10 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     (
         "cam_edge_chain",
         "Gives the loop of edges round the face beside an edge that is level with a CAM setup's work plane, in order from the edge: the whole outline one picked edge stands for.",
+    ),
+    (
+        "cam_edge_path",
+        "Gives the edges of a body between the ones picked for a CAM operation: the shortest way along its edges to one more edge, or the ways that close the picked ones into an outline.",
     ),
     (
         "kerf_cuts",
@@ -1085,7 +1105,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     // Parts nested on stock sheets (mitcad#3362).
     (
         "cam_nests",
-        "Gives every nest of parts on stock sheets as kept: its parts and stock, each sheet with its id and contour, each placed copy with its key, source, name, cut size and placement, the parts not placed and why, and each sheet's setup.",
+        "Gives every nest of parts on stock sheets as kept: its parts and stock, each sheet with its id and contour, each placed copy with its key, source, name, cut size and placement, the parts not placed and why, each sheet's setup, its lengths worked out, and why it is out of date with the design.",
     ),
     // The saved Positions of an assembly (mitcad#3395).
     (
@@ -1119,11 +1139,11 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "build_mount_holes",
-        "Lists the holes of a component's mount face with their centres and diameters (with like, those of a picked hole's size) and tells whether the component has its mount setup.",
+        "Lists the holes of a component's mount face with their centers and diameters (with like, those of a picked hole's size) and tells whether the component has its mount setup.",
     ),
     (
         "build_mounts",
-        "Lists the mounted components with how each is mounted and whether its holes are out of date because a later step moved it.",
+        "Lists the mounted components with how each is mounted, which operation made it with others and whether its holes are out of date because a later step moved it.",
     ),
     // A simulation study's glyphs (mitcad#3881).
     (
@@ -1138,7 +1158,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     // A topology study's optimised shape (mitcad#3281).
     (
         "simulation_topology_shape",
-        "Gives the shape a topology study's optimization left: its surface as triangles at a density threshold, smoothed, with its volume, for showing it before it is made a body.",
+        "Gives the shape a topology optimization left: its surface as triangles at a density threshold, smoothed, with its volume, for showing it before it is made a body.",
     ),
     // A shaft mounted into a hole (mitcad#4605).
     (
@@ -1279,7 +1299,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     // The model space put on a sheet (mitcad#5584).
     (
         "drafting_viewport_fit",
-        "Gives the scale (sheet millimetres per model millimetre) and the place at which a window of a drawing's model space fits a frame on a sheet, as drafting_add_viewport's fit takes it, without changing the design.",
+        "Gives the scale (sheet millimeters per model millimeter) and the place at which a window of a drawing's model space fits a frame on a sheet, as drafting_add_viewport's fit takes it, without changing the design.",
     ),
     (
         "drafting_extents",
@@ -1293,7 +1313,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     // Dependencies of a design object (mitcad#5752).
     (
         "dependencies",
-        "Lists what a feature, sketch, body, parameter, component, occurrence or origin plane is made from and what is made from it, as expandable paths with each dependency's reason, broken, lost, external and circular references marked, and what an edit or a deletion of it may affect.",
+        "Lists what a feature, sketch, body, parameter, component, occurrence, origin plane, CAM setup or operation is made from and what is made from it, as expandable paths with each dependency's reason, broken, lost, external and circular references marked, and what an edit or a deletion of it may affect.",
     ),
     // The faces of a feature an appearance follows (mitcad#5754).
     (
@@ -1303,7 +1323,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     // A sketch's curves alone (mitcad#5714).
     (
         "sketch_curves",
-        "Lists a sketch's curves as its last evaluation drew them, each with its id, type and whether it is a construction or centre line, without the rest of the sketch.",
+        "Lists a sketch's curves as its last evaluation drew them, each with its id, type and whether it is a construction or center line, without the rest of the sketch.",
     ),
     // A joint's offsets measured from faces (mitcad#5789).
     (
@@ -1351,7 +1371,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "drafting_viewport_snap",
-        "Gives the drafted item and its point that a click on a model space view of a sheet takes: the nearest end, middle, centre or insertion point of its 2D drafting, a block reference's too, and where that lies on the sheet.",
+        "Gives the drafted item and its point that a click on a model space view of a sheet takes: the nearest end, middle, center or insertion point of its 2D drafting, a block reference's too, and where that lies on the sheet.",
     ),
     // An offset's distance shown and typed (mitcad#6174).
     (
@@ -1410,15 +1430,15 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     // Airflow studies (mitcad#6076).
     (
         "simulation_airflow_estimate",
-        "Tells what solving an airflow study will take before it is solved: its cells and their size, the memory, the time and the device, the Reynolds and Mach numbers, and whether the drag will be in the range checked against published measurements.",
+        "Tells what solving an external flow study (kind airflow) will take before it is solved: its cells and their size, the memory, the time and the device, the Reynolds and Mach numbers, and whether the drag will be in the range checked against published measurements.",
     ),
     (
         "simulation_flow_lines",
-        "Gives streamlines of a solved airflow or cooling study for drawing: the paths the air takes past the bodies, with its speed and the time at each point, spread over the bodies or around a point.",
+        "Gives streamlines of a solved external flow or cooling study for drawing: the paths the fluid takes past the bodies, with its speed and the time at each point, spread over the bodies or around a point.",
     ),
     (
         "simulation_vortices",
-        "Gives the vortices of a solved airflow study as surfaces for drawing, colored by the air's speed, at a strength.",
+        "Gives the vortices of a solved external flow study as surfaces for drawing, colored by the flow's speed, at a strength.",
     ),
     // Cooling studies (mitcad#6431).
     (
@@ -1438,26 +1458,26 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     // The aircraft found on an aerodynamics study's bodies (mitcad#6073).
     (
         "simulation_surfaces",
-        "Gives the aircraft MitCad finds on an aerodynamics study's bodies, before any solve: its axes, each wing, tailplane and fin with its measures, sections and twist, the control surfaces with their ends and hinges, the fuselage, and the mass, center of gravity and inertia, with what to check in words.",
+        "Gives the aircraft MitCad finds on an aircraft study's bodies, before any solve: its axes, each wing, tailplane and fin with its measures, sections and twist, the control surfaces with their ends and hinges, the fuselage, and the mass, center of gravity and inertia, with what to check in words.",
     ),
     // Test flights (mitcad#6077).
     (
         "simulation_flight",
-        "Flies the aircraft of an aerodynamics study by control inputs over time (elevator, ailerons, rudder, throttle) and gives its states (place, attitude, speed, height, angle of attack), the stalls and the touch of the ground, and why the flight ended. The design is not changed.",
+        "Flies the aircraft of an aircraft study by control inputs over time (elevator, ailerons, rudder, throttle) and gives its states (place, attitude, speed, height, angle of attack), the stalls and the touch of the ground, and why the flight ended. The design is not changed.",
     ),
     (
         "simulation_flight_modes",
-        "Gives the steady flight of an aerodynamics study's aircraft (speed, angle of attack, elevator, glide angle, how far the neutral point is behind the center of gravity) and its own motions about it: each one's period, the time in which it halves or doubles, and how the aircraft moves in it.",
+        "Gives the steady flight of an aircraft study's aircraft (speed, angle of attack, elevator, glide angle, how far the neutral point is behind the center of gravity) and its own motions about it: each one's period, the time in which it halves or doubles, and how the aircraft moves in it.",
     ),
     // A solved aircraft at any angle, speed and deflection (mitcad#6077).
     (
         "simulation_air_forces",
-        "Gives a solved aerodynamics study's aircraft at any speed, angle of attack, sideslip and deflection of its control surfaces, without a new solve: the forces, moments and coefficients, the lift along the span and how close each part is to its stall, and the range in which the method holds.",
+        "Gives a solved aircraft study's aircraft at any speed, angle of attack, sideslip and deflection of its control surfaces, without a new solve: the forces, moments and coefficients, the lift along the span and how close each part is to its stall, and the range in which the method holds.",
     ),
     // Flow studies' parameters, kept results and ranges (mitcad#6123).
     (
         "simulation_parameters",
-        "Gives the design's parameters a propeller, pump, airflow or aerodynamics study lists, with their values now, their limits, and why one cannot be changed.",
+        "Gives the design's parameters a propeller, pump, external flow or aircraft study lists, with their values now, their limits, and why one cannot be changed.",
     ),
     (
         "simulation_comparison",
@@ -1474,7 +1494,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     // A study's mesh before its solve (mitcad#6149).
     (
         "simulation_mesh_estimate",
-        "Tells before a study is meshed about how many elements its mesh sizes, or the sizes you ask about, give each body, how much memory the solve needs and whether that fits; for a drop study also how long the solve takes.",
+        "Tells before a study is meshed about how many elements its mesh sizes, or the sizes you ask about, give each body, how much memory the solve needs and whether that fits; for a drop test also how long the solve takes.",
     ),
     // Fatigue studies (mitcad#6150).
     (
@@ -1522,6 +1542,74 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     (
         "rubber_fit",
         "Gives a rubber's constants for a nonlinear study, of a material or of values to try: fitted to a tensile test's curve, with the law drawn over the measured points, the stretches it holds for and how the other laws fit, or estimated from a Shore A hardness.",
+    ),
+    // Bodies taken off a study (mitcad#7014).
+    (
+        "simulation_bodies_off",
+        "Tells before a simulation study is given other bodies which of its settings would go with the bodies taken off it: their study materials, mesh sizes, plastic and drop laws, beams and shells, whole-body thermal conditions, bolts, kept bodies and aircraft parts.",
+    ),
+    (
+        "sheet_folding",
+        "Gives a sheet-metal body at a stage of its folding, between its flat pattern and the finished part: by a percentage or by a fold's number and angle, with each fold's angle there, the volume and box, its triangles when asked for, and the first stage at which the sheet runs into itself.",
+    ),
+    // A command panel's name field (mitcad#6699).
+    (
+        "default_feature_name",
+        "Gives the name a new feature takes when add_feature gets none, or the one an existing feature takes when its name is taken away.",
+    ),
+    // A wing's sections and numbers (mitcad#7196).
+    (
+        "wing_sections",
+        "Gives a wing's definition with a section added, inserted, split, removed, copied, renamed or moved, or its airfoil copied or reset, every untouched value kept as it was given. Nothing changes: add_feature and edit_feature take the answer's definition.",
+    ),
+    (
+        "wing_info",
+        "Gives a wing's numbers from its feature or a definition not made yet: the half span with and without the wingtip, the wingspan and area, each station's place, chord, incidence, twist and airfoil, each panel's outline and the line an aligned wingtip ends on, or in words why the values make no wing.",
+    ),
+    // A Wing Structure's parts (mitcad#7196).
+    (
+        "wing_structure_info",
+        "Gives a wing structure's ribs and spars, of its feature or of a definition not made yet: each rib's key, place, thickness, material, outline and openings, each spar's sizes and axis, what does not fit and where, and which ribs a lost override can go to. It checks geometric fit, not strength.",
+    ),
+    // Interference over a motion (mitcad#7238).
+    (
+        "motion_pose",
+        "Gives where a joint driven to a value, or a motion study at a step, puts the occurrences it moves, with links, constraints and flexible occurrences following; the design stays as it is.",
+    ),
+    // Flow data of components (mitcad#7193).
+    (
+        "flow_data",
+        "Gives a component's flow data, of an occurrence's component or of all the design uses, as written and with the values its row and options give: its ends, the laws of its paths, junctions and stores, and what is not calculated with why.",
+    ),
+    // A custom thread's calculated profile (mitcad#7288).
+    (
+        "thread_profile",
+        "Gives the major, minor and pitch diameters calculated for a custom thread's profile from its major diameter, pitch and basis, on a shaft or in a hole.",
+    ),
+    // Tolerance stacks (mitcad#7237).
+    (
+        "tolerance_stack",
+        "Gives the least and largest gap a chain of dimensions leaves within their tolerances, in the worst case, by statistics and by simulation, for a kept tolerance stack or a given definition: whether each passes, which rows matter most, whether they add up to the gap in the model, and what stops a row.",
+    ),
+    // Inspect: Manufacturing Check (mitcad#7292).
+    (
+        "manufacturing_check",
+        "Checks whether components can be made by their Manufacturing Method (sheet metal, milling, 3D printing or injection molding): per component the method, the limits with their sources, and what is wrong with the measured and the needed size, the cure and the faces.",
+    ),
+    // Export on Save (mitcad#7241).
+    (
+        "export_on_save",
+        "Gives which STEP, STL and 3MF files a save of the design writes besides it, each with its export options, and the folder they go to as the design keeps it.",
+    ),
+    // A Delete of several features, before it runs (mitcad#7409).
+    (
+        "delete_plan",
+        "Tells what deleting several features takes before anything changes: those that can go, the features and CAM users that go or lose their picks with them, and those that stay because they, or a feature that uses them, belong to a linked design.",
+    ),
+    // A 3D sketch's loops out of its sketch plane (mitcad#7383).
+    (
+        "spatial_profiles",
+        "Lists the closed flat loops that a 3D sketch's curves make in planes other than its sketch plane, each with its plane, its area and the profile of curves that Extrude, Revolve, Sweep and Loft take it by.",
     ),
 ];
 

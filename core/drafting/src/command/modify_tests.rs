@@ -368,6 +368,7 @@ fn mirror_keeps_or_erases_the_source() {
 fn stretch_moves_what_the_window_crosses() {
     let mut b = Bench::new();
     let r = b.typed("s");
+    assert_eq!(r.command.as_deref(), Some("stretch"));
     assert_eq!(Bench::prompt(&r), "First corner of the crossing window");
     b.typed("20,20");
     let r = b.typed("30,30");
@@ -386,7 +387,8 @@ fn stretch_moves_what_the_window_crosses() {
 #[test]
 fn align_moves_turns_and_scales() {
     let mut b = Bench::new();
-    b.start_on("al", &[b.a]);
+    let r = b.start_on("al", &[b.a]);
+    assert_eq!(r.command.as_deref(), Some("align"));
     b.typed("0,0");
     b.typed("5,5");
     let r = b.typed("10,0");
@@ -420,6 +422,7 @@ fn align_moves_turns_and_scales() {
 fn a_rectangular_array_copies_in_rows_and_columns() {
     let mut b = Bench::new();
     let r = b.start_on("ar", &[b.a]);
+    assert_eq!(r.command.as_deref(), Some("array"));
     assert_eq!(Bench::prompt(&r), "Array type");
     b.typed("r");
     b.typed("2");

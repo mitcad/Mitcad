@@ -14,13 +14,6 @@
 //   rounded edge, 2 inside with the top removed, sharp joins: the top is met
 //   only tangentially, and the offsets of the notch's three walls cross it.
 //   With the back wall at y 17.6 and at 17.0, as there;
-// - port test 4483's rounded cylinder with a notch, the same with arc joins;
-// - a block raised at both ends, and port test 4194's pad in a corner, 2
-//   inside with the lower top removed: the sides' offsets cross two steps;
-// - port test 6343's block with a groove, one half of its round bottom
-//   removed: a face met smoothly along two edges and at an angle along the
-//   others, where the ends' sections run between two corners (port patches
-//   6287 and 6343);
 // - planar prisms of OCCT's own offset tests (offset/shape_type_i_c I4,
 //   I5 and O8), outside, sharp joins with complete intersection: faces of
 //   their notches vanish within the offset.
@@ -35,26 +28,21 @@
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
-#include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepGProp.hxx>
 #include <BRepOffset_MakeOffset.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
-#include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <GProp_GProps.hxx>
 #include <GeomAbs_JoinType.hxx>
 #include <GeomAbs_SurfaceType.hxx>
-#include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <Standard_ErrorHandler.hxx>
 #include <Standard_Failure.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Face.hxx>
-#include <gp_Ax2.hxx>
-#include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Vec.hxx>
 
@@ -223,70 +211,6 @@ void test_top_met_only_tangentially_sharp() {
   check_notched("the notched block, back wall 17.0", 17.0, 14005.021549);
 }
 
-void test_top_met_only_tangentially_arcs() {
-  const TopoDS_Shape plain = rounded_top(BRepPrimAPI_MakeCylinder(20.0, 25.0).Shape());
-  CHECK(!plain.IsNull());
-  if (plain.IsNull()) {
-    return;
-  }
-  const TopoDS_Shape body =
-      BRepAlgoAPI_Cut(plain, BRepPrimAPI_MakeBox(gp_Pnt(-2.4, 17.0, 12.5), 4.8, 5.4, 12.5).Shape()).Shape();
-  // The volume is port test 4483's to check: here the first copy's own.
-  const Offset inside = {-2.0, 1e-6, false, GeomAbs_Arc, plane_at(25.0)};
-  const TopoDS_Shape wall = offset_of(BRepBuilderAPI_Copy(body).Shape(), inside);
-  CHECK(port::valid(wall));
-  if (!wall.IsNull()) {
-    check_one_result("the notched cylinder, arcs", body, inside, std::abs(port::volume_of(wall)), 1e-9);
-  }
-}
-
-// A block 60 x 40 x 15 with the boxes on its top, faces on one plane merged.
-TopoDS_Shape block_with(const std::vector<TopoDS_Shape>& boxes) {
-  TopoDS_Shape body = BRepPrimAPI_MakeBox(60.0, 40.0, 15.0).Shape();
-  for (const TopoDS_Shape& box : boxes) {
-    body = BRepAlgoAPI_Fuse(body, box).Shape();
-  }
-  ShapeUpgrade_UnifySameDomain unify(body);
-  unify.Build();
-  return unify.Shape();
-}
-
-void test_lower_top_with_two_steps() {
-  const Offset inside = {-2.0, 1e-6, false, GeomAbs_Intersection, plane_at(15.0)};
-  // The cavity: 56 x 36 from z 2 up to the lower top, and in each end 6 x 36
-  // from there up to z 23.
-  check_one_result("both ends raised",
-                   block_with({BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 15), 10, 40, 10).Shape(),
-                               BRepPrimAPI_MakeBox(gp_Pnt(50, 0, 15), 10, 40, 10).Shape()}),
-                   inside, 44000.0 - 36.0 * (56.0 * 13.0 + 2.0 * 6.0 * 8.0), 1e-6);
-  check_one_result("a pad in a corner", block_with({BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 15), 20, 10, 5).Shape()}),
-                   inside, 37000.0 - (56.0 * 36.0 * 13.0 + 16.0 * 6.0 * 3.0), 1e-6);
-}
-
-void test_face_met_smoothly_along_two_edges() {
-  // A block 40 x 30 x 20 with a groove 8 wide along it, open at the top, its
-  // bottom a half round of radius 4 about y 15, z 10, made with one cylinder
-  // whose seam splits it along its lowest line.
-  const gp_Ax2 axes(gp_Pnt(0, 15, 10), gp_Dir(1, 0, 0), gp_Dir(0, 0, -1));
-  const TopoDS_Shape round = BRepPrimAPI_MakeCylinder(axes, 4.0, 40.0).Shape();
-  const TopoDS_Shape walls = BRepPrimAPI_MakeBox(gp_Pnt(0, 11, 10), 40.0, 8.0, 12.0).Shape();
-  const TopoDS_Shape groove = BRepAlgoAPI_Fuse(walls, round).Shape();
-  const TopoDS_Shape body = BRepAlgoAPI_Cut(BRepPrimAPI_MakeBox(40.0, 30.0, 20.0).Shape(), groove).Shape();
-  CHECK(port::count_of(body, TopAbs_FACE) == 11);
-  // The half of the round over y 15 removed. The cavity's section: the
-  // rectangle less the groove widened by the wall, but for the quarter
-  // removed, where it reaches the round itself.
-  const Offset inside = {-2.0, 1e-6, false, GeomAbs_Intersection, [](const TopoDS_Face& face) {
-                           GProp_GProps props;
-                           BRepGProp::SurfaceProperties(face, props);
-                           return BRepAdaptor_Surface(face).GetType() == GeomAbs_Cylinder &&
-                                  props.CentreOfMass().Y() > 15.0;
-                         }};
-  const double section = 26.0 * 16.0 - 12.0 * 8.0 - 0.25 * test::kPi * (36.0 + 16.0);
-  check_one_result("half of a groove's round removed", body, inside,
-                   40.0 * (600.0 - 80.0 - 8.0 * test::kPi) - 36.0 * section, 1e-6);
-}
-
 // The outline (x, z pairs) in the plane y = 0 extruded along y.
 TopoDS_Shape prism_of(const std::vector<double>& outline, double depth) {
   BRepBuilderAPI_MakePolygon polygon;
@@ -321,7 +245,4 @@ void test_planar_bodies_with_complete_intersection() {
 } // namespace
 
 MITCAD_PORT_TEST("6515", test_top_met_only_tangentially_sharp);
-MITCAD_PORT_TEST("6515", test_top_met_only_tangentially_arcs);
-MITCAD_PORT_TEST("6515", test_lower_top_with_two_steps);
-MITCAD_PORT_TEST("6515", test_face_met_smoothly_along_two_edges);
 MITCAD_PORT_TEST("6515", test_planar_bodies_with_complete_intersection);

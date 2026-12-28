@@ -112,8 +112,7 @@ guide's period, instead of 0 to 43.9 or 50.7.
   `test_foot_across_the_dome_edge`, the nozzle at four angles about z, its
   foot rounded with 1.5 by the kernel's fillet alone and by MitCad's,
   picked by either edge: one valid closed solid at the exact size without a
-  note, the material added the same at every angle;
-  `test_foot_on_the_dome`, the control wholly on the dome.
+  note, the material added the same at every angle.
 - `cli.fillet_nozzle_dome_reported`: the reporter's design: the original
   nozzle's foot by either edge, a copy's by its tube edge, and the foot in
   the rounding the pattern repeats.

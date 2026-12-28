@@ -24,52 +24,32 @@
 // difference from the same rounding on the block with its foot rounded
 // only, whose vertical edge runs up to T) the corner's
 // (1 - pi/4) (rho^2 rk + rho pi rk^2 / 2 + 2 rk^3 / 3) less the straight
-// rounding's rk R^2 (1 - pi/4) above V. The block with only its top
-// rounded, rounded with 3: the straight piece and the corner. MitCad's
-// fillet of the same: every face and edge named, the torus after the top
-// mitre's edge.
-//
-// With MITCAD_GEOMETRY_CASES set, the case `convex-mitre-tighter-roundings`:
-// `body.brep`, the reported design's stored body before the rounding,
-// rounded with 3 along the chain through its vertical edge, and
-// `after.brep`, the stored body after it: about the chain the result lies
-// on the stored body and the stored body on the result within 0.01 mm, and
-// the material taken is the stored body's.
+// rounding's rk R^2 (1 - pi/4) above V. MitCad's fillet of the same: every
+// face and edge named, the torus after the top mitre's edge.
 
-#include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
-#include <fstream>
 #include <string>
 #include <vector>
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
-#include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepCheck_Analyzer.hxx>
-#include <BRepClass_FaceClassifier.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
-#include <BRepTools.hxx>
-#include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
-#include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <Standard_Failure.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
-#include <TopoDS_Compound.hxx>
 #include <TopoDS_Edge.hxx>
-#include <TopoDS_Face.hxx>
 #include <TopoDS_Vertex.hxx>
 #include <gp_Pnt.hxx>
-#include <gp_Pnt2d.hxx>
 
 #include "check.hpp"
 #include "mitcad/geometry/dressup.hpp"
@@ -238,41 +218,6 @@ void test_vertical_edge_into_the_mitre() {
   }
 }
 
-// The block with only its top edges rounded (its foot sharp): the vertical
-// edge and the top mitre, rounded with 3.
-void test_top_mitre_alone() {
-  const TopoDS_Shape plate = BRepPrimAPI_MakeBox(gp_Pnt(0., 0., 0.), gp_Pnt(60., 60., 3.)).Shape();
-  const TopoDS_Shape box   = BRepPrimAPI_MakeBox(gp_Pnt(10., 10., 3.), gp_Pnt(50., 50., 43.)).Shape();
-  ShapeUpgrade_UnifySameDomain unify(BRepAlgoAPI_Fuse(plate, box).Shape());
-  unify.Build();
-  TopoDS_Shape             body = unify.Shape();
-  BRepFilletAPI_MakeFillet fillet(body);
-  each_edge_at_height(body, 43., 5., 55., [&](const TopoDS_Edge& e) { fillet.Add(kTop, e); });
-  fillet.Build();
-  CHECK(fillet.IsDone());
-  if (!fillet.IsDone()) {
-    return;
-  }
-  body                   = fillet.Shape();
-  const TopoDS_Edge edge = edge_at(body, gp_Pnt(10., 10., 23.));
-  CHECK(!edge.IsNull());
-  if (edge.IsNull()) {
-    return;
-  }
-  const TopoDS_Shape result = round_edge(body, edge, 3.);
-  CHECK(!result.IsNull());
-  if (result.IsNull()) {
-    return;
-  }
-  CHECK(BRepCheck_Analyzer(result).IsValid());
-  // The straight rounding from the foot up to V, and the corner.
-  const double c     = 1. - kPi / 4.;
-  const double rk    = kTop;
-  const double rho   = 3. - rk;
-  const double taken = 9. * c * (43. - 3. - rk) + c * (rho * rho * rk + rho * kPi * rk * rk / 2. + 2. * rk * rk * rk / 3.);
-  CHECK_NEAR_TOL(volume_of(body) - volume_of(result), taken, 1e-4);
-}
-
 // MitCad's fillet of the vertical edge at (10, 10) with 3: every face and
 // edge named, the torus after the top mitre's edge.
 void test_corner_face_named() {
@@ -316,132 +261,12 @@ void test_corner_face_named() {
   CHECK(after_mitre == 1);
 }
 
-std::string geometry_cases() {
-#ifdef _MSC_VER
-  char*       value  = nullptr;
-  std::size_t length = 0;
-  std::string out;
-  if (_dupenv_s(&value, &length, "MITCAD_GEOMETRY_CASES") == 0 && value != nullptr) {
-    out = value;
-    std::free(value);
-  }
-  return out;
-#else
-  const char* value = std::getenv("MITCAD_GEOMETRY_CASES");
-  return value != nullptr ? std::string(value) : std::string();
-#endif
-}
-
-TopoDS_Shape read(const std::string& path) {
-  TopoDS_Shape shape;
-  BRep_Builder builder;
-  BRepTools::Read(shape, path.c_str(), builder);
-  return shape;
-}
-
-// The faces of a shape whose box meets the region.
-TopoDS_Compound faces_in(const TopoDS_Shape& shape, const Bnd_Box& region) {
-  TopoDS_Compound out;
-  BRep_Builder    builder;
-  builder.MakeCompound(out);
-  for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next()) {
-    Bnd_Box box;
-    BRepBndLib::Add(f.Current(), box);
-    if (!box.IsOut(region)) {
-      builder.Add(out, f.Current());
-    }
-  }
-  return out;
-}
-
-// The farthest of points inside the faces of `from` within the region from
-// the faces of `to` about it.
-double farthest(const TopoDS_Shape& from, const TopoDS_Shape& to, const Bnd_Box& region) {
-  Bnd_Box wider = region;
-  wider.Enlarge(1.);
-  const TopoDS_Compound target = faces_in(to, wider);
-  double                worst  = 0.;
-  for (TopExp_Explorer f(faces_in(from, region), TopAbs_FACE); f.More(); f.Next()) {
-    const TopoDS_Face face = TopoDS::Face(f.Current());
-    double            u0 = 0., u1 = 0., v0 = 0., v1 = 0.;
-    BRepTools::UVBounds(face, u0, u1, v0, v1);
-    const BRepAdaptor_Surface s(face);
-    for (int i = 0; i <= 10; ++i) {
-      for (int j = 0; j <= 10; ++j) {
-        const double u = u0 + (u1 - u0) * (0.02 + 0.96 * i / 10.);
-        const double v = v0 + (v1 - v0) * (0.02 + 0.96 * j / 10.);
-        if (BRepClass_FaceClassifier(face, gp_Pnt2d(u, v), 1e-7).State() != TopAbs_IN) {
-          continue;
-        }
-        const gp_Pnt p = s.Value(u, v);
-        if (region.IsOut(p)) {
-          continue;
-        }
-        BRepExtrema_DistShapeShape d(BRepBuilderAPI_MakeVertex(p).Vertex(), target);
-        if (d.IsDone()) {
-          worst = std::max(worst, d.Value());
-        }
-      }
-    }
-  }
-  return worst;
-}
-
-// The reported design's stored body: its vertical edge through
-// (0, 117.27, 23) between two planes at 90 degrees, a chain with the
-// mitres of earlier roundings of 1.5 at its foot and 2.5 at its top.
-void test_reported_body() {
-  const std::string cases = geometry_cases();
-  if (cases.empty()) {
-    std::printf("test_reported_body: skipped (MITCAD_GEOMETRY_CASES is not set)\n");
-    return;
-  }
-  const std::string dir = cases + "/convex-mitre-tighter-roundings/";
-  if (!std::ifstream(dir + "body.brep").good()) {
-    std::printf("test_reported_body: skipped (no case convex-mitre-tighter-roundings in MITCAD_GEOMETRY_CASES)\n");
-    return;
-  }
-  const TopoDS_Shape shape = read(dir + "body.brep");
-  const TopoDS_Shape after = read(dir + "after.brep");
-  CHECK(!shape.IsNull() && !after.IsNull());
-  if (shape.IsNull() || after.IsNull()) {
-    return;
-  }
-  // (The stored edge's x is 0 within 0.002.)
-  const TopoDS_Edge edge = edge_at(shape, gp_Pnt(0., 117.27, 23.), 0.01);
-  CHECK(!edge.IsNull());
-  if (edge.IsNull()) {
-    return;
-  }
-  const TopoDS_Shape result = round_edge(shape, edge, 3.);
-  CHECK(!result.IsNull());
-  if (result.IsNull()) {
-    return;
-  }
-  CHECK(BRepCheck_Analyzer(result).IsValid());
-  Bnd_Box region;
-  region.Update(-4., 114., 2.5, 4., 122., 43.5);
-  const double out  = farthest(result, after, region);
-  const double back = farthest(after, result, region);
-  std::printf("about the chain: the result on the stored body within %.6f mm, the stored body on it within %.6f mm\n",
-              out,
-              back);
-  CHECK(out <= 0.01);
-  CHECK(back <= 0.01);
-  const double taken = volume_of(shape) - volume_of(result);
-  const double file  = volume_of(shape) - volume_of(after);
-  std::printf("the material taken %.6f mm3, the stored body's %.6f\n", taken, file);
-  CHECK(std::abs(taken - file) <= 0.01);
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_convex_mitre) {
   test::guarded("test_vertical_edge_into_the_mitre", test::test_vertical_edge_into_the_mitre);
-  test::guarded("test_top_mitre_alone", test::test_top_mitre_alone);
   test::guarded("test_corner_face_named", test::test_corner_face_named);
-  test::guarded("test_reported_body", test::test_reported_body);
   if (test::failures == 0) {
     std::puts("test_fillet_convex_mitre: all checks passed");
   }

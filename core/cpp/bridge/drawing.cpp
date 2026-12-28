@@ -45,6 +45,10 @@ DrawingProjection project_view(const ShapeList& shapes, const DrawingView& view)
     }
     // A cross-section: only what lies in the plane (mitcad#3892).
     spec.cross_section = view.section_cross;
+    // How far behind the cut it shows (mitcad#6983).
+    if (view.section_depth > 0.0) {
+      spec.section_depth = view.section_depth;
+    }
     // A cutting line of more than one leg (mitcad#3954).
     if (view.path_kind == 1) {
       geometry::DrawingSectionPath path;
@@ -61,13 +65,22 @@ DrawingProjection project_view(const ShapeList& shapes, const DrawingView& view)
     } else if (view.path_kind == 2) {
       geometry::DrawingSectionPath path;
       path.kind = geometry::DrawingSectionPath::Kind::Aligned;
-      path.bend = point(view.path_bend);
       path.axis = direction(view.path_axis);
-      path.first = direction(view.path_first);
-      path.second = direction(view.path_second);
-      path.normal = direction(view.path_normal);
-      path.before = view.path_before;
-      path.after = view.path_after;
+      // Each leg's start, direction, normal, from and to (mitcad#6983: any
+      // number of them).
+      constexpr std::size_t kLegValues = 11;
+      for (std::size_t k = 0; k + kLegValues <= view.path_legs.size(); k += kLegValues) {
+        const auto triple = [&](std::size_t at) {
+          return std::array<double, 3>{view.path_legs[k + at], view.path_legs[k + at + 1], view.path_legs[k + at + 2]};
+        };
+        geometry::DrawingSectionPath::AlignedLeg leg;
+        leg.start = point(triple(0));
+        leg.along = direction(triple(3));
+        leg.normal = direction(triple(6));
+        leg.from = view.path_legs[k + 9];
+        leg.to = view.path_legs[k + 10];
+        path.aligned.push_back(leg);
+      }
       spec.section_path = path;
     }
   }

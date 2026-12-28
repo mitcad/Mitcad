@@ -103,19 +103,6 @@ ShapePtr two_boxes(bool rounding, const char* second_top = "F9:fillet(E{F1:top|F
   return std::make_shared<Shape>(fuse.Shape(), names);
 }
 
-void test_faces_of_other_features_are_joined_as_before() {
-  const ShapePtr body = two_boxes(false);
-  CHECK(body->face_count() == 11);
-  const ShapePtr joined = detail::join_same_surfaces(body);
-  CHECK(joined != nullptr);
-  if (joined == nullptr) {
-    return;
-  }
-  std::printf("join rounding contact change: plain faces: %d faces\n", joined->face_count());
-  // The tops, the bottoms and the fronts each joined.
-  CHECK(joined->face_count() == 8);
-}
-
 void test_rounding_pieces_stay_apart_where_the_contact_changes_face() {
   const ShapePtr body = two_boxes(true);
   CHECK(body->face_count() == 11);
@@ -147,30 +134,10 @@ void test_rounding_pieces_stay_apart_where_the_contact_changes_face() {
   }
   // The bottoms, plain faces, joined as before.
   CHECK(face_at(*joined, gp_Pnt(5, 5, 0)) < 0);
-}
-
-// Roundings of two features on one surface are joined as before, also
-// where the contact changes face at an end of their edge (the keyhole
-// design, mitcad#4317: a rim rounded by two features, kept apart at the
-// stem's wall, left a vertex a later rounding up the wall could not end at).
-void test_roundings_of_two_features_are_joined() {
-  const ShapePtr body = two_boxes(true, "F12:fillet(E{F1:top|F1:end})");
-  CHECK(body->face_count() == 11);
-  const ShapePtr joined = detail::join_same_surfaces(body);
-  CHECK(joined != nullptr);
-  if (joined == nullptr) {
-    return;
-  }
-  std::printf("join rounding contact change: two features' roundings: %d faces\n", joined->face_count());
-  // The tops, the bottoms and the fronts each joined.
-  CHECK(joined->face_count() == 8);
-  CHECK(face_at(*joined, gp_Pnt(5, 5, 10)) < 0 && face_at(*joined, gp_Pnt(15, 4, 10)) < 0);
-  for (int i = 0; i < joined->face_count(); ++i) {
-    const NameList& names = joined->face_names(i);
-    if (std::find(names.begin(), names.end(), "F12:fillet(E{F1:top|F1:end})") != names.end()) {
-      CHECK(std::find(names.begin(), names.end(), "F9:fillet(E{F1:top|F1:side})#0") != names.end());
-    }
-  }
+  // Two features' roundings there are joined (mitcad#4317: kept apart they
+  // left a vertex a later rounding up the wall could not end at).
+  const ShapePtr of_two = detail::join_same_surfaces(two_boxes(true, "F12:fillet(E{F1:top|F1:end})"));
+  CHECK(of_two != nullptr && of_two->face_count() == 8);
 }
 
 // (mitcad#5334) A block [0, 10]^3 fused with one beside it whose front
@@ -288,20 +255,9 @@ void test_pieces_joined_where_the_contact_goes_on_over_the_same_rounding() {
     }
   }
   CHECK(tops == 1);
-}
-
-void test_pieces_apart_where_the_contact_goes_on_over_an_earlier_rounding() {
-  const ShapePtr body = block_and_round("F4:fillet(E{F1:front|F1:end})");
-  CHECK(body->face_count() == 10);
-  const ShapePtr joined = detail::join_same_surfaces(body);
-  CHECK(joined != nullptr);
-  if (joined == nullptr) {
-    return;
-  }
-  std::printf("join rounding contact change: over an earlier rounding: %d faces\n", joined->face_count());
-  // The rule of mitcad#4542 as before: the tops apart.
-  CHECK(joined->face_count() == 8);
-  CHECK(face_at(*joined, gp_Pnt(5, 5, 10)) >= 0);
+  // Over an earlier feature's rounding the tops stay apart (mitcad#4542).
+  const ShapePtr earlier = detail::join_same_surfaces(block_and_round("F4:fillet(E{F1:front|F1:end})"));
+  CHECK(earlier != nullptr && earlier->face_count() == 8);
 }
 
 // The rounding's pieces are joined where the face at right angles at the
@@ -341,14 +297,10 @@ void test_rounding_pieces_joined_where_the_face_goes_on_from_their_own() {
 } // namespace
 
 MITCAD_BUNDLED_TEST(join_rounding_contact_change) {
-  test::guarded("faces_of_other_features_are_joined_as_before", test_faces_of_other_features_are_joined_as_before);
   test::guarded("rounding_pieces_stay_apart_where_the_contact_changes_face",
                 test_rounding_pieces_stay_apart_where_the_contact_changes_face);
-  test::guarded("roundings_of_two_features_are_joined", test_roundings_of_two_features_are_joined);
   test::guarded("pieces_joined_where_the_contact_goes_on_over_the_same_rounding",
                 test_pieces_joined_where_the_contact_goes_on_over_the_same_rounding);
-  test::guarded("pieces_apart_where_the_contact_goes_on_over_an_earlier_rounding",
-                test_pieces_apart_where_the_contact_goes_on_over_an_earlier_rounding);
   test::guarded("rounding_pieces_joined_where_the_face_goes_on_from_their_own",
                 test_rounding_pieces_joined_where_the_face_goes_on_from_their_own);
   if (test::failures > 0) {

@@ -27,6 +27,7 @@
 #include "../browser/DocumentHost.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/PanelTree.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 
@@ -614,7 +615,7 @@ void ThreadLibraryDialog::importList() {
   const QJsonObject plan = planned.toObject();
   if (plan.contains(QStringLiteral("error"))) {
     qDebug().noquote() << QStringLiteral("Thread library import refused: %1")
-                              .arg(plan.value(QStringLiteral("error")).toObject().value(QStringLiteral("message")).toString());
+                              .arg(logname::text(plan.value(QStringLiteral("error")).toObject().value(QStringLiteral("message")).toString()));
     QMessageBox::warning(this, tr("Import List"),
                          tr("Nothing was imported: %1")
                              .arg(plan.value(QStringLiteral("error")).toObject().value(QStringLiteral("message")).toString()));

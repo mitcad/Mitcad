@@ -27,6 +27,7 @@
 #include "../framework/Dialogs.hpp"
 #include "../framework/PanelTree.hpp"
 #include "../framework/UiSizes.hpp"
+#include "../mcp/LogNames.hpp"
 #include "SymbolPicture.hpp"
 #include "SymbolTexts.hpp"
 
@@ -349,7 +350,7 @@ void SymbolLibraryDialog::updateButtons() {
 bool SymbolLibraryDialog::change(const QString& what, const QJsonObject& command, QJsonObject* result) {
   const QString why = m_run(command, result);
   if (!why.isEmpty()) {
-    qDebug().noquote() << QStringLiteral("Symbol Library %1: refused: %2").arg(what, why);
+    qDebug().noquote() << QStringLiteral("Symbol Library %1: refused: %2").arg(what, logname::text(why));
     sheetWarning(this, windowTitle(), why);
     return false;
   }
@@ -476,7 +477,7 @@ void SymbolLibraryDialog::importLibrary() {
                                     {QStringLiteral("path"), path}});
   if (!plan.contains(QStringLiteral("count"))) {
     const QString why = plan.value(QStringLiteral("error")).toObject().value(QStringLiteral("message")).toString();
-    qDebug().noquote() << QStringLiteral("Symbol Library import: refused: %1").arg(why);
+    qDebug().noquote() << QStringLiteral("Symbol Library import: refused: %1").arg(logname::text(why));
     sheetWarning(this, windowTitle(), why.isEmpty() ? tr("The library file could not be read.") : why);
     return;
   }

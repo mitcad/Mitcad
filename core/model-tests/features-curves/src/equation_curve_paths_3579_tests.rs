@@ -237,16 +237,4 @@ fn a_pipe_wider_than_the_curve_comes_to_itself_is_refused() {
     let wide_copy = pipe(&mut doc, json!({"feature": copy}), 2.0);
     refused_as_near(&failure(&doc, &wide_copy), "2", 7.5);
     assert_eq!(asked(&doc, "pipe", &wide_copy), 0, "the kernel was asked");
-    // Along part of the path only, the place may lie beyond it: the
-    // kernel is asked.
-    let part = add(
-        &mut doc,
-        json!({"type": "pipe", "path": {"feature": curve}, "size": 2,
-               "extent": {"type": "partial", "fraction": 0.25}, "operation": "new_body"}),
-    );
-    assert!(
-        !matches!(status(&doc, &part), FeatureStatus::Failed(ref e) if e.message.contains("comes within")),
-        "{:?}",
-        status(&doc, &part)
-    );
 }

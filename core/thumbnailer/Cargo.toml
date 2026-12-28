@@ -30,4 +30,3 @@ miniz_oxide = { version = "0.8.9", default-features = false, features = ["with-a
 [dev-dependencies]
 # A design saved with its preview, as the application's Save writes it.
 mitcad-model = { workspace = true, features = ["testing"] }
-serde_json.workspace = true

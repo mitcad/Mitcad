@@ -29,6 +29,7 @@
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepBuilderAPI_Transform.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepGProp.hxx>
@@ -45,11 +46,14 @@
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
+#include <gp_Ax1.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Pnt.hxx>
+#include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
 #include "../src/blend.hpp"
+#include "../src/node_dressup.hpp"
 #include "check.hpp"
 #include "mitcad/geometry/dressup.hpp"
 #include "mitcad/geometry/import.hpp"
@@ -276,19 +280,41 @@ double volume_of(const TopoDS_Shape& shape) {
   return props.Mass();
 }
 
+// The frame of tubes and its valleys' edges.
+struct Frame {
+  ShapePtr named;
+  std::vector<std::string> valleys;
+};
+
+const Frame& frame() {
+  static const Frame made = [] {
+    Frame out;
+    out.named = import_body(body(), "F1", 1);
+    out.valleys = valley_edges(*out.named);
+    return out;
+  }();
+  return made;
+}
+
+// The frame's valleys rounded with the rolling ball, made once for the two
+// tests that read it.
+const ShapePtr& ball_rounded() {
+  static const ShapePtr made = fillet("F2", *frame().named, frame().valleys, kR);
+  return made;
+}
+
 void test_valleys_rounded_through_the_nodes() {
-  const TopoDS_Shape input = body();
-  CHECK(BRepCheck_Analyzer(input).IsValid());
-  const ShapePtr named = import_body(input, "F1", 1);
+  const ShapePtr& named = frame().named;
+  CHECK(BRepCheck_Analyzer(named->occt()).IsValid());
   const std::vector<gp_Dir> axes = {axis_of(kA, kB, kC), axis_of(kA2, kB, kC)};
-  const std::vector<std::string> names = valley_edges(*named);
+  const std::vector<std::string>& names = frame().valleys;
   // (The booleans split the valley from node to node at its middle, where
   // it crosses the plane of its tubes' axes: two edges, one rounding.)
   CHECK(names.size() == 6);
   if (names.size() != 6) {
     return;
   }
-  const ShapePtr rounded = fillet("F2", *named, names, kR);
+  const ShapePtr& rounded = ball_rounded();
   CHECK(BRepCheck_Analyzer(rounded->occt()).IsValid());
   // Each valley's rounding: one face, on the pipe of radius r about its
   // ball's centre (OCCT's rounding of the two tubes, approximated).
@@ -341,8 +367,8 @@ void test_valleys_rounded_through_the_nodes() {
 // valley, off the ball's pipe now, and less material added than the
 // rolling ball's.
 void test_weighted_valleys_rounded_through_the_nodes() {
-  const ShapePtr named = import_body(body(), "F1", 1);
-  const std::vector<std::string> names = valley_edges(*named);
+  const ShapePtr& named = frame().named;
+  const std::vector<std::string>& names = frame().valleys;
   CHECK(names.size() == 6);
   if (names.size() != 6) {
     return;
@@ -384,7 +410,7 @@ void test_weighted_valleys_rounded_through_the_nodes() {
   }
   std::printf("weighted roundings off the pipes by at least %.3g mm\n", nearest);
   CHECK(nearest > 1e-2 && nearest < kR);
-  const ShapePtr round = fillet("F2", *named, names, kR);
+  const ShapePtr& round = ball_rounded();
   const double before = volume_of(named->occt());
   const double added = volume_of(weighted->occt()) - before;
   const double added_round = volume_of(round->occt()) - before;
@@ -495,6 +521,38 @@ void test_a_valleys_conic_over_its_walks_knots() {
     CHECK(tangent > std::cos(1e-3));
   }
   CHECK(count == 1);
+  // What the re-cut rounding adds to its rods (mitcad#6578): one solid of
+  // the same volume wherever the valley lies. Turned about a slanted axis,
+  // the operands are the same but for their last digits, which decided
+  // whether the cut without a fuzzy value made no solid, one or two, and of
+  // how much material.
+  double first_volume = 0.0;
+  for (int turn = 0; turn < 4; ++turn) {
+    gp_Trsf placed;
+    placed.SetRotation(gp_Ax1(gp_Pnt(3.0, -7.0, 11.0), gp_Dir(1.0, 2.0, 3.0)), 0.7 * turn);
+    const TopoDS_Shape rolled_there = BRepBuilderAPI_Transform(recut->occt(), placed, true).Shape();
+    const TopoDS_Shape rods_there = BRepBuilderAPI_Transform(rods, placed, true).Shape();
+    const detail::RoundingLessRods cut = detail::rounding_less_rods(rolled_there, rods_there, true);
+    CHECK(!cut.fill.IsNull());
+    if (cut.fill.IsNull()) {
+      continue;
+    }
+    int solids = 0;
+    for (TopExp_Explorer it(cut.fill, TopAbs_SOLID); it.More(); it.Next()) {
+      ++solids;
+    }
+    const double volume = volume_of(cut.fill);
+    std::printf("turned by %.1f: the valley's fill is %d solids of %.4f mm3, cut with a fuzzy value of %.3g mm\n",
+                0.7 * turn, solids, volume, cut.fuzzy);
+    CHECK(solids == 1);
+    CHECK(volume > 0.0);
+    // (The first value of the cut, not one it came to by failing.)
+    CHECK(cut.fuzzy > 0.0 && cut.fuzzy < 2.0e-5);
+    if (turn == 0) {
+      first_volume = volume;
+    }
+    CHECK(std::abs(volume - first_volume) < 0.02);
+  }
 }
 
 } // namespace

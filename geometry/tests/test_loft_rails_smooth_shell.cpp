@@ -32,17 +32,14 @@
 //   not join or close, and the surfaces the faces got.
 // - four_rails_shell_inside_sharp: the reported case, Inside 1 mm, Sharp,
 //   Tangent Chain on, the first section's end removed: a valid single
-//   solid of positive volume, less than the loft's, without a note, well
+//   solid of the kept faces' area times the wall, without a note, well
 //   within the time limit.
-// - four_rails_shell_variants: Outside 1 mm and Both (1 mm in, 0.5 mm out)
-//   Sharp, Inside and Outside 1 mm Rounded: each a valid single solid of
-//   positive volume, or a refusal in words, within kOtherSeconds each.
 // - four_rails_thicken_offset: the same loft as a surface thickened 1 mm
-//   to either side and symmetric, and the solid loft's side faces moved
-//   0.5 mm out by Offset Face: each valid, or a refusal in words, within
-//   kOtherSeconds each.
-// - two_rails_shell_inside_sharp: the variant the reporter found working,
-//   the top and bottom rails only, shelled as the reported case.
+//   symmetric, and the solid loft's side faces moved 0.5 mm out by Offset
+//   Face: each a valid single solid of the volume its area gives, within
+//   kOtherSeconds each. The side moved 0.5 mm in is a known failure
+//   (docs/development.md, "Known failures in geometry tests"): refused in
+//   words.
 
 #include <algorithm>
 #include <chrono>
@@ -228,8 +225,8 @@ std::vector<gp_Pnt> side_points(double sign) {
 
 // The loft as the model builds the reported one: three profiles, Tangent
 // Edges Merge, a new body (or a surface), along four rails (top, bottom,
-// the two sides) or two (top and bottom).
-g::LoftSpec loft_spec(bool four_rails, bool solid) {
+// the two sides).
+g::LoftSpec loft_spec(bool solid) {
   g::LoftSpec spec;
   spec.feature = kLoft;
   for (const Station& station : kStations) {
@@ -242,16 +239,20 @@ g::LoftSpec loft_spec(bool four_rails, bool solid) {
   spec.solid = solid;
   spec.rails.push_back(rail_through("c1", top_points()));
   spec.rails.push_back(rail_through("c13", bottom_points()));
-  if (four_rails) {
-    spec.rails.push_back(rail_through("c2", side_points(-1.0)));
-    spec.rails.push_back(rail_through("c10", side_points(1.0)));
-  }
+  spec.rails.push_back(rail_through("c2", side_points(-1.0)));
+  spec.rails.push_back(rail_through("c10", side_points(1.0)));
   return spec;
 }
 
 double volume_of(const TopoDS_Shape& shape) {
   GProp_GProps props;
   BRepGProp::VolumeProperties(shape, props);
+  return props.Mass();
+}
+
+double area_of(const TopoDS_Shape& shape) {
+  GProp_GProps props;
+  BRepGProp::SurfaceProperties(shape, props);
   return props.Mass();
 }
 
@@ -386,19 +387,16 @@ bool in_words(const std::string& refusal) {
          message.find("BRepOffset_") == std::string::npos && message.find("StdFail") == std::string::npos;
 }
 
-// The time each of the other shells, thickens and moves may take (s): half
-// the time limit of a feature's rebuild (300 s), on a loaded check machine.
-// The bundle check of 2026-12 measured 2 to 90 s for them.
+// The time the thicken and each move may take (s): half the time limit of a
+// feature's rebuild (300 s), on a loaded check machine.
 constexpr double kOtherSeconds = 150.0;
 
-// Runs `build`, timing it: a valid single solid of positive volume (less
-// than `below` where that is positive), or a refusal in words, within
-// `seconds`. With `must_build`, a refusal fails too. The result, if any.
-g::ShapePtr built_or_refused(const std::string& what, const std::function<g::ShapePtr()>& build, double seconds,
-                             bool must_build, double below) {
+// Runs `build`, timing it, within `seconds`: the result, or null with the
+// error in `refusal`.
+g::ShapePtr timed(const std::string& what, const std::function<g::ShapePtr()>& build, double seconds,
+                  std::string& refusal) {
   const auto started = std::chrono::steady_clock::now();
   g::ShapePtr result;
-  std::string refusal;
   try {
     result = build();
   } catch (const std::exception& error) {
@@ -407,31 +405,33 @@ g::ShapePtr built_or_refused(const std::string& what, const std::function<g::Sha
   const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
   std::printf("%s: %s in %.1f s\n", what.c_str(), result ? "built" : ("refused: " + refusal).c_str(), took);
   CHECK(took < seconds);
+  return result;
+}
+
+// Runs `build`: a valid single solid, within `seconds`. The result, or null
+// (a failed check).
+g::ShapePtr built(const std::string& what, const std::function<g::ShapePtr()>& build, double seconds) {
+  std::string refusal;
+  const g::ShapePtr result = timed(what, build, seconds, refusal);
+  CHECK(result != nullptr);
   if (!result) {
-    CHECK(!must_build);
-    CHECK(in_words(refusal));
     return nullptr;
   }
   CHECK(BRepCheck_Analyzer(result->occt()).IsValid());
   CHECK(count(result->occt(), TopAbs_SOLID) == 1);
-  const double volume = volume_of(result->occt());
-  std::printf("%s: volume %.6f mm3, %d faces\n", what.c_str(), volume, result->face_count());
-  CHECK(volume > 0.0);
-  if (below > 0.0) {
-    CHECK(volume < below);
-  }
+  std::printf("%s: volume %.6f mm3, %d faces\n", what.c_str(), volume_of(result->occt()), result->face_count());
   for (const std::string& note : result->notes()) {
     std::printf("%s: note: %s\n", what.c_str(), note.c_str());
   }
   return result;
 }
 
-g::ShapePtr build_loft(bool four_rails) {
+g::ShapePtr build_loft() {
   g::ShapePtr loft;
   try {
-    loft = g::loft(loft_spec(four_rails, true));
+    loft = g::loft(loft_spec(true));
   } catch (const std::exception& error) {
-    std::printf("the loft along %s rails: %s\n", four_rails ? "four" : "two", error.what());
+    std::printf("the loft along four rails: %s\n", error.what());
   }
   CHECK(loft != nullptr);
   if (loft) {
@@ -451,8 +451,29 @@ g::ShellSpec shell_spec(double inside, double outside, bool rounded) {
   return spec;
 }
 
+// Shells the loft with its first section's end removed: a valid single
+// solid whose volume is the kept faces' area times the wall within 7 %.
+// (The side is some 12 mm in radius, so a wall of 1 mm inside is about 4 %
+// smaller and one outside as much larger; 0.9 or 1.1 mm is out of it.)
+g::ShapePtr check_shell(const std::string& what, const g::Shape& loft, double inside, double outside, bool rounded,
+                        double seconds) {
+  const g::ShapePtr shell =
+      built(what, [&] { return g::shell("F10", loft, shell_spec(inside, outside, rounded)); }, seconds);
+  if (!shell) {
+    return nullptr;
+  }
+  double kept = area_of(loft.occt());
+  for (const int removed : loft.find_faces(g::face_name(kLoft, "start", kRegion))) {
+    kept -= area_of(loft.face(removed));
+  }
+  const double share = volume_of(shell->occt()) / (kept * (inside + outside));
+  std::printf("%s: %.4f of the kept faces' area %.4f mm2 times the wall\n", what.c_str(), share, kept);
+  CHECK(share > 0.93 && share < 1.07);
+  return shell;
+}
+
 void four_rails_loft() {
-  const g::ShapePtr loft = build_loft(true);
+  const g::ShapePtr loft = build_loft();
   if (!loft) {
     return;
   }
@@ -497,7 +518,7 @@ void four_rails_loft() {
     }
   }
   // The rails still lie on the loft.
-  const g::LoftSpec spec = loft_spec(true, true);
+  const g::LoftSpec spec = loft_spec(true);
   for (const g::Path& rail : spec.rails) {
     for (const double z : {10.0, 40.0, 71.5, 120.0, 200.0, 240.0}) {
       const double off = distance_to_faces(*loft, rail_point_at(rail, z));
@@ -508,14 +529,12 @@ void four_rails_loft() {
 }
 
 void four_rails_shell_inside_sharp() {
-  const g::ShapePtr loft = build_loft(true);
+  const g::ShapePtr loft = build_loft();
   if (!loft) {
     return;
   }
   const double before = volume_of(loft->occt());
-  const g::ShapePtr shell = built_or_refused(
-      "four rails, Shell Inside 1 mm Sharp", [&] { return g::shell("F10", *loft, shell_spec(1.0, 0.0, false)); },
-      100.0, true, before);
+  const g::ShapePtr shell = check_shell("four rails, Shell Inside 1 mm Sharp", *loft, 1.0, 0.0, false, 100.0);
   if (shell) {
     CHECK(shell->notes().empty());
   }
@@ -523,49 +542,28 @@ void four_rails_shell_inside_sharp() {
   CHECK(near(volume_of(loft->occt()), before, 1e-9));
 }
 
-void four_rails_shell_variants() {
-  const g::ShapePtr loft = build_loft(true);
-  if (!loft) {
-    return;
-  }
-  struct Variant {
-    const char* what;
-    double inside;
-    double outside;
-    bool rounded;
-  };
-  const std::vector<Variant> variants{
-      {"four rails, Shell Outside 1 mm Sharp", 0.0, 1.0, false},
-      {"four rails, Shell Both 1 mm in, 0.5 mm out, Sharp", 1.0, 0.5, false},
-      {"four rails, Shell Inside 1 mm Rounded", 1.0, 0.0, true},
-      {"four rails, Shell Outside 1 mm Rounded", 0.0, 1.0, true},
-  };
-  for (const Variant& variant : variants) {
-    const double below = variant.outside > 0.0 ? 0.0 : volume_of(loft->occt());
-    built_or_refused(
-        variant.what,
-        [&] { return g::shell("F10", *loft, shell_spec(variant.inside, variant.outside, variant.rounded)); },
-        kOtherSeconds, false, below);
-  }
-}
-
 void four_rails_thicken_offset() {
   g::ShapePtr sheet;
   try {
-    sheet = g::loft(loft_spec(true, false));
+    sheet = g::loft(loft_spec(false));
   } catch (const std::exception& error) {
     std::printf("the surface loft along four rails: %s\n", error.what());
   }
   CHECK(sheet != nullptr);
   if (sheet) {
-    built_or_refused("four rails, Thicken 1 mm along the normals",
-                     [&] { return g::thicken("F10", *sheet, 1.0, false); }, kOtherSeconds, false, 0.0);
-    built_or_refused("four rails, Thicken 1 mm against the normals",
-                     [&] { return g::thicken("F10", *sheet, -1.0, false); }, kOtherSeconds, false, 0.0);
-    built_or_refused("four rails, Thicken 1 mm symmetric", [&] { return g::thicken("F10", *sheet, 1.0, true); },
-                     kOtherSeconds, false, 0.0);
+    // The volume between a surface of area A and its offsets by t / 2 to
+    // either side is t A but for a t^3 term (a few mm3 of some 17 000).
+    const double area = area_of(sheet->occt());
+    const g::ShapePtr symmetric = built("four rails, Thicken 1 mm symmetric",
+                                        [&] { return g::thicken("F10", *sheet, 1.0, true); }, kOtherSeconds);
+    std::printf("four rails, the sheet: area %.6f mm2\n", area);
+    if (symmetric) {
+      // (The symmetric wall comes out 0.9e-3 larger than half the sum of
+      // the walls to one side each: hence the limit.)
+      CHECK_NEAR_TOL(volume_of(symmetric->occt()), area, 2e-3);
+    }
   }
-  const g::ShapePtr loft = build_loft(true);
+  const g::ShapePtr loft = build_loft();
   if (!loft) {
     return;
   }
@@ -579,25 +577,42 @@ void four_rails_thicken_offset() {
   if (sides.empty()) {
     return;
   }
-  built_or_refused("four rails, Offset Face of a side face 0.5 mm out (Tangent Chain)",
-                   [&] { return g::offset_faces("F10", *loft, {sides.front()}, 0.5, true); }, kOtherSeconds, false,
-                   0.0);
-  built_or_refused("four rails, Offset Face of the side 0.5 mm in",
-                   [&] { return g::offset_faces("F10", *loft, sides, -0.5, false); }, kOtherSeconds, false, 0.0);
-}
-
-void two_rails_shell_inside_sharp() {
-  const g::ShapePtr loft = build_loft(false);
-  if (!loft) {
+  // The loft grows by the side's area times 0.5 mm, some 2 % more for its
+  // curvature.
+  const double before = volume_of(loft->occt());
+  double side_area = 0.0;
+  for (int index = 0; index < loft->face_count(); ++index) {
+    if (is_side(*loft, index)) {
+      side_area += area_of(loft->face(index));
+    }
+  }
+  const g::ShapePtr out = built("four rails, Offset Face of a side face 0.5 mm out (Tangent Chain)",
+                                [&] { return g::offset_faces("F10", *loft, {sides.front()}, 0.5, true); },
+                                kOtherSeconds);
+  if (out) {
+    const double share = (volume_of(out->occt()) - before) / (0.5 * side_area);
+    std::printf("four rails, the side 0.5 mm out: %.4f of its area %.4f mm2 times 0.5 mm\n", share, side_area);
+    CHECK(share > 0.97 && share < 1.07);
+  }
+  // A known failure: the geometry kernel's offset leaves gaps between the
+  // body's faces, so the side cannot be moved in (no ticket of its own).
+  const char* const inwards = "four rails, Offset Face of the side 0.5 mm in";
+  std::string refusal;
+  const g::ShapePtr in =
+      timed(inwards, [&] { return g::offset_faces("F10", *loft, sides, -0.5, false); }, kOtherSeconds, refusal);
+  if (!in) {
+    CHECK(in_words(refusal));
+    std::printf("%s: known failure (the kernel's offset does not close up)\n", inwards);
     return;
   }
-  const double before = volume_of(loft->occt());
-  const g::ShapePtr shell = built_or_refused(
-      "two rails, Shell Inside 1 mm Sharp", [&] { return g::shell("F10", *loft, shell_spec(1.0, 0.0, false)); },
-      100.0, true, before);
-  if (shell) {
-    CHECK(shell->notes().empty());
-  }
+  const double share = (before - volume_of(in->occt())) / (0.5 * side_area);
+  const bool right = BRepCheck_Analyzer(in->occt()).IsValid() && count(in->occt(), TopAbs_SOLID) == 1 &&
+                     share > 0.93 && share < 1.03;
+  std::fprintf(stderr, "%s: %s: %.4f of the side's area times 0.5 mm taken off\n", inwards,
+               right ? "unexpected pass: check it as the one 0.5 mm out in the change that fixed it"
+                     : "a wrong body instead of a refusal",
+               share);
+  CHECK(in == nullptr);
 }
 
 struct Part {
@@ -608,9 +623,7 @@ struct Part {
 const std::vector<Part> kParts{
     {"four_rails_loft", four_rails_loft},
     {"four_rails_shell_inside_sharp", four_rails_shell_inside_sharp},
-    {"four_rails_shell_variants", four_rails_shell_variants},
     {"four_rails_thicken_offset", four_rails_thicken_offset},
-    {"two_rails_shell_inside_sharp", two_rails_shell_inside_sharp},
 };
 
 } // namespace

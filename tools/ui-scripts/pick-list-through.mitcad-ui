@@ -23,7 +23,6 @@ command view.fit
 wait-idle
 expect-model-bodies 1 64000
 wait-idle
-screenshot-view '${MITCAD_TEST_WORK}/pick-list-through-start.png'
 
 # 1. Held still on the block's top face over the hidden edge.
 mark
@@ -36,14 +35,12 @@ expect-no-log '^Selected: '
 # 2. The Edge row: the whole edge in the hover colour, through the top face.
 hover-logged '^Pick list row [0-9]+ edge '
 wait-log '^Pick list hover edge '
-screenshot-view '${MITCAD_TEST_WORK}/pick-list-through-edge.png'
 expect-view-line-solid -20,20,5 -20,20,25 Hover Body
 
 # 3. The plate's top face row: its boundary behind the block shows; the
 # edge's highlight is gone.
 hover-logged '^Pick list row [0-9]+ face F1:top of F1\.b0 '
 wait-log '^Pick list hover face F1:top of F1\.b0$'
-screenshot-view '${MITCAD_TEST_WORK}/pick-list-through-face.png'
 expect-view-line-solid -20,-20,5 -20,20,5 Hover Body
 expect-view-point-pixel -20,20,15 nearer Body Hover
 

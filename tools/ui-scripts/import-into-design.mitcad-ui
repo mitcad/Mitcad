@@ -27,7 +27,6 @@ command file.import
 focus-dialog '^Import$'
 key ctrl+a
 type "\"${MITCAD_TEST_WORK}/part.ipt\" \"${MITCAD_TEST_WORK}/designed.ipt\""
-sleep 300
 key Return
 wait-log 'File dialog Import: 2 files chosen'
 wait-log 'Where to Import dialog opened: part\.ipt, designed\.ipt$'
@@ -68,7 +67,6 @@ command file.import
 focus-dialog '^Import$'
 key ctrl+a
 type "${MITCAD_TEST_WORK}/part.ipt"
-sleep 300
 key Return
 wait-log 'Where to Import dialog opened: part\.ipt$'
 focus-dialog '^Where to Import$|^Import part\.ipt into this design as a component, or as a new design\?$'

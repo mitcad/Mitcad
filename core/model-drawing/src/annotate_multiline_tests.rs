@@ -299,8 +299,11 @@ fn asme_angle_and_ordinate_values_of_several_lines_are_centred_as_one_line() {
         let (b1, b2) = (text_box(&one.group), text_box(&two.group));
         if d.kind == AnnotationType::Angle {
             assert!(near(middle(&b1)[0], middle(&b2)[0]), "{b1:?} {b2:?}");
-            // The arc is broken around the taller block.
-            for p in arc_ends(&two.group) {
+            // The arc is broken around the taller block: two pieces, no
+            // end of either in it.
+            let ends = arc_ends(&two.group);
+            assert_eq!(ends.len(), 4, "two pieces of the arc: {ends:?}");
+            for p in ends {
                 let inside = p[0] > b2.min[0] - TEXT_GAP + 1e-6
                     && p[0] < b2.max[0] + TEXT_GAP - 1e-6
                     && p[1] > b2.min[1] - TEXT_GAP + 1e-6
@@ -357,9 +360,10 @@ fn iso_angle_and_ordinate_values_stack_away_from_the_arc_and_about_the_leader() 
 }
 
 #[test]
-fn round_callouts_stack_above_an_iso_shoulder_and_below_an_asme_one() {
+fn round_callouts_stack_above_an_iso_shoulder() {
     // A diameter of a circle of radius 5 seen end on at sheet (100, 100),
-    // its text out to the right at (112, 109).
+    // its text out to the right at (112, 109). (ASME's stand below theirs:
+    // annotate_asme_leader_tests.)
     let circle = Seen::Circle {
         center: [0.0, 0.0],
         radius: 5.0,
@@ -371,8 +375,8 @@ fn round_callouts_stack_above_an_iso_shoulder_and_below_an_asme_one() {
     for kind in [AnnotationType::Diameter, AnnotationType::Radius] {
         let mut d = ViewAnnotation::new(1, kind, Vec::new());
         d.text_offset = Some([12.0, 9.0]);
-        // ISO: the shoulder as long as the longest line, the last line on
-        // it as one line would be, the first above.
+        // The shoulder as long as the longest line, the last line on it as
+        // one line would be, the first above.
         let value = thru_all("Ø.5");
         let g = laid(&d, std::slice::from_ref(&circle), Standard::Iso, &value).group;
         let first = text_at(&g, "2x Ø.5");
@@ -391,13 +395,6 @@ fn round_callouts_stack_above_an_iso_shoulder_and_below_an_asme_one() {
             })
             .expect("a shoulder");
         assert!(near(shoulder, value.width(H) + 1.0), "{shoulder}");
-        // ASME: the first line's middle level with the shoulder, the next
-        // below it.
-        let g = laid(&d, std::slice::from_ref(&circle), Standard::Asme, &value).group;
-        let first = text_at(&g, "2x Ø.5");
-        let last = text_at(&g, "THRU ALL");
-        assert!(near(first[1] + H / 2.0, bend[1]), "{first:?}");
-        assert!(near(last[1], first[1] - LINE_PITCH * H), "{last:?}");
     }
 }
 

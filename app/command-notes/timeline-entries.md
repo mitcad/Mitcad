@@ -31,8 +31,10 @@ command's icon. The model keeps them
   over it. It goes with its occurrence.
 - **Filter, groups, search, counts**: the filter shows an entry with the
   component it is placed in and the one it placed; an entry between two
-  features of a group folds with it; the search finds it by its text. The
-  counts ("4 of 8 features") are of features alone.
+  features of a group is in the group and folds with it, also when the
+  filter hides the feature before or after it (a folded cell then goes by
+  its first feature, `TimelineStrip::cellItem`); the search finds it by its
+  text. The counts ("4 of 8 features") are of features alone.
 - **Log**: `Timeline entry clicked: Paste Block:2`, `Timeline entry
   selected: Paste Block:2`, `Marker at 3 of 5, after 2 of 4 entries there`
   (the suffix where entries lie), and in the owner marks

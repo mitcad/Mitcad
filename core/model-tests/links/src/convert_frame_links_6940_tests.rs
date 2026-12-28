@@ -29,21 +29,21 @@ use mitcad_model_commands::prelude::ConvertDerivedCommands;
 use super::purchased_inserted_tests::base;
 use super::purchased_items_tests::command;
 
-const FILE: &str = "fitting.mitcad";
+pub(super) const FILE: &str = "fitting.mitcad";
 
-fn run(doc: &mut Document<MockKernel>, cmd: Value) -> Value {
+pub(super) fn run(doc: &mut Document<MockKernel>, cmd: Value) -> Value {
     let text = cmd.to_string();
     command(doc, cmd).unwrap_or_else(|e| panic!("{text}: {e}"))
 }
 
-fn add(doc: &mut Document<MockKernel>, def: Value) -> FeatureUid {
+pub(super) fn add(doc: &mut Document<MockKernel>, def: Value) -> FeatureUid {
     let made = run(doc, json!({"cmd": "add_feature", "def": def}));
     made["uid"].as_str().unwrap().parse().unwrap()
 }
 
 /// A fitting `Height` high, its option, with the frames `end_a` and `end_b`,
 /// both facing up: an extruded section, or a box.
-fn fitting(extruded: bool) -> Document<MockKernel> {
+pub(super) fn fitting(extruded: bool) -> Document<MockKernel> {
     let mut doc = Document::new(MockKernel::default());
     run(
         &mut doc,
@@ -81,7 +81,7 @@ fn fitting(extruded: bool) -> Document<MockKernel> {
 
 /// Turned a quarter about Y and moved: the fitting's (x, y, z) is the
 /// design's (100 + z, 20 + y, -x).
-fn turned() -> Transform {
+pub(super) fn turned() -> Transform {
     Transform::translation([100.0, 20.0, 0.0])
         .after(&Transform::rotation([0.0; 3], [0.0, 1.0, 0.0], FRAC_PI_2).unwrap())
 }
@@ -101,7 +101,7 @@ fn plane_is(doc: &Document<MockKernel>, uid: FeatureUid, origin: Vec3, normal: V
 }
 
 /// A feature's definition as the `feature` query writes it.
-fn written(doc: &Document<MockKernel>, uid: FeatureUid) -> Value {
+pub(super) fn written(doc: &Document<MockKernel>, uid: FeatureUid) -> Value {
     let asked = json!({"query": "feature", "uid": uid.to_string()}).to_string();
     let answer: Value = serde_json::from_str(&doc.query(&asked).unwrap()).unwrap();
     answer["def"].clone()

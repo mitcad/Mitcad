@@ -7,8 +7,7 @@
 # tools/ui-windows-midsurface-test.ps1 and tools/ui-macos-midsurface-test.sh)
 # on a shelled box that mitcad-cli makes (tools/ui-scripts/midsurface.json).
 # The body picked in the browser, the mid-surface added with its patches 2
-# thick; the walls made 3 thick and the patches following; the feature
-# reopened.
+# thick; the feature reopened.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-midsurface-test.sh

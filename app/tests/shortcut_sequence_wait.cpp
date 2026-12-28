@@ -499,6 +499,36 @@ void oneKeyActionsTests() {
   CHECK(w.ran.isEmpty());
 }
 
+// Which commands count for a one-key pair is asked only for a key that can
+// start one (mitcad#7101): Enter, left by a drawing's command line to each of
+// its parents in turn, asked it of every command each time.
+void oneKeyActionsAskedTests() {
+  OneKeyWindow w;
+  w.add("hide", "H, D");
+  int asked = 0;
+  mitcad::ShortcutSequenceWait::Hooks hooks = w.hooks();
+  hooks.oneKeyActions = [&w, &asked] {
+    ++asked;
+    return w.window.actions();
+  };
+  mitcad::ShortcutSequenceWait wait(hooks, nullptr);
+  // No command's keys, and a command's whole key that starts no pair.
+  for (const Qt::Key key : {Qt::Key_Return, Qt::Key_Q, Qt::Key_C}) {
+    CHECK(!press(wait, w.view, key));
+    CHECK(!press(wait, &w.window, key));
+  }
+  CHECK(asked == 0);
+  // D of D, F, and H of H, D whose D is one: asked, and taken.
+  for (const Qt::Key key : {Qt::Key_D, Qt::Key_H}) {
+    asked = 0;
+    CHECK(press(wait, w.view, key));
+    CHECK(asked == 1);
+    wait.cancel(QStringLiteral("done"));
+  }
+  settle();
+  CHECK(w.ran.isEmpty());
+}
+
 // D held past the pause: its command once, the repeats nothing.
 void heldOneKeyTests() {
   OneKeyWindow w;
@@ -573,6 +603,7 @@ int shortcutSequenceWaitTests() {
   oneKeyTests();
   oneKeyLeftTests();
   oneKeyActionsTests();
+  oneKeyActionsAskedTests();
   heldOneKeyTests();
   oneKeyInsideSequenceTests();
   oneKeyRussianTests();

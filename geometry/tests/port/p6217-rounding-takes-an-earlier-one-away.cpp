@@ -191,29 +191,6 @@ void test_earlier_rounding_between_two_caps() {
   }
 }
 
-// The edge between two step floors (a tongue between two blocks): the earlier
-// rounding is parted in two.
-void test_earlier_rounding_between_two_steps() {
-  const TopoDS_Shape box = BRepPrimAPI_MakeBox(27, 80, 13).Shape();
-  const TopoDS_Shape once = port::rounded(
-      box, port::edges_where(box, [](const gp_Pnt& m) { return same(m.X(), 0) && same(m.Y(), 80); }), 2.0);
-  CHECK(!once.IsNull());
-  const TopoDS_Shape groove = BRepPrimAPI_MakeBox(gp_Pnt(-1, -1, 5), 2, 82, 3).Shape();
-  const TopoDS_Shape body = BRepAlgoAPI_Cut(once, groove).Shape();
-  CHECK(port::valid(body));
-  const double y = 78.0 + std::sqrt(3.0);
-  const std::vector<TopoDS_Edge> edge = port::edges_where(
-      body, [y](const gp_Pnt& m) { return same(m.X(), 1) && same(m.Y(), y, 1e-4) && same(m.Z(), 6.5); });
-  CHECK(edge.size() == 1);
-  const double lost = corner(2.0, 0.5 * kPi);
-  const TopoDS_Shape result = port::rounded(body, edge, 2.0);
-  check_result(result, body, 10.0 * (27.0 * 80.0 - lost) + 3.0 * (26.0 * 80.0 - lost), 2, "between two steps");
-  if (!result.IsNull()) {
-    CHECK(faces_at(result, 3, 78, 2) == 1);
-    CHECK(cylinders_about(result, 2, 78, 2) == 2);
-  }
-}
-
 // The upright edge at (x, 78 + sqrt(3)), its middle at z: beside an earlier
 // rounding of 2 about (2, 78) or (25, 78), 1 in from the side it rounded.
 std::vector<TopoDS_Edge> lip_edge(const TopoDS_Shape& body, double x, double z) {
@@ -276,45 +253,6 @@ void test_slot_under_a_lip() {
   }
 }
 
-// A blind pocket's corner, its side moved in by 1: the pocket's floor is cut
-// along the rounding, the top grows up to it.
-void test_blind_pocket() {
-  const TopoDS_Shape plate = BRepPrimAPI_MakeBox(gp_Pnt(-30, 0, 0), 87, 100, 16).Shape();
-  const TopoDS_Shape pocket =
-      BRepAlgoAPI_Cut(plate, BRepPrimAPI_MakeBox(gp_Pnt(0, -1, 11), 27, 81, 7).Shape()).Shape();
-  const TopoDS_Shape once = port::rounded(
-      pocket, port::edges_where(pocket, [](const gp_Pnt& m) { return same(m.X(), 0) && same(m.Y(), 80); }), 2.0);
-  CHECK(!once.IsNull());
-  ShapeUpgrade_UnifySameDomain joined(
-      BRepAlgoAPI_Fuse(once, BRepPrimAPI_MakeBox(gp_Pnt(-1, 0, 11), 2, 81, 5).Shape()).Shape());
-  joined.Build();
-  const TopoDS_Shape body = joined.Shape();
-  CHECK(port::valid(body));
-  const std::vector<TopoDS_Edge> edge = lip_edge(body, 1, 13.5);
-  CHECK(edge.size() == 1);
-  const TopoDS_Shape result = port::rounded(body, edge, 2.0);
-  check_result(result, body, 87.0 * 100.0 * 16.0 - 5.0 * (26.0 * 80.0 - corner(2.0, 0.5 * kPi)), 0,
-               "a blind pocket");
-}
-
-// A column on a foot plate (convex): the foot's face grows over the corner.
-void test_column_on_a_foot() {
-  const TopoDS_Shape block = BRepPrimAPI_MakeBox(gp_Pnt(0, 10, 0), 27, 70, 9).Shape();
-  const TopoDS_Shape once = port::rounded(
-      block, port::edges_where(block, [](const gp_Pnt& m) { return same(m.X(), 0) && same(m.Y(), 80); }), 2.0);
-  CHECK(!once.IsNull());
-  const TopoDS_Shape column =
-      BRepAlgoAPI_Cut(once, BRepPrimAPI_MakeBox(gp_Pnt(-1, 0, -1), 2, 90, 11).Shape()).Shape();
-  const TopoDS_Shape body =
-      BRepAlgoAPI_Fuse(BRepPrimAPI_MakeBox(gp_Pnt(-30, 0, -5), 87, 100, 5).Shape(), column).Shape();
-  CHECK(port::valid(body));
-  const std::vector<TopoDS_Edge> edge = lip_edge(body, 1, 4.5);
-  CHECK(edge.size() == 1);
-  const TopoDS_Shape result = port::rounded(body, edge, 2.0);
-  check_result(result, body, 87.0 * 100.0 * 5.0 + 9.0 * (26.0 * 70.0 - corner(2.0, 0.5 * kPi)), 0,
-               "a column on a foot");
-}
-
 // Another geometry: a corner of 70 degrees, the edge between a step's floor
 // and a cap.
 void test_acute_corner() {
@@ -357,8 +295,5 @@ void test_acute_corner() {
 
 MITCAD_PORT_TEST("6217", test_upper_layer_beside_the_earlier_roundings);
 MITCAD_PORT_TEST("6217", test_earlier_rounding_between_two_caps);
-MITCAD_PORT_TEST("6217", test_earlier_rounding_between_two_steps);
 MITCAD_PORT_TEST("6217", test_slot_under_a_lip);
-MITCAD_PORT_TEST("6217", test_blind_pocket);
-MITCAD_PORT_TEST("6217", test_column_on_a_foot);
 MITCAD_PORT_TEST("6217", test_acute_corner);

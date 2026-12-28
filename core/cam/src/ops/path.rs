@@ -666,6 +666,23 @@ impl Area {
         best
     }
 
+    /// Whether `p` is in it or no more than about `off` beside it.
+    pub(crate) fn almost(&self, p: [f64; 2], off: f64) -> bool {
+        self.contains(p)
+            || [[off, 0.0], [-off, 0.0], [0.0, off], [0.0, -off]]
+                .iter()
+                .any(|d| self.contains([p[0] + d[0], p[1] + d[1]]))
+    }
+
+    /// Its outlines as points, their arcs in short pieces.
+    pub(crate) fn polygons(&self) -> Vec<Vec<[f64; 2]>> {
+        self.outers
+            .iter()
+            .chain(&self.holes)
+            .map(|o| super::zlevel::polygon(&Contour::from_pline(&o.pline), 1e-3))
+            .collect()
+    }
+
     /// The corners of the box round the outer outlines.
     pub(crate) fn bounds(&self) -> Option<([f64; 2], [f64; 2])> {
         let mut min = [f64::INFINITY; 2];

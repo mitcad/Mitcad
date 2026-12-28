@@ -111,6 +111,7 @@ fn results(cells: [usize; 3], level: Vec<u8>, zones: &[f64]) -> InfillResults {
         filter_radius: 1.6,
         history: Vec::new(),
         stopped: false,
+        lightest: None,
     }
 }
 

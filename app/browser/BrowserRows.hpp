@@ -28,14 +28,17 @@ namespace mitcad::browserRows {
 // The item data roles of the name column (BrowserPanel.cpp's own, checked
 // equal there): a row's light bulb (bool: shown), its fx badge (the count
 // of its properties that follow expressions), its name's colour role
-// (int: a ColorRole), the owner's mark (bool, mitcad#1704) and its
-// component's colour bar (QColor, mitcad#1876).
+// (int: a ColorRole), the owner's mark (bool, mitcad#1704), its
+// component's colour bar (QColor, mitcad#1876) and the text its rename
+// starts with and gives back, where that is not the row's text (QString,
+// mitcad#2692, mitcad#7050).
 constexpr int kEyeRole = Qt::UserRole + 1;
 constexpr int kBindingsRole = Qt::UserRole + 4;
 constexpr int kEyeTipRole = Qt::UserRole + 8;
 constexpr int kTextRole = Qt::UserRole + 12;
 constexpr int kOwnerMarkRole = Qt::UserRole + 15;
 constexpr int kComponentColorRole = Qt::UserRole + 16;
+constexpr int kEditNameRole = Qt::UserRole + 18;
 
 // The Browser's delegate for the window's layout, owned by `view`, set as
 // its item delegate.

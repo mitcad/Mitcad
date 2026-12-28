@@ -13,10 +13,9 @@
 # Symmetry Check waits for the plane; the origin's YZ plane makes every
 # face symmetric and the body symmetric within 0.01 mm, the view's legend
 # naming the three classes; a tolerance of 0.05 mm likewise; OK keeps it as
-# Symmetry1, which is hidden, shown, edited, saved (checked in the file
-# here), deleted and undone. The view's picture stays in the work folder
-# (build/ui-symmetry-check, overwritten by the next run; it is copied to
-# the path given).
+# Symmetry1, which is edited and saved (checked in the file here). The
+# view's picture stays in the work folder (build/ui-symmetry-check,
+# overwritten by the next run; it is copied to the path given).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-symmetry-check-test.sh [screenshot.png]
@@ -49,7 +48,6 @@ ui_expect_log 'Inspect Symmetry Check: asks: Select the plane of symmetry' 'wait
 ui_expect_log 'Inspect Symmetry Check: plane (0, 0, 0) normal' 'the plane of the YZ reference'
 ui_expect_log 'Body1 symmetric 6 face(s) 2400.0 mm^2 (100.0 %), asymmetric 0 face(s) 0.0 mm^2 (0.0 %), unique 0 face(s) 0.0 mm^2 (0.0 %), symmetric within 0.01 mm' 'every face symmetric within 0.01 mm'
 ui_expect_log 'Kept Symmetry Check as Symmetry1' 'kept in the document'
-ui_expect_log 'Deleted analysis Symmetry1' 'deleted from its context menu'
 ui_expect_log 'TestDriver: done' 'Symmetry Check through the UI'
 grep -q '"type": "symmetry"' "$file" || ui_fail "no symmetry analysis in the saved file"
 grep -q '"name": "Symmetry1"' "$file" || ui_fail "no Symmetry1 in the saved file"

@@ -7,6 +7,7 @@ use mitcad_vec3::Vec3;
 use mitcad_voxel::VoxelGrid;
 
 use crate::backend::Macro;
+use crate::cpu::own_values;
 use crate::tank::{Level, SKIP};
 
 /// A velocity of the wind's speed is this many counts (up to 4 times it).
@@ -88,34 +89,27 @@ pub fn value(cell: &Cell) -> At {
 /// cells per step at a wind of `speed`.
 pub fn cells(
     level: &Level,
-    covered: impl Fn([usize; 3]) -> bool,
+    covered: impl Fn([usize; 3]) -> bool + Sync,
     flow: &[Macro],
     speed: f64,
 ) -> Vec<Cell> {
     let own = level.places.cells.map(|c| c - 2 * level.margin);
-    let mut out = Vec::with_capacity(flow.len());
-    for (index, value) in flow.iter().enumerate() {
-        let here = [
-            index % own[0],
-            index / own[0] % own[1],
-            index / (own[0] * own[1]),
-        ];
+    own_values(level, |here| {
         if level.kinds[level.place(here)] == SKIP {
-            out.push([0, 0, 0, if covered(here) { COVERED } else { SOLID }]);
-            continue;
+            return [0, 0, 0, if covered(here) { COVERED } else { SOLID }];
         }
+        let value = flow[here[0] + own[0] * (here[1] + own[1] * here[2])];
         let [drho, u, v, w] = value.map(f64::from);
         // The pressure is a third of the density in the lattice's units.
         let pressure = 2.0 / 3.0 * drho / (speed * speed);
         let velocity = |v: f64| counts(SPEED_COUNTS * v / speed);
-        out.push([
+        [
             velocity(u),
             velocity(v),
             velocity(w),
             counts(PRESSURE_COUNTS * pressure),
-        ]);
-    }
-    out
+        ]
+    })
 }
 
 impl FieldBox {

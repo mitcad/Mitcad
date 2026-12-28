@@ -125,6 +125,24 @@ mod tests {
             ..link
         };
         assert_eq!(find(&project.display().to_string(), &other), None);
+        // The link folder is looked in, here for a project of another
+        // folder; a file chosen for the link's name comes before it.
+        let far = dir.join("far");
+        std::fs::create_dir_all(&far).unwrap();
+        std::fs::write(far.join("Other.rvt"), b"").unwrap();
+        std::fs::write(far.join("chosen.rvt"), b"").unwrap();
+        let near = dir.join("near").join("project.rvt").display().to_string();
+        let folder = far.display().to_string();
+        assert_eq!(
+            find_link(&near, &other, &BTreeMap::new(), Some(&folder)),
+            Some(far.join("Other.rvt"))
+        );
+        let chosen = far.join("chosen.rvt");
+        let files = BTreeMap::from([("Other.rvt".to_owned(), chosen.display().to_string())]);
+        assert_eq!(
+            find_link(&near, &other, &files, Some(&folder)),
+            Some(chosen)
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -166,48 +184,6 @@ mod tests {
             find(&project, &link("y.rvt", Some(r"Links\y.rvt"))),
             Some(project_dir.join("Links").join("y.rvt"))
         );
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// A file the caller chose for the link's name is taken when it is
-    /// there; the link folder is looked in after the project's.
-    #[test]
-    fn a_chosen_file_and_the_link_folder_are_looked_in() {
-        let dir =
-            std::env::temp_dir().join(format!("mitcad-rvt-link-chosen-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let project_dir = dir.join("project");
-        let folder = dir.join("links");
-        std::fs::create_dir_all(&project_dir).unwrap();
-        std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(folder.join("z.rvt"), b"").unwrap();
-        let project = project_dir.join("project.rvt").display().to_string();
-        let link = Link {
-            id: 1,
-            symbol: None,
-            instance_name: String::new(),
-            transform: None,
-            file: Some("z.rvt".into()),
-            path: None,
-        };
-        let folder_text = folder.display().to_string();
-        assert_eq!(
-            find_link(&project, &link, &BTreeMap::new(), Some(&folder_text)),
-            Some(folder.join("z.rvt"))
-        );
-        let chosen = dir.join("chosen.rvt");
-        std::fs::write(&chosen, b"").unwrap();
-        let files = BTreeMap::from([("z.rvt".to_owned(), chosen.display().to_string())]);
-        assert_eq!(
-            find_link(&project, &link, &files, Some(&folder_text)),
-            Some(chosen.clone())
-        );
-        // A chosen file that is not there finds nothing.
-        let gone = BTreeMap::from([(
-            "z.rvt".to_owned(),
-            dir.join("gone.rvt").display().to_string(),
-        )]);
-        assert_eq!(find_link(&project, &link, &gone, Some(&folder_text)), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

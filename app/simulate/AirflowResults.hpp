@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // An airflow study in the app without a window (mitcad#6076,
-// app/COMMANDS.md "The Simulate workspace: Airflow"): the streamlines and
+// app/COMMANDS.md "The Simulate workspace: External Flow"): the streamlines and
 // the vortices as `simulation_flow_lines` and `simulation_vortices` give
 // them, the dots that move along the lines, the wind's directions, where a
 // probe stands off the body it was clicked on, and the words of what a
@@ -118,19 +118,27 @@ std::optional<WindArrow> windArrow(const QJsonArray& direction, const AirPoint& 
 AirPoint probeOffSurface(const AirPoint& at, double distance, const std::vector<float>& points,
                          const std::vector<int>& triangles, int count);
 
+// The caption of the arrow of the flow toward the bodies, from the study's
+// `airflow`: the fluid and its speed, "Air 10 m/s", "Water 2 m/s", and
+// "Flow 2 m/s" for one given by its density and viscosity. The space before
+// the unit is a nonbreaking one.
+QString flowCaption(const QJsonObject& flow, const Units& units);
+
 // A size in memory with a nonbreaking space: "210 MB", "2.7 GB".
 QString memoryText(double bytes);
-// A count of cells: "870 000 cells" up to a million, "3.1 million cells".
-QString cellsText(double cells);
+// A count of cells as the estimate says it: whole thousands from ten
+// thousand on, tenths of a million from a million, whole millions from ten.
+double cellsShown(double cells);
 
-// What a solve will take (`simulation_airflow_estimate`): "3.1 million cells
+// What a solve will take (`simulation_airflow_estimate`): "3,100,000 cells
 // of 0.31 mm, 0.7 GB of memory" and "At most 5 min on CPU", or that the
-// time is known after the first solve.
+// time is known after the first solve. Each line is one whole sentence of
+// the catalogues.
 QStringList airflowEstimateLines(const QJsonObject& estimate, const Units& units);
 // The status line of a running solve, of its progress' `airflow`: "Solving
-// Airflow1: the wind has traveled 12 body lengths, drag 0.42 N, at most 3 min
+// ExternalFlow1: the flow has traveled 12 body lengths, drag 0.42 N, at most 3 min
 // left". The drag and the time are left out until they are known; empty before
-// the wind blows.
+// the fluid moves.
 QString airflowSolvingText(const QString& study, const QJsonObject& progress, const Units& units);
 // How a solve ended and how sure its force is, from the results' `airflow`:
 // "The drag settled: its last averages differ by 0.4 %.", the percent sign after
@@ -141,8 +149,8 @@ QString airflowEndText(const QJsonObject& airflow);
 QString airflowLog(const QString& study, const QJsonObject& airflow);
 
 // A probe's line in the Results panel from the `probe` of
-// `simulation_results`: "P1: 12.3 m/s, -14.2 Pa", "P1: inside a body or
-// outside the air".
+// `simulation_results`: "P1: 12.3 m/s, -14.2 Pa", "P1: in a body or
+// outside the flow solved".
 QString airProbeText(const QString& name, const QJsonObject& probe, const QuantityUnit& speed,
                      const QuantityUnit& pressure);
 

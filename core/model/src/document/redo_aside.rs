@@ -11,6 +11,7 @@
 //! made of several steps that takes itself back when it fails runs under
 //! [`Document::taken_back_if_failed`], which does both (mitcad#6775).
 
+use super::pose_history::PosesAside;
 use super::{Document, Step};
 use crate::Kernel;
 
@@ -20,6 +21,8 @@ use crate::Kernel;
 #[must_use]
 pub struct RedoAside {
     steps: Vec<Step>,
+    /// The drags that Redo would pose again (mitcad#7378).
+    poses: PosesAside,
     /// The revision of the state the steps start from.
     revision: u64,
 }
@@ -30,6 +33,7 @@ impl<K: Kernel> Document<K> {
     pub fn set_redo_aside(&mut self) -> RedoAside {
         RedoAside {
             steps: std::mem::take(&mut self.redo),
+            poses: self.pose_history.take_redo(),
             revision: self.revision,
         }
     }
@@ -42,6 +46,7 @@ impl<K: Kernel> Document<K> {
     pub fn put_redo_back(&mut self, aside: RedoAside) {
         if self.revision == aside.revision {
             self.redo = aside.steps;
+            self.pose_history.put_redo_back(aside.poses);
         }
     }
 

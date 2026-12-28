@@ -4,7 +4,8 @@
 # gear, a rounded pocket, a snap fit and an emboss, its appearance's height
 # image as relief in the STL and 3MF files; what each Exclude box leaves
 # smooth, the smooth faces to the last bit, and files without the option as
-# they were.
+# they were. On a second plate a cosmetic Thread feature patterned alone over
+# plain holes (mitcad#6744).
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
   add_test(NAME cli.print_appearance

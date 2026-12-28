@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 # The system's input method in the popups' text fields (mitcad#5556, GitHub
 # mitcad/Mitcad#1763; app/COMMANDS.md "Popup text fields and the input
-# method"), in Japanese (--language ja), on recent-commands.json:
+# method"), in Japanese (--language ja), on
+# popup-input-method.json:
 #   1. Command Search: while it is open, the object the input method talks
 #      to (expect-input-focus) is its field; a composition shows in the
 #      field without changing its text, and the committed 押し出し lists

@@ -32,10 +32,13 @@ UI_SCREEN_HEIGHT=1080
 ui_start_display
 
 # mid_radii name [app arguments]: the script's steps in one layout, on a
-# fresh copy of the design.
+# fresh copy of the design. No pass builds on another, so each run makes the
+# passes of its own layout only (mitcad#7566): the Floating ones are the
+# test's own run's, the Docked ones ui-fillet-mid-radii-docked's.
 mid_radii() {
   local name=$1
   shift
+  ui_layout_pass "$name" || return 0
   echo "=== Mid Radii, $name"
   cp "$work/fillet-mid-radii.mitcad" "$work/layout.mitcad" || { ui_fail "$name: the design could not be copied"; return; }
   ui_start_app --ui=qt --no-mcp "$@" --open "$work/layout.mitcad"
@@ -59,11 +62,15 @@ mid_radii() {
 }
 
 mid_radii "Floating" --chrome=floating
-mid_radii "Docked" --chrome=docked
+if ui_layout_part docked; then
+  mid_radii "Docked" --chrome=docked
+fi
 # A larger Text size (Preferences › Display › Text size): the panel and its
 # text both larger.
 mkdir -p "$XDG_CONFIG_HOME/Mitcad"
 printf '\n[appearance]\ntextSize=150\n' >> "$XDG_CONFIG_HOME/Mitcad/Mitcad.conf"
 mid_radii "Floating, Text size 150%" --chrome=floating
-mid_radii "Docked, Text size 150%" --chrome=docked
+if ui_layout_part docked; then
+  mid_radii "Docked, Text size 150%" --chrome=docked
+fi
 ui_finish 'UI fillet mid radii'

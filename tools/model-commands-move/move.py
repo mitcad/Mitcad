@@ -890,8 +890,11 @@ class Mover:
         body = graph.blank(raw)
         if self.lib + "::prelude" in raw:
             return raw
+        # `a_crate::name(` and `a_module::name(` call a plain function of that name, not the method (mitcad#7012)
+        plain = lambda at: re.search(r"\b[a-z_][a-z0-9_]*\s*$", body[:at])  # noqa: E731
         calls = [m.start() for m in re.finditer(r"(?:\.|::)\s*(\w+)\s*(?:::\s*<[^()]*>\s*)?\(", body)
-                 if m.group(1) in mine and (body[m.start()] == "." or m.group(1) not in self.c.below)]
+                 if m.group(1) in mine and (body[m.start()] == "." or m.group(1) not in self.c.below
+                                            and not plain(m.start()))]
         inner = []                                       # inline modules that do not take their parent's names
         for m in re.finditer(r"^([ \t]*)(?:pub(?:\s*\([^)]*\))?\s+)?mod\s+\w+\s*\{[ \t]*\n", body, re.M):
             e = graph.closing(body, body.index("{", m.start()))

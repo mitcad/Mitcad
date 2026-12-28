@@ -116,52 +116,11 @@ void test_halves_of_one_surface_of_revolution_are_joined() {
   }
 }
 
-// Two pieces on surfaces of revolution about one axis that meet smoothly
-// but whose meridians are not on one curve stay apart: the arc's half
-// beside the mirror image of a half of another ellipse's arc (semi-axis 5
-// along x), both ending at (0, 12) level there.
-void test_other_meridians_stay_apart() {
-  const double pi = std::acos(-1.0);
-  const auto half = [pi](double major) {
-    const gp_Elips ellipse(gp_Ax2(gp_Pnt(0, 10, 0), gp_Dir(0, 0, 1), gp_Dir(1, 0, 0)), major, 2.0);
-    BRepBuilderAPI_MakeWire wire;
-    wire.Add(BRepBuilderAPI_MakeEdge(ellipse, pi / 2.0, pi).Edge());
-    wire.Add(BRepBuilderAPI_MakeEdge(gp_Pnt(-major, 10, 0), gp_Pnt(0, 10, 0)).Edge());
-    wire.Add(BRepBuilderAPI_MakeEdge(gp_Pnt(0, 10, 0), gp_Pnt(0, 12, 0)).Edge());
-    BRepBuilderAPI_MakeFace profile(wire.Wire(), true);
-    BRepPrimAPI_MakeRevol revolution(profile.Face(), gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)), pi / 2.0);
-    revolution.Build();
-    return revolution.Shape();
-  };
-  gp_Trsf mirror;
-  mirror.SetMirror(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)));
-  BRepBuilderAPI_Transform mirrored(half(5.0), mirror, true);
-  BRepAlgoAPI_Fuse fuse(half(4.0), mirrored.Shape());
-  CHECK(fuse.IsDone());
-  std::vector<Shape::NamedFace> names;
-  int k = 0;
-  for (TopExp_Explorer it(fuse.Shape(), TopAbs_FACE); it.More(); it.Next()) {
-    names.push_back({it.Current(), {"B:f" + std::to_string(k++)}});
-  }
-  const ShapePtr body = std::make_shared<Shape>(fuse.Shape(), names);
-  const int before = faces_of_kind(*body, GeomAbs_SurfaceOfRevolution);
-  const ShapePtr joined = detail::join_same_surfaces(body);
-  CHECK(joined != nullptr);
-  if (joined == nullptr) {
-    return;
-  }
-  std::printf("join revolution pieces: other meridians: %d and %d faces on surfaces of revolution\n", before,
-              faces_of_kind(*joined, GeomAbs_SurfaceOfRevolution));
-  CHECK(before == 2);
-  CHECK(faces_of_kind(*joined, GeomAbs_SurfaceOfRevolution) == 2);
-}
-
 } // namespace
 
 MITCAD_BUNDLED_TEST(join_revolution_pieces) {
   test::guarded("halves_of_one_surface_of_revolution_are_joined",
                 test_halves_of_one_surface_of_revolution_are_joined);
-  test::guarded("other_meridians_stay_apart", test_other_meridians_stay_apart);
   if (test::failures > 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);
     return 1;

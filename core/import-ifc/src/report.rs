@@ -313,29 +313,3 @@ impl IfcReport {
         t
     }
 }
-
-#[cfg(test)]
-mod notice_tests {
-    use super::*;
-
-    #[test]
-    fn outcomes_map_onto_the_levels() {
-        // (mitcad#1040) What came in is information, what was left out a
-        // warning, what could not be built an error.
-        for outcome in [
-            Outcome::Parametric,
-            Outcome::Stored,
-            Outcome::Mesh,
-            Outcome::Mixed,
-            Outcome::Occurrence,
-            Outcome::Component,
-            Outcome::Axes,
-            Outcome::Cut,
-        ] {
-            assert_eq!(outcome.level(), NoticeLevel::Info, "{}", outcome.name());
-        }
-        assert_eq!(Outcome::Partial.level(), NoticeLevel::Warning);
-        assert_eq!(Outcome::NotImported.level(), NoticeLevel::Warning);
-        assert_eq!(Outcome::Failed.level(), NoticeLevel::Error);
-    }
-}

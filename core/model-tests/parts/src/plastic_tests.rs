@@ -294,7 +294,7 @@ fn snap_fits_and_rests_check_their_sizes() {
 }
 
 #[test]
-fn a_rule_must_be_a_plastic_rule_before_the_feature() {
+fn a_rule_must_be_a_plastic_rule() {
     let mut b = block();
     let face = top(&b);
     let e = add(
@@ -336,13 +336,13 @@ fn plastic_features_round_trip_through_the_design_file() {
         json!({"type": "plastic_rule", "rule_name": "PP", "thickness": 3, "clearance": 0.2}),
     )
     .unwrap();
-    add(
+    let boss = add(
         &mut b.doc,
         json!({"type": "boss", "body": b.body, "face": face, "point": [30, 20, 20],
                "direction": [0, 0, 1], "diameter": 6, "height": 10, "rule": rule}),
     )
     .unwrap();
-    add(
+    let rest = add(
         &mut b.doc,
         json!({"type": "rest", "body": b.body, "face": face, "point": [10, 10, 20],
                "along": [0, 1, 0], "width": 4, "length": 6, "height": 2}),
@@ -367,6 +367,14 @@ fn plastic_features_round_trip_through_the_design_file() {
             .all(|f| f["status"] == "ok"),
         "{timeline}"
     );
+    // The same definitions: the rule's clearance, the boss's rule and the
+    // rest's direction too.
+    for uid in [rule, boss, rest] {
+        assert_eq!(
+            again.feature(uid).unwrap().def,
+            b.doc.feature(uid).unwrap().def
+        );
+    }
 }
 
 fn failure(doc: &Document<MockKernel>, uid: FeatureUid) -> FeatureError {
@@ -634,8 +642,8 @@ fn a_boss_drafts_its_ribs_and_hole_turns_its_ribs_and_ends_them_at_walls() {
 
 #[test]
 fn plastic_features_saved_before_the_new_options_are_built_as_before() {
-    // mitcad#2511: no new field is written for them, and the kernel gets
-    // what it got.
+    // mitcad#2511: no new field is written for them, and the boss's ribs
+    // are made as before, without the kernel's rib.
     let mut b = block();
     let face = top(&b);
     let lip = add(
@@ -643,10 +651,6 @@ fn plastic_features_saved_before_the_new_options_are_built_as_before() {
         json!({"type": "lip", "body": b.body, "face": face, "width": 1, "height": 2}),
     )
     .unwrap();
-    assert_eq!(
-        specs(&b.doc).last().unwrap(),
-        &format!("rim_band {lip} on {face} inside width 1 free 0 from -0.1 to 2")
-    );
     let boss = add(
         &mut b.doc,
         json!({"type": "boss", "body": b.body, "face": face, "point": [30, 20, 20],
@@ -677,6 +681,11 @@ fn plastic_features_saved_before_the_new_options_are_built_as_before() {
     let text = b.doc.to_json();
     let mut again = Document::from_json(&text, MockKernel::default()).unwrap();
     again.recompute();
-    assert_eq!(status(&again, lip), FeatureStatus::Ok);
-    assert_eq!(status(&again, boss), FeatureStatus::Ok);
+    for uid in [lip, boss] {
+        assert_eq!(status(&again, uid), FeatureStatus::Ok);
+        assert_eq!(
+            again.feature(uid).unwrap().def,
+            b.doc.feature(uid).unwrap().def
+        );
+    }
 }

@@ -57,3 +57,4 @@ volume tolerance: 1e-5
 surface deviation: 0.01
 replay matches: yes
 check time: 41
+file size: 948725

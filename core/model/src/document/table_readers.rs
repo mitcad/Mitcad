@@ -55,12 +55,19 @@ impl DocState {
                 }),
         );
         users.extend(self.tree_option_users(&uses));
+        // The points of flow data (mitcad#7193), whose expressions are among
+        // the bindings.
+        for user in self.flow_table_users(table, column) {
+            if !users.contains(&user) {
+                users.push(user);
+            }
+        }
         users
     }
 
     /// The table `table` (`column` None) or its column renamed `new` in the
-    /// formulas and ranges of Equation Curves and in the options of linked
-    /// designs.
+    /// formulas and ranges of Equation Curves, in the options of linked
+    /// designs and where flow data read points.
     pub(super) fn rename_table_in_curves_and_options(
         &mut self,
         table: &str,
@@ -81,6 +88,7 @@ impl DocState {
                 _ => {}
             }
         }
+        self.rename_table_in_flow(table, column, new);
         self.edit_tree_option_expressions(|expression| {
             if let Ok(expr) = Expr::parse(expression) {
                 *expression = replace_table_references(expression, &expr, table, column, new);

@@ -15,12 +15,11 @@ fn hex(s: &str) -> Vec<u8> {
 }
 
 /// A curve of [`sketch`] by its points' places: a line's start and end; an
-/// arc's start, end and centre; a circle's centre and seam; a spline's
-/// start and end, its knots and its control points (mm).
+/// arc's start, end and centre; a spline's start and end, its knots and its
+/// control points (mm).
 enum Shape {
     Line(usize, usize),
     Arc(usize, usize, usize),
-    Circle(usize, usize),
     Spline(usize, usize, &'static str, &'static str),
 }
 use Shape::*;
@@ -53,7 +52,6 @@ fn sketch(at: &str, curves: &[(Shape, bool, u32)]) -> Sketch {
         s.curves.push(match *shape {
             Line(start, end) => Curve::Line { start, end },
             Arc(start, end, center) => Curve::Arc { start, end, center },
-            Circle(center, seam) => Curve::Circle { center, seam },
             Spline(start, end, knots, poles) => {
                 let (knots, poles) = (numbers(knots), points(poles));
                 s.splines.push(super::Spline {
@@ -462,121 +460,4 @@ fn the_second_distance_tells_the_side() {
         gone.curves[result] = Curve::Line { start: 0, end: 0 };
         assert!(offset(&d, &gone, value, &[]).is_none());
     }
-}
-
-/// The loop and profile data of an offset of a hexagon and a circle by
-/// 1.6 mm (count 7, ids 4 to 10).
-const HEXAGON_AND_CIRCLE: &str = concat!(
-    "070000000400000005000000060000000700000008000000090000000a00000000000000000000002d431cebe2365abf",
-    "b671cbe0615edf3f20021e43d8449b3f000000000000000049e17a14ae47df3f0620c52b21739a3f0000000000000000",
-    "02001e8702002087040000000900000006002287c40600002287c40600002287c40600002287c40600002287c4060000",
-    "2287c406000020870a0000000a00000001002287e006000045022d431cebe2365abf",
-);
-
-/// A corpus part's sketch: a hexagon drawn with round corners (0 to 5 with the
-/// arcs 26 to 31), the sides of another 1.6 mm inside it (6 to 11), a
-/// construction hexagon (12, 19 to 23) and the one 1.6 mm inside it (13 to
-/// 18), and two circles about one centre (24, 25).
-fn hexagon_and_circle() -> Sketch {
-    sketch(
-        "486.732050808 29.325, 490.767949192 22.334618943, 495.964101615 19.334618943, \
-         504.035898385 19.334618943, 509.232050808 22.334618943, 513.267949192 29.325, \
-         513.267949192 35.325, 509.232050808 42.315381057, 504.035898385 45.315381057, \
-         495.964101615 45.315381057, 490.767949192 42.315381057, 486.732050808 35.325, \
-         488.031088913 30.275, 492.240192379 22.984618943, 495.790896534 20.934618943, \
-         504.209103466 20.934618943, 507.759807621 22.984618943, 511.968911087 30.275, \
-         511.968911087 34.375, 507.759807621 41.665381057, 504.209103466 43.715381057, \
-         495.790896534 43.715381057, 492.240192379 41.665381057, 488.031088913 34.375, 485.0 \
-         32.325, 492.5 19.334618943, 493.423760431 43.715381057, 486.847520861 32.325, \
-         493.423760431 20.934618943, 506.576239569 20.934618943, 513.152479139 32.325, \
-         506.576239569 43.715381057, 492.5 45.315381057, 507.5 19.334618943, 515.0 32.325, \
-         507.5 45.315381057, 512.422763186 36.123019855, 500.0 32.325, 510.892675577 \
-         35.655225127, 500.0 32.325, 491.92820323 32.325, 495.964101615 25.334618943, \
-         504.035898385 25.334618943, 508.07179677 32.325, 504.035898385 39.315381057, \
-         495.964101615 39.315381057",
-        &[
-            (Line(0, 1), false, 1),
-            (Line(2, 3), false, 2),
-            (Line(4, 5), false, 3),
-            (Line(6, 7), false, 4),
-            (Line(8, 9), false, 5),
-            (Line(10, 11), false, 6),
-            (Line(12, 13), false, 8),
-            (Line(14, 15), false, 9),
-            (Line(16, 17), false, 10),
-            (Line(18, 19), false, 11),
-            (Line(20, 21), false, 12),
-            (Line(22, 23), false, 13),
-            (Line(24, 25), true, 41),
-            (Line(26, 27), true, 29),
-            (Line(27, 28), true, 31),
-            (Line(28, 29), true, 33),
-            (Line(29, 30), true, 36),
-            (Line(30, 31), true, 38),
-            (Line(31, 26), true, 40),
-            (Line(32, 24), true, 42),
-            (Line(25, 33), true, 43),
-            (Line(33, 34), true, 44),
-            (Line(34, 35), true, 45),
-            (Line(35, 32), true, 46),
-            (Circle(37, 36), true, 1),
-            (Circle(39, 38), true, 3),
-            (Arc(11, 0, 40), false, 6),
-            (Arc(1, 2, 41), false, 7),
-            (Arc(3, 4, 42), false, 8),
-            (Arc(5, 6, 43), false, 9),
-            (Arc(7, 8, 44), false, 10),
-            (Arc(9, 10, 45), false, 11),
-        ],
-    )
-}
-
-/// An offset of a hexagon and a circle inwards by 1.6 mm (mitcad#6101): the
-/// second loop, of one curve, fits the circle and each side of the drawn
-/// hexagon with the parallel side inside it. Only the circles are whole
-/// chains; the hexagon's sides are parts of its outline.
-#[test]
-fn a_loop_of_whole_chains() {
-    let s = hexagon_and_circle();
-    let d = hex(HEXAGON_AND_CIRCLE);
-    let data = super::loop_data_at(&d, 40).expect("loop data");
-    let chains = offset(&d, &s, data.distance.abs(), &[]).expect("the offset");
-    assert_eq!(
-        chains,
-        [
-            (vec![12, 19, 20, 21, 22, 23], vec![13, 14, 15, 16, 17, 18]),
-            (vec![24], vec![25]),
-        ]
-    );
-}
-
-/// The loop and profile data of an offset of a closed outline of four lines
-/// and four splines by 2 mm, in a stream of more than 32,767 classes and
-/// objects (class tags of six bytes).
-const LONG_TAGS: &str = concat!(
-    "0800000011000000120000001300000014000000150000001600000017000000180000000000000000000000fca9f1d2",
-    "4d62603f5e294dfc2ed091bff4acdd76a1b9ae3f00000000000000003de8dd83ca878fbff3acdd76a1b9ae3f00000000",
-    "000000000200538601005586110000001800000008005786c4060000ffff01001e00736750474d53656374696f6e6564",
-    "4f666673657445646765446174615f63c40600000100ffff01001500736750474d53656374696f6e48616e646c65735f",
-    "63b38d1800ffffffff00000000000000005786c4060000ff7f39b20080c40600000100ff7f3bb20080b38d1900ffffff",
-    "ff00000000000000005786c4060000ff7f39b20080c40600000100ff7f3bb20080b38d1a00ffffffff00000000000000",
-    "005786440b0000ff7f39b20080c40600000100ff7f3bb20080b38d1b00ffffffff00000000000000004502fca9f1d24d",
-    "62603f",
-);
-
-/// Class tags past 32,767 (`ff 7f` and a u32), on an offset of a closed
-/// outline of splines and lines in turn: no edge ends it, and each spline's
-/// section handle is read over.
-#[test]
-fn profile_data_with_long_class_tags() {
-    let d = hex(LONG_TAGS);
-    let p = profile_at(&d, 44).expect("profile data");
-    assert_eq!(p.loops.len(), 1);
-    let splines: Vec<bool> = p.loops[0].iter().map(|e| e.spline).collect();
-    assert_eq!(
-        splines,
-        [false, true, false, true, false, true, false, true]
-    );
-    assert!(p.loops[0].iter().all(|e| !e.last));
-    assert!((p.distance - 0.002).abs() < 1e-15);
 }

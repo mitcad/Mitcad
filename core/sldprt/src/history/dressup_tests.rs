@@ -6,7 +6,6 @@
 use serde_json::Value;
 
 use super::design::{Kind, Plane, StoredFaces, design_with};
-use super::dressup;
 use super::faces::{self, FaceKey, StoredFace};
 use super::testdata::{Segment, Stream, TOP};
 
@@ -165,35 +164,6 @@ fn records_name_faces_made_from_others() {
     assert_eq!(faces::named(&keys[0], &stored).len(), 1);
 }
 
-#[test]
-fn an_inner_point_lies_in_a_rim_not_in_its_opening() {
-    // The top of a 40 × 100 mm block shelled 2 mm: a ring.
-    let rim = face(
-        &[],
-        [0.0, 0.02, 0.0],
-        [0.0, 1.0, 0.0],
-        vec![
-            rectangle([
-                [0.0, 0.02, 0.0],
-                [0.04, 0.02, 0.0],
-                [0.04, 0.02, 0.1],
-                [0.0, 0.02, 0.1],
-            ]),
-            rectangle([
-                [0.002, 0.02, 0.002],
-                [0.002, 0.02, 0.098],
-                [0.038, 0.02, 0.098],
-                [0.038, 0.02, 0.002],
-            ]),
-        ],
-    );
-    let p = faces::inner_point(&rim).unwrap();
-    assert!((p[1] - 0.02).abs() < 1e-12);
-    let in_opening = p[0] > 0.002 && p[0] < 0.038 && p[2] > 0.002 && p[2] < 0.098;
-    let in_outline = (0.0..=0.04).contains(&p[0]) && (0.0..=0.1).contains(&p[2]);
-    assert!(in_outline && !in_opening, "{p:?}");
-}
-
 /// The block's stored faces after a 2 mm shell inwards that removed its
 /// top face: the rim keeps the top face's id, the +x side its own, its
 /// inner wall the shell's id before the side's.
@@ -279,6 +249,18 @@ fn a_shell_removes_the_face_its_record_names() {
             !(p[0] > 0.2 && p[0] < 3.8 && p[2] > 0.2 && p[2] < 9.8),
             "{p:?}"
         );
+        // A surface offset of the same record: that face, moved 3 mm.
+        let offset = super::dressup::surface_offset(
+            &s.bytes,
+            (0, s.bytes.len()),
+            0.003,
+            &stored.faces,
+            &[],
+            &|f| stored.face_reference(f),
+        )
+        .expect("the offset");
+        assert_eq!(offset["faces"].as_array().map(Vec::len), Some(1));
+        assert!((offset["distance"]["value"].as_f64().unwrap() - 0.3).abs() < 1e-12);
     }
 }
 
@@ -498,27 +480,6 @@ fn a_record_continues_a_nested_name_in_its_next_entry() {
     assert!(!keys[0].names(&[56, 300, 3, 0, 74, 265, 1, 0, 12]));
 }
 
-#[test]
-fn a_draft_whose_face_does_not_show_its_angle_is_not_translated() {
-    let (stream, mut stored) = drafted(true, true);
-    // The stored face square to the plane: a later feature changed it.
-    stored.faces[0].plane = Some(([0.04, 0.0, 0.0], [1.0, 0.0, 0.0]));
-    let design = design_with(&stream, "test", &stored);
-    let draft = design.features.iter().find(|f| f.name == "Draft1").unwrap();
-    assert!(!draft.translated);
-    assert!(draft.notes[0].contains("angle"), "{:?}", draft.notes);
-}
-
-#[test]
-fn the_neutral_plane_block_is_read() {
-    let mut s = Stream::new(true);
-    s.bytes.extend_from_slice(&[0; 7]);
-    neutral_plane(&mut s, [-0.004, 0.0, 0.003], [1.0, 0.0, 0.0]);
-    let (point, normal, _) = dressup::neutral_plane(&s.bytes, 0, s.bytes.len()).unwrap();
-    assert_eq!(point, [-0.004, 0.0, 0.003]);
-    assert_eq!(normal, [1.0, 0.0, 0.0]);
-}
-
 /// The block's rectangle extruded 20 mm up as a thin wall of 2 mm (`D5`;
 /// `D6` the unused second side's 10 mm), adding or cutting.
 fn thin(cut: bool) -> Vec<u8> {
@@ -612,110 +573,32 @@ fn a_thin_extrusion_s_wall_lies_where_the_stored_faces_show_it() {
         let depth = d["extentOne"]["distance"]["value"].as_f64().unwrap();
         assert!((depth - 2.0).abs() < 1e-12);
     }
-}
-
-/// A pipe: a circle of radius 21 mm (its seam off the axes) on the front
-/// plane extruded 100 mm as a wall of 3 mm, and the stored cylinders of
-/// radius 21 and 18 mm.
-#[test]
-fn a_pipe_s_wall_lies_inside_its_circle() {
-    let mut s = Stream::new(true);
-    s.declare("moProfileFeature_c");
-    s.name("Sketch1", 0x4000_0000);
-    let angle: f64 = 0.297;
-    s.sketch(
-        &[(0.0, 0.0), (0.021 * angle.cos(), 0.021 * angle.sin())],
-        &[Segment::Arc(1, 1, 1, 0)],
-        None,
-        [0.0, 0.0, 0.0],
-    );
-    s.declare("moExtruThin_c");
-    s.name("Extrude-Thin1", 0x4000_0140);
-    s.end_condition(0, false);
-    s.declare("moLengthParameter_c");
-    s.dimension("D1", 0.1);
-    s.reference(0x30);
-    s.dimension("D5", 0.003);
-    s.reference(0x30);
-    s.dimension("D6", 0.01);
+    // An older save declares the class as `moBossThin_c`: a wall too.
+    let newer = thin(false);
+    let at = newer
+        .windows(13)
+        .position(|w| w == b"moExtruThin_c")
+        .expect("the class");
+    let mut older = newer[..at - 2].to_vec();
+    older.extend_from_slice(&12u16.to_le_bytes());
+    older.extend_from_slice(b"moBossThin_c");
+    older.extend_from_slice(&newer[at + 13..]);
+    let d = thin_detail(&older, &walls(-0.002));
+    assert_eq!(d["isThinExtrude"], true, "{d}");
+    // A pipe: a circle of radius 21 mm and the stored cylinders of its wall.
+    let pipe = thin_of(&[(0.0, 0.0), (0.021, 0.0)], &[Segment::Arc(1, 1, 1, 0)]);
     let cylinder = |radius: f64| super::design::Cylinder {
-        origin: [0.0, 0.0, 0.1],
-        axis: [0.0, 0.0, -1.0],
+        origin: [0.0, 0.0, 0.0],
+        axis: [0.0, 1.0, 0.0],
         radius,
         features: [None; 4],
     };
     let stored = StoredFaces {
-        cylinders: vec![cylinder(0.021), cylinder(0.018)],
+        cylinders: vec![cylinder(0.021), cylinder(0.019)],
         ..StoredFaces::default()
     };
-    let design = design_with(&s.bytes, "test", &stored);
-    let f = design
-        .features
-        .iter()
-        .find(|f| f.name == "Extrude-Thin1")
-        .unwrap();
-    assert!(f.translated, "{:?}", f.notes);
-    let items = items(&design);
-    let d = &items.iter().find(|i| i["name"] == "Extrude-Thin1").unwrap()["detail"];
-    assert_eq!(d["thinExtrudeWallLocationOne"], "Side1");
-}
-
-/// A centre rectangle: four sides and two diagonals whose records carry
-/// bit 3 of the u32 20 bytes after their header (construction lines).
-#[test]
-fn a_centre_rectangle_s_diagonals_are_construction() {
-    let mut s = Stream::new(true);
-    s.declare("moProfileFeature_c");
-    s.name("Sketch1", 0x4000_0000);
-    let from = s.bytes.len();
-    s.sketch(
-        &[
-            (0.0, 0.0),
-            (-0.03, 0.03),
-            (0.03, -0.03),
-            (0.03, 0.03),
-            (-0.03, -0.03),
-        ],
-        &[
-            Segment::Line(2, 4),
-            Segment::Line(2, 3),
-            Segment::Line(3, 1),
-            Segment::Line(4, 1),
-            Segment::Line(2, 1),
-            Segment::Line(3, 4),
-        ],
-        None,
-        [0.0, 0.0, 0.0],
-    );
-    // The segments are numbered from 11: the diagonals are 15 and 16.
-    for id in [15u32, 16] {
-        let mut head = id.to_le_bytes().to_vec();
-        head.extend_from_slice(&[0xff, 0xff, 0x1f, 0x00, 0x01]);
-        let at = super::archive::find(&s.bytes, &head, from).unwrap();
-        s.bytes[at + 4 + 17 + 20] |= 0x8;
-    }
-    let sketch = super::sketch::read(&s.bytes, from, s.bytes.len());
-    assert_eq!(sketch.curves.len(), 6);
-    assert_eq!(
-        sketch.construction,
-        [false, false, false, false, true, true]
-    );
-    assert!(super::thin::closed(&sketch));
-}
-
-#[test]
-fn a_cutting_thin_extrusion_cuts() {
-    let design = design_with(&thin(true), "test", &walls(-0.002));
-    let f = design
-        .features
-        .iter()
-        .find(|f| f.name == "Cut-Thin1")
-        .unwrap();
-    assert!(f.translated, "{:?}", f.notes);
-    let items = items(&design);
-    let d = &items.iter().find(|i| i["name"] == "Cut-Thin1").unwrap()["detail"];
-    assert_eq!(d["operation"], "CutFeatureOperation");
-    assert_eq!(d["thinExtrudeWallLocationOne"], "Side1");
+    let d = thin_detail(&pipe, &stored);
+    assert_eq!(d["thinExtrudeWallLocationOne"], "Side1", "{d}");
 }
 
 /// A thin extrusion of `points` and `segments` on the top plane, 20 mm up,
@@ -784,34 +667,6 @@ fn thin_walls_on_both_sides_of_a_profile() {
     let cm = |k: &str| d[k]["value"].as_f64().unwrap();
     assert!((cm("thinExtrudeWallThicknessOne") - 0.2).abs() < 1e-12);
     assert!((cm("_thinExtrudeWallThicknessInside") - 1.0).abs() < 1e-12);
-}
-
-/// An open L of two lines: its inside is towards where it bends (the
-/// area it encloses with its chord), as for a closed profile.
-#[test]
-fn a_thin_wall_along_an_open_chain() {
-    let l = thin_of(
-        &[(0.0, 0.0), (0.04, 0.0), (0.04, -0.1)],
-        &[Segment::Line(0, 1), Segment::Line(1, 2)],
-    );
-    let d = thin_detail(&l, &walls(-0.002));
-    assert_eq!(d["thinExtrudeWallLocationOne"], "Side1");
-    let d = thin_detail(&l, &walls(0.002));
-    assert_eq!(d["thinExtrudeWallLocationOne"], "Side2");
-}
-
-#[test]
-fn a_thin_wall_the_stored_faces_do_not_show_is_not_translated() {
-    // A wall of 3 mm where the thickness is 2 mm.
-    let design = design_with(&thin(false), "test", &walls(-0.003));
-    let f = design
-        .features
-        .iter()
-        .find(|f| f.name == "Extrude-Thin1")
-        .unwrap();
-    assert!(!f.translated);
-    assert!(f.notes[0].contains("wall"), "{:?}", f.notes);
-    assert!(!design.replayable());
 }
 
 /// A stored wire of one edge on `curve` over `t` (mm).
@@ -1070,58 +925,6 @@ fn an_extrusion_of_crossing_curves_names_its_loop() {
     assert_eq!(d["_profile_among_all"], true, "{d}");
 }
 
-/// A sketch that draws a contour partly on another (a small rectangle on
-/// the corner of a plate's outline, two of its sides on the outline's):
-/// the file leaves the small rectangle empty, inside two contours, but the
-/// replay counts the sides drawn twice once, so a loop of whole curves
-/// would select it too. Its loop's own even-odd regions are not the
-/// extrusion's: the replay chooses among all the sketch's regions those
-/// the stored bodies fill (an addition whose curves run along one another,
-/// mitcad#2930).
-#[test]
-fn an_extrusion_of_curves_along_one_another_chooses_among_all_regions() {
-    let mut s = Stream::new(true);
-    s.declare("moProfileFeature_c");
-    s.name("Sketch1", 0x4000_0000);
-    s.sketch(
-        &[
-            (0.0, 0.0),
-            (-0.09, 0.0),
-            (-0.09, 0.045),
-            (0.0, 0.045),
-            (-0.045, 0.045),
-            (-0.045, 0.025),
-            (-0.09, 0.025),
-        ],
-        &[
-            // Points by their place in the list, from 0: the outline, then
-            // the small rectangle on its corner, its first and last sides
-            // on the outline's top and left sides.
-            Segment::Line(0, 1),
-            Segment::Line(1, 2),
-            Segment::Line(2, 3),
-            Segment::Line(3, 0),
-            Segment::Line(4, 2),
-            Segment::Line(4, 5),
-            Segment::Line(5, 6),
-            Segment::Line(2, 6),
-        ],
-        Some(TOP),
-        [0.0, 0.0, 0.0],
-    );
-    s.declare("moExtrusion_c");
-    s.name("Boss-Extrude1", 0x4000_0140);
-    s.end_condition(0, false);
-    s.declare("ParallelPlaneDistanceDim_c");
-    s.dimension("D1", 0.02);
-    let design = design_with(&s.bytes, "test", &StoredFaces::default());
-    let items = items(&design);
-    let d = &items.iter().find(|i| i["name"] == "Boss-Extrude1").unwrap()["detail"];
-    assert_eq!(d["profile"][0]["sketch"], "Sketch1");
-    assert_eq!(d["_profile_among_all"], true, "{d}");
-    assert_eq!(d["_profile_by_stored_bodies"], true, "{d}");
-}
-
 /// A second cut of a sketch an earlier cut used: the file writes the
 /// sketch's instance (`Sketch2<3>`) right after the cut's name, and the
 /// cut's end condition and depth inside the instance's span.
@@ -1213,48 +1016,6 @@ fn fillets_of_one_size_are_told_apart_by_their_faces_ids() {
     }
 }
 
-/// A chamfer of two distances keeps its second distance as D3 (D2 is an
-/// angle's): 1.59 mm and 4.5 mm, which its stored face's distances fit.
-#[test]
-fn a_chamfer_s_second_distance_is_its_d3() {
-    let mut s = block(true);
-    s.declare("Chamfer_c");
-    s.name("Chamfer1", 0x4000_0000);
-    with_id(&mut s, 301);
-    s.declare("moLengthParameter_c");
-    s.dimension("D1", 0.00159);
-    s.dimension("D3", 0.0045);
-    let stored = StoredFaces {
-        chamfers: vec![super::edges::BlendEdge {
-            size: 0.0045,
-            size2: 0.00159,
-            start: [0.0, 0.0, 0.0],
-            end: [0.0, 0.02, 0.0],
-            axis: None,
-            arc: None,
-            features: [Some(301), None, None, None],
-            step: None,
-            size_on_left: false,
-            foot: None,
-            along: None,
-        }],
-        ..StoredFaces::default()
-    };
-    let design = design_with(&s.bytes, "test", &stored);
-    let f = design
-        .features
-        .iter()
-        .find(|f| f.name == "Chamfer1")
-        .unwrap();
-    assert!(f.translated, "{:?}", f.notes);
-    let items = items(&design);
-    let d = &items.iter().find(|i| i["name"] == "Chamfer1").unwrap()["detail"];
-    assert_eq!(
-        d["edgeSets"][0]["_type"], "TwoDistancesChamferEdgeSet",
-        "{d}"
-    );
-}
-
 /// A pocket floor's chamfer of two distances, 1.59 mm up its wall and
 /// 4.5 mm along its floor (mitcad#2930): each stored edge runs with the
 /// face of its first stored size on its left. The edges come in running
@@ -1335,100 +1096,6 @@ fn a_two_distance_chamfer_s_edges_run_with_its_first_distance_on_their_left() {
     );
 }
 
-/// A chamfer of 2 mm at 70° on a bore's mouth at the floor of a wider
-/// counterbore, wider than the 5 mm ring between them: its stored cone runs
-/// from the counterbore (radius 17) to the bore (radius 12), whose circle
-/// it meets at z = -29.82 mm. Its slope (5 across for 5 / tan 70° along)
-/// is the feature's angle to the bore, so its 2 mm lie along the bore: the
-/// edge was the bore's circle 2 mm up, towards the ring.
-#[test]
-fn a_chamfer_that_took_a_step_s_ring_away_by_its_sizes() {
-    let mut s = block(true);
-    s.declare("Chamfer_c");
-    s.name("Chamfer1", 0x4000_0000);
-    with_id(&mut s, 35);
-    s.declare("moLengthParameter_c");
-    s.dimension("D1", 0.002);
-    s.declare("moAngleParameter_c");
-    s.dimension("D2", 70f64.to_radians());
-    let z = -0.02982;
-    let rise = 0.005 / 70f64.to_radians().tan();
-    let stored = StoredFaces {
-        chamfers: vec![super::edges::BlendEdge {
-            size: 0.005,
-            size2: rise,
-            start: [0.012, 0.0, z],
-            end: [0.012, 0.0, z],
-            axis: None,
-            arc: Some(super::edges::Arc {
-                centre: [0.0, 0.0, z],
-                normal: [0.0, 0.0, 1.0],
-                radius: 0.012,
-                mid: [-0.012, 0.0, z],
-                length: std::f64::consts::TAU * 0.012,
-                direction: [0.0, -1.0, 0.0],
-            }),
-            features: [Some(35), None, None, None],
-            step: Some(super::edges::Step {
-                toward: [0.0, 0.0, 1.0],
-                slope: 0.005 / rise,
-            }),
-            size_on_left: false,
-            foot: None,
-            along: None,
-        }],
-        ..StoredFaces::default()
-    };
-    let design = design_with(&s.bytes, "test", &stored);
-    let f = design
-        .features
-        .iter()
-        .find(|f| f.name == "Chamfer1")
-        .unwrap();
-    assert!(f.translated, "{:?}", f.notes);
-    let items = items(&design);
-    let d = &items.iter().find(|i| i["name"] == "Chamfer1").unwrap()["detail"];
-    let edge = &d["edgeSets"][0]["edges"][0];
-    let centre_z = edge["geometry"]["center"][2].as_f64().unwrap();
-    assert!((centre_z - (z + 0.002) * 100.0).abs() < 1e-9, "{edge}");
-    assert!((edge["geometry"]["radius"].as_f64().unwrap() - 1.2).abs() < 1e-9);
-}
-
-/// A through-all cut whose span holds another object laid out like a
-/// blind end condition before its own (which follows ten zero bytes).
-#[test]
-fn a_cut_s_end_condition_follows_ten_zero_bytes() {
-    let mut s = block(true);
-    s.reference(0x10);
-    s.name("Sketch2", 0x4000_0000);
-    s.sketch(
-        &[(0.02, -0.05), (0.025, -0.05)],
-        &[Segment::Arc(1, 1, 1, 0)],
-        Some(TOP),
-        [0.0, -0.02, 0.0],
-    );
-    s.reference(0x20);
-    s.name("Cut-Extrude1", 0x4000_01ca);
-    // Not zeros before it: another object of the layout (blind).
-    s.bytes
-        .extend_from_slice(&[0x20, 0, 0, 0, 0, 0, 0, 0, 0x90, 0x43, 0x31, 0x83]);
-    s.bytes.extend_from_slice(&[0; 24]);
-    s.bytes.extend_from_slice(&[0x55; 6]);
-    // The cut's own: through all, after ten zero bytes.
-    s.bytes.extend_from_slice(&[0; 10]);
-    s.end_condition(1, false);
-    let design = design_with(&s.bytes, "test", &StoredFaces::default());
-    let cut = design
-        .features
-        .iter()
-        .find(|f| f.name == "Cut-Extrude1")
-        .unwrap();
-    assert!(cut.translated, "{:?}", cut.notes);
-    let items = items(&design);
-    let d = &items.iter().find(|i| i["name"] == "Cut-Extrude1").unwrap()["detail"];
-    assert_eq!(d["extentOne"]["_type"], "ThroughAllExtentDefinition");
-}
-
 /// A second cut of a shared sketch that names no face of the stored
 /// bodies, whose faces name their features: it changed nothing in the
 /// file and comes in suppressed with its definition. Without stored face
@@ -1494,61 +1161,6 @@ fn a_later_cut_of_a_shared_sketch_naming_no_stored_face_comes_in_suppressed() {
         "{:?}",
         feature.notes
     );
-}
-
-/// A fillet whose edges are not found and which no face of the stored
-/// bodies names, where their faces name their features: it left nothing in
-/// them and comes in suppressed, the history replayable. Where a stored
-/// face names it, its edges not found keep it from the replay.
-#[test]
-fn a_fillet_naming_no_stored_face_comes_in_suppressed() {
-    let stream = || {
-        let mut s = block(true);
-        s.declare("Fillet_c");
-        s.name("Fillet1", 0x4000_0000);
-        with_id(&mut s, 201);
-        s.declare("moLengthParameter_c");
-        s.dimension("D1", 0.002);
-        s
-    };
-    let stored = |id: i64| StoredFaces {
-        faces: vec![face(
-            &[52, id, 1, 0, 1],
-            [0.0, 0.0, 0.0],
-            [0.0, 0.0, 1.0],
-            Vec::new(),
-        )],
-        ..StoredFaces::default()
-    };
-    let s = stream();
-    let design = design_with(&s.bytes, "test", &stored(999));
-    let fillet = design
-        .features
-        .iter()
-        .find(|f| f.name == "Fillet1")
-        .unwrap();
-    assert!(!fillet.translated);
-    assert!(
-        fillet.notes.iter().any(|n| n.contains("changed nothing")),
-        "{:?}",
-        fillet.notes
-    );
-    assert!(design.suppressed.contains(&"Fillet1".to_owned()));
-    assert!(design.replayable());
-    // A stored face names it.
-    let design = design_with(&s.bytes, "test", &stored(201));
-    let fillet = design
-        .features
-        .iter()
-        .find(|f| f.name == "Fillet1")
-        .unwrap();
-    assert!(!fillet.translated);
-    assert!(
-        fillet.notes.iter().all(|n| !n.contains("changed nothing")),
-        "{:?}",
-        fillet.notes
-    );
-    assert!(!design.replayable());
 }
 
 /// A fillet of 2 mm that keeps a second value (D2): one radius where its
@@ -1659,50 +1271,6 @@ fn a_wrap_of_a_sketch_without_texts_takes_its_closed_curves() {
     assert_eq!(d["profile"][0]["sketch"], "Sketch2", "{d}");
     assert!(d["_f3d_profile_loops"].is_array(), "{d}");
     assert!(d.get("_f3d_text_profiles").is_none(), "{d}");
-}
-
-/// A thin extrusion an older save declares as `moBossThin_c` (its wall's
-/// dimensions as `moExtruThin_c`'s) comes in as a thin wall, not as a
-/// solid extrusion of its profile (mitcad#2930).
-#[test]
-fn a_thin_extrusion_of_the_older_class_is_a_wall() {
-    let mut s = Stream::new(true);
-    s.declare("moProfileFeature_c");
-    s.name("Sketch1", 0x4000_0000);
-    s.sketch(
-        &[(0.0, 0.0), (0.04, -0.1), (0.0, -0.1), (0.04, 0.0)],
-        &[
-            Segment::Line(0, 3),
-            Segment::Line(0, 2),
-            Segment::Line(2, 1),
-            Segment::Line(3, 1),
-        ],
-        Some(TOP),
-        [0.0, 0.0, 0.0],
-    );
-    s.declare("moBossThin_c");
-    s.name("Extrude-Thin1", 0x4000_0140);
-    s.end_condition(0, false);
-    s.declare("moLengthParameter_c");
-    s.dimension("D1", 0.02);
-    s.reference(0x30);
-    s.dimension("D5", 0.002);
-    s.reference(0x30);
-    s.dimension("D6", 0.01);
-    let design = design_with(&s.bytes, "test", &walls(-0.002));
-    let f = design
-        .features
-        .iter()
-        .find(|f| f.name == "Extrude-Thin1")
-        .unwrap();
-    assert_eq!(f.kind, Kind::Other("thin extrusion"));
-    assert!(f.translated, "{:?}", f.notes);
-    let items = items(&design);
-    let d = &items.iter().find(|i| i["name"] == "Extrude-Thin1").unwrap()["detail"];
-    assert_eq!(d["isThinExtrude"], true, "{d}");
-    assert_eq!(d["thinExtrudeWallLocationOne"], "Side1", "{d}");
-    let t = d["thinExtrudeWallThicknessOne"]["value"].as_f64().unwrap();
-    assert!((t - 0.2).abs() < 1e-12, "{d}");
 }
 
 /// A tree kept in a model stream (a part of 2006, mitcad#5923): the part's

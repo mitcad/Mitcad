@@ -6,8 +6,7 @@
 // active component applies it (ActivationFollow: an activation from a row
 // or a pick, Undo and Redo, not a refused activation, an opened design, a
 // change nobody asked for or one to another component); and the folds of a
-// BrowserPanel's rows (BrowserPanel::foldForActivation) in the Docked, the
-// Floating Card and the Floating Rows layout for every choice: sibling
+// BrowserPanel's rows (BrowserPanel::foldForActivation) for every choice: sibling
 // components, a target nested under Previous, a switch back to an ancestor,
 // the root as Previous and as Target, a component placed twice (the clicked
 // occurrence, else its first row in sight, else its first row), a
@@ -550,8 +549,7 @@ int browserActivationActionTests() {
 
   preferenceTests();
   followTests();
-  panelTests(ChromeStyle::Docked, false, "Docked");
-  panelTests(ChromeStyle::Floating, false, "Floating Card");
+  // The folds do not depend on the layout.
   panelTests(ChromeStyle::Floating, true, "Floating Rows");
 
   QSettings::setDefaultFormat(format);

@@ -34,7 +34,7 @@ time of the full statistics, which decode and class every pixel of the view
 
 --shot analyses a PNG written by the app's --screenshot (the macOS UI
 test, tools/ui-macos-test.sh; the Windows test does the same in
-tools/ui-windows-test.ps1) and prints JSON:
+tools/ui-windows-shots-lib.ps1) and prints JSON:
   width, height   of the image
   background      median brightness of the light background gradient
   face_percent    share of "face" pixels: inside a uniformly coloured area
@@ -240,7 +240,7 @@ def read_png(path):
 
 
 def shot_stats(path):
-    """The statistics of --shot: the same as tools/ui-windows-test.ps1's."""
+    """The statistics of --shot: the same as tools/ui-windows-shots-lib.ps1's."""
     w, h, bpp, rows = read_png(path)
     scale = max(1, round(w / 1280))
     step, off = scale, 2 * scale

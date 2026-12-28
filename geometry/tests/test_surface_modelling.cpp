@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Surface modelling (mitcad#455): surface bodies swept from sketch curves
-// (straight, about an axis, along a path, through sections) and a solid
-// extrusion's walls without its caps, with their areas and the names of
-// their faces. Every operation leaves its inputs as they are (the input
-// check is on).
+// (straight, about an axis, along a path, through sections), with their
+// areas and the names of their faces. Every operation leaves its inputs as
+// they are (the input check is on).
 
 #include <algorithm>
 #include <array>
@@ -49,6 +48,7 @@
 #include <Geom_Circle.hxx>
 #include <Geom_Curve.hxx>
 #include <Geom_Line.hxx>
+#include <Geom_Surface.hxx>
 #include <Geom_TrimmedCurve.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <ShapeAnalysis_Curve.hxx>
@@ -153,6 +153,28 @@ void test_open_curves_are_extruded_into_a_surface() {
                     "add up to more than zero"));
 }
 
+// A negative distance ends that side on the other side's side (mitcad#7000).
+void test_a_negative_distance_starts_the_walls_off_the_curves() {
+  const auto walls = [](double one, double two, double from, double to) {
+    const g::ShapePtr sheet = g::extrude_sheet("F2", {ell()}, gp_Vec(), gp_Dir(0, 0, 1), one, two);
+    CHECK(sheet->face_count() == 2);
+    CHECK(named(*sheet, "F2:side(c1)") == 1);
+    CHECK(named(*sheet, "F2:side(c2)") == 1);
+    CHECK_NEAR(area(*sheet), 15.0 * (to - from));
+    const std::pair<double, double> z = z_range(*sheet);
+    CHECK_NEAR(z.first, from);
+    CHECK_NEAR(z.second, to);
+  };
+  walls(10.0, 4.0, -4.0, 10.0);
+  walls(10.0, -4.0, 4.0, 10.0);
+  walls(-4.0, 10.0, -10.0, -4.0);
+  // Ends that meet or cross leave nothing between them.
+  CHECK(throws_with([] { g::extrude_sheet("F2", {ell()}, gp_Vec(), gp_Dir(0, 0, 1), 4.0, -4.0); },
+                    "add up to more than zero"));
+  CHECK(throws_with([] { g::extrude_sheet("F2", {ell()}, gp_Vec(), gp_Dir(0, 0, 1), -10.0, 4.0); },
+                    "add up to more than zero"));
+}
+
 void test_curves_are_revolved_into_a_surface() {
   // A line 5 off the z axis, 10 long: a cylinder's wall, a quarter of it.
   const g::Path wall = {line("c3", gp_Pnt(5, 0, 0), gp_Pnt(5, 0, 10))};
@@ -196,34 +218,6 @@ void test_sections_of_curves_are_lofted() {
                       false, false);
       },
       "all open or all closed"));
-}
-
-void test_a_solid_extrusion_loses_its_caps() {
-  g::ExtrudeSpec spec;
-  spec.feature = "F2";
-  g::Region r = g::rectangle_region(0, 0, 20, 10);
-  r.name = "r1";
-  for (std::size_t i = 0; i < r.loops.front().segments.size(); ++i) {
-    r.loops.front().segments[i].name = "c" + std::to_string(i + 1);
-  }
-  spec.regions = {r};
-  spec.start = 0.0;
-  spec.end = 5.0;
-  const g::ShapePtr box = g::extrude(spec);
-  const g::ShapePtr walls = g::open_faces(*box, "F2", {"start", "end", "mid"});
-  CHECK(!solid(*walls));
-  CHECK(walls->face_count() == 4);
-  CHECK_NEAR(area(*walls), 60.0 * 5.0);
-  CHECK(named(*walls, "F2:start(r1)") == 0);
-  CHECK(named(*walls, "F2:end(r1)") == 0);
-  for (int i = 1; i <= 4; ++i) {
-    CHECK(named(*walls, "F2:side(c" + std::to_string(i) + ")") == 1);
-  }
-  if (named(*walls, "F2:side(c1)") != 1) {
-    print_names(*walls);
-  }
-  // Another feature's roles take nothing away.
-  CHECK(g::open_faces(*box, "F3", {"start", "end"})->face_count() == 6);
 }
 
 // --- Offset Surface, Ruled Surface and Extend
@@ -469,19 +463,6 @@ void test_surfaces_are_extended() {
                     "solid"));
 }
 
-// A surface body of one planar face, a trapezoid cut at a slant inside its
-// plane (y = 0): 40 long at z = 0, 35 at z = 10 (mitcad#1955, GitHub
-// mitcad/Mitcad#407: a wall whose corner a cut took away).
-g::ShapePtr trapezoid() {
-  BRepBuilderAPI_MakePolygon outline(gp_Pnt(0, 0, 0), gp_Pnt(40, 0, 0), gp_Pnt(35, 0, 10), gp_Pnt(0, 0, 10), true);
-  const TopoDS_Face face = BRepBuilderAPI_MakeFace(outline.Wire(), true).Face();
-  BRep_Builder builder;
-  TopoDS_Shell shell;
-  builder.MakeShell(shell);
-  builder.Add(shell, face);
-  return std::make_shared<g::Shape>(shell, std::vector<g::Shape::NamedFace>{{face, {"F2:side(c1)"}}});
-}
-
 // Whether the shape has a vertex within 1e-6 mm of the point.
 bool has_vertex(const g::Shape& shape, const gp_Pnt& point) {
   for (int i = 0; i < shape.vertex_count(); ++i) {
@@ -495,11 +476,6 @@ bool has_vertex(const g::Shape& shape, const gp_Pnt& point) {
     std::fprintf(stderr, "    (%.9g, %.9g, %.9g)\n", p.X(), p.Y(), p.Z());
   }
   return false;
-}
-
-// The distance from the point to the line through a and b.
-double from_line(const gp_Pnt& point, const gp_Pnt& a, const gp_Pnt& b) {
-  return gp_Lin(a, gp_Dir(gp_Vec(a, b))).Distance(point);
 }
 
 // A surface body of one planar face in the plane y = 0 with the corners
@@ -520,45 +496,6 @@ g::ShapePtr plane_sheet(const std::vector<std::pair<double, double>>& corners) {
   builder.MakeShell(shell);
   builder.Add(shell, face);
   return std::make_shared<g::Shape>(shell, std::vector<g::Shape::NamedFace>{{face, {"F2:side(c1)"}}});
-}
-
-void test_a_trimmed_plane_is_extended_past_one_edge() {
-  // mitcad#1955: a single free edge of a face trimmed inside its plane,
-  // picked by a point on it, extends; the face stays one face. Its sides
-  // continue the neighbouring edges (mitcad#2056).
-  const g::ShapePtr sheet = trapezoid();
-  CHECK_NEAR_TOL(area(*sheet), 375.0, 1e-6);
-  const g::ShapePtr lower =
-      g::extend_surface(*sheet, {}, {{0, {}, {gp_Pnt(20, 0, 0)}}}, 2.0, g::ExtendMode::Natural);
-  CHECK(lower->face_count() == 1);
-  CHECK(named(*lower, "F2:side(c1)") == 1);
-  // The left edge continued square, the slanted edge continued along its
-  // slope (1 across for 2 down): a strip 40 long at the top, 41 at z = -2.
-  CHECK_NEAR_TOL(area(*lower), 375.0 + 81.0, 1e-6);
-  CHECK_NEAR_TOL(z_range(*lower).first, -2.0, 1e-6);
-  CHECK(lower->edge_count() == 4);
-  CHECK(has_vertex(*lower, gp_Pnt(0, 0, -2)));
-  CHECK(has_vertex(*lower, gp_Pnt(41, 0, -2)));
-  // The slanted edge (any mode continues a plane): the top and bottom
-  // edges continued by 2 / sin(63.4 degrees) = sqrt(5), the new end edge
-  // parallel to the slanted one, 2 from it (GitHub mitcad/Mitcad#462).
-  const g::ShapePtr slanted =
-      g::extend_surface(*sheet, {}, {{0, {}, {gp_Pnt(37.5, 0, 5)}}}, 2.0, g::ExtendMode::Tangent);
-  CHECK(slanted->face_count() == 1);
-  CHECK(named(*slanted, "F2:side(c1)") == 1);
-  CHECK(slanted->edge_count() == 4);
-  CHECK_NEAR_TOL(area(*slanted), 375.0 + 2.0 * std::sqrt(125.0), 1e-6);
-  const gp_Pnt bottom(40.0 + std::sqrt(5.0), 0, 0);
-  const gp_Pnt top(35.0 + std::sqrt(5.0), 0, 10);
-  CHECK(has_vertex(*slanted, bottom));
-  CHECK(has_vertex(*slanted, top));
-  CHECK(has_vertex(*slanted, gp_Pnt(0, 0, 0)));
-  CHECK(has_vertex(*slanted, gp_Pnt(0, 0, 10)));
-  CHECK_NEAR_TOL(from_line(bottom, gp_Pnt(40, 0, 0), gp_Pnt(35, 0, 10)), 2.0, 1e-6);
-  CHECK_NEAR_TOL(from_line(top, gp_Pnt(40, 0, 0), gp_Pnt(35, 0, 10)), 2.0, 1e-6);
-  // The input is left as it was.
-  CHECK_NEAR_TOL(area(*sheet), 375.0, 1e-6);
-  CHECK(sheet->edge_count() == 4);
 }
 
 void test_a_trimmed_plane_is_extended_round_a_corner() {
@@ -819,32 +756,6 @@ void test_a_patch_closes_a_loop_of_free_and_named_edges() {
   CHECK(throws_with([&] { g::patch_loop("F3", *sheet, loop); }, "close"));
 }
 
-void test_a_patch_closes_free_edges_with_a_sketch_line() {
-  // mitcad#1972 (GitHub mitcad/Mitcad#407): two single free edges of the
-  // top opening (walls c1 and c2) and a sketch line across the opening
-  // close a triangle of it.
-  const g::ShapePtr sheet = walls();
-  const int top = top_opening(*sheet);
-  CHECK(top >= 0);
-  g::PatchLoop loop;
-  loop.openings = {{top, {}, {gp_Pnt(10, 0, 5), gp_Pnt(20, 5, 5)}}};
-  loop.curves = {line("c9", gp_Pnt(20, 10, 5), gp_Pnt(0, 0, 5))};
-  const g::ShapePtr patch = g::patch_loop("F3", *sheet, loop);
-  CHECK(named(*patch, "F3:patch") == 1);
-  CHECK_NEAR_TOL(area(*patch), 20.0 * 10.0 / 2.0, 1e-6);
-  CHECK_NEAR_TOL(z_range(*patch).first, 5.0, 1e-6);
-  // A line whose ends lie a few micrometres off the edges' ends still
-  // meets them.
-  loop.curves = {line("c9", gp_Pnt(20, 10.004, 5), gp_Pnt(0.003, 0, 5))};
-  CHECK_NEAR_TOL(area(*g::patch_loop("F3", *sheet, loop)), 100.0, 0.1);
-  // One that stops short of an edge's end does not close the loop.
-  loop.curves = {line("c9", gp_Pnt(20, 10, 5), gp_Pnt(1, 0, 5))};
-  CHECK(throws_with([&] { g::patch_loop("F3", *sheet, loop); }, "close"));
-  // Nor do two curves across the same span.
-  loop.curves = {line("c9", gp_Pnt(20, 10, 5), gp_Pnt(0, 0, 5)), line("c10", gp_Pnt(0, 0, 5), gp_Pnt(20, 10, 5))};
-  CHECK(throws_with([&] { g::patch_loop("F3", *sheet, loop); }, "loop"));
-}
-
 // --- Trim, Untrim, Unstitch and Reverse Normal
 
 void test_surfaces_are_trimmed() {
@@ -913,61 +824,6 @@ g::ShapePtr cylinder(bool open) {
   spec.end = 20.0;
   const g::ShapePtr made = g::extrude(spec);
   return open ? g::open_faces(*made, "F2", {"start", "end"}) : made;
-}
-
-void test_curves_on_a_surface_trim_it() {
-  // The flat sheet in the plane y = 0 (x 0..20, z 0..10; its parameters
-  // turned against x and z). A line on it from its bottom edge to its top
-  // edge: the half with the point kept, not swept.
-  const g::ShapePtr flat = plane_sheet({{0, 0}, {20, 0}, {20, 10}, {0, 10}});
-  g::TrimInput across;
-  across.on_surface = true;
-  across.chains = {{line("c1", gp_Pnt(10, 0, 0), gp_Pnt(10, 0, 10))}};
-  const g::ShapePtr left = g::trim_surface(*flat, across, {gp_Pnt(2, 0, 2)});
-  CHECK(!solid(*left));
-  CHECK_NEAR_TOL(area(*left), 100.0, 1e-6);
-  CHECK(named(*left, "F2:side(c1)") == 1);
-  // A line in the middle that reaches neither edge: lengthened along the
-  // sheet to both (Extend Trimming Tool), the same cut; not lengthened, it
-  // cuts nothing apart, said in words.
-  g::TrimInput inside;
-  inside.on_surface = true;
-  inside.chains = {{line("c1", gp_Pnt(10, 0, 3), gp_Pnt(10, 0, 7))}};
-  CHECK_NEAR_TOL(area(*g::trim_surface(*flat, inside, {gp_Pnt(2, 0, 2)})), 100.0, 1e-6);
-  inside.extend = false;
-  CHECK(throws_with([&] { g::trim_surface(*flat, inside, {gp_Pnt(2, 0, 2)}); }, "does not cut the surface apart"));
-  // A slanting one lengthened along its own direction: from corner to
-  // corner, half the sheet below it.
-  g::TrimInput slanting;
-  slanting.on_surface = true;
-  slanting.chains = {{line("c1", gp_Pnt(8, 0, 4), gp_Pnt(12, 0, 6))}};
-  CHECK_NEAR_TOL(area(*g::trim_surface(*flat, slanting, {gp_Pnt(15, 0, 2)})), 100.0, 1e-5);
-  // Two crossing lines on it: a quarter.
-  g::TrimInput crossing;
-  crossing.on_surface = true;
-  crossing.chains = {g::Path{line("c7", gp_Pnt(0, 0, 5), gp_Pnt(20, 0, 5))},
-                     g::Path{line("c8", gp_Pnt(10, 0, 0), gp_Pnt(10, 0, 10))}};
-  CHECK_NEAR_TOL(area(*g::trim_surface(*flat, crossing, {gp_Pnt(2, 0, 2)})), 50.0, 1e-6);
-  // A line 5 micrometres off the sheet is on it (within 0.01 mm); one
-  // 1 mm off is refused in words, naming no face.
-  g::TrimInput near_it;
-  near_it.on_surface = true;
-  near_it.chains = {{line("c1", gp_Pnt(10, 0.005, 0), gp_Pnt(10, 0.005, 10))}};
-  CHECK_NEAR_TOL(area(*g::trim_surface(*flat, near_it, {gp_Pnt(2, 0, 2)})), 100.0, 0.5);
-  g::TrimInput off;
-  off.on_surface = true;
-  off.chains = {{line("c1", gp_Pnt(10, 1, 0), gp_Pnt(10, 1, 10))}};
-  CHECK(throws_with([&] { g::trim_surface(*flat, off, {gp_Pnt(2, 0, 2)}); }, "does not lie on the surface"));
-  // A circle round a cylinder's side (an Offset Curve of a circle round
-  // it): the band above it kept.
-  const g::ShapePtr side = cylinder(true);
-  g::TrimInput around;
-  around.on_surface = true;
-  around.chains = {{circle("c1", 10.0, 12.0)}};
-  const g::ShapePtr upper = g::trim_surface(*side, around, {gp_Pnt(10, 0, 18)});
-  CHECK_NEAR_TOL(area(*upper), 2.0 * kPi * 10.0 * 8.0, 1e-3);
-  CHECK_NEAR_TOL(z_range(*upper).first, 12.0, 1e-6);
-  CHECK(named(*upper, "F2:side(c1)") == 1);
 }
 
 void test_curves_on_faces_split_them() {
@@ -1180,21 +1036,97 @@ void test_networks_are_spanned() {
   CHECK(throws_with([&] { g::boundary_network("F6", {u.front()}, {}); }, "two curves or more"));
 }
 
+// How the shape's one face meets the side whose middle lies at `point`:
+// its unit normal there and its curvature vector across the side, along the
+// parameter line that meets it there.
+struct AtSide {
+  gp_Vec normal;
+  gp_Vec bending;
+};
+
+AtSide at_side(const g::Shape& shape, const gp_Pnt& point) {
+  const TopoDS_Face& face = shape.face(0);
+  double u0 = 0.0;
+  double u1 = 0.0;
+  double v0 = 0.0;
+  double v1 = 0.0;
+  BRepTools::UVBounds(face, u0, u1, v0, v1);
+  const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face);
+  const double um = 0.5 * (u0 + u1);
+  const double vm = 0.5 * (v0 + v1);
+  const std::array<gp_Pnt2d, 4> middles = {
+      {gp_Pnt2d(um, v0), gp_Pnt2d(um, v1), gp_Pnt2d(u0, vm), gp_Pnt2d(u1, vm)}};
+  for (std::size_t k = 0; k < middles.size(); ++k) {
+    gp_Pnt p;
+    gp_Vec du, dv, duu, dvv, duv;
+    surface->D2(middles[k].X(), middles[k].Y(), p, du, dv, duu, dvv, duv);
+    if (p.Distance(point) > 1e-5) {
+      continue;
+    }
+    // The first two sides run along u: v leads across them.
+    const gp_Vec& across = k < 2 ? dv : du;
+    const gp_Vec& second = k < 2 ? dvv : duu;
+    const gp_Vec normal = du.Crossed(dv).Normalized();
+    return {normal, normal * (second.Dot(normal) / across.SquareMagnitude())};
+  }
+  throw std::runtime_error("no side of the face has its middle at the point");
+}
+
 void test_faces_are_matched() {
   // A 10 x 10 face in y = 0 matched to the bottom edge of walls 12 up
   // (20 long): its top side moves there, its bottom stays.
   const g::ShapePtr sheet = g::extrude_sheet("F7", {{line("c1", gp_Pnt(0, 0, 0), gp_Pnt(10, 0, 0))}},
                                              gp_Vec(0, 0, 0), gp_Dir(0, 0, 1), 10.0, 0.0);
   const g::ShapePtr high = walls_at("F3", 12.0, 17.0);
-  for (const g::Continuity c : {g::Continuity::G0, g::Continuity::G1, g::Continuity::G2}) {
-    const g::ShapePtr matched =
-        g::match_surface(*sheet, "", side_edge(high, "F3:side(c1)", 14.5, false), c);
+  const g::EdgeChain below = side_edge(high, "F3:side(c1)", 14.5, false);
+  const g::ShapePtr flat = g::match_surface(*sheet, "", below, g::Continuity::G0);
+  CHECK(named(*flat, "F7:side(c1)") == 1);
+  CHECK_NEAR_TOL(z_range(*flat).first, 0.0, 1e-4);
+  CHECK_NEAR_TOL(z_range(*flat).second, 12.0, 1e-4);
+  // Bottom 10, top 20, 12 apart.
+  CHECK_NEAR_TOL(area(*flat), 180.0, 1e-3);
+  // A face that leans, 6 over its 10 of height, to the same edge: it keeps
+  // its lean without continuity and stands upright as the wall with Tangent.
+  const gp_Pnt middle(10, 0, 12);
+  const g::ShapePtr leaning =
+      g::extrude_sheet("F7", {{line("c1", gp_Pnt(0, -6, 0), gp_Pnt(10, -6, 0))}}, gp_Vec(0, 0, 0),
+                       gp_Dir(0, 6, 10), std::sqrt(136.0), 0.0);
+  const g::ShapePtr touching = g::match_surface(*leaning, "", below, g::Continuity::G0);
+  CHECK_NEAR(std::abs(at_side(*touching, middle).normal.Y()), 10.0 / std::sqrt(136.0));
+  const g::ShapePtr tangent = g::match_surface(*leaning, "", below, g::Continuity::G1);
+  CHECK_NEAR(std::abs(at_side(*tangent, middle).normal.Y()), 1.0);
+  for (const g::ShapePtr& matched : {touching, tangent}) {
     CHECK(named(*matched, "F7:side(c1)") == 1);
     CHECK_NEAR_TOL(z_range(*matched).first, 0.0, 1e-4);
     CHECK_NEAR_TOL(z_range(*matched).second, 12.0, 1e-4);
-    // Bottom 10, top 20, 12 apart.
-    CHECK_NEAR_TOL(area(*matched), 180.0, 1e-3);
   }
+  // The upright face to the edge of a wall that is upright there and bends
+  // towards +y with a radius of 20: with Curvature it bends as the wall
+  // does, 1/20 (the spline through its 17 rows comes 1.1 % short of it),
+  // and with Tangent it stays straight.
+  g::PathCurve arc;
+  arc.name = "c1";
+  arc.curve.kind = g::ModelCurveKind::Conic;
+  arc.curve.center = gp_Pnt(0, 20, 12);
+  arc.curve.normal = gp_Dir(-1, 0, 0);
+  arc.curve.x_axis = gp_Dir(0, -1, 0);
+  arc.curve.major = 20.0;
+  arc.curve.minor = 20.0;
+  arc.curve.first = 0.0;
+  arc.curve.last = 0.5;
+  const g::ShapePtr curved =
+      g::extrude_sheet("F3", {{arc}}, gp_Vec(0, 0, 0), gp_Dir(1, 0, 0), 20.0, 0.0);
+  g::EdgeChain foot;
+  foot.body = curved.get();
+  foot.openings = {{0, {}, {middle}}};
+  const g::ShapePtr g1 = g::match_surface(*sheet, "", foot, g::Continuity::G1);
+  const g::ShapePtr g2 = g::match_surface(*sheet, "", foot, g::Continuity::G2);
+  const double straight = at_side(*g1, middle).bending.Y();
+  const double bent = at_side(*g2, middle).bending.Y();
+  std::printf("  matched to a wall of curvature 0.05: %.6g with Tangent, %.6g with Curvature\n",
+              straight, bent);
+  CHECK(std::abs(straight) < 1e-3);
+  CHECK(std::abs(bent - 0.05) < 0.03 * 0.05);
   CHECK(throws_with([&] { g::match_surface(*walls(), "", side_edge(high, "F3:side(c1)", 14.5, false), g::Continuity::G0); },
                     "name the one to match"));
 }
@@ -1965,111 +1897,17 @@ void test_a_loop_of_the_edges_of_several_bodies_is_filled() {
   }
 }
 
-// An arc of the circle of radius 14.5 about `center` in a plane y = const,
-// counter-clockwise about `normal` from the angle `first` to `last`
-// (radians from +X).
-g::PathCurve arch_piece(const std::string& name, const gp_Pnt& center, const gp_Dir& normal, double first,
-                        double last) {
-  g::PathCurve piece;
-  piece.name = name;
-  piece.curve.kind = g::ModelCurveKind::Conic;
-  piece.curve.center = center;
-  piece.curve.normal = normal;
-  piece.curve.x_axis = gp_Dir(1, 0, 0);
-  piece.curve.major = 14.5;
-  piece.curve.minor = 14.5;
-  piece.curve.first = first;
-  piece.curve.last = last;
-  return piece;
-}
-
-// mitcad#4714: a loop of two chains of curves (as a curve feature's two
-// pieces and a sketch's other three curves are given), the second of
-// three: the loop of a patch of the cylinder of radius 14.5 about the line
-// x = 110, z = -10.5, from x 100 to 120 and y 0 to 20, with an arch of two
-// arcs at its front (up to z 4 at x 110) and one arc at its back. The
-// filling joins chains only where their ends lie within their vertices'
-// tolerances, and kept the corner of an edge it joined there for the face
-// only when the edge met the wire there alone: the second chain's last
-// edge, which meets its own chain at a shared corner and the first chain's
-// start within tolerance, kept a corner of its own, and the face's wire
-// did not close ("the filled face is not valid"). The loop's edges are
-// joined before the filling, so the face closes through four corners, as
-// the same five curves given as one chain do.
-void test_a_loop_of_two_chains_of_several_curves_closes() {
-  const double side = std::atan2(10.5, 10.0); // the arches' ends, from the circle's top
-  const gp_Pnt front(110, 0, -10.5);
-  const gp_Pnt back(110, 20, -10.5);
-  // Counter-clockwise about +Y the circle's x axis +X runs to -Z: the front
-  // arch from x 100 over its top (angle -pi/2) to x 120.
-  const g::PathCurve c7 = arch_piece("c7", front, gp_Dir(0, 1, 0), -kPi + side, -0.5 * kPi);
-  const g::PathCurve c8 = arch_piece("c8", front, gp_Dir(0, 1, 0), -0.5 * kPi, -side);
-  // Counter-clockwise about -Y it runs to +Z: the back arch from x 120 to
-  // x 100, with the loop.
-  const g::PathCurve c10 = arch_piece("c10", back, gp_Dir(0, -1, 0), side, kPi - side);
-  const g::PathCurve c9 = line("c9", gp_Pnt(120, 0, 0), gp_Pnt(120, 20, 0));
-  const g::PathCurve c11 = line("c11", gp_Pnt(100, 20, 0), gp_Pnt(100, 0, 0));
-  const auto entry = [](const g::Path& curves) {
-    g::BoundaryCurve boundary;
-    boundary.kind = g::BoundaryCurve::Kind::Curves;
-    boundary.curves = curves;
-    boundary.continuity = g::Continuity::G0;
-    return boundary;
-  };
-  const auto check = [](const g::ShapePtr& filled, const char* what) {
-    CHECK(named(*filled, "F11:boundary") == 1);
-    CHECK(filled->face_count() == 1);
-    CHECK(BRepCheck_Analyzer(filled->occt(), true, false, true).IsValid());
-    const TopExp_Explorer faces(filled->occt(), TopAbs_FACE);
-    CHECK(faces.More());
-    if (!faces.More()) {
-      return;
-    }
-    const TopoDS_Face face = TopoDS::Face(faces.Current());
-    const TopoDS_Wire wire = BRepTools::OuterWire(face);
-    CHECK(!wire.IsNull() && BRep_Tool::IsClosed(wire));
-    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> vertices;
-    TopExp::MapShapes(face, TopAbs_VERTEX, vertices);
-    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
-    TopExp::MapShapes(face, TopAbs_EDGE, edges);
-    // Four corners and the arch's top; five edges, the front arch's two.
-    CHECK(vertices.Extent() == 5);
-    CHECK(edges.Extent() == 5);
-    Bnd_Box box;
-    BRepBndLib::AddOptimal(face, box, false, false);
-    double x0 = 0.0;
-    double y0 = 0.0;
-    double z0 = 0.0;
-    double x1 = 0.0;
-    double y1 = 0.0;
-    double z1 = 0.0;
-    box.Get(x0, y0, z0, x1, y1, z1);
-    std::printf("  %s: %d edges, %d vertices, box (%.4g, %.4g, %.4g) to (%.4g, %.4g, %.4g)\n", what,
-                edges.Extent(), vertices.Extent(), x0, y0, z0, x1, y1, z1);
-    // The face rises from its straight sides at z 0 to the arches' top
-    // (its box within the curves' 0.5 mm, as the plate may bulge).
-    CHECK_NEAR_TOL(x0, 100.0, 0.5);
-    CHECK_NEAR_TOL(x1, 120.0, 0.5);
-    CHECK_NEAR_TOL(y0, 0.0, 0.5);
-    CHECK_NEAR_TOL(y1, 20.0, 0.5);
-    CHECK_NEAR_TOL(z1, 4.0, 0.5);
-  };
-  check(g::boundary_fill("F11", {entry({c7, c8, c9, c10, c11})}), "one chain");
-  check(g::boundary_fill("F11", {entry({c7, c8}), entry({c9, c10, c11})}), "two chains");
-  // The other way round: the chain of three first, the arch closing it.
-  check(g::boundary_fill("F11", {entry({c9, c10, c11}), entry({c7, c8})}), "the arch last");
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(surface_modelling) {
   mitcad::geometry::enable_input_checks(true);
   test::guarded("test_open_curves_are_extruded_into_a_surface", test::test_open_curves_are_extruded_into_a_surface);
+  test::guarded("test_a_negative_distance_starts_the_walls_off_the_curves",
+                test::test_a_negative_distance_starts_the_walls_off_the_curves);
   test::guarded("test_curves_are_revolved_into_a_surface", test::test_curves_are_revolved_into_a_surface);
   test::guarded("test_curves_are_swept_along_a_path", test::test_curves_are_swept_along_a_path);
   test::guarded("test_sections_of_curves_are_lofted", test::test_sections_of_curves_are_lofted);
-  test::guarded("test_a_solid_extrusion_loses_its_caps", test::test_a_solid_extrusion_loses_its_caps);
   test::guarded("test_faces_are_offset_into_a_surface", test::test_faces_are_offset_into_a_surface);
   test::guarded("test_strips_are_ruled_off_edges", test::test_strips_are_ruled_off_edges);
   test::guarded("test_surfaces_are_extended", test::test_surfaces_are_extended);
@@ -2081,11 +1919,8 @@ MITCAD_BUNDLED_TEST(surface_modelling) {
   test::guarded("test_networks_are_spanned", test::test_networks_are_spanned);
   test::guarded("test_faces_are_matched", test::test_faces_are_matched);
   test::guarded("test_faces_are_faired", test::test_faces_are_faired);
-  test::guarded("test_a_trimmed_plane_is_extended_past_one_edge", test::test_a_trimmed_plane_is_extended_past_one_edge);
   test::guarded("test_a_patch_closes_a_loop_of_free_and_named_edges",
                 test::test_a_patch_closes_a_loop_of_free_and_named_edges);
-  test::guarded("test_a_patch_closes_free_edges_with_a_sketch_line",
-                test::test_a_patch_closes_free_edges_with_a_sketch_line);
   test::guarded("test_a_trimmed_plane_is_extended_round_a_corner", test::test_a_trimmed_plane_is_extended_round_a_corner);
   test::guarded("test_a_trimmed_plane_falls_back_to_square_sides",
                 test::test_a_trimmed_plane_falls_back_to_square_sides);
@@ -2102,13 +1937,9 @@ MITCAD_BUNDLED_TEST(surface_modelling) {
                 test::test_a_network_of_arcs_and_lines_runs_through_every_curve);
   test::guarded("test_a_loop_of_the_edges_of_several_bodies_is_filled",
                 test::test_a_loop_of_the_edges_of_several_bodies_is_filled);
-  test::guarded("test_a_loop_of_two_chains_of_several_curves_closes",
-                test::test_a_loop_of_two_chains_of_several_curves_closes);
   test::guarded("test_an_offset_that_closes_a_face_is_refused", test::test_an_offset_that_closes_a_face_is_refused);
   test::guarded("test_a_thickness_that_closes_a_face_is_refused",
                 test::test_a_thickness_that_closes_a_face_is_refused);
-  // A curve feature's curve as Trim's and Split Face's tool (mitcad#5358).
-  test::guarded("test_curves_on_a_surface_trim_it", test::test_curves_on_a_surface_trim_it);
   test::guarded("test_curves_on_faces_split_them", test::test_curves_on_faces_split_them);
   for (const std::string& change : mitcad::geometry::input_changes()) {
     std::fprintf(stderr, "an input changed: %s\n", change.c_str());

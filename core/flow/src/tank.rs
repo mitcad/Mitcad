@@ -196,7 +196,8 @@ pub struct Level {
     pub kinds: Vec<u32>,
     /// In the order of their cells.
     pub walls: Vec<WallCell>,
-    /// From and to the box around it.
+    /// From and to the box around it: the ghosts of an outer cell follow each
+    /// other.
     pub explode: Vec<Explode>,
     pub coalesce: Vec<Coalesce>,
     /// The torques' centre in its cells from its lowest place's middle.
@@ -237,6 +238,14 @@ impl Tank {
     /// Lays the boxes out. Refused in words when a finer box does not lie
     /// two cells inside the one around it (or on a wall of the tunnel).
     pub fn new(layout: &Layout<'_>) -> Result<Self, FlowError> {
+        Self::new_until(layout, &|| false)
+    }
+
+    /// [`Tank::new`] that ends with [`FlowError::Cancelled`] soon after
+    /// `stop` says so (mitcad#6426): it looks after each box's bodies and at
+    /// each plane of its cells, and while it joins the boxes. `layout.bodies`
+    /// looks at it too where it takes long ([`crate::cuts::cuts_until`]).
+    pub fn new_until(layout: &Layout<'_>, stop: &dyn Fn() -> bool) -> Result<Self, FlowError> {
         let count = layout.boxes.len() + 1;
         // Each box's first cell and cells, in its own cells from the
         // tunnel's corner.
@@ -268,13 +277,17 @@ impl Tank {
                 lows[index],
                 cells[index],
                 covered,
+                stop,
             )?);
+        }
+        if stop() {
+            return Err(FlowError::Cancelled);
         }
         for inner in 1..count {
             let (outer, rest) = levels.split_at_mut(inner);
-            join(&outer[inner - 1], &mut rest[0]);
+            join(&outer[inner - 1], &mut rest[0], stop)?;
         }
-        let bounds = bounds(layout, &levels[0]);
+        let bounds = bounds(layout, &levels[0], stop)?;
         Ok(Self {
             origin: layout.origin,
             levels,
@@ -287,10 +300,22 @@ impl Tank {
     /// place `s` of direction `i` holds what left `s` (`i >= 13`) or
     /// `s - c_i`.
     pub fn first(&self, level: usize) -> Vec<f32> {
+        match self.first_until(level, &|| false) {
+            Some(first) => first,
+            None => unreachable!("only a stop ends it early"),
+        }
+    }
+
+    /// [`Tank::first`] that asks `stopped` before each direction
+    /// (mitcad#6426: a large box takes gigabytes); none once it says so.
+    pub fn first_until(&self, level: usize, stopped: &dyn Fn() -> bool) -> Option<Vec<f32>> {
         let level = &self.levels[level];
         let count = level.places.count();
         let mut first = vec![0.0f32; Q * count];
         for (i, places) in first.chunks_mut(count).enumerate() {
+            if stopped() {
+                return None;
+            }
             let by = match &self.start {
                 Start::Uniform(u) => {
                     places.fill(equilibrium(i, 0.0, *u) as f32);
@@ -340,7 +365,7 @@ impl Tank {
                 *value = equilibrium(i, drho, u) as f32;
             }
         }
-        first
+        Some(first)
     }
 
     /// The number of cells stored.
@@ -374,6 +399,7 @@ fn level(
     low: [usize; 3],
     own: [usize; 3],
     covered: Option<([usize; 3], [usize; 3])>,
+    stop: &dyn Fn() -> bool,
 ) -> Result<Level, FlowError> {
     let margin = if index == 0 {
         OUTER_MARGIN
@@ -401,11 +427,17 @@ fn level(
         size,
         cells: places.cells,
     });
+    if stop() {
+        return Err(FlowError::Cancelled);
+    }
     let finest = 1u64 << (count - 1 - index);
     let mut kinds = vec![SKIP; places.count()];
     let mut walls = Vec::new();
     let [nx, ny, nz] = places.cells;
     for z in 1..nz - 1 {
+        if stop() {
+            return Err(FlowError::Cancelled);
+        }
         for y in 1..ny - 1 {
             for x in 1..nx - 1 {
                 let here = [x, y, z];
@@ -490,8 +522,9 @@ fn level(
     })
 }
 
-/// Joins a box to the one around it.
-fn join(outer: &Level, inner: &mut Level) {
+/// Joins a box to the one around it; [`FlowError::Cancelled`] once `stop` says
+/// so, asked at each plane of cells.
+fn join(outer: &Level, inner: &mut Level, stop: &dyn Fn() -> bool) -> Result<(), FlowError> {
     // A cell of the inner box's places, in the outer's.
     let outer_place = |here: [usize; 3]| -> ([usize; 3], u8) {
         let mut half = 0;
@@ -516,6 +549,9 @@ fn join(outer: &Level, inner: &mut Level) {
         (0..3).any(|d| here[d] < inner.margin || here[d] >= inner.places.cells[d] - inner.margin)
     };
     for z in 1..nz - 1 {
+        if stop() {
+            return Err(FlowError::Cancelled);
+        }
         for y in 1..ny - 1 {
             for x in 1..nx - 1 {
                 let here = [x, y, z];
@@ -537,6 +573,9 @@ fn join(outer: &Level, inner: &mut Level) {
             }
         }
     }
+    // The up to eight ghosts of an outer cell one after the other, so that a
+    // backend reads what left it once (mitcad#7178); they are independent.
+    explode.sort_by_key(|entry| entry.outer);
     // The outer cells the inner box covers, and those beside it.
     let from = [0, 1, 2].map(|d| inner.low[d] / 2 + outer.margin - outer.low[d]);
     let to = [0, 1, 2].map(|d| from[d] + (inner.places.cells[d] - 2 * inner.margin) / 2);
@@ -544,6 +583,9 @@ fn join(outer: &Level, inner: &mut Level) {
         |place: [i64; 3]| (0..3).all(|d| place[d] >= from[d] as i64 && place[d] < to[d] as i64);
     let mut coalesce = Vec::new();
     for z in from[2] - 1..=to[2] {
+        if stop() {
+            return Err(FlowError::Cancelled);
+        }
         for y in from[1] - 1..=to[1] {
             for x in from[0] - 1..=to[0] {
                 let here = [x, y, z];
@@ -578,14 +620,24 @@ fn join(outer: &Level, inner: &mut Level) {
     }
     inner.explode = explode;
     inner.coalesce = coalesce;
+    Ok(())
 }
 
-/// What arrives from outside the outermost box.
-fn bounds(layout: &Layout<'_>, outer: &Level) -> Vec<Bound> {
+/// What arrives from outside the outermost box; [`FlowError::Cancelled`] once
+/// `stop` says so, asked at each plane of cells.
+fn bounds(
+    layout: &Layout<'_>,
+    outer: &Level,
+    stop: &dyn Fn() -> bool,
+) -> Result<Vec<Bound>, FlowError> {
     let mut bounds = Vec::new();
     let places = &outer.places;
     let own = layout.cells;
+    let plane = places.cells[0] * places.cells[1];
     for (cell, kind) in outer.kinds.iter().enumerate() {
+        if cell.is_multiple_of(plane) && stop() {
+            return Err(FlowError::Cancelled);
+        }
         if *kind == SKIP {
             continue;
         }
@@ -646,5 +698,39 @@ fn bounds(layout: &Layout<'_>, outer: &Level) -> Vec<Bound> {
             });
         }
     }
-    bounds
+    Ok(bounds)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A stop ends the joining of two boxes and the outer sides' list at their
+    /// first look (mitcad#7126).
+    #[test]
+    fn joining_the_boxes_stops() {
+        let layout = Layout {
+            origin: [0.0; 3],
+            size: 1.0,
+            cells: [12; 3],
+            boxes: vec![([3; 3], [9; 3])],
+            sides: [
+                [Side::Far([0.0; 3]), Side::Outlet],
+                [Side::Far([0.0; 3]), Side::Far([0.0; 3])],
+                [Side::Far([0.0; 3]), Side::Far([0.0; 3])],
+            ],
+            viscosity: 0.1,
+            bodies: &crate::cooling::nothing,
+            start: Start::Uniform([0.0; 3]),
+            centre: [0.0; 3],
+        };
+        let mut tank = Tank::new(&layout).expect("a tank");
+        assert!(!tank.levels[1].explode.is_empty() && !tank.levels[1].coalesce.is_empty());
+        assert!(!tank.bounds.is_empty());
+        let (outer, inner) = tank.levels.split_at_mut(1);
+        let joined = join(&outer[0], &mut inner[0], &|| true);
+        assert_eq!(joined, Err(FlowError::Cancelled));
+        let listed = bounds(&layout, &outer[0], &|| true).map(|_| ());
+        assert_eq!(listed, Err(FlowError::Cancelled));
+    }
 }

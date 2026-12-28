@@ -8,14 +8,14 @@
 # tools/ui-windows-view-anaglyph-test.ps1) on a block that mitcad-cli makes
 # (tools/ui-scripts/view-anaglyph.json): View › Anaglyph 3D makes the
 # camera a stereo one drawn red/cyan and is saved; a click in the view
-# still selects a face; Preferences › Display's stereo depth and
+# still selects a face; Preferences › 3D View's stereo depth and
 # convergence reach the view at once, are saved with OK and put back on
 # Cancel; off, the camera is in its projection from before; Orthographic
 # ends it; the orientation cube following the view is drawn as the
-# projection Anaglyph 3D goes back to (mitcad#2641). Preferences › Display's focal lengths (mitcad#1717): 35 mm for
-# the perspective camera and 50 mm for Anaglyph 3D give 37.8 and 27.0
-# degrees, Anaglyph 3D on and off switches between them, and the model's
-# height at the target stays.
+# projection Anaglyph 3D goes back to (mitcad#2641). Preferences › 3D
+# View's focal lengths (mitcad#1717): 35 mm for the perspective camera and
+# 50 mm for Anaglyph 3D give 37.8 and 27.0 degrees, Anaglyph 3D on and off
+# switches between them, and the model's height at the target stays.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-view-anaglyph-test.sh

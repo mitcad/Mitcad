@@ -49,11 +49,11 @@ place() {
 # camera: the newest logged camera (direction, up and projection).
 camera() { grep -o 'Camera direction [^(]*([a-z]*)' "$UI_LOG" | tail -1; }
 
-# settle: the app idle, its places logged, the camera at rest.
+# settle: the app idle, the camera at rest (the sync is answered only when
+# the timers that log it have run), then the places that rest logs.
 settle() {
   ui_wait_idle
   ui_sync
-  sleep 0.8
   ui_sync
 }
 
@@ -156,6 +156,8 @@ knob_over_cube() {
 ui_start_display
 
 knob_over_cube "Floating" --chrome=floating
-knob_over_cube "Docked" --chrome=docked
+if ui_layout_part docked; then
+  knob_over_cube "Docked" --chrome=docked
+fi
 
 ui_finish "UI knob over the orientation cube test"

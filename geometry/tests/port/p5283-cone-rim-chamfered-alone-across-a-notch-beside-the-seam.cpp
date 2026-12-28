@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Port patch 5283: a rim chamfered alone across a round notch, beside the
-// side face's seam or across its closing point (mitcad#5283, follow-up of
-// mitcad#3470).
+// Port patch 5283: a rim chamfered alone across a round notch beside the side
+// face's seam (mitcad#5283, follow-up of mitcad#3470).
 //
 // A cone frustum of 25 to 10 over 50 and a round notch (a cylinder of radius
 // 1.2, 10 deep) centred on its top's rim, the rim alone chamfered across the
@@ -15,13 +14,12 @@
 // ends instead, walking the whole analytic piece again: a B-spline bevel
 // round the rim, valid but short of the exact volume (0.21 at 2 across).
 //
-// A spline plate (1 thick, its outline one closed B-spline) with a round
-// notch of 0.48 at the outline's closing point, its rim alone chamfered 0.4
-// across the top and 0.2 down: the rim is one walked piece, and its free
-// ends' corners left the notch filled and the solid open.
+// With the notch away from the seam geometry.port.3470 chamfers the rim alone,
+// and a spline plate's rim alone across a notch at its outline's closing point
+// is in geometry.port.4923.
 //
 // Each result is one valid solid with the exact volume: the notched body's
-// common with the whole rim's chamfer (near the notch, for the plate).
+// common with the whole rim's chamfer.
 
 #include <cmath>
 #include <cstdio>
@@ -32,20 +30,12 @@
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
-#include <BRepBuilderAPI_MakeEdge.hxx>
-#include <BRepBuilderAPI_MakeFace.hxx>
-#include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepFilletAPI_MakeChamfer.hxx>
-#include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCone.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
-#include <BRepPrimAPI_MakePrism.hxx>
-#include <Geom_BSplineCurve.hxx>
-#include <NCollection_Array1.hxx>
 #include <TopExp_Explorer.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Pnt.hxx>
-#include <gp_Vec.hxx>
 
 #include "port_test.hpp"
 
@@ -143,74 +133,6 @@ void check_rim_alone(double a, const char* where, std::initializer_list<double> 
 // and at 1.1 the solid was invalid.
 void test_rim_alone_beside_the_seam() { check_rim_alone(0.12001, "beside the seam", {1.1, 1.2, 1.3, 2.0, 3.0}); }
 
-// The notch 0.05 rad from the seam.
-void test_rim_alone_near_the_seam() { check_rim_alone(0.17, "near the seam", {1.2, 1.3, 2.0, 3.0}); }
-
-// The notch 0.3 rad away from the seam.
-void test_rim_alone_away_from_the_seam() { check_rim_alone(0.42, "away from the seam", {1.2, 1.3, 2.0, 3.0}); }
-
-// The spline plate: its outline a closed cubic B-spline (clamped, closing at
-// (500, 0)), 1 thick.
-TopoDS_Shape plate() {
-  const double xy[11][2] = {{500.0, 0.0},
-                            {497.57717286550189, 24.408742026855318},
-                            {271.28641300038203, 141.15679919328019},
-                            {0.0, 52.830877387892812},
-                            {-271.28641300038191, 141.15679919328022},
-                            {-576.99031436478583, -16.562130973217403},
-                            {-236.44921176585279, -84.621695498091256},
-                            {0.0, -126.35390207682782},
-                            {236.44921176585305, -84.621695498091242},
-                            {503.1096088675597, -31.327716109804115},
-                            {500.0, 0.0}};
-  const double k[9] = {0.0, 0.06880783975396905, 0.2516492871986325, 0.43449073464329596, 0.503298574397265,
-                       0.59161088756643943, 0.75164928719863255, 0.91168768683082557, 1.0};
-  NCollection_Array1<gp_Pnt> poles(1, 11);
-  for (int i = 0; i < 11; i++) {
-    poles.SetValue(i + 1, gp_Pnt(xy[i][0], xy[i][1], 0.0));
-  }
-  NCollection_Array1<double> knots(1, 9);
-  NCollection_Array1<int>    mults(1, 9);
-  for (int i = 0; i < 9; i++) {
-    knots.SetValue(i + 1, k[i]);
-    mults.SetValue(i + 1, (i == 0 || i == 8) ? 4 : 1);
-  }
-  const occ::handle<Geom_BSplineCurve> outline = new Geom_BSplineCurve(poles, knots, mults, 3);
-  const TopoDS_Wire wire = BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(outline).Edge()).Wire();
-  const TopoDS_Face face = BRepBuilderAPI_MakeFace(wire, true).Face();
-  return BRepPrimAPI_MakePrism(face, gp_Vec(0.0, 0.0, 1.0)).Shape();
-}
-
-// The notch of 0.48 (half its depth) across the outline's closing point.
-void test_plate_rim_alone_across_the_closing_point() {
-  const TopoDS_Shape whole = plate();
-  CHECK(port::valid(whole));
-  const TopoDS_Shape body = notched(whole, 499.9744497348959, 0.238623641359963, 1.0, 0.24, 0.5);
-  CHECK(port::valid(body));
-  const std::vector<TopoDS_Edge> rim = rim_of(body, 1.0, 0.24);
-  CHECK(rim.size() == 1);
-  const TopoDS_Shape result = chamfered(body, rim, 1.0, 0.4, 0.2);
-  const bool ok = !result.IsNull() && port::valid(result) && port::count_of(result, TopAbs_SOLID) == 1;
-  std::printf("plate rim alone across the closing point: %s\n", ok ? "one valid solid" : "not one valid solid");
-  CHECK(ok);
-  if (!ok) {
-    return;
-  }
-  const TopoDS_Shape whole_rim = chamfered(whole, rim_of(whole, 1.0, 0.24), 1.0, 0.4, 0.2);
-  CHECK(!whole_rim.IsNull());
-  const TopoDS_Shape exact = BRepAlgoAPI_Common(body, whole_rim).Shape();
-  // Near the notch: a box of 2 by 3 round it.
-  const TopoDS_Shape box  = BRepPrimAPI_MakeBox(gp_Pnt(498.5, -1.5, -0.1), 2.0, 3.0, 1.2).Shape();
-  const double       got  = port::volume_of(BRepAlgoAPI_Common(result, box).Shape());
-  const double       want = port::volume_of(BRepAlgoAPI_Common(exact, box).Shape());
-  std::printf("  near the notch %.10g, exact %.10g\n", got, want);
-  CHECK(want > 4.0);
-  CHECK(std::abs(got - want) <= 1e-5 * want);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("5283", test_rim_alone_beside_the_seam);
-MITCAD_PORT_TEST("5283", test_rim_alone_near_the_seam);
-MITCAD_PORT_TEST("5283", test_rim_alone_away_from_the_seam);
-MITCAD_PORT_TEST("5283", test_plate_rim_alone_across_the_closing_point);

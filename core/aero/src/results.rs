@@ -16,12 +16,14 @@ use crate::lattice::Motion;
 use crate::surface::{ControlSurface, Role, Strip, Surface};
 
 /// The limits of the method, said with every result.
-pub const LIMITS: [&str; 6] = [
+pub const LIMITS: [&str; 8] = [
     "An estimate for fixed-wing models in air up to the first stall, below 0.3 times the speed of sound, with rigid wings.",
     "Whole aircraft were not compared with measurements; the balance of wing and tail follows the textbook formula.",
     "Against measured airfoils at model sizes the wing sections' drag was about 10 % off and their highest lift about 0.1 too high. So the real stall speed can be higher than told here, by about 5 % with sections of 4 to 6 % camber and 10 to 15 % with little or none: fly faster than that. Against large measured wings the highest lift came out 7 to 23 % too high, the most with sections over 18 % thick.",
     "The lift of thin symmetric sections at small angles, as in a tail, is less sure at model sizes, and the neutral point with it. The results tell when the trained section model and the estimate put it more than 3 % of the mean chord apart; the advice on the center of gravity then takes the forward one.",
     "Below a Reynolds number of 60,000 the drag and the stall are uncertain.",
+    "The control surfaces count as sealed at the hinge. An open gap of 1 % of the chord leaves about 76 % of their effect, so they then need about 30 % more deflection than told. Tape over the gap closes it.",
+    "The fuselage counts as smooth, and as laminar below a Reynolds number of 500,000 unless Rough Surface is on: wing joints, hatches and a rough skin can make its friction up to 2.5 times as large.",
     "Left out: the propeller's stream, the ground, landing gear and wires (give them as extra drag area), the flow where wing and fuselage meet, flutter.",
 ];
 /// What is said when a section's data do not reach a strip's Reynolds

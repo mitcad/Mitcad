@@ -54,7 +54,6 @@ mark
 click-logged '^Browser Root/Named Views/Detail at '
 wait-log '^View Detail$' 10
 wait-log ${TURNED} 10
-sleep 1000
 mark
 # A middle drag alone pans in the default navigation; Shift orbits.
 drag 50 50 40 60 middle shift
@@ -67,23 +66,18 @@ wait-log ${TURNED} 10
 # Past the double-click interval: a slow second click would rename now.
 sleep 1500
 expect-no-log 'Renaming '
-sleep 1000
 mark
 click-logged '^Browser Root/Named Views/Home at '
 wait-log '^View home$' 10
-sleep 1000
 mark
 click-logged '^Browser Root/Named Views/Top at '
 wait-log '^View top$' 10
-sleep 1000
 mark
 click-logged '^Browser Root/Named Views/Front at '
 wait-log '^View front$' 10
-sleep 1000
 mark
 click-logged '^Browser Root/Named Views/Right at '
 wait-log '^View right$' 10
-sleep 1000
 # Ctrl and Shift clicks, the arrow keys and the folder's row show no view.
 mark
 click-logged '^Browser Root/Named Views/Front at ' left ctrl

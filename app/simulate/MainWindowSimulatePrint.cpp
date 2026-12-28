@@ -11,6 +11,8 @@
 #include "../framework/Command.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Json.hpp"
+#include "../print/PatternIcons.hpp"
+#include "../mcp/LogNames.hpp"
 
 #include <cmath>
 #include <exception>
@@ -182,6 +184,10 @@ CommandDef MainWindow::simulationPrintSettingsCommand() {
                    {QStringLiteral("concentric"), QStringLiteral("Concentric")},
                    {kCustom, QStringLiteral("Custom")}},
                   kFromBody)
+          // The print settings' icons of the same patterns (mitcad#7112).
+          .withChoiceIcon([](const QString& pattern) {
+            return ChoiceIcon{pattern == kCustom ? QString() : printPatternIcon(pattern), QString()};
+          })
           .withTooltip(tr("The infill's pattern: its stiffness and strength are estimates, for its weakest direction")),
       choiceInput(QStringLiteral("build_direction"), tr("Build Direction"),
                   {{kFromBody, QStringLiteral("From Print Orientation")},
@@ -203,10 +209,11 @@ CommandDef MainWindow::simulationPrintSettingsCommand() {
                 false);
           })
           .withAutoSource([](const CommandState&, const CommandContext&) {
-            return tr("0.6 times the material's tensile strength across the layers");
+            return tr("an estimate: 0.6 times the material's tensile strength across the layers");
           })
           .withRowNote(ownNote(QStringLiteral("shear_strength_z")))
-          .withTooltip(tr("The shear strength along the layers; empty: 0.6 times the tensile strength across them")),
+          .withTooltip(tr("The shear strength along the layers; empty: an estimate, "
+                          "0.6 times the tensile strength across them")),
   };
   def.enabled = [this] { return isPrintStrength(m_snapshot.simulationStudy(simulationStudy())); };
   def.init = [this](CommandState& state, const CommandContext&) {
@@ -218,7 +225,7 @@ CommandDef MainWindow::simulationPrintSettingsCommand() {
       print = queryObject({{QStringLiteral("query"), QStringLiteral("simulation_print")},
                            {QStringLiteral("study"), name}});
     } catch (const std::exception& e) {
-      qWarning().noquote() << QStringLiteral("Simulation print values not read: %1").arg(errorText(e));
+      qWarning().noquote() << QStringLiteral("Simulation print values not read: %1").arg(logname::text(errorText(e)));
     }
     state.setObject(QStringLiteral("print"), print);
     const QJsonObject values = print.value(QStringLiteral("values")).toObject();
@@ -293,7 +300,7 @@ CommandDef MainWindow::simulationPrintSettingsCommand() {
                               {QStringLiteral("name"), name},
                               {QStringLiteral("print"), print}};
     if (!runModelCommand(command)) {
-      qInfo().noquote() << QStringLiteral("Simulation print settings refused: %1").arg(m_lastError);
+      qInfo().noquote() << QStringLiteral("Simulation print settings refused: %1").arg(logname::text(m_lastError));
       return false;
     }
     qInfo().noquote() << QStringLiteral("Simulation print settings of %1: %2").arg(name, QString::fromUtf8(compactJson(print)));
@@ -379,7 +386,7 @@ void MainWindow::registerSimulatePrintCommands() {
                                 {QStringLiteral("name"), name},
                                 {QStringLiteral("print"), kept}});
     if (!runNamedModelCommands(commands, tr("Use in Print Settings"))) {
-      qInfo().noquote() << QStringLiteral("Simulation print settings use refused: %1").arg(m_lastError);
+      qInfo().noquote() << QStringLiteral("Simulation print settings use refused: %1").arg(logname::text(m_lastError));
       return;
     }
     qInfo().noquote()

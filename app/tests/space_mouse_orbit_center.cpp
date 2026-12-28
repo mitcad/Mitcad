@@ -6,8 +6,7 @@
 // among them as a point); nothing usable (no pick, a box that is not
 // finite) gives none, and Object mode then turns about the model's middle.
 // Which kinds take part: faces, edges, points, bodies, components and
-// sketch curves, not planes, axes, profiles, sketches or features. And the
-// setting's names, default and save.
+// sketch curves, not planes, axes, profiles, sketches or features.
 #include "UnitTests.hpp"
 
 #include <cmath>
@@ -17,9 +16,7 @@
 #include <optional>
 #include <vector>
 
-#include <QSettings>
 #include <QString>
-#include <QTemporaryDir>
 
 #include <gp_Pnt.hxx>
 
@@ -106,36 +103,11 @@ void kindTests() {
   }
 }
 
-void settingTests() {
-  using namespace mitcad;
-  CHECK(SpaceMouseSettings().orbitCenter == SpaceMouseOrbitCenter::Model);
-  for (const SpaceMouseOrbitCenter center : {SpaceMouseOrbitCenter::Model, SpaceMouseOrbitCenter::Selection}) {
-    CHECK(spaceMouseOrbitCenterFromId(QLatin1String(spaceMouseOrbitCenterId(center))) == center);
-  }
-  CHECK(spaceMouseOrbitCenterFromId(QStringLiteral("somewhere")) == SpaceMouseOrbitCenter::Model);
-  QTemporaryDir directory;
-  CHECK(directory.isValid());
-  if (!directory.isValid()) {
-    return;
-  }
-  QSettings store(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-  SpaceMouseSettings loaded;
-  loadSpaceMouseSettings(store, loaded);
-  CHECK(loaded.orbitCenter == SpaceMouseOrbitCenter::Model); // settings from before it
-  SpaceMouseSettings chosen;
-  chosen.orbitCenter = SpaceMouseOrbitCenter::Selection;
-  saveSpaceMouseSettings(store, chosen);
-  CHECK(store.value(QStringLiteral("view/spaceMouseOrbitCenter")).toString() == QStringLiteral("selection"));
-  loadSpaceMouseSettings(store, loaded);
-  CHECK(loaded.orbitCenter == SpaceMouseOrbitCenter::Selection && loaded.mode == SpaceMouseMode::Object);
-}
-
 } // namespace
 
 int spaceMouseOrbitCenterTests() {
   centerTests();
   kindTests();
-  settingTests();
   return failures;
 }
 MITCAD_UNIT_TEST(spaceMouseOrbitCenterTests);

@@ -1,0 +1,18 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The library design of tools/ui-library-part-numbers-test.sh (mitcad#7323): a ball valve of a Body (C1, a 40 x 20 x 20 mm box, grounded) and a Handle (C2, a 60 x 10 x 5 mm box on it) with the revolute joint Turn from 0 to 90 degrees, so that inserting it makes components of its own each time."},
+  {"cmd": "create_component", "name": "Body"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 40, "width": 20, "height": 20, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "ground_occurrence", "occurrence": "Body:1"},
+  {"cmd": "create_component", "name": "Handle", "transform": {"translation": [0, 0, 20]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 60, "width": 10, "height": 5, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "add_joint", "kind": "revolute", "name": "Turn",
+    "a": {"occurrence": "Handle:1", "geometry": {"point": [0, 0, 0]}},
+    "b": {"occurrence": "Body:1", "geometry": {"point": [0, 0, 20]}},
+    "limits": {"rz": {"min": "0 deg", "max": "90 deg"}}},
+  {"expect": {"bodies": 2}}
+]

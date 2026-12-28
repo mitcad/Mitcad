@@ -122,10 +122,10 @@ focus-dialog '^Export$'
 wait-log 'Export dialog opened: .*type 3mf'
 key ctrl+a
 type "${MITCAD_TEST_WORK}/zones-${MITCAD_TEST_LAYOUT}.3mf"
-sleep 300
+wait-idle
 qt-choice exportSlicer 'PrusaSlicer'
 focus-widget exportSlicer
-sleep 300
+wait-idle
 key Return
 focus-main
 wait-log 'Exported ${MITCAD_TEST_WORK:re}/zones-${MITCAD_TEST_LAYOUT}\.3mf: 3mf, ' 60

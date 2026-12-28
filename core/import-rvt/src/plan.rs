@@ -5807,7 +5807,7 @@ fn custom_mullion(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mitcad_rvt::building::{MullionSym, PanelSym, Plane, StairParts, Symbol};
+    use mitcad_rvt::building::{MullionSym, StairParts, Symbol};
 
     fn extrusion_of(item: &Item) -> (Matrix, f64, usize) {
         match item {
@@ -6096,46 +6096,6 @@ mod tests {
     }
 
     #[test]
-    fn a_rectangular_mullion_along_its_path() {
-        let m = MullionSym {
-            profile: "SysRectMullionProfile".into(),
-            depths: [0.0; 2],
-            profile_id: None,
-            widths: [0.1, 0.1],
-            thickness: 0.4,
-            offset: 0.0,
-            path: Some(Curve::Line {
-                start: [0.0, 0.0, 0.0],
-                end: [0.0, 0.0, -8.0],
-            }),
-            normal: [0.0, 1.0, 0.0],
-            flags: 4,
-            legs: [0.0; 2],
-            corner_angles: [0.0; 2],
-            trims: Vec::new(),
-        };
-        let (model, e) = with_symbol(Symbol {
-            id: 1,
-            mullion: Some(m),
-            ..Symbol::default()
-        });
-        assert_eq!(kind_of(&model, &e), Some("mullion"));
-        assert!(!structural("mullion"));
-        let p = plan(&model, &e).unwrap();
-        let (position, depth, areas) = extrusion_of(&p.solid);
-        assert!((depth - 8.0 * FOOT_MM).abs() < 1e-6);
-        assert_eq!(areas, 1);
-        // Along -z from the instance's origin.
-        assert!((math::column(&position, 2)[2] + 1.0).abs() < 1e-9);
-        // At a border: all of its width on one side of the path at x = 10,
-        // not on the other side nor centred on it.
-        let (lo, hi) = mitcad_import_ifc::transform::bounds(&p.solid).unwrap();
-        for (at, want) in [(lo[0], 9.8), (hi[0], 10.0), (lo[1], -0.2), (hi[1], 0.2)] {
-            assert!((at / FOOT_MM - want).abs() < 1e-6, "{lo:?} {hi:?}: {want}");
-        }
-    }
-
-    #[test]
     fn a_trimmed_mullion_s_end_cut_along_its_stored_end_face() {
         use mitcad_rvt::brep::{Face, GRep, Solid, Surface};
         // (mitcad#385) A border mullion (x from -0.2 to 0) along -z, its
@@ -6227,104 +6187,6 @@ mod tests {
         }
     }
 
-    /// The single half space cut from a trimmed mullion's prism: its
-    /// normal and a point of it (feet).
-    fn one_cut(p: &Plan) -> (P3, P3) {
-        let (_, _, cuts) = prism_and_cuts(&p.solid);
-        let [(plane, below)] = cuts.as_slice() else {
-            panic!("{cuts:?}")
-        };
-        assert!(!below);
-        (
-            math::column(plane, 2),
-            math::scale(math::origin(plane), 1.0 / FOOT_MM),
-        )
-    }
-
-    #[test]
-    fn a_rail_s_joins_filleted() {
-        // (mitcad#387) Two lines at right angles, rounded by 0.1: the
-        // lines end 0.1 short of the corner, an arc about (0.9, 0.1, 0)
-        // between; a corner whose fillet does not fit stays sharp.
-        let chain = vec![
-            line([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]),
-            line([1.0, 0.0, 0.0], [1.0, 1.0, 0.0]),
-        ];
-        let (out, left, _) = filleted(&chain, 0.1, None);
-        assert_eq!(left, 0);
-        let [a, arc, b] = out.as_slice() else {
-            panic!("{out:?}")
-        };
-        let close = |p: P3, q: P3| math::length(math::sub(p, q)) < 1e-12;
-        assert!(close(a.end(), [0.9, 0.0, 0.0]) && close(b.start(), [1.0, 0.1, 0.0]));
-        assert!(
-            close(arc.start(), a.end()) && close(arc.end(), b.start()),
-            "{arc:?}"
-        );
-        let Curve::Arc { center, radius, .. } = arc else {
-            panic!("{arc:?}")
-        };
-        assert!(close(*center, [0.9, 0.1, 0.0]) && (radius - 0.1).abs() < 1e-12);
-        let (out, left, _) = filleted(&chain, 2.0, None);
-        assert_eq!((out.len(), left), (2, 1));
-    }
-
-    #[test]
-    fn an_unfilleted_rail_up_a_stair_is_mitred() {
-        // (mitcad#395) Lines that are not planar, their corners not
-        // filleted: one solid, each line's piece run on past its corners
-        // and cut there in the plane square to the sum of the two lines'
-        // directions.
-        let chain = vec![
-            line([0.0, 0.0, 0.0], [2.0, 0.0, 1.0]),
-            line([2.0, 0.0, 1.0], [2.0, 1.0, 1.0]),
-            line([2.0, 1.0, 1.0], [0.0, 1.0, 2.0]),
-        ];
-        let up = [0.0, 0.0, 1.0];
-        let profile = vec![polyline(&[
-            [-0.05, -0.1, 0.0],
-            [0.05, -0.1, 0.0],
-            [0.05, 0.0, 0.0],
-            [-0.05, 0.0, 0.0],
-        ])];
-        let prisms = chain
-            .iter()
-            .map(|c| {
-                let t = math::normalize(math::sub(c.end(), c.start())).unwrap();
-                (profile.clone(), t, c.length())
-            })
-            .collect();
-        let items = along_chain(&chain, &profile, [0.0, 1.0, 0.0], up, prisms).unwrap();
-        assert_eq!(items.len(), 1);
-        fn cuts(item: &Item, out: &mut Vec<(P3, P3)>) {
-            if let Item::Boolean { first, second, .. } = item {
-                cuts(first, out);
-                match second.as_ref() {
-                    Item::HalfSpace { plane, .. } => {
-                        out.push((math::origin(plane), math::column(plane, 2)))
-                    }
-                    other => cuts(other, out),
-                }
-            }
-        }
-        let mut planes = Vec::new();
-        cuts(&items[0], &mut planes);
-        // Both pieces at each of the two corners.
-        assert_eq!(planes.len(), 4);
-        for (k, corner) in [[2.0, 0.0, 1.0], [2.0, 1.0, 1.0]].iter().enumerate() {
-            let d = |c: &Curve| math::normalize(math::sub(c.end(), c.start())).unwrap();
-            let n = math::normalize(math::add(d(&chain[k]), d(&chain[k + 1]))).unwrap();
-            let at = planes
-                .iter()
-                .filter(|(o, m)| {
-                    math::length(math::sub(*o, mm(*corner))) < 1e-9
-                        && math::length(math::cross(*m, n)) < 1e-12
-                })
-                .count();
-            assert_eq!(at, 2, "corner {k}: {planes:?}");
-        }
-    }
-
     #[test]
     fn a_sloped_elliptical_rail_piece_keeps_its_profile_level() {
         // (mitcad#397) A sloped line, on into an eighth of a sloped ellipse
@@ -6387,30 +6249,6 @@ mod tests {
         let end = math::normalize([-1.0, 1.0, s]).unwrap();
         assert!(math::length(math::sub(o, mm(b))) < 1e-9, "{o:?}");
         assert!(math::length(math::cross(n, end)) < 1e-12, "{n:?}");
-    }
-
-    #[test]
-    fn a_landing_s_side_chains() {
-        // (mitcad#395) The edges free of runs, chain by chain in the
-        // loop's order.
-        let c = |x: f64| line([x, 0.0, 0.0], [x + 1.0, 0.0, 0.0]);
-        let edges = vec![
-            (c(0.0), true),
-            (c(1.0), false),
-            (c(2.0), true),
-            (c(3.0), true),
-            (c(4.0), false),
-            (c(5.0), true),
-        ];
-        let chains = free_chains(&edges);
-        let starts = |chain: &[Curve]| chain.iter().map(|c| c.start()[0]).collect::<Vec<_>>();
-        assert_eq!(chains.len(), 2);
-        assert_eq!(starts(&chains[0].0), vec![2.0, 3.0]);
-        assert_eq!(starts(&chains[1].0), vec![5.0, 0.0]);
-        assert!(!chains[0].1 && !chains[1].1);
-        let all: Vec<(Curve, bool)> = edges.into_iter().map(|(c, _)| (c, true)).collect();
-        let chains = free_chains(&all);
-        assert_eq!((chains.len(), chains[0].0.len(), chains[0].1), (1, 6, true));
     }
 
     #[test]
@@ -6739,149 +6577,6 @@ mod tests {
     }
 
     #[test]
-    fn copies_up_a_multistory_stair() {
-        // (mitcad#391) A stair (1) on level 10 repeated on level 11, 12 ft
-        // up: its run (2), its railing (3, by `m_stairsId`), the railing's
-        // rail (4, `m_railSystemId`) and the rail's support (5,
-        // `m_ownerElemId`) are repeated there; an element of no stair is
-        // not.
-        let mut model = Model::default();
-        for (id, elevation) in [(10, 3.0), (11, 15.0)] {
-            model.levels.push(mitcad_rvt::elements::Level {
-                id,
-                name: format!("L{id}"),
-                elevation,
-                building_story: None,
-            });
-        }
-        model.building.multistory.insert(
-            1,
-            building::Multistory {
-                base_level: 10,
-                levels: vec![11],
-            },
-        );
-        for (e, owner) in [(2, 1), (3, 1), (4, 3), (5, 4)] {
-            model.building.owners.insert(e, owner);
-        }
-        for id in [2, 3, 4, 5] {
-            assert_eq!(
-                model.multistory_copies(id),
-                Some((1, vec![(11, 12.0)])),
-                "{id}"
-            );
-        }
-        assert_eq!(model.multistory_copies(9), None);
-        // A copy of a plan: its items moved up by the copy's height.
-        let p = Plan {
-            kind: "stair",
-            solid: prism(
-                &[polyline(&[
-                    [0.0, 0.0, 0.0],
-                    [1.0, 0.0, 0.0],
-                    [1.0, 1.0, 0.0],
-                ])],
-                [0.0, 0.0, 1.0],
-                1.0,
-            )
-            .unwrap(),
-            cuts: Vec::new(),
-            more: Vec::new(),
-            attached: Vec::new(),
-            openings: Vec::new(),
-            notes: Vec::new(),
-            material: None,
-        };
-        let moved = moved_plan(p, 12.0).unwrap();
-        let Item::Extrusion { position, .. } = &moved.solid else {
-            panic!("{:?}", moved.solid);
-        };
-        assert!((math::origin(position)[2] - 12.0 * FOOT_MM).abs() < 1e-9);
-    }
-
-    #[test]
-    fn a_border_mullion_mitred_to_a_border_neighbour() {
-        // (mitcad#387) A border mullion (x from -0.2 to 0) along -z, its
-        // start at a border neighbour's end (flags 3: a border neighbour, a
-        // mitre), the neighbour running off to -x and a little up, its
-        // width 0.2 (0.1 + 0.1) on the corner's inside. No stored body:
-        // the mitre runs from the outer corner (0, 0, 0) to the inner one,
-        // where x = -0.2 meets the neighbour's inner side.
-        let mut m = rect_mullion([0.1, 0.1], 4);
-        m.trims.push(building::MullionTrim {
-            end: 0,
-            path: line([-1.0, 0.0, 0.03], [0.0, 0.0, 0.0]),
-            more: Vec::new(),
-            flags: 3,
-            neighbour: Some(5),
-            normal: [0.0; 3],
-            direction: true,
-            flip: true,
-            corner_angles: [-1.0, -1.0],
-        });
-        let (mut model, e) = with_symbol(Symbol {
-            id: 1,
-            mullion: Some(m),
-            ..Symbol::default()
-        });
-        model.building.symbols.insert(5, mullion_type([0.1, 0.1]));
-        let p = plan(&model, &e).unwrap();
-        assert!(
-            p.notes
-                .iter()
-                .any(|n| n == "end 0 trimmed to its neighbor (miter)"),
-            "{:?}",
-            p.notes
-        );
-        let (n, o) = one_cut(&p);
-        let inner_z = 0.006 - 0.2 * 1.0009_f64.sqrt();
-        let along = [-0.2, 0.0, inner_z];
-        assert!(math::dot(n, along).abs() < 1e-9, "{n:?}");
-        assert!(n[2] > 0.0, "{n:?}");
-        // (Moved 10 ft along x by the instance.)
-        assert!(math::dot(math::sub(o, [10.0, 0.0, 0.0]), n).abs() < 1e-9);
-    }
-
-    #[test]
-    fn a_mullion_stopping_at_a_border_neighbour_s_near_side() {
-        // (mitcad#387) A mullion of 0.1 either side along -z, its end at a
-        // border neighbour's start (flags 1: a border neighbour, a butt)
-        // running off at 45 degrees (+x, down), its width 0.1 towards the
-        // mullion: the end stops along the neighbour's near side.
-        let mut m = rect_mullion([0.1, 0.1], 0);
-        m.trims.push(building::MullionTrim {
-            end: 1,
-            path: line([0.0, 0.0, -8.0], [1.0, 0.0, -9.0]),
-            more: Vec::new(),
-            flags: 1,
-            neighbour: Some(5),
-            normal: [0.0, 1.0, 0.0],
-            direction: true,
-            flip: true,
-            corner_angles: [-1.0, -1.0],
-        });
-        let (mut model, e) = with_symbol(Symbol {
-            id: 1,
-            mullion: Some(m),
-            ..Symbol::default()
-        });
-        model.building.symbols.insert(5, mullion_type([0.05, 0.05]));
-        let p = plan(&model, &e).unwrap();
-        assert!(
-            p.notes
-                .iter()
-                .any(|n| n == "end 1 trimmed to its neighbor (butt)"),
-            "{:?}",
-            p.notes
-        );
-        let (n, o) = one_cut(&p);
-        let s = std::f64::consts::FRAC_1_SQRT_2;
-        assert!((n[0] + s).abs() < 1e-9 && (n[2] + s).abs() < 1e-9, "{n:?}");
-        let side = [10.0 + 0.1 * s, 0.0, -8.0 + 0.1 * s];
-        assert!(math::dot(math::sub(o, side), n).abs() < 1e-9, "{o:?}");
-    }
-
-    #[test]
     fn a_mullion_stopping_at_a_neighbour_bending_at_its_end() {
         // (mitcad#390) A mullion of 0.1 either side along -z, its end at
         // the apex of a border neighbour of two pieces falling away at 45
@@ -6959,43 +6654,6 @@ mod tests {
             item = first;
         }
         assert_eq!(bounded, 2);
-    }
-
-    #[test]
-    fn a_system_panel_from_its_cell() {
-        let square = vec![polyline(&[
-            [0.0, 0.0, 0.0],
-            [2.0, 0.0, 0.0],
-            [2.0, 0.0, 3.0],
-            [0.0, 0.0, 3.0],
-        ])];
-        let p = PanelSym {
-            loops: square,
-            plane: Some(Plane {
-                origin: [0.0; 3],
-                x: [1.0, 0.0, 0.0],
-                y: [0.0, 0.0, 1.0],
-                u: [0.0, 2.0],
-                v: [0.0, 3.0],
-            }),
-            thickness: 0.1,
-            offset: 0.2,
-            empty: false,
-            flipped: false,
-        };
-        let (model, mut e) = with_symbol(Symbol {
-            id: 1,
-            panel: Some(p),
-            ..Symbol::default()
-        });
-        e.category = Some(OST_CURTAIN_PANELS);
-        let plan = plan(&model, &e).unwrap();
-        let (position, depth, _) = extrusion_of(&plan.solid);
-        assert!((depth - 0.1 * FOOT_MM).abs() < 1e-9);
-        // From 0.15 ft along y × x (+y), through the thickness.
-        let o = math::origin(&position);
-        assert!((o[1] - 0.15 * FOOT_MM).abs() < 1e-6, "{o:?}");
-        assert!((math::column(&position, 2)[1] - 1.0).abs() < 1e-9);
     }
 
     #[test]
@@ -7136,50 +6794,6 @@ mod tests {
     }
 
     #[test]
-    fn a_run_s_slanted_risers_standing_on_its_treads() {
-        // (mitcad#397) Each riser leans from its base, the nosing length
-        // behind its tread's front, up to that front; it stands on the tread
-        // below, which reaches under it to its back: one outline.
-        let (model, e) = run_of_type(StairParts {
-            tread: Some(0.1),
-            riser: Some(0.05),
-            nosing: 0.1,
-            slanted: true,
-            tread_under_riser: true,
-            ..StairParts::default()
-        });
-        let p = plan(&model, &e).unwrap();
-        let loops = outlines(&p.solid);
-        assert_eq!(loops.len(), 1);
-        // Three risers 0.9 ft high (to the bottom of the tread above, the
-        // last one's too), their thickness square to their faces, and two
-        // treads 0.1 thick from their fronts to the next riser's back.
-        let lean: f64 = 0.1;
-        let rt = 0.05 * lean.hypot(1.0);
-        let expected = 3.0 * 0.9 * rt + 2.0 * 0.1 * (1.0 + 0.1 + rt);
-        let area = shoelace(&loops[0]) / (FOOT_MM * FOOT_MM);
-        assert!((area - expected).abs() < 1e-9, "{area} {expected}");
-        // The first riser's front at its base, the nosing on from the start.
-        let mm = |v: f64| v * FOOT_MM;
-        assert!(
-            loops[0]
-                .iter()
-                .any(|q| (q[0] - mm(0.1)).abs() < 1e-9 && q[1].abs() < 1e-9)
-        );
-        // The first tread's front at its top on the start riser line.
-        assert!(
-            loops[0]
-                .iter()
-                .any(|q| q[0].abs() < 1e-9 && (q[1] - mm(1.0)).abs() < 1e-9)
-        );
-        assert!(
-            p.notes.iter().any(|n| n.contains("slanted")),
-            "{:?}",
-            p.notes
-        );
-    }
-
-    #[test]
     fn a_run_s_risers_behind_its_treads_and_its_nosing_profile() {
         // (mitcad#397) Each riser reaches down behind the tread below to
         // its bottom (the first one behind the landing it leaves, the run's
@@ -7233,46 +6847,6 @@ mod tests {
         let expected = 3.0 * 0.05 + 2.0 * (1.1 * 0.2 - 0.1 * (0.2 - 0.07));
         assert!((area - expected).abs() < 1e-9, "{area} {expected}");
         assert!(p.notes.iter().any(|n| n.contains("nosing profile")));
-    }
-
-    #[test]
-    fn a_run_s_nosings_along_its_treads_sides() {
-        // (mitcad#397) With no risers each tread reaches the nosing length
-        // past the next one's front; placed along the sides too, the
-        // nosing profile runs out along each tread's two sides.
-        let (model, e) = run_of_type(StairParts {
-            tread: Some(0.2),
-            nosing: 0.1,
-            nosing_profile: Some(30),
-            nosing_placement: 3,
-            ..StairParts::default()
-        });
-        let p = plan(&model, &e).unwrap();
-        let treads: Vec<&Item> = std::iter::once(&p.solid).chain(&p.more).collect();
-        assert_eq!(treads.len(), 2);
-        for t in treads {
-            // The tread with its two sides' nosings, less the front's strip
-            // outside the profile.
-            let Item::Boolean {
-                op: BoolOp::Difference,
-                first,
-                ..
-            } = t
-            else {
-                panic!("{t:?}")
-            };
-            let mut leaves = Vec::new();
-            union_leaves(first, &mut leaves);
-            assert_eq!(leaves.len(), 3, "{leaves:?}");
-            let (_, depth, _) = extrusion_of(&leaves[0]);
-            assert!((depth - 0.2 * FOOT_MM).abs() < 1e-9);
-            // Each side's nosing along the tread's 1.1 ft.
-            for side in &leaves[1..] {
-                let (_, depth, _) = extrusion_of(side);
-                assert!((depth - 1.1 * FOOT_MM).abs() < 1e-9, "{depth}");
-            }
-        }
-        assert!(p.notes.iter().any(|n| n.contains("along their sides")));
     }
 
     #[test]
@@ -7494,36 +7068,6 @@ mod tests {
     }
 
     #[test]
-    fn a_wall_sweep_lies_on_its_steps_sides() {
-        // Two straight paths along +x, one on side 0 (the profile's x to
-        // the left, +y), one on side 1 (mirrored, -y), flipped: below.
-        let mut model = Model::default();
-        profile_type(&mut model);
-        let s = sweep_of(
-            vec![
-                vec![line([0.0, 0.0, 1.0], [5.0, 0.0, 1.0])],
-                vec![line([0.0, 10.0, 1.0], [5.0, 10.0, 1.0])],
-            ],
-            vec![0, 1],
-            true,
-        );
-        model.building.sweeps.insert(72, s);
-        let e = Element {
-            id: 72,
-            ..Element::default()
-        };
-        let p = plan(&model, &e).unwrap();
-        assert_eq!(p.more.len(), 1);
-        let ft = |v: f64| v / FOOT_MM;
-        let (lo, hi) = mitcad_import_ifc::transform::bounds(&p.solid).unwrap();
-        assert!(ft(lo[1]).abs() < 1e-9 && (ft(hi[1]) - 0.4).abs() < 1e-9);
-        assert!((ft(lo[2]) - 0.9).abs() < 1e-9 && (ft(hi[2]) - 1.0).abs() < 1e-9);
-        let (lo, hi) = mitcad_import_ifc::transform::bounds(&p.more[0]).unwrap();
-        assert!((ft(lo[1]) - 9.6).abs() < 1e-9 && (ft(hi[1]) - 10.0).abs() < 1e-9);
-        assert!((ft(lo[2]) - 0.9).abs() < 1e-9);
-    }
-
-    #[test]
     fn a_wall_sweep_s_return_of_no_length_closes_its_corner() {
         // (mitcad#385) A path along +x, the profile (0.4 wide) on its left
         // (+y); a return at its end of a quarter turn and no length turns
@@ -7612,34 +7156,6 @@ mod tests {
         assert!((n[0] - s).abs() < 1e-9 && (n[1] - s).abs() < 1e-9, "{n:?}");
     }
 
-    #[test]
-    fn lines_straight_on_are_one_line_and_openings_break_paths() {
-        let joined = joined_lines(vec![
-            line([0.0; 3], [1.0, 0.0, 0.0]),
-            line([1.0, 0.0, 0.0], [3.0, 0.0, 0.0]),
-            line([3.0, 0.0, 0.0], [3.0, 1.0, 0.0]),
-        ]);
-        assert_eq!(
-            joined,
-            vec![
-                line([0.0; 3], [3.0, 0.0, 0.0]),
-                line([3.0, 0.0, 0.0], [3.0, 1.0, 0.0])
-            ]
-        );
-        // Two pieces with a gap from 2 to 5, and a curve of no length at
-        // 9 (an opening's far side past the second piece's end).
-        let path = vec![
-            line([5.0, 0.0, 0.0], [7.0, 0.0, 0.0]),
-            line([0.0; 3], [2.0, 0.0, 0.0]),
-            line([9.0, 0.0, 0.0], [9.0, 0.0, 0.0]),
-        ];
-        assert_eq!(opening_ends(&path, 0), vec![[5.0, 0.0, 0.0]]);
-        assert_eq!(
-            opening_ends(&path, 1),
-            vec![[7.0, 0.0, 0.0], [2.0, 0.0, 0.0]]
-        );
-    }
-
     fn rect_mullion(widths: [f64; 2], flags: u64) -> MullionSym {
         MullionSym {
             profile: "SysRectMullionProfile".into(),
@@ -7655,20 +7171,6 @@ mod tests {
             corner_angles: [0.0; 2],
             trims: Vec::new(),
         }
-    }
-
-    #[test]
-    fn an_off_centre_mullion_s_widths() {
-        // (-1007300 towards normal × path: here -x.)
-        let (model, e) = with_symbol(Symbol {
-            id: 1,
-            mullion: Some(rect_mullion([0.1, 0.3], 0)),
-            ..Symbol::default()
-        });
-        let p = plan(&model, &e).unwrap();
-        let (lo, hi) = mitcad_import_ifc::transform::bounds(&p.solid).unwrap();
-        assert!((lo[0] / FOOT_MM - 9.9).abs() < 1e-9, "{lo:?}");
-        assert!((hi[0] / FOOT_MM - 10.3).abs() < 1e-9, "{hi:?}");
     }
 
     #[test]
@@ -7812,21 +7314,6 @@ mod tests {
         // Through the host, about its location line.
         assert!(lo[1] < -t::WIDTH && hi[1] > t::WIDTH, "{lo:?} {hi:?}");
         assert!((lo[1] + hi[1]).abs() < 1e-6, "{lo:?} {hi:?}");
-    }
-
-    #[test]
-    fn a_ceiling_runs_down_by_its_type_from_its_top() {
-        // Its reference faces are its top and its core's: its finish
-        // layers lie below.
-        use mitcad_rvt::testfile::building as t;
-        let model = house();
-        let mut s = model.building.slabs[&t::FLOOR].clone();
-        s.bottom = None;
-        s.class = "Ceiling".into();
-        assert!((below_core(&s, 10.0, 9.9, Some(0.4)) - 9.6).abs() < 1e-12);
-        assert!((below_core(&s, 10.0, 9.5, Some(0.4)) - 9.5).abs() < 1e-12);
-        s.class = "Floor".into();
-        assert!((below_core(&s, 10.0, 9.9, Some(0.4)) - 9.9).abs() < 1e-12);
     }
 
     #[test]

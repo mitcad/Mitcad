@@ -61,8 +61,8 @@ const std::vector<PreferenceLink>& linkTable() {
        QT_TRANSLATE_NOOP("mitcad::ViewController", "Project the face's &edges into a sketch on a face"),
        "mitcad::ViewController",
        QT_TRANSLATE_NOOP("mitcad::PreferenceLinks",
-                         "The next sketch on a planar face starts with the face's outline; the box here changes "
-                         "the setting itself."),
+                         "The next sketch on a planar face starts with the face's outline; the box here "
+                         "sets it too."),
        PreferenceApplies::Start},
   };
   return links;
@@ -89,8 +89,8 @@ constexpr CardLink kCardLinks[] = {
                        "values.")},
     {kProjectFaceLink, kProjectSettingsLink,
      QT_TRANSLATE_NOOP("mitcad::PreferenceLinks",
-                       "Whether the next sketch on a planar face starts with the face's outline; the card's box "
-                       "changes the same setting.")},
+                       "Whether the next sketch on a planar face starts with the face's outline; the card's "
+                       "box sets it.")},
 };
 
 // The field rows (linkTable) and after them the card rows, each a copy of

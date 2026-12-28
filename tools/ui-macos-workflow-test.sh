@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # macOS workflow test: the counterpart of tools/ui-windows-workflow-test.ps1
-# (the basic workflows through the UI: sketch, extrude, fillet, autosave and
+# and ui-windows-workflow-versions-test.ps1 (the basic workflows through the UI: sketch, extrude, fillet, autosave and
 # recovery, save, open, STEP export and import, version history), with the
 # same assertions. The input comes from the application itself: the in-process
 # test driver (app/framework/TestDriver.hpp) runs a script of key presses,

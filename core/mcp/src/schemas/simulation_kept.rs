@@ -27,7 +27,11 @@ fn value(description: &str) -> Value {
 
 /// The schema of a command of this family, None for another.
 pub(super) fn spec(name: &str) -> Option<Value> {
-    let study = || text("The propeller, pump, airflow or aerodynamics study");
+    let study = || {
+        text(
+            "The propeller, pump, external flow (kind airflow) or aircraft (kind aerodynamics) study",
+        )
+    };
     let spec = match name {
         "set_simulation_parameters" => json!({
             "description": "Sets the design's parameters a flow study lists, in place of those it has. Refused: an unknown parameter, a text, a measured one, and one an expression drives (with what drives it). One undo step that recomputes nothing. Result: parameters.",
@@ -90,7 +94,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             ]
         }),
         "solve_simulation_range" => json!({
-            "description": "Solves a flow study over a range of one or two of the parameters it lists, on a copy of the design: the design, its undo history and the study's present result stay as they are. The steps are solved one at a time, the first parameter the slower one; ask simulation_range_estimate first for how many and how long. A step that cannot be made or solved is a row with its failure in words. Result: study, ended (done, cancelled), steps, and per finished step the numbers and curves in the shape of simulation_comparison; simulation_range gives them again with the best step.",
+            "description": "Solves a flow study over a range of one or two of the parameters it lists, on a copy of the design: the design, its undo history and the study's present result stay as they are. The steps are solved one at a time, the first parameter the slower one; ask simulation_range_estimate first for how many and how long. A step that cannot be made or solved is a row with its failure in words. Result: study, ended (\"done\" or \"cancelled\"), steps, and per finished step the numbers and curves in the shape of simulation_comparison; simulation_range gives them again with the best step.",
             "properties": {
                 "name": study(),
                 "parameters": {
@@ -111,7 +115,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                     }
                 },
                 "cache": text("A results folder: each step's results are taken from it when it has them and written to it (writes files)"),
-                "gpu": {"type": "boolean", "default": true, "description": "Whether an airflow may be solved on the GPU; false: the CPU only"}
+                "gpu": {"type": "boolean", "default": true, "description": "Whether an external flow may be solved on the GPU; false: the CPU only"}
             },
             "required": ["name", "parameters"],
             "examples": [{"cmd": "solve_simulation_range", "name": "Propeller1", "parameters": [{"parameter": "Pitch", "first": "120 mm", "last": "180 mm", "steps": 5}]}]

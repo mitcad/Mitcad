@@ -32,6 +32,67 @@ pub enum ContourSide {
     Center,
 }
 
+/// What the length of a Contour Flange's line is (mitcad#7307).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SheetContourLength {
+    /// The distance between the virtual sharps of the bends at its ends:
+    /// the finished straight is shorter by their setbacks.
+    #[default]
+    VirtualSharp,
+    /// The finished straight, between the tangent lines of the bends at its
+    /// ends, or a tangent line and a free end. Every line keeps its
+    /// direction and the chain its first point; the virtual sharps follow
+    /// from the straights and the bends.
+    Tangent,
+}
+
+impl SheetContourLength {
+    pub(crate) fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// One line of the section measured otherwise than the feature's `length`
+/// says (the panel's Lines list, mitcad#7307).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SheetContourLine {
+    #[serde(with = "mitcad_model_base::internal::ids::curve_serde")]
+    pub curve: EntityUid,
+    pub length: SheetContourLength,
+}
+
+/// What line `curve` of a section measures: its own reading in `lines`, else
+/// the feature's `length`.
+pub(crate) fn line_length(
+    length: SheetContourLength,
+    lines: &[SheetContourLine],
+    curve: EntityUid,
+) -> SheetContourLength {
+    lines
+        .iter()
+        .find(|line| line.curve == curve)
+        .map_or(length, |line| line.length)
+}
+
+/// Each line of `lines` is one of the section's `curves`, listed once.
+pub(crate) fn check_lines(lines: &[SheetContourLine], curves: &[EntityUid]) -> Result<(), String> {
+    for (i, line) in lines.iter().enumerate() {
+        if !curves.contains(&line.curve) {
+            return Err(
+                "A line with a Measured of its own is not in the contour flange's section.".into(),
+            );
+        }
+        if lines[..i].iter().any(|other| other.curve == line.curve) {
+            return Err(
+                "A line of the contour flange's section has a Measured of its own twice.".into(),
+            );
+        }
+    }
+    Ok(())
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, bound(deserialize = "P: Deserialize<'de>"))]
 pub struct SheetContourDef<P = ParamId> {
@@ -68,6 +129,12 @@ pub struct SheetContourDef<P = ParamId> {
     /// own (mitcad#3317).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub new_component: bool,
+    /// What the lines' lengths are (Measured, mitcad#7307).
+    #[serde(default, skip_serializing_if = "SheetContourLength::is_default")]
+    pub length: SheetContourLength,
+    /// Lines of the section measured otherwise than `length` says.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lines: Vec<SheetContourLine>,
 }
 
 fn is_right(side: &ContourSide) -> bool {
@@ -89,6 +156,8 @@ impl<P> SheetContourDef<P> {
             width2: option,
             symmetric: copy,
             new_component: copy,
+            length: copy,
+            lines: clone,
         }
     }
 }
@@ -113,6 +182,7 @@ impl FeatureInfo for SheetContourDef {
                 return Err(format!("curve {} is listed more than once", c.curve_name()));
             }
         }
+        check_lines(&self.lines, &self.curves)?;
         if self.symmetric && self.width2.is_some() {
             return Err(
                 "a symmetric contour flange has one width, split evenly about the sketch plane"

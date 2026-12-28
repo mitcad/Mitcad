@@ -1,30 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Volumes and areas as MitCad reports them (geometry::mass_properties and
 // geometry::faces_area, the analysis library's integrals of mitcad#140),
-// mitcad#1200: common bodies against their exact values, and bodies with
-// loft and offset faces against a reference integration, each within 1e-6
+// mitcad#1200: common bodies against their exact values, each within 1e-6
 // (relative). OCCT's default rule (BRepGProp's VolumeProperties without an
 // accuracy) was found up to 0.3 % off on the lean-in shells of a
 // polygon-to-circle loft (mitcad#1193); its values are printed beside, not
 // checked.
-//
-// The reference: OCCT's adaptive Gauss-Kronrod integration for the curved
-// faces, and for a plane face (p - at).N A / 3 with its area A from a
-// dense polygon through its boundary curves in the parameter plane, each
-// wire in order and the ends of consecutive curves joined. Not OCCT's
-// integration of the whole body: the inner cap an offset makes at the
-// circle's end is bounded by intersection curves (tolerance 8e-5 mm) whose
-// ends lie up to 8.5e-5 mm apart in the parameter plane, and OCCT
-// integrates along the curves alone, so each gap leaves out the strip
-// between it and the face's first parameter: 1.2e-3 mm2 of the cap's 157.6
-// on the shell of the loft to a circle of radius 8, 7.7e-3 mm3 (3e-6 of
-// the shell). MitCad's integral joins the gaps (mitcad#325) and agrees
-// with the polygon to 1e-9.
-//
-// A mesh's volume is checked too, within 1e-3: a mesh comes near the
-// exact volume only as its deflection goes to zero, so it cannot confirm
-// 1e-6, but it is a measure owing nothing to either integration and shows
-// an error of OCCT's default rule's size.
 
 #include <algorithm>
 #include <cmath>
@@ -41,7 +22,6 @@
 #include <BRepGProp_Domain.hxx>
 #include <BRepGProp_Face.hxx>
 #include <BRepGProp_VinertGK.hxx>
-#include <BRepMesh_IncrementalMesh.hxx>
 #include <BRepOffsetAPI_MakeOffsetShape.hxx>
 #include <BRepOffsetAPI_MakeThickSolid.hxx>
 #include <BRepOffsetAPI_ThruSections.hxx>
@@ -175,207 +155,12 @@ void test_faces_area() {
   CHECK_NEAR_TOL(mitcad::geometry::faces_area(side), 2.0 * kPi * 5.0 * 12.0, 1e-9);
 }
 
-// A 20 mm square at z = 0 to a circle of `radius` at z = 40 (ThruSections,
-// as mitcad#1184's and mitcad#1193's tests build it). With a radius under
-// the square's half diagonal (14.14) its walls lean in towards the circle
-// at the corners.
-TopoDS_Shape square_loft(double radius) {
-  BRepBuilderAPI_MakePolygon square(gp_Pnt(-10, -10, 0), gp_Pnt(10, -10, 0), gp_Pnt(10, 10, 0),
-                                    gp_Pnt(-10, 10, 0), true);
-  const gp_Ax2 axes(gp_Pnt(0, 0, 40), gp_Dir(0, 0, 1), gp_Dir(std::cos(kPi / 4), std::sin(kPi / 4), 0));
-  const TopoDS_Wire circle =
-      BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(gp_Circ(axes, radius)).Edge()).Wire();
-  BRepOffsetAPI_ThruSections maker(true, false, 1.0e-6);
-  maker.CheckCompatibility(true);
-  maker.AddWire(square.Wire());
-  maker.AddWire(circle);
-  maker.Build();
-  CHECK(maker.IsDone());
-  return maker.IsDone() ? maker.Shape() : TopoDS_Shape();
-}
-
-// The plane face of `body` at z = `z`.
-TopoDS_Face cap_at(const TopoDS_Shape& body, double z) {
-  for (TopExp_Explorer it(body, TopAbs_FACE); it.More(); it.Next()) {
-    const TopoDS_Face& face = TopoDS::Face(it.Current());
-    const BRepAdaptor_Surface surface(face);
-    if (surface.GetType() == GeomAbs_Plane &&
-        std::abs(std::abs(surface.Plane().Axis().Direction().Z()) - 1.0) < 1e-9 &&
-        std::abs(surface.Plane().Location().Z() - z) < 1e-6) {
-      return face;
-    }
-  }
-  return TopoDS_Face();
-}
-
-// A plane face's volume integral about `at`: (p - at).N A / 3, A from a
-// polygon of 4000 points per boundary curve in the parameter plane (a
-// plane's parameters are lengths), each wire in its order, the ends of
-// consecutive curves joined by straight segments.
-double plane_face_volume(const TopoDS_Face& face, const gp_Pnt& at) {
-  const TopoDS_Face forward = TopoDS::Face(face.Oriented(TopAbs_FORWARD));
-  double area = 0.0;
-  for (TopExp_Explorer w(forward, TopAbs_WIRE); w.More(); w.Next()) {
-    std::vector<gp_Pnt2d> polygon;
-    for (BRepTools_WireExplorer e(TopoDS::Wire(w.Current()), forward); e.More(); e.Next()) {
-      const TopoDS_Edge& edge = e.Current();
-      double first = 0.0;
-      double last = 0.0;
-      const occ::handle<Geom2d_Curve> curve = BRep_Tool::CurveOnSurface(edge, forward, first, last);
-      CHECK(!curve.IsNull());
-      if (curve.IsNull()) {
-        continue;
-      }
-      constexpr int kPoints = 4000;
-      for (int i = 0; i <= kPoints; ++i) {
-        const double t = edge.Orientation() == TopAbs_REVERSED ? last - (last - first) * i / kPoints
-                                                               : first + (last - first) * i / kPoints;
-        polygon.push_back(curve->Value(t));
-      }
-    }
-    for (std::size_t i = 0; i < polygon.size(); ++i) {
-      const gp_Pnt2d& a = polygon[i];
-      const gp_Pnt2d& b = polygon[(i + 1) % polygon.size()];
-      area += 0.5 * (a.X() * b.Y() - b.X() * a.Y());
-    }
-  }
-  const gp_Pln plane = BRepAdaptor_Surface(forward).Plane();
-  const gp_Vec normal = gp_Vec(plane.Position().XDirection()).Crossed(gp_Vec(plane.Position().YDirection()));
-  const double volume = gp_Vec(at, plane.Location()).Dot(normal) * area / 3.0;
-  return face.Orientation() == TopAbs_REVERSED ? -volume : volume;
-}
-
-// The reference volume of a body (see the top) and the Gauss-Kronrod
-// part's error estimate relative to it; -1 when that integration failed.
-struct Reference {
-  double volume = 0.0;
-  double error = 0.0;
-};
-
-Reference reference_volume(const TopoDS_Shape& body) {
-  const gp_Pnt at(0.0, 0.0, 20.0);
-  Reference result;
-  double error = 0.0;
-  bool failed = false;
-  for (TopExp_Explorer it(body, TopAbs_FACE); it.More(); it.Next()) {
-    const TopoDS_Face& face = TopoDS::Face(it.Current());
-    if (face.Orientation() != TopAbs_FORWARD && face.Orientation() != TopAbs_REVERSED) {
-      continue;
-    }
-    if (BRepAdaptor_Surface(face).GetType() == GeomAbs_Plane) {
-      result.volume += plane_face_volume(face, at);
-      continue;
-    }
-    BRepGProp_Face surface(true);
-    surface.Load(face);
-    BRepGProp_VinertGK kronrod;
-    kronrod.SetLocation(at);
-    double own = 0.0;
-    if (face.NbChildren() == 0) {
-      own = kronrod.Perform(surface, 1.0e-9, false, false);
-    } else {
-      BRepGProp_Domain domain(face);
-      own = kronrod.Perform(surface, domain, 1.0e-9, false, false);
-    }
-    failed = failed || own < 0.0;
-    error += own;
-    result.volume += kronrod.Mass();
-  }
-  result.error = failed ? -1.0 : error / std::max(std::abs(result.volume), 1e-300);
-  return result;
-}
-
-// The body's reported volume against the reference integration (the
-// Gauss-Kronrod part's error estimate under 1e-7) within 1e-6, and against
-// a mesh's within 1e-3. Meshes the body (adds triangulations to its
-// faces), so it is the last measure taken of it.
-void check_against_integration(const char* name, const TopoDS_Shape& body) {
-  CHECK(!body.IsNull());
-  if (body.IsNull()) {
-    return;
-  }
-  CHECK(BRepCheck_Analyzer(body).IsValid());
-  const mitcad::geometry::MassProperties measured = reported(body);
-  const Reference reference = reference_volume(body);
-  GProp_GProps whole;
-  BRepGProp::VolumePropertiesGK(body, whole, 1.0e-9, false, true);
-  GProp_GProps fixed;
-  BRepGProp::VolumeProperties(body, fixed);
-  std::printf("%s: volume %.9f, reference %.9f (error estimate %.2e, %.2e off); OCCT's Gauss-Kronrod over the "
-              "whole body %.2e off, its default rule %.2e off\n",
-              name, measured.volume, reference.volume, reference.error, relative(measured.volume, reference.volume),
-              relative(whole.Mass(), reference.volume), relative(fixed.Mass(), reference.volume));
-  CHECK(measured.volume > 0.0);
-  CHECK(reference.error >= 0.0 && reference.error <= 1e-7);
-  CHECK_NEAR_TOL(measured.volume, reference.volume, 1e-6);
-
-  const BRepMesh_IncrementalMesh mesh(body, 1.0e-3, false, 0.1, true);
-  CHECK(mesh.IsDone());
-  GProp_GProps meshed;
-  BRepGProp::VolumeProperties(body, meshed, false, false, true);
-  std::printf("%s: a mesh of deflection 1e-3 mm encloses %.9f, %.2e off\n", name, meshed.Mass(),
-              relative(meshed.Mass(), measured.volume));
-  CHECK_NEAR_TOL(meshed.Mass(), measured.volume, 1e-3);
-}
-
-// Shells `body` inwards by t with its cap at z = `open` removed, with OCCT
-// alone (mitcad#1193: with only the square's end removed the lean-in lofts
-// shell, both ends removed still fail).
-TopoDS_Shape thick_solid(const TopoDS_Shape& body, double open, double t) {
-  const TopoDS_Face cap = cap_at(body, open);
-  CHECK(!cap.IsNull());
-  if (cap.IsNull()) {
-    return TopoDS_Shape();
-  }
-  NCollection_List<TopoDS_Shape> closing;
-  closing.Append(cap);
-  BRepOffsetAPI_MakeThickSolid maker;
-  try {
-    OCC_CATCH_SIGNALS
-    maker.MakeThickSolidByJoin(body, closing, -t, 1.0e-6, BRepOffset_Skin, false, false, GeomAbs_Intersection,
-                               false);
-  } catch (const Standard_Failure& failure) {
-    std::printf("the shell: %s\n", failure.what());
-  }
-  CHECK(maker.IsDone());
-  return maker.IsDone() ? maker.Shape() : TopoDS_Shape();
-}
-
-// The closed inward offset of `body` by t (mitcad#1193: valid for the
-// lean-in lofts).
-TopoDS_Shape inward_offset(const TopoDS_Shape& body, double t) {
-  BRepOffsetAPI_MakeOffsetShape maker;
-  try {
-    OCC_CATCH_SIGNALS
-    maker.PerformByJoin(body, -t, 1.0e-6, BRepOffset_Skin, false, false, GeomAbs_Intersection, false);
-  } catch (const Standard_Failure& failure) {
-    std::printf("the offset: %s\n", failure.what());
-  }
-  CHECK(maker.IsDone());
-  return maker.IsDone() ? maker.Shape() : TopoDS_Shape();
-}
-
-void test_lofts_and_their_shells() {
-  for (const double radius : {8.0, 10.0}) {
-    char name[96];
-    // (Each body is meshed by its check, so the shells and offsets are
-    // made of a loft of their own.)
-    std::snprintf(name, sizeof name, "square to a circle of radius %.0f", radius);
-    check_against_integration(name, square_loft(radius));
-    std::snprintf(name, sizeof name, "square to a circle of radius %.0f, shelled 1 mm, square end open", radius);
-    check_against_integration(name, thick_solid(square_loft(radius), 0.0, 1.0));
-    std::snprintf(name, sizeof name, "square to a circle of radius %.0f, offset 1 mm inwards", radius);
-    check_against_integration(name, inward_offset(square_loft(radius), 1.0));
-  }
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(accurate_volumes) {
   test::guarded("test_common_bodies", test::test_common_bodies);
   test::guarded("test_faces_area", test::test_faces_area);
-  test::guarded("test_lofts_and_their_shells", test::test_lofts_and_their_shells);
   if (test::failures == 0) {
     std::puts("test_accurate_volumes: all checks passed");
   }

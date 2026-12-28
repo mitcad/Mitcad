@@ -1,0 +1,23 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A setup's Stock Material (mitcad#7215): a 60 x 40 x 15 box of aluminum (Body1) in a millimeter design without setups, a mill with a 10 mm end mill whose cutting data has rows for Aluminum 6061 and Titanium 6Al-4V, and Shop Alloy, a material of the design without cutting values."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 60, "width": 40, "height": 15,
+    "operation": "new_body"}},
+  {"cmd": "set_body_material", "uid": "F1.b0", "material": "aluminum"},
+  {"cmd": "create_material", "id": "shop_alloy", "name": "Shop Alloy", "density": 2.7, "class": "metal"},
+  {"cmd": "cam_machine_put", "machine": {
+    "id": "mill",
+    "machine": {"name": "Mill", "controller": "linuxcnc",
+                "travel": {"min": [0, 0, -300], "max": [600, 400, 0]},
+                "spindle": {"min_rpm": 100, "max_rpm": 12000, "nose_diameter": 60, "nose_length": 80, "power_kw": 7.5},
+                "max_feed": 8000, "rapid_feed": 15000, "rigidity": "medium"},
+    "tools": {"tools": [
+      {"number": 1, "name": "10 mm end mill", "shape": {"kind": "flat"}, "diameter": 10, "flute_length": 25,
+       "length": 40, "flutes": 3, "tool_material": "carbide",
+       "cutting": {"spindle_rpm": 5000, "feed": 800, "plunge_feed": 200},
+       "cutting_data": [
+         {"material": "aluminium_6061", "spindle_rpm": 9540, "feed": 2003, "plunge_feed": 600},
+         {"material": "titanium_6al4v", "spindle_rpm": 1270, "feed": 133, "plunge_feed": 40}]}
+    ]}
+  }}
+]

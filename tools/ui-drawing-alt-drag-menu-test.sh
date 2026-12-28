@@ -55,6 +55,8 @@ alt_drags() {
   ui_expect_log 'TestDriver: quit' "$name: Alt during a sheet tool or a sheet drag opens no menu"
 }
 
-alt_drags "Docked" --chrome=docked
+if ui_layout_part docked; then
+  alt_drags "Docked" --chrome=docked
+fi
 alt_drags "Floating" --chrome=floating
 ui_finish 'UI Alt during a drawing sheet drag'

@@ -18,6 +18,7 @@
 #include "../agent/AgentContentDialogs.hpp"
 #include "../agent/CloudInstructions.hpp"
 #include "../framework/Json.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../platform/MacDialogs.hpp"
 #include "Projects.hpp"
 #include "mitcad_bridge/lib.h"
@@ -124,7 +125,8 @@ void ProjectInstructionsSection::write(const QString& text, bool share) {
                        {QStringLiteral("shared"), QJsonObject{{QStringLiteral("instructions"), text}}},
                        {QStringLiteral("author"), author}});
   if (!errorClassOf(answer).isEmpty()) {
-    qInfo().noquote() << QStringLiteral("Project Settings: instructions refused: %1").arg(errorMessageOf(answer));
+    qInfo().noquote() << QStringLiteral("Project Settings: instructions refused: %1")
+                             .arg(logname::text(errorMessageOf(answer)));
     if (m_host.problem) {
       m_host.problem(errorMessageOf(answer));
     }

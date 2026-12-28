@@ -11,7 +11,7 @@
 #     bodies (Multi, Body1); a body of the root (Body2); Cover:1 without
 #     joints, overlapping a corner of the plate.
 #   - The pointer over the pin: the hint "Drag to move Pin:1 (Joint1: rz)"
-#     (and the move cursor); over the base no hint; over the plate the
+#     (the pointer stays the picking one); over the base no hint; over the plate the
 #     pose hint (mitcad#5166).
 #   - A left drag on each body that cannot be dragged says why in the
 #     status bar ("Drag refused: <why>" in the log): nothing moves and no
@@ -233,6 +233,11 @@ ui_expect_new "Selected: 1 component" "the plate selected"
 ui_mark
 ui_step "and the cover's (Ctrl+click)"   ctrl_click_logged "Browser Root/Cover:1"
 ui_expect_new "Selected: 2 components" "the plate and the cover selected"
+# The Selection card over the view may cover the cover's middle (mitcad#5991):
+# Fit frames the selection in the room the cards leave.
+ui_mark
+ui_step "fit the selection (F6)"         ui_key F6
+ui_expect_new "Fit: the selection" "the plate and the cover framed"
 hover "F18.b0 in O7" "Drag to pose Plate:1 and Cover:1 together (Assembly Pose: no timeline feature)" \
   "over the cover: the hint names both"
 ui_mark
@@ -243,6 +248,15 @@ ui_expect_new "Browser assembly pose marker Root/Cover:1: on" "the cover's row s
 if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -E "^(Dragged |Drag refused: |Posed Cover:1 by |Posed Plate:1 by )"; then
   ui_fail "the drag of both was a joint drag, a refusal or a pose of one"
 fi
+# The plate was posed before the drag, the cover was not (mitcad#7378).
+ui_mark
+ui_step "undo the drag of both"          ui_key ctrl+z
+ui_expect_new "Undo: Pose Plate:1, Cover:1" "one Undo takes the drag of both back"
+ui_expect_new "Browser assembly pose marker Root/Cover:1: none" "the cover is not posed again"
+ui_mark
+ui_step "redo it"                        ui_key ctrl+y
+ui_expect_new "Redo: Pose Plate:1, Cover:1" "one Redo makes it again"
+ui_expect_new "Browser assembly pose marker Root/Cover:1: on" "the cover posed again"
 echo "--- A grounded component in the selection: nothing drags, the status bar says why"
 ui_step "the base's row"                 ui_click_logged "Browser Root/Base:1"
 ui_expect_new "Selected: 1 component" "the base selected"
@@ -253,7 +267,7 @@ refused "F8.b0 in O4" "The selected components do not drag together: Base:1 is g
   "the grounded base keeps the plate from dragging with it"
 ui_step "clear the selection (Esc)"      ui_key Escape
 
-echo "--- Read-only: the pin does not drag"
+echo "--- Read-only: the pin's drag shows it moved and keeps nothing"
 ui_mark
 # Opening the open design again only brings it forward (mitcad#1172): close
 # it first, so Open Read-Only reads it into the empty design left.
@@ -279,6 +293,9 @@ fi
 ui_mark
 ui_step "drag the plate read-only"       ui_drag_from "Body F8.b0 in O4" -80 -40
 ui_expect_new "Posed Plate:1 by (" "read-only: the plate without joints is posed"
+ui_mark
+ui_step "undo the pose read-only"        ui_key ctrl+z
+ui_expect_new "Undo: Pose Plate:1" "read-only: Undo takes the pose back"
 
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 ui_finish "UI drag test"

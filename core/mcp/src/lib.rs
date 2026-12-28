@@ -57,6 +57,9 @@ pub use schemas::{command_schema, schema_commands};
 // it in a later entry.
 mod array_refs;
 pub use array_refs::{check_refs, has_refs, resolve_entry};
+
+// The note an agent gives to an overlap it accepts (mitcad#7242).
+mod accepted_overlaps;
 // The defaults MCP gives a new feature where the design file's default
 // keeps designs saved before a choice as they were (mitcad#2162: a new
 // loft merges its tangent edges).
@@ -847,6 +850,12 @@ impl<B: Backend> Session<B> {
         if name == "model_command"
             && let Err(refusal) =
                 comments::apply_policy(&mut arguments, &self.author, self.may_resolve_comments)
+        {
+            return Dispatch::response(success(id, tool_content(refusal, true)));
+        }
+        // An overlap is accepted only with a note (mitcad#7242).
+        if name == "model_command"
+            && let Err(refusal) = accepted_overlaps::apply_policy(&arguments)
         {
             return Dispatch::response(success(id, tool_content(refusal, true)));
         }

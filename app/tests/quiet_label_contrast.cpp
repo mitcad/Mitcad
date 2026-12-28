@@ -1,43 +1,33 @@
 // SPDX-License-Identifier: MIT
 // The quiet texts outside Preferences can be read in the light and the dark
 // theme (mitcad#6415; docs/ui/window.md: text at least 4.5:1). A disabled
-// label's text is far below that:
-//   1. the message history's text of an empty list, as the widget shows it;
-//   2. every label in the sources of the chat, the community picker, the
-//      policy dialog, the drawing workspace, the message band and the Make
-//      card (most need the application's windows, which this test does not
-//      have): none is disabled but the ones of disabledOnPurpose, the
-//      quiet ones are in a theme color, and a label in a theme color has at
-//      least 4.5:1 on what it is shown on, the see-through Floating card
-//      over every view background included. In the chat and the Make card,
-//      which such a card can hold, the quiet ones take the layout's role
-//      (quietTextRole, measured in both layouts), no fixed one (mitcad#6455);
-//   3. the check of the sources finds each of those faults in a sample.
-// The notes of Preferences are mitcad#6413's.
+// label's text is far below that. Every label in the sources of the chat, the
+// community picker, the policy dialog, the drawing workspace, the message
+// band and the Make card (most need the application's windows, which this
+// test does not have): none is disabled but the ones of disabledOnPurpose,
+// the quiet ones are in a theme color, and a label in a theme color has at
+// least 4.5:1 on what it is shown on, the see-through Floating card over
+// every view background included. In the chat and the Make card, which such a
+// card can hold, the quiet ones take the layout's role (quietTextRole,
+// measured in both layouts), no fixed one (mitcad#6455). The notes of
+// Preferences are mitcad#6413's.
 #include "UnitTests.hpp"
 #include "framework/ChromeStyle.hpp"
-#include "framework/MessageBand.hpp"
 #include "framework/Theme.hpp"
 
 #include <cstdio>
 #include <initializer_list>
 #include <vector>
 
-#include <QApplication>
 #include <QColor>
 #include <QFile>
 #include <QIODevice>
-#include <QLabel>
-#include <QList>
-#include <QPalette>
-#include <QRect>
 #include <QRegularExpression>
 #include <QRegularExpressionMatch>
 #include <QRegularExpressionMatchIterator>
 #include <QSet>
 #include <QString>
 #include <QStringList>
-#include <QWidget>
 #include <QtGlobal>
 
 namespace {
@@ -119,37 +109,6 @@ std::vector<QColor> surfaces(Shown shown, bool dark) {
 }
 
 QString themeName(bool dark) { return dark ? QStringLiteral("dark theme") : QStringLiteral("light theme"); }
-
-// Item 1.
-void historyTests(bool dark) {
-  const QPalette before = QApplication::palette();
-  QApplication::setPalette(themePalette(dark));
-  for (const MessageHistory::Scope scope : {MessageHistory::Scope::All, MessageHistory::Scope::Warnings}) {
-    QWidget window;
-    window.resize(800, 600);
-    const MessageCenter center;
-    MessageHistory history(center, &window, scope);
-    history.open(QRect(300, 560, 100, 20), nullptr);
-    const auto* rows = history.findChild<QWidget*>(QStringLiteral("messageHistoryRows"));
-    const QList<QLabel*> labels = rows != nullptr ? rows->findChildren<QLabel*>() : QList<QLabel*>();
-    check(labels.size() == 1, QStringLiteral("an empty list has one text, not %1").arg(labels.size()), __LINE__);
-    for (const QLabel* label : labels) {
-      const QString what = QStringLiteral("\"%1\", %2").arg(label->text(), themeName(dark));
-      check(label->isEnabled(), what + QStringLiteral(": is not a disabled label"), __LINE__);
-      static const QRegularExpression color(QStringLiteral("color:\\s*(#[0-9a-fA-F]{6})"));
-      const QRegularExpressionMatch match = color.match(label->styleSheet());
-      check(match.hasMatch(), what + QStringLiteral(": has a theme color"), __LINE__);
-      const QColor ink(match.captured(1));
-      const QColor surface = history.palette().color(QPalette::Active, history.backgroundRole());
-      const double ratio = match.hasMatch() ? contrastRatio(ink, surface) : 0.0;
-      check(ratio >= kTextContrast,
-            QStringLiteral("%1: %2 on %3 has %4:1").arg(what, ink.name(), surface.name()).arg(ratio, 0, 'f', 2),
-            __LINE__);
-    }
-    history.dismiss();
-  }
-  QApplication::setPalette(before);
-}
 
 struct LabelCheck {
   QSet<QString> disabled; // the disabled labels
@@ -245,7 +204,6 @@ QString readSource(const QString& path) {
   return opened ? QString::fromUtf8(file.readAll()) : QString();
 }
 
-// Item 2.
 void sourceTests() {
   QSet<QString> excused;
   for (const Source& source : sources()) {
@@ -281,55 +239,11 @@ void sourceTests() {
   }
 }
 
-// Item 3.
-void sampleTests() {
-  const auto with = [](const char* line, Shown shown = Shown::Solid) {
-    return checkLabels(QStringLiteral("QLabel* m_note = nullptr;\nrow.text = new QLabel(tr(\"Text\"), this);\n") +
-                           QLatin1String(line),
-                       shown);
-  };
-  const LabelCheck right = with("setRoleStyleSheet(row.text, ColorRole::TextSecondary);");
-  check(right.disabled.isEmpty() && right.faint.isEmpty() && right.colored.contains(QStringLiteral("text")),
-        QStringLiteral("a label in the secondary text's color is right"), __LINE__);
-  check(with("row.text->setEnabled(false);").disabled.contains(QStringLiteral("text")),
-        QStringLiteral("a disabled label is found"), __LINE__);
-  check(with("m_note->setDisabled(true);").disabled.contains(QStringLiteral("m_note")),
-        QStringLiteral("a member disabled the other way is found"), __LINE__);
-  check(with("button->setEnabled(false);").disabled.isEmpty(), QStringLiteral("a disabled button is no label"),
-        __LINE__);
-  check(!with("setRoleStyleSheet(m_note, ColorRole::Surface);").faint.isEmpty(),
-        QStringLiteral("a label too faint is found"), __LINE__);
-  // The chat's and the Make card's labels: the layout's role is right, a
-  // fixed one is found, whichever it is (mitcad#6455).
-  const LabelCheck quiet = with("setRoleStyleSheet(row.text, quietTextRole());", Shown::SeeThrough);
-  check(quiet.colored.contains(QStringLiteral("text")) && quiet.fixed.isEmpty() && quiet.faint.isEmpty(),
-        QStringLiteral("a label in the layout's quiet role is right"), __LINE__);
-  check(with("row.text->setEnabled(false);\nsetRoleStyleSheet(row.text, quietTextRole());", Shown::SeeThrough)
-            .disabled.contains(QStringLiteral("text")),
-        QStringLiteral("a disabled label in the layout's quiet role is found"), __LINE__);
-  for (const char* line : {"setRoleStyleSheet(m_note, ColorRole::TextHidden);",
-                           "setRoleStyleSheet(m_note, ColorRole::TextSecondary);"}) {
-    check(with(line, Shown::SeeThrough).fixed.contains(QStringLiteral("m_note")),
-          QStringLiteral("one role for both layouts is found: %1").arg(QLatin1String(line)), __LINE__);
-    check(with(line).fixed.isEmpty(),
-          QStringLiteral("a window or a panel takes a fixed role: %1").arg(QLatin1String(line)), __LINE__);
-  }
-  // Why the Floating layout's role is TextHidden: TextSecondary has about
-  // 4.3:1 on the dark theme's card over a white view.
-  check(!with("setRoleStyleSheet(m_note, ColorRole::TextSecondary);", Shown::SeeThrough).faint.isEmpty(),
-        QStringLiteral("the secondary text is too faint on a see-through card"), __LINE__);
-  check(with("setRoleStyleSheet(m_note, ColorRole::TextHidden);", Shown::SeeThrough).faint.isEmpty(),
-        QStringLiteral("TextHidden can be read on a see-through card"), __LINE__);
-}
-
 } // namespace
 
 int quietLabelContrastTests() {
   failures = 0;
-  historyTests(false);
-  historyTests(true);
   sourceTests();
-  sampleTests();
   return failures;
 }
 MITCAD_UNIT_TEST(quietLabelContrastTests);

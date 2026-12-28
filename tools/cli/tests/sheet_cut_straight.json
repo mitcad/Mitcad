@@ -1,11 +1,11 @@
 [
-  {"comment":"SPDX-License-Identifier: MIT. Straight sheet cuts (mitcad#242): t=2, r=3, K=0.3, back reference; the 35 x 20 panel (x=-30..5, z=-2..0) with a 15 mm flange at the edge x=5 (2251.33). A straight cut inside the panel is a domain edit (5 x 5 x 2 removed, no overlay). A straight cut of x=0..8, y=12..16 down through all cuts the panel (5 x 4 x 2) and, along z, the part of the bend below z=0 and left of x=8: 4 x (12.5 asin(0.6) - 3); the bend's walls follow the sweep, so the cut is kept as an overlay. A developed hole cut later rebuilds the sheet with it (8 pi removed); Unfold and the Flat Pattern are refused."},
+  {"comment":"SPDX-License-Identifier: MIT. Straight sheet cuts (mitcad#242): t=2, r=3, K=0.3, back reference; the 35 x 20 panel (x=-30..5, z=-2..0) with a 15 mm flange whose stationary tangent line is its edge x=5 (position edge, mitcad#211): the panel keeps its material, the bend starts at x=5 and the wall rises beyond it (2251.33). A straight cut inside the panel is a domain edit (5 x 5 x 2 removed, no overlay). A straight cut of x=0..8, y=12..16 down through all cuts the panel (5 x 4 x 2) and, along z, the part of the bend below z=0 and left of x=8: 4 x (12.5 asin(0.6) - 3); the bend's walls follow the sweep, so the cut is kept as an overlay. A developed hole cut later rebuilds the sheet with it (8 pi removed); Unfold and the Flat Pattern are refused."},
   {"cmd":"add_feature","def":{"type":"sheet_rules","thickness":2,"bend_radius":3,"allowance":{"type":"k_factor","k":0.3},"reference_side":"back","bend_relief":{"type":"rectangular","width":2,"depth":3},"corner_relief":{"type":"round","width":2,"depth":3}}},
   {"cmd":"sketch.create"},
   {"cmd":"sketch.add_rectangle","sketch":"F2","corner":[-30,0],"width":35,"height":20},
   {"cmd":"add_feature","def":{"type":"sheet_face","rules":"F1","profiles":[{"sketch":"F2","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}]}},
   {"cmd":"add_feature","def":{"type":"sheet_flange","body":"F3.b0","boundary":{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c2[c1,c3]"}},"angle":1.5707963267948966,"length":{"mode":"tangent","value":15},"position":"edge"}},
-  {"expect":{"feature":"F4","status":"ok","body":"F3.b0","volume":2251.3274122871835}},
+  {"expect":{"feature":"F4","status":"ok","bodies":1,"body":"F3.b0","volume":2251.3274122871835,"min":[-30,0,-2],"max":[10,20,18]}},
   {"cmd":"sketch.create"},
   {"cmd":"sketch.add_rectangle","sketch":"F5","corner":[-10,5],"width":5,"height":5},
   {"cmd":"add_feature","def":{"type":"sheet_cut","body":"F3.b0","mode":"straight","extent":{"type":"through_all"},"flip":true,"profiles":[{"sketch":"F5","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}]}},

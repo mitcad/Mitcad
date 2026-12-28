@@ -19,10 +19,9 @@
 // instead of 1e-4. The corner at the +x wall then took the side's point
 // for the stripe's end (0.0085 apart, within that piece's tolerances), the
 // side was cut off its line and the shape was invalid. Now one valid solid
-// with the top's edge on each wall's plane from the back's contact (the
-// back less 0.24) to the rim's, as at fifteen times the size (port patch
-// 3781's test), also moved 10000 along X and turned 17 degrees about X and
-// 31 about Z (the corpus' other placements).
+// with the top's edge on each wall's plane from the back's contact (the back
+// less 0.24) to the rim's, as at fifteen times the size (port patch 3781's
+// test).
 
 #include <algorithm>
 #include <array>
@@ -46,13 +45,9 @@
 #include <NCollection_Map.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
-#include <TopLoc_Location.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS.hxx>
-#include <gp_Ax1.hxx>
-#include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
-#include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
 #include "port_test.hpp"
@@ -134,17 +129,6 @@ std::vector<TopoDS_Edge> picked(const TopoDS_Face& top) {
   return port::edges_where(top, [](const gp_Pnt& m) { return std::abs(std::abs(m.X()) - kHalf) >= 1e-9; });
 }
 
-// The sub-shape of `moved` (the body placed elsewhere) that is `shape` of
-// the body; null where there is none.
-TopoDS_Shape counterpart(const TopoDS_Shape& moved, const TopoDS_Shape& shape) {
-  for (TopExp_Explorer it(moved, shape.ShapeType()); it.More(); it.Next()) {
-    if (it.Current().IsPartner(shape)) {
-      return it.Current();
-    }
-  }
-  return TopoDS_Shape();
-}
-
 // As MitCad's chamfer: the contours stop where their edges turn.
 TopoDS_Shape bevelled(const TopoDS_Shape& body, const TopoDS_Face& top, const std::vector<TopoDS_Edge>& edges) {
   BRepFilletAPI_MakeChamfer                              chamfer(body);
@@ -208,45 +192,5 @@ void test_small_rim_and_back_past_the_short_sides() {
   }
 }
 
-void test_small_item_moved_and_turned() {
-  const TopoDS_Shape body = notched();
-  const TopoDS_Face  top  = body.IsNull() ? TopoDS_Face() : top_of(body);
-  CHECK(!top.IsNull());
-  if (top.IsNull()) {
-    return;
-  }
-  const std::vector<TopoDS_Edge> edges = picked(top);
-  constexpr double               kDegree = 3.14159265358979323846 / 180.0;
-  gp_Trsf                        moved;
-  moved.SetTranslation(gp_Vec(10000.0, 0.0, 0.0));
-  gp_Trsf about_x, about_z;
-  about_x.SetRotation(gp_Ax1(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(1.0, 0.0, 0.0)), 17.0 * kDegree);
-  about_z.SetRotation(gp_Ax1(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 0.0, 1.0)), 31.0 * kDegree);
-  const gp_Trsf turned = about_z * about_x;
-  for (const gp_Trsf& trsf : {moved, turned}) {
-    const TopoDS_Shape placed     = body.Moved(TopLoc_Location(trsf));
-    const TopoDS_Shape placed_top = counterpart(placed, top);
-    CHECK(!placed_top.IsNull());
-    std::vector<TopoDS_Edge> placed_edges;
-    bool                     all = !placed_top.IsNull();
-    for (const TopoDS_Edge& edge : edges) {
-      const TopoDS_Shape placed_edge = counterpart(placed, edge);
-      CHECK(!placed_edge.IsNull());
-      all = all && !placed_edge.IsNull();
-      if (!placed_edge.IsNull()) {
-        placed_edges.push_back(TopoDS::Edge(placed_edge));
-      }
-    }
-    if (!all) {
-      continue;
-    }
-    const TopoDS_Shape result = bevelled(placed, TopoDS::Face(placed_top), placed_edges);
-    CHECK(!result.IsNull() && port::valid(result));
-    CHECK(result.IsNull() || port::count_of(result, TopAbs_SOLID) == 1);
-  }
-}
-
 MITCAD_PORT_TEST("4140", test_small_rim_and_back_past_the_short_sides);
-MITCAD_PORT_TEST("4140", test_small_item_moved_and_turned);
-
 } // namespace

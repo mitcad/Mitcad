@@ -216,20 +216,12 @@ void check(const char* what, const TopoDS_Shape& body, const TopoDS_Shape& resul
   CHECK(std::abs(taken - expected) <= 1e-5 * expected);
 }
 
-// The fillet's history: each rounded edge generated the torus face. (The
-// torus is a surface of its own in the fillet's data structure; the history
-// pointed at the walked surface and the edges generated nothing, so that the
-// rounding over slot mouths, port patch 1210, found no blend to prolong.)
-void check_history(const char* what, const TopoDS_Shape& body, const std::vector<TopoDS_Edge>& edges) {
-  BRepFilletAPI_MakeFillet fillet(body);
-  for (const TopoDS_Edge& edge : edges) {
-    fillet.Add(kR, edge);
-  }
-  fillet.Build();
-  CHECK(fillet.IsDone());
-  if (!fillet.IsDone()) {
-    return;
-  }
+// The history of the fillet that rounded the edges: each rounded edge
+// generated the torus face. (The torus is a surface of its own in the
+// fillet's data structure; the history pointed at the walked surface and the
+// edges generated nothing, so that the rounding over slot mouths, port patch
+// 1210, found no blend to prolong.)
+void check_history(const char* what, BRepFilletAPI_MakeFillet& fillet, const std::vector<TopoDS_Edge>& edges) {
   // (The distinct torus faces: an edge next to the arc may list it too.)
   std::vector<TopoDS_Shape> generated;
   for (const TopoDS_Edge& edge : edges) {
@@ -251,6 +243,20 @@ void check_history(const char* what, const TopoDS_Shape& body, const std::vector
   CHECK(generated.size() == 1);
 }
 
+// The edges rounded with kR, the result and the fillet's history checked.
+void check_rounding(const char* what, const TopoDS_Shape& body, const std::vector<TopoDS_Edge>& edges, double sense,
+                    double extruded, int added) {
+  BRepFilletAPI_MakeFillet fillet(body);
+  for (const TopoDS_Edge& edge : edges) {
+    fillet.Add(kR, edge);
+  }
+  const TopoDS_Shape result = port::built(fillet, what);
+  check(what, body, result, sense, extruded, added);
+  if (!result.IsNull()) {
+    check_history(what, fillet, edges);
+  }
+}
+
 void test_half_rims_rounded_alone() {
   const TopoDS_Shape body = half_slab();
   CHECK(port::valid(body));
@@ -259,8 +265,7 @@ void test_half_rims_rounded_alone() {
     const std::vector<TopoDS_Edge> edges = rim(body, rho);
     CHECK(edges.size() == 1);
     const char* what = sense > 0.0 ? "half slab, outer rim rounded 1" : "half slab, inner rim rounded 1";
-    check(what, body, port::rounded(body, edges, kR), sense, 0.0, 1);
-    check_history(what, body, edges);
+    check_rounding(what, body, edges, sense, 0.0, 1);
   }
 }
 
@@ -270,8 +275,7 @@ void test_rim_in_a_chain_with_lines() {
   const std::vector<TopoDS_Edge> edges = rim(body, kMajor + std::sqrt(kMinor * kMinor - kTop * kTop));
   CHECK(edges.size() == 3);
   const char* what = "half slab with straight ends, outer chain rounded 1";
-  check(what, body, port::rounded(body, edges, kR), 1.0, 20.0, 3);
-  check_history(what, body, edges);
+  check_rounding(what, body, edges, 1.0, 20.0, 3);
 }
 
 } // namespace

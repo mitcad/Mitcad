@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Written by tools/wing-structure-guide-pictures.py; do not edit by hand. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 785" width="1100" height="785" role="img" aria-labelledby="title">
+  <title id="title">A wing of three panels from above and from the front: the stations' chords and profiles, the spans, the sweep and dihedral angles and the rounded wingtip</title>
+  <defs>
+    <style>
+    text { font: 13px sans-serif; fill: #2b3a4a }
+    .head { font-weight: bold; font-size: 15px }
+    .small { font-size: 12px; fill: #5a6775 }
+    .value { fill: #b45309; font-weight: bold }
+    .axisname { fill: #1f5fc0; font-weight: bold }
+    path { fill: none; stroke-linejoin: round }
+    .body { fill: #c9ddf6; stroke: #2b3a4a; stroke-width: 1.5 }
+    .tip { fill: #9cc0ec; stroke: #2b3a4a; stroke-width: 1.5 }
+    .axis { stroke: #1f5fc0; stroke-width: 1.2; marker-end: url(#axis) }
+    .chord { stroke: #2b3a4a; stroke-width: 1; stroke-dasharray: 9 3 2 3 }
+    .ghost { stroke: #5a6775; stroke-width: 1; stroke-dasharray: 4 3 }
+    .dim { stroke: #b45309; stroke-width: 1.2; marker-start: url(#value); marker-end: url(#value) }
+    .turn { stroke: #b45309; stroke-width: 1.6; marker-end: url(#value) }
+    .place { fill: #e07b1a; stroke: #2b3a4a; stroke-width: 1 }
+    .rib { fill: #e8c98f; stroke: #8a6420; stroke-width: 0.8 }
+    .ply { fill: #b98645; stroke: #5f4214; stroke-width: 0.8 }
+    .tube { fill: #5a6775; stroke: #2b3a4a; stroke-width: 0.6 }
+    .bar { fill: #d9a75c; stroke: #7a5a1e; stroke-width: 0.6 }
+    .hole { fill: #ffffff; stroke: #8a6420; stroke-width: 1 }
+    .outer { fill: #eef4fc; stroke: #2b3a4a; stroke-width: 1.2 }
+    .skin { fill: #c9ddf6; stroke: #2b3a4a; stroke-width: 1.2 }
+    </style>
+    <marker id="axis" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 Z" fill="#1f5fc0" style="fill: #1f5fc0"/></marker>
+    <marker id="value" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 Z" fill="#b45309" style="fill: #b45309"/></marker>
+  </defs>
+  <rect width="1100" height="785" fill="#ffffff"/>
+  <text x="110.0" y="30.0" text-anchor="start" class="head">From above</text>
+  <path d="M110.0 85.5 L454.0 94.1 L454.0 317.7 L110.0 343.5 Z" class="body"/>
+  <path d="M454.0 94.1 L755.0 160.1 L755.0 332.1 L454.0 317.7 Z" class="tip"/>
+  <path d="M755.0 160.1 L970.0 271.1 L970.0 400.1 L755.0 332.1 Z" class="body"/>
+  <path d="M970.0 271.1 L971.3 271.2 L972.6 271.4 L973.9 271.9 L975.1 272.5 L976.3 273.3 L977.4 274.2 L978.5 275.4 L979.6 276.7 L980.6 278.1 L981.5 279.7 L982.4 281.5 L983.2 283.4 L983.9 285.5 L984.6 287.6 L985.2 290.0 L985.7 292.4 L986.2 295.0 L986.5 297.7 L986.8 300.5 L987.0 303.3 L987.2 306.3 L987.2 309.3 L987.2 312.5 L987.1 315.6 L986.9 318.9 L986.7 322.2 L986.4 325.5 L986.0 328.8 L985.6 332.2 L985.2 335.6 L984.7 339.0 L984.1 342.3 L983.6 345.7 L983.0 349.0 L982.4 352.3 L981.7 355.5 L981.1 358.7 L980.4 361.8 L979.7 364.9 L979.1 367.8 L978.4 370.7 L977.7 373.5 L977.0 376.2 L976.4 378.7 L975.8 381.2 L975.1 383.5 L974.6 385.7 L974.0 387.8 L973.5 389.7 L972.9 391.4 L972.5 393.1 L972.1 394.5 L971.7 395.8 L971.3 396.9 L971.0 397.9 L970.8 398.7 L970.6 399.3 L970.5 399.7 L970.4 400.0 L970.4 400.1 Z" class="outer"/>
+  <path d="M110.0 150.0 L454.0 150.0 L755.0 203.1 L970.0 303.3" class="chord"/>
+  <circle cx="110.0" cy="150.0" r="4" class="place"/>
+  <text x="110.0" y="57.5" text-anchor="start" class="head">Root</text>
+  <text x="110.0" y="74.5" text-anchor="start" class="small">NACA 2415, 2°</text>
+  <path d="M101.0 85.5 L101.0 343.5" class="dim"/>
+  <text x="96.0" y="254.5" text-anchor="end" class="value">300 mm</text>
+  <circle cx="454.0" cy="150.0" r="4" class="place"/>
+  <text x="454.0" y="66.1" text-anchor="start" class="head">Station 1</text>
+  <text x="454.0" y="83.1" text-anchor="start" class="small">NACA 2412, 2°</text>
+  <path d="M445.0 94.1 L445.0 317.7" class="dim"/>
+  <text x="440.0" y="245.9" text-anchor="end" class="value">260 mm</text>
+  <circle cx="755.0" cy="203.1" r="4" class="place"/>
+  <text x="755.0" y="132.1" text-anchor="start" class="head">Station 2</text>
+  <text x="755.0" y="149.1" text-anchor="start" class="small">NACA 2410, 0°</text>
+  <path d="M746.0 160.1 L746.0 332.1" class="dim"/>
+  <text x="741.0" y="286.1" text-anchor="end" class="value">200 mm</text>
+  <circle cx="970.0" cy="303.3" r="4" class="place"/>
+  <text x="996.0" y="321.1" text-anchor="start" class="head">Tip</text>
+  <text x="996.0" y="338.1" text-anchor="start" class="small">NACA 0010, −2°</text>
+  <path d="M961.0 271.1 L961.0 400.1" class="dim"/>
+  <text x="956.0" y="375.6" text-anchor="end" class="value">150 mm</text>
+  <path d="M110.0 433.8 L454.0 433.8" class="dim"/>
+  <text x="282.0" y="451.8" text-anchor="middle" class="value">Span 400 mm</text>
+  <path d="M454.0 433.8 L755.0 433.8" class="dim"/>
+  <text x="604.5" y="451.8" text-anchor="middle" class="value">Span 350 mm</text>
+  <path d="M454.0 150.0 L629.0 150.0" class="ghost"/>
+  <path d="M604.0 150.0 L604.0 152.2 L603.9 154.4 L603.9 156.5 L603.7 158.7 L603.6 160.9 L603.4 163.1 L603.2 165.2 L603.0 167.4 L602.7 169.6 L602.4 171.7 L602.1 173.9 L601.7 176.0" class="turn"/>
+  <text x="579.0" y="220.0" text-anchor="start" class="value">Sweep Angle 10°</text>
+  <path d="M755.0 433.8 L970.0 433.8" class="dim"/>
+  <text x="862.5" y="451.8" text-anchor="middle" class="value">Span 250 mm</text>
+  <path d="M755.0 203.1 L930.0 203.1" class="ghost"/>
+  <path d="M905.0 203.1 L904.9 208.5 L904.6 214.0 L904.1 219.4 L903.4 224.8 L902.5 230.2 L901.4 235.5 L900.2 240.8 L898.7 246.1 L897.0 251.3 L895.2 256.4 L893.2 261.5 L890.9 266.5" class="turn"/>
+  <text x="865.0" y="303.1" text-anchor="end" class="value">Sweep Angle 25°</text>
+  <text x="110.0" y="490.0" text-anchor="start" class="head">From the front</text>
+  <path d="M110.0 615.7 L454.0 610.3 L454.0 637.5 L110.0 654.7 Z" class="body"/>
+  <path d="M110.0 640.0 L300.0 640.0" class="ghost"/>
+  <path d="M290.0 640.0 L290.0 639.5 L290.0 639.0 L290.0 638.4 L290.0 637.9 L290.0 637.4 L290.0 636.9 L290.0 636.3 L290.0 635.8 L289.9 635.3 L289.9 634.8 L289.9 634.2 L289.9 633.7" class="turn"/>
+  <text x="240.0" y="670.0" text-anchor="middle" class="value">Dihedral Angle 2°</text>
+  <path d="M454.0 610.3 L755.0 589.7 L755.0 607.3 L454.0 637.5 Z" class="tip"/>
+  <path d="M454.0 628.0 L644.0 628.0" class="ghost"/>
+  <path d="M634.0 628.0 L634.0 626.7 L634.0 625.4 L634.0 624.1 L633.9 622.8 L633.9 621.4 L633.8 620.1 L633.8 618.8 L633.7 617.5 L633.6 616.2 L633.5 614.9 L633.4 613.6 L633.3 612.3" class="turn"/>
+  <text x="584.0" y="658.0" text-anchor="middle" class="value">Dihedral Angle 5°</text>
+  <path d="M755.0 589.7 L970.0 549.5 L970.0 562.4 L755.0 607.3 Z" class="body"/>
+  <path d="M755.0 601.7 L945.0 601.7" class="ghost"/>
+  <path d="M935.0 601.7 L935.0 598.5 L934.9 595.4 L934.8 592.2 L934.6 589.1 L934.3 586.0 L934.0 582.8 L933.7 579.7 L933.2 576.6 L932.8 573.5 L932.3 570.4 L931.7 567.3 L931.1 564.2" class="turn"/>
+  <text x="885.0" y="631.7" text-anchor="middle" class="value">Dihedral Angle 12°</text>
+  <path d="M970.0 549.5 L972.2 549.6 L974.5 549.7 L976.6 550.0 L978.6 550.4 L980.5 550.8 L982.2 551.4 L983.6 552.0 L984.9 552.7 L985.9 553.5 L986.6 554.3 L987.1 555.1 L987.2 556.0 L987.1 556.8 L986.6 557.6 L985.9 558.4 L984.9 559.2 L983.6 559.9 L982.2 560.5 L980.5 561.1 L978.6 561.5 L976.6 561.9 L974.5 562.2 L972.2 562.3 L970.0 562.4 Z" class="outer"/>
+  <path d="M110.0 640.0 L454.0 628.0 L755.0 601.7 L970.0 556.0" class="chord"/>
+  <circle cx="110.0" cy="640.0" r="4" class="place"/>
+  <circle cx="454.0" cy="628.0" r="4" class="place"/>
+  <circle cx="755.0" cy="601.7" r="4" class="place"/>
+  <circle cx="970.0" cy="556.0" r="4" class="place"/>
+  <path d="M110.0 700.0 L970.0 700.0" class="dim"/>
+  <text x="540.0" y="694.0" text-anchor="middle" class="value">Half span 1000 mm</text>
+  <path d="M110.0 730.0 L987.2 730.0" class="dim"/>
+  <text x="548.6" y="724.0" text-anchor="middle" class="value">Half span with the tip 1020 mm</text>
+  <path d="M110.0 655.0 L110.0 736.0" class="ghost"/>
+  <path d="M970.0 570.0 L970.0 706.0" class="ghost"/>
+  <path d="M987.2 570.0 L987.2 736.0" class="ghost"/>
+  <text x="110.0" y="765.0" text-anchor="start">Every span is square to the root, whatever the sweep and the dihedral. The wingtip's Extension, here 20 mm, comes on top.</text>
+</svg>

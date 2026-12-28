@@ -122,9 +122,11 @@ inline QString featurePresentation(const DocumentSnapshot::Feature& feature,
       // No count when the inputs cannot be read.
     }
   }
-  if (heading) *heading = QStringLiteral("%1: %2").arg(kind, feature.name);
+  // A mount frame's joint origin by the frame's name in words (mitcad#7050).
+  const QString name = feature.shownName();
+  if (heading) *heading = QStringLiteral("%1: %2").arg(kind, name);
   QString result = QStringLiteral("<b>%1: %2</b><br>%3")
-                       .arg(kind.toHtmlEscaped(), feature.name.toHtmlEscaped(),
+                       .arg(kind.toHtmlEscaped(), name.toHtmlEscaped(),
                             QObject::tr("Component: %1").arg(snapshot.componentName(feature.component)).toHtmlEscaped());
   if (!key.isEmpty()) result += QStringLiteral("<br>%1").arg(key.toHtmlEscaped());
   if (!dimensions.isEmpty()) result += QStringLiteral("<br>%1").arg(dimensions.join(QStringLiteral("; ")));

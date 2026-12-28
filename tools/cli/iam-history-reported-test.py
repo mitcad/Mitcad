@@ -14,11 +14,9 @@ memory-capped job):
 The facts it found have narrow ctests: `cli.import_iam_nested` (the stack
 overflow of mitcad#4325, a made-up chain of nested assemblies),
 `cli.ipt_revolve_guessed_axis_reported` (the guessed revolve axis that
-stalled, mitcad#5352), `cli.ipt_first_join_reported` and
-`cli.ipt_circular_step_reported` (mitcad#6011),
+stalled, mitcad#5352), `cli.ipt_circular_step_reported` (mitcad#6011) and
 `cli.import_iam_history_fallback` (a part whose replay fails comes in as
-its stored bodies with its reason) and `cli.import_iam_history_hang_limit`
-(`import-iam --history --hang-limit`).
+its stored bodies with its reason).
 
 The reporter's assembly lies in `cloud-1634/` under MITCAD_MITCAD_REPORTED
 (the test files' `mitcad-reported/cloud-1634/`) with every file it refers

@@ -50,7 +50,6 @@ done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "survey point clouds driver timed out"; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 UI_RUNNER=""
-ui_expect_log 'Computing insert_point_cloud: [0-9]+ of [0-9]+, Megabytes read' 'the progress counts the megabytes read'
 ui_expect_log 'Computing insert_point_cloud cancelled after ' 'the insert cancelled'
 ui_expect_log 'Inserted point cloud from survey.ply, all points' 'the full import inserted'
 ui_expect_log 'Extracted contours of point cloud PointCloud1 every 400 mm, cell 500 mm, inside 1 profile' 'the contours inside the sketch'

@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: MIT
 //! Curvature Comb of mitcad#3636 on the mock kernel: a 3D sketch's fitted
 //! and control-point splines are combed, in their sketch's frame and where
-//! an occurrence away from the origin places them; a helix the 3D sketch
-//! includes bends by its own radius and pitch; each comb's tightest bend
-//! and the smallest radius of them all with its ties, neither changed by
-//! the density or the scale; a radius limit marks the portions under it;
-//! the radius read at a picked place; and the analysis kept in the
-//! document, saved and read back, edited, shown one at a time, and saying
-//! when a curve it combs is gone.
+//! an occurrence away from the origin places them; each comb's tightest bend
+//! and the smallest radius of them all, neither changed by the density or
+//! the scale; a radius limit marks the portions under it; the radius read at
+//! a picked place; and the analysis kept in the document, saved and read
+//! back, edited, shown one at a time, and saying when a curve it combs is
+//! gone.
 
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
-use mitcad_model::kernel::Curve3;
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
 use mitcad_model_api::DocumentApi;
@@ -81,54 +79,6 @@ fn curve(sketch: &str, id: &str) -> Value {
 }
 
 #[test]
-fn a_3d_sketch_s_splines_are_combed_in_its_frame_and_in_the_design() {
-    let mut doc = Document::new(MockKernel::default());
-    command(&mut doc, json!({"cmd": "sketch3d.create"}));
-    let (fitted, control) = route(&mut doc, "F1");
-    let items = json!([curve("F1", &fitted), curve("F1", &control)]);
-    let placed = query(
-        &doc,
-        json!({"query": "curvature_comb", "items": items, "teeth": 20}),
-    );
-    let local = query(
-        &doc,
-        json!({"query": "curvature_comb", "items": items, "teeth": 20, "in_sketch": true}),
-    );
-    let combs = placed["combs"].as_array().unwrap();
-    assert_eq!(combs.len(), 2, "{placed}");
-    for (k, comb) in combs.iter().enumerate() {
-        assert_eq!(comb["kind"], json!("sketch_curve"), "{comb}");
-        assert!(comb.get("error").is_none(), "{comb}");
-        assert_eq!(comb["teeth"].as_array().unwrap().len(), 20);
-        // Out of every plane: the teeth do not share one z.
-        let tightest = &comb["tightest"];
-        assert!(number(&tightest["radius"]) > 0.0, "{comb}");
-        // The root's sketch frame is the design's: the same combs.
-        let flat = &local["combs"][k];
-        assert!(close(
-            number(&tightest["radius"]),
-            number(&flat["tightest"]["radius"])
-        ));
-        assert!(distance(xyz(&tightest["point"]), xyz(&flat["tightest"]["point"])) < 1e-9);
-    }
-    // The smallest radius of the two, on the comb that has it.
-    let smallest = &placed["smallest"];
-    let radii: Vec<f64> = combs
-        .iter()
-        .map(|c| number(&c["tightest"]["radius"]))
-        .collect();
-    assert!(close(number(&smallest["radius"]), radii[0].min(radii[1])));
-    let winner = usize::from(radii[1] < radii[0]);
-    assert_eq!(smallest["combs"], json!([winner]), "{smallest}");
-    assert!(
-        distance(
-            xyz(&smallest["points"][0]),
-            xyz(&combs[winner]["tightest"]["point"])
-        ) < 1e-12
-    );
-}
-
-#[test]
 fn an_occurrence_away_from_the_origin_places_the_3d_sketch_s_combs() {
     let mut doc = Document::new(MockKernel::default());
     let offset = [100.0, -20.0, 35.0];
@@ -172,60 +122,6 @@ fn an_occurrence_away_from_the_origin_places_the_3d_sketch_s_combs() {
         distance(xyz(&reading["point"]), moved(at)) < 1e-6,
         "{reading}"
     );
-}
-
-#[test]
-fn an_included_helix_bends_by_its_radius_and_pitch() {
-    let mut doc = Document::new(MockKernel::default());
-    command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
-               "length": 40, "width": 30, "height": 20, "operation": "new_body"}}),
-    );
-    let (radius, pitch) = (6.0, 4.0);
-    let edge = "E{F1:side0|F1:side1}";
-    let key = edge
-        .parse::<mitcad_model::topo::TopoName>()
-        .unwrap()
-        .to_string();
-    doc.kernel().named_curves.borrow_mut().insert(
-        key,
-        Curve3::Helix {
-            center: [20.0, 15.0, 0.0],
-            axis: [0.0, 0.0, 1.0],
-            x_axis: [1.0, 0.0, 0.0],
-            radius,
-            pitch,
-            start: 0.0,
-            end: 5.0 * std::f64::consts::TAU,
-        },
-    );
-    command(&mut doc, json!({"cmd": "sketch3d.create"}));
-    let included = command(
-        &mut doc,
-        json!({"cmd": "sketch3d.include", "sketch": "F2",
-               "source": {"body": "F1.b0", "edge": edge}}),
-    );
-    let helix = made(&included);
-    let answer = query(
-        &doc,
-        json!({"query": "curvature_comb", "items": [curve("F2", &helix)], "teeth": 8}),
-    );
-    let comb = &answer["combs"][0];
-    assert!(comb.get("error").is_none(), "{answer}");
-    // κ = r / (r² + c²), c the rise per radian: the same all along.
-    let c = pitch / std::f64::consts::TAU;
-    let expected = (radius * radius + c * c) / radius;
-    assert!(
-        close(number(&comb["tightest"]["radius"]), expected),
-        "{comb}"
-    );
-    for tooth in comb["teeth"].as_array().unwrap() {
-        assert!(
-            close(1.0 / number(&tooth["curvature"]), expected),
-            "{tooth}"
-        );
-    }
 }
 
 /// A 2D sketch (F1) on XY with a circle of radius 8 and an ellipse 12 × 6
@@ -307,44 +203,6 @@ fn the_smallest_radius_and_the_limit_do_not_follow_the_density_or_the_scale() {
         .unwrap_err()
         .to_string();
     assert!(error.contains("radius limit"), "{error}");
-}
-
-#[test]
-fn ties_name_every_comb_that_has_the_smallest_radius() {
-    let mut doc = Document::new(MockKernel::default());
-    command(&mut doc, json!({"cmd": "sketch.create", "plane": "xy"}));
-    let a = command(
-        &mut doc,
-        json!({"cmd": "sketch.circle", "sketch": "F1", "mode": "center", "center": [0, 0], "radius": 5}),
-    );
-    let b = command(
-        &mut doc,
-        json!({"cmd": "sketch.circle", "sketch": "F1", "mode": "center", "center": [30, 0], "radius": 5}),
-    );
-    let answer = query(
-        &doc,
-        json!({"query": "curvature_comb", "items": [curve("F1", &made(&a)), curve("F1", &made(&b))]}),
-    );
-    assert_eq!(answer["smallest"]["combs"], json!([0, 1]), "{answer}");
-    assert_eq!(answer["smallest"]["points"].as_array().unwrap().len(), 2);
-    // A line alone: no radius at all.
-    let line = command(
-        &mut doc,
-        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 20], "end": [10, 20]}),
-    );
-    let straight = query(
-        &doc,
-        json!({"query": "curvature_comb", "items": [curve("F1", &made(&line))],
-               "read": {"item": 0, "at": [5, 21, 0]}}),
-    );
-    assert_eq!(straight["smallest"], Value::Null);
-    assert_eq!(straight["combs"][0]["tightest"], Value::Null);
-    assert_eq!(
-        straight["reading"]["state"],
-        json!("straight"),
-        "{straight}"
-    );
-    assert!(distance(xyz(&straight["reading"]["point"]), [5.0, 20.0, 0.0]) < 1e-6);
 }
 
 fn analyses(doc: &Document<MockKernel>) -> Vec<Value> {

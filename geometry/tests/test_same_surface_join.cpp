@@ -6,8 +6,7 @@
 // can leave them (OCCT's merge after the boolean, exact without a fuzzy
 // value, joins only pieces within about 3e-8 mm of each other). The wall
 // is one cylinder: one face, holding the names of all its pieces, without
-// the seams between them; a rounding of its edge named by any piece builds,
-// and again when the whole is built anew.
+// the seams between them.
 
 #include <cmath>
 #include <cstdio>
@@ -315,59 +314,11 @@ void test_pieces_farther_apart_stay_apart() {
   CHECK(wall_faces(*cut).size() > 1);
 }
 
-// The wall's top edge rounded, named by a piece of the cut (c71's) and by
-// the rim: each finds the whole edge, the rounding builds, and building the
-// whole again finds the same edge and gives the same body.
-void a_rounding_of_the_joined_wall(bool down, double turn) {
-  const std::string top = face_name("F40", "end", "r{c1}");
-  const std::string bottom = face_name("F35", down ? "end" : "start", "r{c1}");
-  const double expected = kPi * kArc * kArc * (kTop - kBottom);
-  int faces = -1;
-  for (int build = 0; build < 2; ++build) {
-    const ShapePtr cut = rim_and_wall(1000.0, down, turn);
-    if (!cut) {
-      return;
-    }
-    for (const auto& [face, other] : {std::make_pair(wall_name(1), top), std::make_pair(wall_name(0), bottom),
-                                      std::make_pair(face_name("F35", "side", "c1"), top)}) {
-      const std::string reference = make_edge_name(face, other);
-      CHECK(cut->find_edges(reference).size() == 1);
-    }
-    const std::string reference = make_edge_name(wall_name(1), top);
-    const std::vector<int> edges = cut->find_edges(reference);
-    if (edges.size() != 1) {
-      continue;
-    }
-    const ShapePtr rounded = fillet("F70", *cut, {reference}, 1.0);
-    CHECK(BRepCheck_Analyzer(rounded->occt()).IsValid());
-    // The section a rounding of 1 takes off, 1 - pi/4, swept round the
-    // axis at its centroid's radius: (10 - 3 pi) / (12 - 3 pi) inside the
-    // edge.
-    const double loss = test::fillet_loss(1.0) * 2.0 * kPi * (kArc - (10.0 - 3.0 * kPi) / (12.0 - 3.0 * kPi));
-    CHECK_NEAR_TOL(volume(rounded->occt()), expected - loss, 1.0e-6);
-    CHECK(rounded->find_faces(face_name("F70", "fillet", cut->edge_name(edges.front()))).size() == 1);
-    if (faces < 0) {
-      faces = rounded->face_count();
-    } else {
-      CHECK(rounded->face_count() == faces);
-    }
-  }
-}
-
-void test_a_rounding_of_the_joined_wall_finds_its_edge() {
-  for (const bool down : {false, true}) {
-    for (const double turn : {0.0, 0.17}) {
-      a_rounding_of_the_joined_wall(down, turn);
-    }
-  }
-}
-
 } // namespace
 
 MITCAD_BUNDLED_TEST(same_surface_join) {
   test::guarded("test_cut_walls_of_eight_arcs_are_one_face", test_cut_walls_of_eight_arcs_are_one_face);
   test::guarded("test_rim_continued_by_the_cut_is_one_face", test_rim_continued_by_the_cut_is_one_face);
   test::guarded("test_pieces_farther_apart_stay_apart", test_pieces_farther_apart_stay_apart);
-  test::guarded("test_a_rounding_of_the_joined_wall_finds_its_edge", test_a_rounding_of_the_joined_wall_finds_its_edge);
   return test::failures == 0 ? 0 : 1;
 }

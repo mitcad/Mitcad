@@ -1,14 +1,22 @@
 // SPDX-License-Identifier: MIT
 #include "BodyStencil.hpp"
 
+#include "FarGroups.hpp"
+
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <utility>
 
+#include <Aspect_Window.hxx>
+#include <Graphic3d_DisplayPriority.hxx>
 #include <Graphic3d_Group.hxx>
 #include <Graphic3d_Layer.hxx>
+#include <NCollection_IndexedMap.hxx>
 #include <NCollection_List.hxx>
+#include <NCollection_Sequence.hxx>
 #include <OpenGl_ArbFBO.hxx>
+#include <OpenGl_Aspects.hxx>
 #include <OpenGl_Context.hxx>
 #include <OpenGl_Element.hxx>
 #include <OpenGl_GlCore11Fwd.hxx>
@@ -277,17 +285,51 @@ private:
 
 } // namespace
 
-bool BodyStencilFrame::begin(const occ::handle<OpenGl_Workspace>& workspace) {
+bool BodyStencilFrame::isOpen() const {
   const unsigned int redraw = BodyStencilView::fullRedraw();
-  if (redraw == 0) {
+  return redraw != 0 && redraw == m_serial && m_open && m_usable;
+}
+
+bool BodyStencilFrame::drawLayerFaces(const occ::handle<OpenGl_Workspace>& workspace, Graphic3d_ZLayerId layer) {
+  const unsigned int redraw = BodyStencilView::fullRedraw();
+  if (redraw != 0 && redraw != m_countedRedraw) {
+    m_countedRedraw = redraw;
+    m_bodiesDrawn = 0;
+    m_bodyDraws = 0;
+    m_lighter = m_motionLook != MotionLook::Full;
+  }
+  if (redraw == 0 || m_lighter || redraw == m_serial || (redraw == m_lookedRedraw && layer == m_lookedLayer)) {
+    return false; // no full redraw, a lighter one, opened in it already, or this layer looked through
+  }
+  m_lookedRedraw = redraw;
+  m_lookedLayer = layer;
+  // The bodies' faces OCCT is about to draw in this layer, by its own
+  // rules (OpenGl_LayerList::renderLayer).
+  const occ::handle<Graphic3d_Layer> structures = workspace->View()->Layer(layer);
+  if (structures.IsNull()) {
     return false;
   }
-  if (redraw == m_serial) {
-    // Open, or finished (the immediate layers after it draw as before).
-    return m_open && m_usable;
+  const int viewId = workspace->View()->Identification();
+  std::vector<const BodyStencilPart*> faces;
+  for (int priority = Graphic3d_DisplayPriority_Bottom; priority <= Graphic3d_DisplayPriority_Topmost; ++priority) {
+    const NCollection_IndexedMap<const Graphic3d_CStructure*>& drawn =
+        structures->Structures(static_cast<Graphic3d_DisplayPriority>(priority));
+    for (int i = 1; i <= drawn.Extent(); ++i) {
+      const Graphic3d_CStructure* structure = drawn.FindKey(i);
+      if (structure->IsCulled() || !structure->IsVisible(viewId)) {
+        continue;
+      }
+      const auto* part = dynamic_cast<const BodyStencilStructure*>(structure);
+      if (part != nullptr && part->role() == BodyStencilPart::Role::Faces && part->frame() == this) {
+        faces.push_back(part);
+      }
+    }
   }
-  // A new redraw's first body structure: a frame left open by an earlier
-  // redraw (no finisher drawn in it) is dropped with its structures.
+  if (faces.empty()) {
+    return false;
+  }
+  // A frame left open by an earlier redraw (no finisher drawn in it) is
+  // dropped with its structures.
   m_open = true;
   m_usable = false;
   m_serial = redraw; // never 0, a structure's "never noted"
@@ -295,21 +337,55 @@ bool BodyStencilFrame::begin(const occ::handle<OpenGl_Workspace>& workspace) {
   m_edges.clear();
   m_keptSerial = 0; // kept again by this frame's finish
   m_keptView = nullptr;
+  m_ownSerial = 0; // kept again below
+  m_ownView = nullptr;
+  m_copied = false;
+  m_copyWhy.clear();
+  m_centreHeld = false;
   const occ::handle<OpenGl_Context>& gl = workspace->GetGlContext();
   if (gl->arbFBO == nullptr || gl->arbFBOBlit == nullptr) {
     note(QStringLiteral("with the faces' offset (the driver cannot copy a depth buffer)"));
-    return false;
+    return true;
   }
   const GLint framebuffer = drawnFramebuffer(gl);
   if (attachmentParameter(gl, framebuffer, true, GL_FRAMEBUFFER_ATTACHMENT_STENCIL_SIZE) <= 0) {
     note(QStringLiteral("with the faces' offset (no stencil buffer)"));
-    return false;
+    return true;
   }
   m_usable = true;
   OpenGl_GlCore11Fwd* f = gl->core11fwd;
   f->glStencilMask(0xFF);
   f->glClearStencil(0);
   f->glClear(GL_STENCIL_BUFFER_BIT);
+  // What lies under the faces (nothing, as a rule), for their depth with
+  // the offset. Where it cannot be copied each body's faces are drawn in
+  // their turn with their offset, and numbered by it.
+  m_copied = copyDepth(gl, m_depth, false, GL_DEPTH_BUFFER_BIT, m_copyWhy);
+  if (!m_copied) {
+    noteFaces(QStringLiteral("with the faces' offset (%1)").arg(m_copyWhy));
+    return true;
+  }
+  m_faces = std::move(faces);
+  for (const BodyStencilPart* part : m_faces) {
+    part->noted = m_serial;
+  }
+  m_bodiesDrawn += static_cast<int>(m_faces.size());
+  GLboolean depthMask = GL_TRUE;
+  f->glGetBooleanv(GL_DEPTH_WRITEMASK, &depthMask);
+  GLint depthFunc = GL_LEQUAL;
+  f->glGetIntegerv(GL_DEPTH_FUNC, &depthFunc);
+  // Seen by their own depth, each sample in the colour of the face in sight
+  // there (mitcad#7106); then the depth that everything after them meets.
+  drawFaces(workspace, kCentreFactor, true);
+  keepOwnDepth(workspace);
+  QString why;
+  if (!copyDepth(gl, m_depth, true, GL_DEPTH_BUFFER_BIT, why)) {
+    f->glClear(GL_DEPTH_BUFFER_BIT);
+  }
+  drawFaces(workspace, std::nullopt, false);
+  f->glDepthFunc(static_cast<GLenum>(depthFunc));
+  f->glDepthMask(depthMask);
+  noteFaces(QStringLiteral("at the faces' own depth"));
   return true;
 }
 
@@ -318,7 +394,92 @@ void BodyStencilFrame::drawn(const BodyStencilPart* part, bool edges) {
     return;
   }
   part->noted = m_serial;
+  countPlain(!edges);
   (edges ? m_edges : m_faces).push_back(part);
+}
+
+void BodyStencilFrame::drawFaces(const occ::handle<OpenGl_Workspace>& workspace, std::optional<float> factor,
+                                 bool seen) {
+  const occ::handle<OpenGl_Context>& gl = workspace->GetGlContext();
+  OpenGl_GlCore11Fwd* f = gl->core11fwd;
+  f->glDepthMask(GL_TRUE);
+  f->glDepthFunc(GL_LEQUAL);
+  if (seen) {
+    f->glEnable(GL_STENCIL_TEST);
+    f->glStencilMask(0xFF);
+    f->glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+  }
+  const bool colors = gl->ColorMask();
+  if (!seen) {
+    gl->SetColorMask(false);
+  }
+  m_bodyDraws += static_cast<int>(m_faces.size());
+  for (const BodyStencilPart* faces : m_faces) {
+    if (seen) {
+      f->glStencilFunc(GL_ALWAYS, static_cast<GLint>(faces->id()), 0xFF);
+    }
+    // OCCT's record of the offset is the faces' own (their aspect then
+    // changes nothing), OpenGL's the one asked for.
+    gl->SetPolygonOffset(faces->facesOffset());
+    if (factor) {
+      f->glPolygonOffset(*factor, kOtherUnits);
+    }
+    faces->renderPlain(workspace);
+  }
+  const Graphic3d_PolygonOffset applied = gl->PolygonOffset();
+  f->glPolygonOffset(applied.Factor, applied.Units);
+  if (!seen) {
+    gl->SetColorMask(colors);
+  } else {
+    f->glDisable(GL_STENCIL_TEST);
+  }
+}
+
+void BodyStencilFrame::keepOwnDepth(const occ::handle<OpenGl_Workspace>& workspace) {
+  const occ::handle<OpenGl_Context>& gl = workspace->GetGlContext();
+  // The texture is not tried again in a format it could not be made in
+  // (copyFacesDepth).
+  m_centreHeld = canTestAtCentre(gl) && copyFacesDepth(gl);
+  m_ownInTexture = m_centreHeld;
+  QString why;
+  if (m_centreHeld || copyDepth(gl, m_own, false, GL_DEPTH_BUFFER_BIT, why)) {
+    m_ownSerial = m_serial;
+    m_ownView = workspace->View();
+  }
+}
+
+bool BodyStencilFrame::ownDepthKept(const occ::handle<OpenGl_Workspace>& workspace, QString& why) const {
+  const auto* view = dynamic_cast<const BodyStencilView*>(workspace->View());
+  if (view == nullptr || m_ownSerial == 0 || m_ownView != static_cast<const void*>(workspace->View()) ||
+      view->lastFullRedraw() != m_ownSerial) {
+    why = QStringLiteral("the frame under them kept no depth");
+    return false;
+  }
+  if (view->Camera()->IsStereo()) {
+    why = QStringLiteral("a stereo picture");
+    return false;
+  }
+  return true;
+}
+
+bool BodyStencilFrame::putOwnDepth(const occ::handle<OpenGl_Context>& gl, unsigned int bits, QString& why) {
+  // Of a frame of another size (a snapshot's): not this one's pixels.
+  const int* viewport = gl->Viewport();
+  if (viewport[0] + viewport[2] != (m_ownInTexture ? m_centreWidth : m_own.width) ||
+      viewport[1] + viewport[3] != (m_ownInTexture ? m_centreHeight : m_own.height)) {
+    why = QStringLiteral("the frame under them has another size");
+    return false;
+  }
+  if (!m_ownInTexture) {
+    return copyDepth(gl, m_own, true, bits, why);
+  }
+  DepthCopy texture;
+  texture.framebuffer = m_centre;
+  texture.width = m_centreWidth;
+  texture.height = m_centreHeight;
+  texture.samples = m_centreSamples;
+  texture.format = m_centreFormat;
+  return copyDepth(gl, texture, true, bits, why);
 }
 
 void BodyStencilFrame::finish(const occ::handle<OpenGl_Workspace>& workspace) {
@@ -336,7 +497,9 @@ void BodyStencilFrame::finish(const occ::handle<OpenGl_Workspace>& workspace) {
     done();
     return;
   }
-  if (!m_usable || m_edges.empty() || !gl->ColorMask()) {
+  // No edges in a style that draws none: the highlights' depth alone.
+  const bool withEdges = !m_edges.empty();
+  if (!m_usable || (!withEdges && !m_keepWanted) || !gl->ColorMask()) {
     done();
     return;
   }
@@ -348,48 +511,21 @@ void BodyStencilFrame::finish(const occ::handle<OpenGl_Workspace>& workspace) {
   // Where the depth cannot be copied, the rest of the edges are drawn
   // against the faces with their offset, as before (the first pass drew
   // them only over their own faces).
-  // The bodies' faces again, into the depth alone, with `factor` of a
-  // pixel's slope and kOtherUnits depth steps: OCCT's record of the offset
-  // is the faces' own (their aspect then changes nothing), OpenGL's the
-  // small one.
-  const auto drawFaces = [&](float factor) {
-    f->glDepthMask(GL_TRUE);
-    f->glDepthFunc(GL_LEQUAL);
-    const bool colors = gl->SetColorMask(false);
-    for (const BodyStencilPart* faces : m_faces) {
-      gl->SetPolygonOffset(faces->facesOffset());
-      f->glPolygonOffset(factor, kOtherUnits);
-      faces->renderPlain(workspace);
-    }
-    const Graphic3d_PolygonOffset applied = gl->PolygonOffset();
-    f->glPolygonOffset(applied.Factor, applied.Units);
-    gl->SetColorMask(colors);
-  };
-  QString why;
-  const bool copied = copyDepth(gl, m_depth, false, GL_DEPTH_BUFFER_BIT, why);
-  // The test at the lines' center (mitcad#5450) where it can be: the faces
-  // with kCentreFactor (no slope offset), that depth copied into a texture
-  // and the depth copied aside put back, the edges compared with the
-  // faces' depth in the texture by OCCT's line programs. Without it, the
-  // faces with kOtherFactor (nearer by 0.3 of a pixel's slope) in the
-  // depth buffer.
-  bool centre = copied && canTestAtCentre(gl);
-  if (!copied) {
+  QString why = m_copyWhy;
+  const bool copied = m_copied && copyDepth(gl, m_depth, false, GL_DEPTH_BUFFER_BIT, why);
+  if (!copied && withEdges) {
     note(QStringLiteral("with the faces' offset (%1)").arg(why));
-  } else {
-    drawFaces(centre ? kCentreFactor : kOtherFactor);
   }
-  if (centre && !(copyFacesDepth(gl) && testAtCentre(gl, true))) {
-    // Not tried again in this format (copyFacesDepth, testAtCentre): this
-    // frame's edges meet the faces with kOtherFactor (nearer than these,
-    // so drawn over them).
-    centre = false;
-    drawFaces(kOtherFactor);
+  // The test at the lines' center (mitcad#5450) where it can be: against
+  // the depth that numbered the bodies (kCentreFactor, no slope offset) in
+  // the texture, by OCCT's line programs. Without it, the faces with
+  // kOtherFactor (nearer by 0.3 of a pixel's slope) in the depth buffer.
+  const bool centre = copied && withEdges && m_centreHeld && testAtCentre(gl, true);
+  if (copied && withEdges && !centre) {
+    drawFaces(workspace, kOtherFactor, false);
   }
-  if (centre && !copyDepth(gl, m_depth, true, GL_DEPTH_BUFFER_BIT, why)) {
-    testAtCentre(gl, false);
-    centre = false;
-    drawFaces(kOtherFactor);
+  if (copied) {
+    f->glDepthMask(GL_TRUE); // the edges below meet one another
   }
   // The edges where another body's face is the nearest, or none: in front
   // of the depth buffer's depth (strictly: a body's edges drawn here stay
@@ -401,6 +537,7 @@ void BodyStencilFrame::finish(const occ::handle<OpenGl_Workspace>& workspace) {
   f->glEnable(GL_STENCIL_TEST);
   f->glStencilMask(0x00);
   f->glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
+  m_bodyDraws += static_cast<int>(m_edges.size());
   bool covers = false;
   for (const BodyStencilPart* edges : m_edges) {
     covers = covers || edges->coversEdges();
@@ -419,20 +556,9 @@ void BodyStencilFrame::finish(const occ::handle<OpenGl_Workspace>& workspace) {
   // For the highlights' second pass in the immediate layers (mitcad#5399):
   // the faces once more, nearer by highlightFactor of a pixel's slope for
   // their widest line, and that depth kept with the bodies' numbers (the
-  // stencil test is off: the numbers stay as the first pass wrote them).
+  // stencil test is off: the numbers stay as drawLayerFaces wrote them).
   if (copied && m_keepWanted) {
-    f->glDepthMask(GL_TRUE);
-    f->glDepthFunc(GL_LEQUAL);
-    const bool colors = gl->SetColorMask(false);
-    const float factor = highlightFactor(m_keptLineWidth);
-    for (const BodyStencilPart* faces : m_faces) {
-      gl->SetPolygonOffset(faces->facesOffset());
-      f->glPolygonOffset(factor, kOtherUnits);
-      faces->renderPlain(workspace);
-    }
-    const Graphic3d_PolygonOffset applied = gl->PolygonOffset();
-    f->glPolygonOffset(applied.Factor, applied.Units);
-    gl->SetColorMask(colors);
+    drawFaces(workspace, highlightFactor(m_keptLineWidth), false);
     QString notKept;
     if (copyDepth(gl, m_kept, false, GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT, notKept)) {
       m_keptSerial = m_serial;
@@ -443,10 +569,12 @@ void BodyStencilFrame::finish(const occ::handle<OpenGl_Workspace>& workspace) {
   }
   f->glDepthFunc(static_cast<GLenum>(depthFunc));
   f->glDepthMask(depthMask);
-  // The faces' depth as it was, for everything drawn after (also with the
-  // test at the lines' centre, which put it back before the edges: the
-  // highlights' faces may have been drawn into it since).
+  // The faces' depth as it was, for everything drawn after.
   const bool restored = copied && copyDepth(gl, m_depth, true, GL_DEPTH_BUFFER_BIT, why);
+  if (!withEdges) {
+    done();
+    return;
+  }
   if (restored) {
     note(QStringLiteral("at the faces' own depth"));
   } else if (copied) {
@@ -673,7 +801,9 @@ bool BodyStencilFrame::copyFacesDepth(const occ::handle<OpenGl_Context>& gl) {
   }
   fbo->glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(draw));
   fbo->glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_centre);
-  gl->arbFBOBlit->glBlitFramebuffer(x0, y0, x1, y1, x0, y0, x1, y1, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+  // With the bodies' numbers, for the hovers' lines (mitcad#7106).
+  const auto bits = static_cast<GLbitfield>(GL_DEPTH_BUFFER_BIT | (stencil ? GL_STENCIL_BUFFER_BIT : 0));
+  gl->arbFBOBlit->glBlitFramebuffer(x0, y0, x1, y1, x0, y0, x1, y1, bits, GL_NEAREST);
   const bool copied = f->glGetError() == GL_NO_ERROR;
   fbo->glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(read));
   fbo->glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(draw));
@@ -687,7 +817,7 @@ bool BodyStencilFrame::copyFacesDepth(const occ::handle<OpenGl_Context>& gl) {
   return copied;
 }
 
-bool BodyStencilFrame::testAtCentre(const occ::handle<OpenGl_Context>& gl, bool on) {
+bool BodyStencilFrame::testAtCentre(const occ::handle<OpenGl_Context>& gl, bool on, float steps) {
   OpenGl_GlCore11Fwd* f = gl->core11fwd;
   const occ::handle<OpenGl_ShaderManager>& shaders = gl->ShaderManager();
   const bool multisample = m_centreTarget == GL_TEXTURE_2D_MULTISAMPLE;
@@ -701,7 +831,7 @@ bool BodyStencilFrame::testAtCentre(const occ::handle<OpenGl_Context>& gl, bool 
     f->glBindTexture(m_centreTarget, m_centreDepth);
     // The depth buffer's step: OCCT's shader allows the rounding of the
     // depths it compares in steps of it (see BodyStencil.hpp).
-    shaders->SetLineFacesDepth(multisample ? m_centreSamples : 0, depthStep(m_centreFormat));
+    shaders->SetLineFacesDepth(multisample ? m_centreSamples : 0, steps * depthStep(m_centreFormat));
     // OCCT's plain line program with the test, made and bound once here:
     // where the driver cannot make it (it is not bound), the edges would
     // be drawn with no program and no test, so the test is left off.
@@ -746,9 +876,12 @@ void BodyStencilFrame::release(OpenGl_Context* context) {
   releaseCopy(context, m_depth);
   releaseCopy(context, m_kept);
   releaseCopy(context, m_highlightDepth);
+  releaseCopy(context, m_own);
   releaseCentre(context);
   m_keptSerial = 0;
   m_keptView = nullptr;
+  m_ownSerial = 0;
+  m_ownView = nullptr;
 }
 
 void BodyStencilFrame::keepForHighlights(bool keep, float lineWidth) {
@@ -858,8 +991,198 @@ void BodyStencilFrame::finishHighlights(const occ::handle<OpenGl_Workspace>& wor
   done();
 }
 
+void BodyStencilFrame::newHover() {
+  m_notedHoverFills.clear();
+  m_notedHoverLines.clear();
+}
+
+bool BodyStencilFrame::drawHoverLines(const occ::handle<OpenGl_Workspace>& workspace, const BodyStencilPart* part) {
+  const unsigned int pass = BodyStencilView::pass();
+  if (pass == 0) {
+    return false;
+  }
+  const occ::handle<OpenGl_Context>& gl = workspace->GetGlContext();
+  if (pass != m_hoverPass) {
+    // The first hover of this redraw: the bodies' numbers, which OCCT's copy
+    // of the frame for these layers leaves out (the highlights copy the
+    // same ones).
+    m_hoverPass = pass;
+    m_hoverNumbered = false;
+    QString why;
+    if (ownDepthKept(workspace, why)) {
+      if (m_ownInTexture) {
+        m_hoverNumbered = putOwnDepth(gl, GL_STENCIL_BUFFER_BIT, why);
+      } else {
+        why = QStringLiteral("no test at the lines' center");
+      }
+    }
+    if (!m_hoverNumbered) {
+      noteHoverLines(QStringLiteral("with the faces' offset (%1)").arg(why));
+    }
+  }
+  if (!m_hoverNumbered) {
+    return false;
+  }
+  // On its own body as before, against the faces' depth with the offset;
+  // elsewhere against that and, at the lines' centre, the faces' own.
+  OpenGl_GlCore11Fwd* f = gl->core11fwd;
+  const GLint id = static_cast<GLint>(part->id());
+  f->glEnable(GL_STENCIL_TEST);
+  f->glStencilMask(0x00);
+  f->glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
+  f->glStencilFunc(GL_EQUAL, id, 0xFF);
+  part->renderPlain(workspace);
+  const bool centre = testAtCentre(gl, true, id == 0 ? kPlaneSteps : 1.0f);
+  f->glStencilFunc(GL_NOTEQUAL, id, 0xFF);
+  part->renderPlain(workspace);
+  if (centre) {
+    testAtCentre(gl, false);
+  }
+  f->glDisable(GL_STENCIL_TEST);
+  f->glStencilMask(0xFF);
+  noteHoverLines(centre ? QStringLiteral("at the faces' own depth")
+                        : QStringLiteral("with the faces' offset (no test at the lines' center)"));
+  return true;
+}
+
+void BodyStencilFrame::noteFill(const BodyStencilPart* part) {
+  const unsigned int pass = BodyStencilView::pass();
+  if (pass == 0) {
+    return;
+  }
+  // A new redraw's first fill, or the first in the immediate layers after a
+  // full redraw drew the selection's: those are done with.
+  if (pass != m_fillPass || m_fillsTried) {
+    m_fills.clear();
+    m_fillPass = pass;
+    m_fillsTried = false;
+    m_fillsMarked = false;
+  }
+  part->notedFill = pass;
+  m_fills.push_back(part);
+}
+
+bool BodyStencilFrame::fillsMarked(const occ::handle<OpenGl_Workspace>& workspace, const BodyStencilPart* part) {
+  // Only what this redraw listed: a structure of an earlier one may be gone.
+  if (BodyStencilView::pass() == 0 || m_fillPass != BodyStencilView::pass() || part->notedFill != m_fillPass) {
+    return false;
+  }
+  if (!m_fillsTried) {
+    m_fillsTried = true;
+    m_fillsMarked = markFills(workspace);
+  }
+  return m_fillsMarked;
+}
+
+bool BodyStencilFrame::markFills(const occ::handle<OpenGl_Workspace>& workspace) {
+  QString why;
+  if (!ownDepthKept(workspace, why)) {
+    noteFills(QStringLiteral("with the faces' offset (%1)").arg(why));
+    return false;
+  }
+  const occ::handle<OpenGl_Context>& gl = workspace->GetGlContext();
+  OpenGl_GlCore11Fwd* f = gl->core11fwd;
+  // OCCT's pass of the see-through parts writes no depth: on for the marks
+  // and the copies.
+  GLboolean depthMask = GL_TRUE;
+  f->glGetBooleanv(GL_DEPTH_WRITEMASK, &depthMask);
+  GLint depthFunc = GL_LEQUAL;
+  f->glGetIntegerv(GL_DEPTH_FUNC, &depthFunc);
+  f->glDepthMask(GL_TRUE);
+  // The highlights' second pass is over (the pass of the opaque parts): its
+  // copy is free for this depth.
+  const bool saved = copyDepth(gl, m_highlightDepth, false, GL_DEPTH_BUFFER_BIT, why);
+  const bool swapped = saved && putOwnDepth(gl, GL_DEPTH_BUFFER_BIT, why);
+  if (swapped) {
+    // The bodies' numbers are done with too: the finish kept them for the
+    // highlights, which copy them back for each redraw.
+    f->glStencilMask(0xFF);
+    f->glClearStencil(0);
+    f->glClear(GL_STENCIL_BUFFER_BIT);
+    f->glEnable(GL_STENCIL_TEST);
+    f->glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+    f->glDepthFunc(GL_LEQUAL);
+    const bool colors = gl->SetColorMask(false);
+    // First those with a bit of their own, which hide nothing.
+    unsigned int next = 0;
+    for (const bool own : {true, false}) {
+      f->glDepthMask(own ? GL_FALSE : GL_TRUE);
+      for (const BodyStencilPart* fill : m_fills) {
+        const std::uint8_t bit = fill->ownMark();
+        if ((bit != 0) != own) {
+          continue;
+        }
+        fill->fillMask = own ? bit : kFillMarks;
+        fill->fillMark = own ? bit : static_cast<std::uint8_t>(1 + next++ % kFillMarks);
+        f->glStencilMask(fill->fillMask);
+        f->glStencilFunc(GL_ALWAYS, static_cast<GLint>(fill->fillMark), 0xFF);
+        gl->SetPolygonOffset(fill->facesOffset());
+        f->glPolygonOffset(kCentreFactor - kHighlightLift, kOtherUnits - kHighlightUnits);
+        fill->renderPlain(workspace);
+      }
+    }
+    f->glDepthMask(GL_TRUE);
+    f->glStencilMask(0xFF);
+    const Graphic3d_PolygonOffset applied = gl->PolygonOffset();
+    f->glPolygonOffset(applied.Factor, applied.Units);
+    gl->SetColorMask(colors);
+    f->glDisable(GL_STENCIL_TEST);
+  }
+  // The depth the fills and everything after them meet, as it was.
+  const bool restored = saved && copyDepth(gl, m_highlightDepth, true, GL_DEPTH_BUFFER_BIT, why);
+  f->glDepthFunc(static_cast<GLenum>(depthFunc));
+  f->glDepthMask(depthMask);
+  if (swapped && restored) {
+    noteFills(QStringLiteral("at the faces' own depth"));
+  } else {
+    noteFills(QStringLiteral("with the faces' offset (%1)").arg(why));
+  }
+  return swapped;
+}
+
+void BodyStencilFrame::noteFills(const QString& state) {
+  bool hover = false;
+  bool other = false;
+  for (const BodyStencilPart* fill : m_fills) {
+    (fill->role() == BodyStencilPart::Role::Hover ? hover : other) = true;
+  }
+  // For the UI tests (mitcad#7104): how the fills over a body's faces meet
+  // the other bodies' faces; a hover's faces apart (mitcad#7106).
+  if (m_lighter) {
+    return;
+  }
+  if (other && state != m_notedFills) {
+    m_notedFills = state;
+    qDebug().noquote() << QStringLiteral("View fills against other bodies: %1").arg(state);
+  }
+  if (hover && state != m_notedHoverFills) {
+    m_notedHoverFills = state;
+    qDebug().noquote() << QStringLiteral("View hover fills against other bodies: %1").arg(state);
+  }
+}
+
+void BodyStencilFrame::noteFaces(const QString& state) {
+  if (state == m_notedFaces) {
+    return;
+  }
+  m_notedFaces = state;
+  // For the UI tests (mitcad#7106): by which depth the bodies' faces hide
+  // one another.
+  qDebug().noquote() << QStringLiteral("View body faces against other bodies: %1").arg(state);
+}
+
+void BodyStencilFrame::noteHoverLines(const QString& state) {
+  if (m_lighter || state == m_notedHoverLines) {
+    return;
+  }
+  m_notedHoverLines = state;
+  // For the UI tests (mitcad#7106): how a hover's lines meet the bodies'
+  // faces.
+  qDebug().noquote() << QStringLiteral("View hover lines against other bodies: %1").arg(state);
+}
+
 void BodyStencilFrame::noteHighlights(const QString& state) {
-  if (state == m_notedHighlights) {
+  if (m_lighter || state == m_notedHighlights) {
     return;
   }
   m_notedHighlights = state;
@@ -879,8 +1202,9 @@ void BodyStencilFrame::note(const QString& state) {
 }
 
 void BodyStencilStructure::setRole(Role role, std::uint8_t id, const Graphic3d_PolygonOffset& facesOffset,
-                                   const std::shared_ptr<BodyStencilFrame>& frame) {
+                                   const std::shared_ptr<BodyStencilFrame>& frame, bool fillsFaces) {
   m_role = role;
+  m_fillsFaces = fillsFaces;
   m_id = id;
   m_facesOffset = facesOffset;
   m_frame = role == Role::None ? nullptr : frame;
@@ -890,6 +1214,45 @@ void BodyStencilPart::renderInFrame(const Graphic3d_CStructure& structure, BodyS
                                     const occ::handle<OpenGl_Workspace>& workspace) const {
   const occ::handle<OpenGl_Context>& gl = workspace->GetGlContext();
   const Role part = role();
+  // A frame without the bodies' edges (mitcad#7385); a selection's shadow of
+  // them is still drawn.
+  if ((part == Role::HiddenEdges || (part == Role::Edges && !coversEdges())) && frame != nullptr &&
+      frame->motionLook() == MotionLook::NoEdges && BodyStencilView::fullRedraw() != 0) {
+    return;
+  }
+  if (fillsFaces() && frame != nullptr && structure.IsVisible() && gl->ColorMask()) {
+    // A fill over its body's faces (mitcad#7104): listed in OCCT's pass of
+    // the opaque parts, in which none of it is drawn (but a highlight's
+    // lines, below), and drawn in the pass of the see-through ones where it
+    // is in sight by the faces' own depth.
+    if ((workspace->RenderFilter() & OpenGl_RenderFilter_TransparentOnly) == 0) {
+      frame->noteFill(this);
+    } else if (frame->fillsMarked(workspace, this)) {
+      OpenGl_GlCore11Fwd* f = gl->core11fwd;
+      f->glEnable(GL_STENCIL_TEST);
+      f->glStencilMask(0x00);
+      f->glStencilFunc(GL_EQUAL, static_cast<GLint>(fillMark), fillMask);
+      f->glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
+      renderPlain(workspace);
+      f->glDisable(GL_STENCIL_TEST);
+      f->glStencilMask(0xFF);
+      return;
+    }
+  }
+  if (part == Role::Fill) {
+    renderPlain(workspace);
+    return;
+  }
+  if (part == Role::Hover) {
+    // A hover's lines in the immediate layers (mitcad#7106); its see-through
+    // faces where no depth is kept for them as OCCT draws them.
+    if (frame == nullptr || !structure.IsVisible() ||
+        (workspace->RenderFilter() & OpenGl_RenderFilter_TransparentOnly) != 0 || !gl->ColorMask() ||
+        !frame->drawHoverLines(workspace, this)) {
+      renderPlain(workspace);
+    }
+    return;
+  }
   if (part == Role::Highlight) {
     // A highlight's lines in the immediate layers (mitcad#5399): where its
     // body's faces are the nearest; the rest by the highlights' finisher.
@@ -916,14 +1279,23 @@ void BodyStencilPart::renderInFrame(const Graphic3d_CStructure& structure, BodyS
   // that draws no colours (a depth or shadow pass).
   if (part == Role::None || frame == nullptr || !structure.IsVisible() ||
       (workspace->RenderFilter() & OpenGl_RenderFilter_TransparentOnly) != 0 || !gl->ColorMask() ||
-      !frame->begin(workspace)) {
+      part == Role::HiddenEdges || !frame->isOpen()) {
+    if (part != Role::None && frame != nullptr && structure.IsVisible() && gl->ColorMask() &&
+        (workspace->RenderFilter() & OpenGl_RenderFilter_TransparentOnly) == 0 &&
+        BodyStencilView::fullRedraw() != 0) {
+      frame->countPlain(part == Role::Faces);
+    }
     renderPlain(workspace);
     return;
+  }
+  if (part == Role::Faces && frame->hasDrawn(this)) {
+    return; // before the rest of their layer (mitcad#7106)
   }
   OpenGl_GlCore11Fwd* f = gl->core11fwd;
   f->glEnable(GL_STENCIL_TEST);
   if (part == Role::Faces) {
-    // Its number where its faces are the nearest.
+    // Its number where its faces are the nearest with their offset: the
+    // depth could not be copied, or it is in a layer of its own.
     f->glStencilMask(0xFF);
     f->glStencilFunc(GL_ALWAYS, static_cast<GLint>(id()), 0xFF);
     f->glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
@@ -939,7 +1311,45 @@ void BodyStencilPart::renderInFrame(const Graphic3d_CStructure& structure, BodyS
   frame->drawn(this, part == Role::Edges);
 }
 
+namespace {
+// Before any structure of a full redraw is drawn: the bodies' faces of its
+// layer first (mitcad#7106, BodyStencilFrame::drawLayerFaces).
+void drawFacesBefore(const Graphic3d_CStructure& structure, const occ::handle<OpenGl_Workspace>& workspace) {
+  const bool opaque = (workspace->RenderFilter() & OpenGl_RenderFilter_TransparentOnly) == 0;
+  if (BodyStencilView::fullRedraw() == 0 || !opaque || !workspace->GetGlContext()->ColorMask()) {
+    return;
+  }
+  if (BodyStencilFrame* frame = BodyStencilView::drawnFrame(); frame != nullptr) {
+    frame->drawLayerFaces(workspace, structure.ZLayer());
+  }
+}
+
+// The polygon offset a structure's faces are drawn with: that of the aspect
+// set for its first triangles (an instanced copy's in the structure it
+// draws); OCCT's default without any.
+Graphic3d_PolygonOffset facesOffsetOf(const OpenGl_Structure& structure) {
+  const OpenGl_Structure& drawn =
+      structure.InstancedStructure() != nullptr ? *structure.InstancedStructure() : structure;
+  for (NCollection_Sequence<occ::handle<Graphic3d_Group>>::Iterator it(drawn.Groups()); it.More(); it.Next()) {
+    const auto* group = dynamic_cast<const OpenGl_Group*>(it.Value().get());
+    if (group == nullptr) {
+      continue;
+    }
+    const OpenGl_Aspects* aspects = group->GlAspects();
+    for (const OpenGl_ElementNode* node = group->FirstNode(); node != nullptr; node = node->next) {
+      if (const auto* set = dynamic_cast<const OpenGl_Aspects*>(node->elem); set != nullptr) {
+        aspects = set;
+      } else if (node->elem->IsFillDrawMode() && aspects != nullptr && !aspects->Aspect().IsNull()) {
+        return aspects->Aspect()->PolygonOffset();
+      }
+    }
+  }
+  return Graphic3d_PolygonOffset();
+}
+} // namespace
+
 void BodyStencilStructure::Render(const occ::handle<OpenGl_Workspace>& workspace) const {
+  drawFacesBefore(*this, workspace);
   renderInFrame(*this, m_frame.get(), workspace);
 }
 
@@ -952,14 +1362,47 @@ occ::handle<Graphic3d_CStructure> BodyStencilStructure::ShadowLink(
 BodyStencilPart::Role BodyStencilShadow::role() const {
   // The shadow of a body's edges where they are drawn (a selection's, in
   // the visible edges' layer, drawn after them): as those edges. The
-  // shadow of its faces keeps their depth without a role (OCCT draws it
-  // with their aspect's fill offset), and a shadow in another layer (the
-  // Browser's hover) is drawn as before.
-  return m_body->role() == Role::Edges && ZLayer() == m_body->ZLayer() ? Role::Edges : Role::None;
+  // shadow of its faces that is a selection's fill: as a fill (mitcad#7104;
+  // OCCT draws it with their aspect's fill offset).
+  if (m_fill) {
+    return m_body->role() == Role::Faces ? Role::Fill : Role::None;
+  }
+  if (m_body->role() == Role::Edges && ZLayer() == m_body->ZLayer()) {
+    return Role::Edges;
+  }
+  // In the top layer a hover (mitcad#7106): the Browser's or the view's of a
+  // whole body, or the view's of the part or the plane under the pointer. A
+  // shadow in another layer (through the bodies, without a depth test) is
+  // drawn as OCCT draws it.
+  if (ZLayer() == Graphic3d_ZLayerId_Top && IsForHighlight) {
+    const BodyStencilFrame* frame = BodyStencilView::drawnFrame();
+    if (ofBody() || (frame != nullptr && frame->hovered())) {
+      return Role::Hover;
+    }
+  }
+  return Role::None;
+}
+
+std::uint8_t BodyStencilShadow::id() const {
+  if (ofBody()) {
+    return m_body->id();
+  }
+  const BodyStencilFrame* frame = BodyStencilView::drawnFrame();
+  return frame != nullptr ? frame->hovered().value_or(0) : std::uint8_t{0};
+}
+
+const Graphic3d_PolygonOffset& BodyStencilShadow::facesOffset() const {
+  if (ofBody()) {
+    return m_body->facesOffset();
+  }
+  m_ownOffset = facesOffsetOf(*m_body);
+  return m_ownOffset;
 }
 
 void BodyStencilShadow::Render(const occ::handle<OpenGl_Workspace>& workspace) const {
-  renderInFrame(*this, m_body->frame(), workspace);
+  drawFacesBefore(*this, workspace);
+  BodyStencilFrame* frame = m_body->frame();
+  renderInFrame(*this, frame != nullptr ? frame : BodyStencilView::drawnFrame(), workspace);
 }
 
 occ::handle<Graphic3d_CStructure> BodyStencilDriver::CreateStructure(
@@ -982,9 +1425,11 @@ occ::handle<Graphic3d_CView> BodyStencilDriver::CreateView(const occ::handle<Gra
 
 namespace {
 // The full redraw under way, the redraw under way (full or of the
-// immediate layers alone), and the number the next one takes.
+// immediate layers alone), the view it draws, and the number the next one
+// takes.
 unsigned int g_fullRedraw = 0;
 unsigned int g_pass = 0;
+const BodyStencilView* g_view = nullptr;
 unsigned int g_nextRedraw = 1;
 
 unsigned int nextRedraw() {
@@ -999,12 +1444,15 @@ unsigned int nextRedraw() {
 void BodyStencilView::Redraw() {
   const unsigned int outerFull = g_fullRedraw;
   const unsigned int outerPass = g_pass;
+  const BodyStencilView* outerView = g_view;
   g_fullRedraw = nextRedraw();
   g_pass = g_fullRedraw;
+  g_view = this;
   m_lastFullRedraw = g_fullRedraw;
-  const auto restore = [outerFull, outerPass] {
+  const auto restore = [outerFull, outerPass, outerView] {
     g_fullRedraw = outerFull;
     g_pass = outerPass;
+    g_view = outerView;
   };
   try {
     OpenGl_View::Redraw();
@@ -1020,11 +1468,14 @@ void BodyStencilView::RedrawImmediate() {
   // pass is this redraw's own (mitcad#5399).
   const unsigned int outerFull = g_fullRedraw;
   const unsigned int outerPass = g_pass;
+  const BodyStencilView* outerView = g_view;
   g_fullRedraw = 0;
   g_pass = nextRedraw();
-  const auto restore = [outerFull, outerPass] {
+  g_view = this;
+  const auto restore = [outerFull, outerPass, outerView] {
     g_fullRedraw = outerFull;
     g_pass = outerPass;
+    g_view = outerView;
   };
   try {
     OpenGl_View::RedrawImmediate();
@@ -1035,9 +1486,27 @@ void BodyStencilView::RedrawImmediate() {
   restore();
 }
 
+void BodyStencilView::ZFitAllBounds(Bnd_Box& primary, Bnd_Box& graphic) const {
+  OpenGl_View::ZFitAllBounds(primary, graphic);
+  const occ::handle<Aspect_Window> window = Window();
+  const occ::handle<Graphic3d_Camera>& camera = Camera();
+  if (m_groups.size() < 2 || window.IsNull() || camera.IsNull()) {
+    return;
+  }
+  int width = 0;
+  int height = 0;
+  window->Size(width, height);
+  if (const std::optional<std::size_t> group = depthGroup(*camera, m_groups, height)) {
+    primary = m_groups[*group];
+    graphic = depthBounds(*camera, graphic, primary);
+  }
+}
+
 unsigned int BodyStencilView::fullRedraw() { return g_fullRedraw; }
 
 unsigned int BodyStencilView::pass() { return g_pass; }
+
+BodyStencilFrame* BodyStencilView::drawnFrame() { return g_view != nullptr ? g_view->m_bodyFrame.get() : nullptr; }
 
 BodyStencilFinisher::BodyStencilFinisher(std::shared_ptr<BodyStencilFrame> frame, bool highlights)
     : m_frame(std::move(frame)), m_highlights(highlights) {

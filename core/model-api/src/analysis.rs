@@ -10,13 +10,19 @@ use std::fmt::Write;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::accepted_overlaps::{Checked, Judgement, accepted_lines, grown_line, in_job};
+use super::interference_motion::{
+    MotionAsk, MotionInput, checked_motion, motion_text, over_motion, place_along,
+};
 use super::measure_axes::{self, Element};
+use super::measure_sketch_picks::sketch_pick;
 use super::physical_extent::{
     BodyIdentities, ComponentArg, Counted, Extent, PhysicalExtentOps, PlacedProperties, Placement,
     mass_override_json, resolve_masses,
 };
 use super::prelude::*;
 use super::thread_joints::{JointSide, ThreadJoint, joint_of, thread_lines};
+use super::wing_structures::WingStructuresOps;
 use super::{ApiError, parse, read_json};
 use mitcad_model::analysis::{
     self, CompareOptions, Comparison, Measurement, PhysicalProperties, Selection, Separation,
@@ -30,6 +36,7 @@ use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::internal::fingerprint::Fingerprint;
 use mitcad_model::internal::joints::path_component;
 use mitcad_model::kernel::{Kernel, KernelError, Plane};
+use mitcad_model::sketch::Ref;
 use mitcad_model::topo::{EdgeName, FaceName, TopoName, VertexName};
 use mitcad_model::transform::Transform;
 use mitcad_model::{BodyView, Document, MeasurePick, ModelError};
@@ -129,7 +136,8 @@ pub(super) struct PropertiesQuery {
     temperature: Option<String>,
 }
 
-/// A body, a face, edge, open edge or vertex of it, or a datum.
+/// A body, a face, edge, open edge or vertex of it, a datum, or a sketch's
+/// curve or point.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct SelectionInput {
@@ -153,6 +161,14 @@ pub(super) struct SelectionInput {
     /// in any case (`xy`, `XY`, `origin`; mitcad#985).
     #[serde(default)]
     datum: Option<String>,
+    /// A planar or 3D sketch (mitcad#6968), with one of its curves
+    /// (`curve`, `c<n>`) or points (`point`, `p<n>`).
+    #[serde(default)]
+    sketch: Option<FeatureUid>,
+    #[serde(default)]
+    curve: Option<Ref>,
+    #[serde(default)]
+    point: Option<Ref>,
     /// The occurrence that places the body or datum in the design, a path
     /// from the root (`"O1/O4"`, mitcad#646), also by the occurrences'
     /// names (`"Arm:1/Pin:2"`, mitcad#985); left out, the owner's only
@@ -161,10 +177,10 @@ pub(super) struct SelectionInput {
     occurrence: Option<String>,
     /// The entity form `ui_state` lists the selection in and `ui_select`
     /// takes (mitcad#985): `kind` (`face`, `edge`, `vertex`, `body`,
-    /// `plane`, `axis` or `point`), `owner` (the body or the datum) and
-    /// `name` (the face, edge or vertex name; empty otherwise), with
-    /// `occurrence`. In place of `body`, `face`, `edge`, `vertex` and
-    /// `datum`.
+    /// `plane`, `axis`, `point`, `sketch_curve` or `sketch_point`),
+    /// `owner` (the body, the datum or the sketch) and `name` (the face,
+    /// edge or vertex name, or the sketch's curve or point; empty
+    /// otherwise), with `occurrence`. In place of the fields above.
     #[serde(default)]
     kind: Option<String>,
     #[serde(default)]
@@ -271,9 +287,23 @@ pub(super) struct InterferenceQuery {
     /// `thread_joints.rs`); left out: as the kept check has it, else yes.
     #[serde(default)]
     threads: Option<bool>,
+    /// Over a motion (mitcad#7238, `interference_motion.rs`), not where the
+    /// design shows the bodies; left out: the kept check's.
+    #[serde(default)]
+    motion: Option<Box<MotionInput>>,
+    /// The least clearance wanted over the motion, mm (0: collisions only);
+    /// left out: the kept check's.
+    #[serde(default)]
+    clearance: Option<f64>,
+    /// The equal steps the bodies are placed at first.
+    #[serde(default)]
+    steps: Option<u32>,
+    /// How long the check over the motion may take, s.
+    #[serde(default)]
+    time_limit: Option<f64>,
 }
 
-fn min_volume() -> f64 {
+pub(super) fn min_volume() -> f64 {
     1e-6
 }
 
@@ -327,17 +357,54 @@ impl From<&mitcad_model::InterferenceBody> for InterferenceTarget {
     }
 }
 
+impl InterferenceTarget {
+    /// As a kept check lists it (mitcad#7238).
+    fn kept<K: Kernel>(
+        &self,
+        doc: &Document<K>,
+    ) -> Result<mitcad_model::InterferenceBody, ApiError> {
+        Ok(mitcad_model::InterferenceBody {
+            body: self.body,
+            occurrence: self
+                .occurrence
+                .as_deref()
+                .map(|text| doc.occurrence_path(text))
+                .transpose()?,
+        })
+    }
+}
+
 /// A body as the design places it, for `interference` (mitcad#2685).
-struct CheckedInstance<'a, S> {
-    uid: BodyUid,
-    name: String,
+pub(super) struct CheckedInstance<'a, S> {
+    pub(super) uid: BodyUid,
+    pub(super) name: String,
     /// In the body's own coordinates.
-    shape: &'a S,
+    pub(super) shape: &'a S,
     /// From the body's coordinates into the design's.
-    placed: Transform,
+    pub(super) placed: Transform,
     /// The occurrences from the root down to the body's component; empty
     /// for the root's bodies (and a component placed nowhere).
-    occurrence: OccurrencePath,
+    pub(super) occurrence: OccurrencePath,
+}
+
+/// Two bodies of an `interference` answer: their uids and names, and which
+/// placements they are (mitcad#2685), where a component places either:
+/// their paths by ids and by names.
+pub(super) fn pair_json<K: Kernel>(
+    doc: &Document<K>,
+    a: &CheckedInstance<'_, K::Shape>,
+    b: &CheckedInstance<'_, K::Shape>,
+) -> Value {
+    let mut pair = json!({"a": a.uid, "b": b.uid, "names": [a.name, b.name]});
+    if !(a.occurrence.is_empty() && b.occurrence.is_empty()) {
+        let assembly = doc.assembly();
+        pair["occurrences"] = json!([a.occurrence, b.occurrence]);
+        pair["occurrence_names"] = json!([
+            assembly.path_name(&a.occurrence.0),
+            assembly.path_name(&b.occurrence.0)
+        ]);
+    }
+    pair
 }
 
 /// An instance of the design to check for interference (mitcad#2685).
@@ -365,16 +432,21 @@ fn add_once<'a, S>(checked: &mut Vec<CheckedInstance<'a, S>>, instance: CheckedI
     }
 }
 
+/// Whether one rigid motion places all the instances.
+fn placed_alike<S>(checked: &[CheckedInstance<'_, S>]) -> bool {
+    checked.windows(2).all(|w| w[0].placed == w[1].placed)
+        && checked.first().is_none_or(|c| c.placed.is_rigid())
+}
+
 /// The instances' shapes where the design places them (mitcad#2685): their
 /// own when one rigid motion places them all (their overlaps are the same
 /// there), else each moved by its placement. `moved` holds the copies.
-fn placed_shapes<'s, K: Kernel>(
+pub(super) fn placed_shapes<'s, K: Kernel>(
     kernel: &K,
     checked: &'s [CheckedInstance<'s, K::Shape>],
     moved: &'s mut Vec<Option<K::Shape>>,
 ) -> Result<Vec<&'s K::Shape>, ApiError> {
-    let same = checked.windows(2).all(|w| w[0].placed == w[1].placed)
-        && checked.first().is_none_or(|c| c.placed.is_rigid());
+    let same = placed_alike(checked);
     *moved = checked
         .iter()
         .map(|c| {
@@ -399,17 +471,11 @@ fn placed_shapes<'s, K: Kernel>(
 /// From each instance's body into the coordinates its shape was checked in
 /// ([`placed_shapes`]): its placement where it was moved, none where all are
 /// checked where they are made.
-fn placements<S>(checked: &[CheckedInstance<'_, S>], moved: &[Option<S>]) -> Vec<Transform> {
+pub(super) fn placements<S>(checked: &[CheckedInstance<'_, S>]) -> Vec<Transform> {
+    let same = placed_alike(checked);
     checked
         .iter()
-        .zip(moved)
-        .map(|(c, m)| {
-            if m.is_some() {
-                c.placed
-            } else {
-                Transform::IDENTITY
-            }
-        })
+        .map(|c| if same { Transform::IDENTITY } else { c.placed })
         .collect()
 }
 
@@ -445,7 +511,8 @@ pub(super) struct SectionQuery {
 pub(super) struct CompareStepQuery {
     /// Path of the STEP file.
     file: String,
-    /// MitCad's side; empty for all bodies at the marker.
+    /// MitCad's side; empty for all bodies at the marker that an export of
+    /// the design writes.
     #[serde(default)]
     bodies: Vec<BodyUid>,
     /// A body of the file by name or index; all bodies of the file when
@@ -505,6 +572,12 @@ enum ShapeRequest {
         /// something else is left (mitcad#6575).
         #[serde(default)]
         threads: bool,
+        /// Where a motion puts the two (mitcad#7238), with `at`.
+        #[serde(default)]
+        motion: Option<Box<MotionInput>>,
+        /// The joint's value (mm, radians) or the study's step.
+        #[serde(default)]
+        at: Option<f64>,
     },
     /// The developed solid of a body's valid Flat Pattern (mitcad#210), in
     /// the body's coordinates; none for an invalid one.
@@ -560,7 +633,7 @@ enum TextQuery {
 /// How many of the slowest features the text of `recompute_times` lists.
 const SLOWEST: usize = 10;
 
-fn kernel_error(what: &str) -> impl Fn(KernelError) -> ApiError + '_ {
+pub(super) fn kernel_error(what: &str) -> impl Fn(KernelError) -> ApiError + '_ {
     move |e| ApiError(format!("{what}: {e}"))
 }
 
@@ -696,9 +769,18 @@ fn comparison_json(c: &Comparison) -> Value {
 }
 
 impl SelectionInput {
+    /// Whether it gives a sketch's curve or point, or a part of one
+    /// (mitcad#6968).
+    fn names_sketch(&self) -> bool {
+        self.sketch.is_some() || self.curve.is_some() || self.point.is_some()
+    }
+
     fn describe(&self) -> String {
         if let Some(datum) = &self.datum {
             return datum.clone();
+        }
+        if let (Some(sketch), Some(entity)) = (self.sketch, self.curve.or(self.point)) {
+            return format!("{sketch}/{entity}");
         }
         if let Some(kind) = &self.kind {
             let owner = self.owner.as_deref().unwrap_or_default();
@@ -1132,6 +1214,11 @@ impl<K: Kernel> AnalysisApi<K> for Document<K> {
             }
             TextQuery::Interference(q) => {
                 let result = self.interference_json(&q)?;
+                // Over a motion (mitcad#7238).
+                if result["motion"].is_object() {
+                    text.push_str(&motion_text(&result, interference_side));
+                    return Ok(text);
+                }
                 let pairs = result["pairs"].as_array().cloned().unwrap_or_default();
                 // Threaded joints apart (mitcad#6575).
                 let (joints, pairs): (Vec<Value>, Vec<Value>) =
@@ -1148,8 +1235,14 @@ impl<K: Kernel> AnalysisApi<K> for Document<K> {
                         interference_side(&pair, 1),
                         volume.unwrap_or(0.0)
                     );
-                    for line in thread_lines(&pair) {
+                    for line in thread_lines(&pair).into_iter().chain(grown_line(&pair)) {
                         let _ = writeln!(text, "    {line}");
+                    }
+                }
+                // The overlaps that are meant, never left out (mitcad#7242).
+                if let Some(accepted) = result["accepted"].as_array() {
+                    for line in accepted_lines(accepted, interference_side) {
+                        let _ = writeln!(text, "{line}");
                     }
                 }
                 if !joints.is_empty() {
@@ -1292,8 +1385,17 @@ impl<K: Kernel> AnalysisApi<K> for Document<K> {
                     .map(Some)
                     .map_err(kernel_error("section"))
             }
-            ShapeRequest::Interference { a, b, threads } => {
-                let checked = [self.placed_target(&a)?, self.placed_target(&b)?];
+            ShapeRequest::Interference {
+                a,
+                b,
+                threads,
+                motion,
+                at,
+            } => {
+                let mut checked = [self.placed_target(&a)?, self.placed_target(&b)?];
+                if let Some(motion) = &motion {
+                    place_along(self, motion, at, &mut checked)?;
+                }
                 let mut moved = Vec::new();
                 let shapes = placed_shapes(kernel, &checked, &mut moved)?;
                 let found = kernel
@@ -1304,7 +1406,7 @@ impl<K: Kernel> AnalysisApi<K> for Document<K> {
                 };
                 let overlap = if threads {
                     let known = self.mating_threads_on(&checked.iter().map(|c| c.uid).collect());
-                    let placed = placements(&checked, &moved);
+                    let placed = placements(&checked);
                     let pair = [0, 1].map(|i| JointSide::new(&known, checked[i].uid, &placed[i]));
                     joint_of(kernel, &overlap, &pair, min_volume())
                         .left
@@ -1735,6 +1837,7 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
         if !scope.components.is_empty() {
             result["components"] = Value::Array(scope.components);
         }
+        self.tell_left_out(&scope.left_out, &mut result);
         Ok(result)
     }
 
@@ -1916,6 +2019,16 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
         // A kept check's bodies (mitcad#2664), or why they are not there.
         let kept: Vec<InterferenceTarget>;
         let mut recognise = true;
+        let mut over = MotionAsk {
+            motion: query
+                .motion
+                .as_ref()
+                .map(|motion| checked_motion(self, motion))
+                .transpose()?,
+            clearance: query.clearance,
+            steps: query.steps,
+            time_limit: query.time_limit,
+        };
         let targets: &[InterferenceTarget] = match &query.name {
             Some(name) => {
                 if !query.bodies.is_empty() {
@@ -1933,6 +2046,12 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
                 };
                 self.interference_check(def).map_err(ApiError)?;
                 recognise = def.threads;
+                if over.motion.is_none() {
+                    over.motion.clone_from(&def.motion);
+                    if def.motion.is_some() {
+                        over.clearance.get_or_insert(def.clearance);
+                    }
+                }
                 kept = def.bodies.iter().map(InterferenceTarget::from).collect();
                 &kept
             }
@@ -1941,6 +2060,14 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
         // Each body where the design places it (mitcad#2685): a component
         // placed twice is two bodies to check, also against each other.
         let bodies = self.interference_instances(targets)?;
+        let recognise = query.threads.unwrap_or(recognise);
+        if let Some(over) = over.checked()? {
+            let targets = targets
+                .iter()
+                .map(|target| target.kept(self))
+                .collect::<Result<_, _>>()?;
+            return over_motion(self, &bodies, targets, recognise, query.min_volume, &over);
+        }
         let mut moved = Vec::new();
         let shapes = placed_shapes(self.kernel(), &bodies, &mut moved)?;
         // In a model job (a live MCP query, mitcad#2540) the job's Cancel
@@ -1966,7 +2093,6 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
         }
         .map_err(kernel_error("interference"))?;
         // The mating cosmetic threads of the pairs found (mitcad#6575).
-        let recognise = query.threads.unwrap_or(recognise);
         let involved = found
             .pairs
             .iter()
@@ -1974,7 +2100,7 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
             .flat_map(|pair| [bodies[pair.first].uid, bodies[pair.second].uid])
             .collect();
         let known = self.mating_threads_on(&involved);
-        let placed = placements(&bodies, &moved);
+        let placed = placements(&bodies);
         let joint = |pair: &analysis::Interference<K::Shape>| {
             let sides = [pair.first, pair.second]
                 .map(|i| JointSide::new(&known, bodies[i].uid, &placed[i]));
@@ -1999,35 +2125,37 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
                 None => all(),
             }
         };
-        let assembly = self.assembly();
-        let pair_of = |first: usize, second: usize| {
-            let (a, b) = (&bodies[first], &bodies[second]);
-            let mut pair = json!({"a": a.uid, "b": b.uid, "names": [a.name, b.name]});
-            // Which placements overlap (mitcad#2685), where a component
-            // places either: their paths by ids and by names.
-            if !(a.occurrence.is_empty() && b.occurrence.is_empty()) {
-                pair["occurrences"] = json!([a.occurrence, b.occurrence]);
-                pair["occurrence_names"] = json!([
-                    assembly.path_name(&a.occurrence.0),
-                    assembly.path_name(&b.occurrence.0)
-                ]);
-            }
-            pair
+        // What of it the design accepts (mitcad#7242).
+        let checked = Checked {
+            bodies: &bodies,
+            shapes: &shapes,
+            placed: &placed,
+            found: &found,
+            joints: &joints,
+            whole: targets.is_empty(),
         };
-        let pairs: Vec<Value> = found
-            .pairs
-            .iter()
-            .zip(&joints)
-            .map(|(i, joint)| {
-                let mut pair = pair_of(i.first, i.second);
-                pair["volume"] = json!(i.volume);
-                if let Some(joint) = joint {
-                    joint.write(&mut pair);
-                }
-                pair
-            })
-            .collect();
+        let judgement = in_job(self, || Judgement::of(self, &checked))?;
+        let pair_of =
+            |first: usize, second: usize| pair_json(self, &bodies[first], &bodies[second]);
+        let mut pairs: Vec<Value> = Vec::new();
+        let mut taken: Vec<(usize, Value)> = Vec::new();
+        for (at, (i, joint)) in found.pairs.iter().zip(&joints).enumerate() {
+            let mut pair = pair_of(i.first, i.second);
+            pair["volume"] = json!(i.volume);
+            if let Some(joint) = joint {
+                joint.write(&mut pair);
+            }
+            if judgement.write(self, at, &mut pair) {
+                taken.push((at, pair));
+            } else {
+                pairs.push(pair);
+            }
+        }
         let mut answer = json!({"bodies": bodies.len(), "pairs": pairs});
+        let accepted = judgement.rows(self, &checked, taken, pair_of);
+        if !accepted.is_empty() {
+            answer["accepted"] = Value::Array(accepted);
+        }
         // The pairs the check has no answer for (mitcad#6392): named beside
         // the others, never left out as if they were clear.
         let uncomputed: Vec<Value> = found
@@ -2053,7 +2181,12 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
     }
 
     fn compare_step_json(&self, query: &CompareStepQuery) -> Result<Value, ApiError> {
-        let bodies = self.chosen_bodies(&query.bodies)?;
+        // The bodies that an export of the design writes (mitcad#7196).
+        let bodies = if query.bodies.is_empty() {
+            self.physical_bodies()
+        } else {
+            self.chosen_bodies(&query.bodies)?
+        };
         if bodies.is_empty() {
             return Err(ApiError("there are no bodies to compare".to_owned()));
         }
@@ -2320,6 +2453,16 @@ pub(crate) fn occurrence_path_of<K: Kernel>(
     doc.occurrence_path(text)
 }
 
+/// The placements an `interference` target takes in
+/// ([`AnalysisLocal::interference_instances`]), for accepted overlaps
+/// (mitcad#7242).
+pub(super) fn instances_of<'a, K: Kernel>(
+    doc: &'a Document<K>,
+    target: &InterferenceTarget,
+) -> Result<Vec<CheckedInstance<'a, K::Shape>>, ApiError> {
+    doc.interference_instances(std::slice::from_ref(target))
+}
+
 /// The document's methods used only in this module, as an
 /// extension trait (mitcad#777): the api can then live in a crate above
 /// the model.
@@ -2518,9 +2661,10 @@ impl<K: Kernel> AnalysisLocal<K> for Document<K> {
         let mut checked = Vec::new();
         if targets.is_empty() {
             // The bodies the check took before placements counted
-            // (`Document::bodies`), each where the design places it.
+            // (`Document::bodies`), each where the design places it; not a
+            // wing that its structure is made in (mitcad#7196).
             let chosen: std::collections::BTreeSet<BodyUid> =
-                self.bodies().iter().map(|b| b.uid).collect();
+                self.physical_bodies().iter().map(|b| b.uid).collect();
             for instance in instances
                 .iter()
                 .filter(|i| chosen.contains(&source(i.body)))
@@ -2644,11 +2788,12 @@ impl<K: Kernel> AnalysisLocal<K> for Document<K> {
             || input.datum.is_some()
             || input.opening.is_some()
             || input.at.is_some()
+            || input.names_sketch()
         {
             return Err(ApiError(
                 "a selection is an entity (\"kind\", \"owner\", \"name\", \"occurrence\") or \
-                 fields (\"body\" with \"face\", \"edge\" or \"vertex\", or \"datum\", with \
-                 \"occurrence\"), not both"
+                 fields (\"body\" with \"face\", \"edge\" or \"vertex\", \"datum\", or \
+                 \"sketch\" with \"curve\" or \"point\", with \"occurrence\"), not both"
                     .to_owned(),
             ));
         }
@@ -2697,10 +2842,27 @@ impl<K: Kernel> AnalysisLocal<K> for Document<K> {
             }
             "body" => fields.body = Some(self.body_by_text(owner)?),
             "plane" | "axis" | "point" => fields.datum = Some(owner.to_owned()),
+            // A sketch's curve or point (mitcad#6968); resolve_selection
+            // checks that the name is of the kind given.
+            "sketch_curve" | "sketch_point" => {
+                let wrong = || {
+                    ApiError(format!(
+                        "the {kind} entity's \"owner\" {owner} and \"name\" {name} are no sketch \
+                         and one of its curves (c<n>) or points (p<n>)"
+                    ))
+                };
+                fields.sketch = Some(owner.parse().map_err(|_| wrong())?);
+                let entity: Ref = name.parse().map_err(|_| wrong())?;
+                if kind == "sketch_curve" {
+                    fields.curve = Some(entity);
+                } else {
+                    fields.point = Some(entity);
+                }
+            }
             other => {
                 return Err(ApiError(format!(
                     "a {other} entity cannot be measured: a selection is a face, edge, vertex, \
-                     body, plane, axis or point"
+                     body, plane, axis, point, sketch curve or sketch point"
                 )));
             }
         }
@@ -2878,8 +3040,8 @@ impl<K: Kernel> AnalysisLocal<K> for Document<K> {
         explode: &mitcad_model::ExplodeState,
     ) -> Result<Resolved<K::Shape>, ApiError> {
         let input = &self.selection_fields(arg)?;
-        let (owner, body) = match (&input.datum, input.body) {
-            (Some(id), None) => (
+        let (owner, body) = match (&input.datum, input.body, input.sketch) {
+            (Some(id), None, None) => (
                 id.trim()
                     .parse::<FeatureUid>()
                     .ok()
@@ -2887,7 +3049,8 @@ impl<K: Kernel> AnalysisLocal<K> for Document<K> {
                     .map(|entry| entry.component),
                 None,
             ),
-            (None, Some(body)) => (self.body_component(body), Some(body)),
+            (None, Some(body), None) => (self.body_component(body), Some(body)),
+            (None, None, Some(sketch)) => (self.feature(sketch).map(|entry| entry.component), None),
             _ => return Ok(resolved),
         };
         // Its path from the root: the one given, else the owner's only
@@ -2910,7 +3073,7 @@ impl<K: Kernel> AnalysisLocal<K> for Document<K> {
             .element
             .as_ref()
             .and_then(|element| measure_axes::moved_element(element, &motion));
-        if body.is_some() {
+        if body.is_some() || input.sketch.is_some() {
             resolved.placed = motion.after(&resolved.placed);
         } else {
             // A datum's shape is made where it is in the design.
@@ -2952,6 +3115,37 @@ impl<K: Kernel> AnalysisLocal<K> for Document<K> {
                 ));
             }
         };
+        // A sketch's curve or point (mitcad#6968).
+        if input.names_sketch() {
+            let entity = match (input.curve, input.point) {
+                (Some(curve), None) if !curve.is_point() => Some(curve),
+                (None, Some(point)) if point.is_point() => Some(point),
+                _ => None,
+            };
+            let alone = input.datum.is_none()
+                && input.body.is_none()
+                && name.is_none()
+                && open_edge.is_none();
+            let (Some(sketch), Some(entity), true) = (input.sketch, entity, alone) else {
+                return Err(ApiError(
+                    "a sketch's curve or point is given by its \"sketch\" and one \"curve\" \
+                     (c<n>) or \"point\" (p<n>)"
+                        .to_owned(),
+                ));
+            };
+            let picked = sketch_pick(self, sketch, entity)?;
+            let owner = self.feature(sketch).map(|entry| entry.component);
+            let placed = self.selection_transform(owner, occurrence.as_ref(), &input.describe())?;
+            return Ok(Resolved {
+                shape: picked.shape,
+                name: picked.name,
+                element: picked
+                    .element
+                    .and_then(|element| measure_axes::moved_element(&element, &placed)),
+                placed,
+                occurrence,
+            });
+        }
         match (&input.datum, input.body) {
             (Some(id), None) if name.is_none() && open_edge.is_none() => {
                 let (_, label, datum) = self.datum_by_id(id)?;
@@ -3018,9 +3212,10 @@ impl<K: Kernel> AnalysisLocal<K> for Document<K> {
             }
             _ => Err(ApiError(
                 "a selection is {\"body\": ...} with an optional \"face\", \"edge\" or \
-                 \"vertex\" (or \"opening\" and \"at\", an open edge), or {\"datum\": ...}, \
-                 each with an optional \"occurrence\", or an \
-                 entity as ui_state lists it ({\"kind\", \"owner\", \"name\", \"occurrence\"})"
+                 \"vertex\" (or \"opening\" and \"at\", an open edge), {\"datum\": ...}, or \
+                 {\"sketch\": ...} with a \"curve\" or a \"point\", each with an optional \
+                 \"occurrence\", or an entity as ui_state lists it ({\"kind\", \"owner\", \
+                 \"name\", \"occurrence\"})"
                     .to_owned(),
             )),
         }

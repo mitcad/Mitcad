@@ -479,10 +479,10 @@ fn run_input<K: Kernel>(
             };
             let drawing = doc.find_drawing(text)?;
             let on_sheet = &drawing.sheets[si];
-            if on_sheet.view(id).is_none() {
+            let Some(shown) = on_sheet.view(id) else {
                 return Err(ApiError(format!("there is no view {id} on the sheet")));
-            }
-            if on_sheet.subject(id).model_space().is_none() {
+            };
+            if !shown.is_model_space() {
                 return Err(ApiError(format!("view {id} is no model space viewport")));
             }
             None

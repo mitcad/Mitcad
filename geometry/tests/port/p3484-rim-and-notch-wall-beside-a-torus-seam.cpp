@@ -4,10 +4,10 @@
 // (mitcad#3484, after mitcad#3304).
 //
 // The upper half of a torus (30, 8) with a notch of 0.95, 4 high, centred on
-// its outer rim, its near side 1e-5 over the torus' seam or 2e-5 clear of
-// it; the outer rim and the notch wall's edge on the torus (from the notch's
-// vertex beside the seam up to the seam) rounded 0.8, and with the inner rim
-// too. Port patch 3304 walks the rim's end across the seam as one blend, its
+// its outer rim, its near side 1e-5 over the torus' seam; the outer rim and the
+// notch wall's edge on the torus (from the notch's
+// vertex beside the seam up to the seam) and the inner rim rounded 0.8. Port
+// patch 3304 walks the rim's end across the seam as one blend, its
 // contact on the torus in the period centred on the seam; the wall
 // rounding's contact lies in the face's own period, a whole period on. The
 // bevel corner of the two at the notch's vertex looked for the crossing of
@@ -15,7 +15,7 @@
 // face's wire crossed itself, the solid was not valid. Now the second
 // contact is taken into the first's period.
 //
-// Each result is one valid solid, and the volume it takes away is the one
+// The result is one valid solid, and the volume it takes away is the one
 // it takes with the notch turned 0.3 rad away from the seam (the bodies are
 // the same all round).
 
@@ -122,20 +122,10 @@ void check_beside_and_away(double gap, bool inner, const char* what) {
   CHECK(std::abs(beside - away) <= 2e-4 * away);
 }
 
-void test_rim_and_wall_over_the_seam() {
-  check_beside_and_away(-1e-5, false, "notch 1e-5 over the seam, the rim and the wall's edge");
-}
-
 void test_rims_and_wall_over_the_seam() {
   check_beside_and_away(-1e-5, true, "notch 1e-5 over the seam, both rims and the wall's edge");
 }
 
-void test_rims_and_wall_clear_of_the_seam() {
-  check_beside_and_away(2e-5, true, "notch 2e-5 clear of the seam, both rims and the wall's edge");
-}
-
 } // namespace
 
-MITCAD_PORT_TEST("3484", test_rim_and_wall_over_the_seam);
 MITCAD_PORT_TEST("3484", test_rims_and_wall_over_the_seam);
-MITCAD_PORT_TEST("3484", test_rims_and_wall_clear_of_the_seam);

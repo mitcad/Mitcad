@@ -20,6 +20,8 @@
 #      Pin:1's eye in the column, the name before it; Pin:1's eye lines up
 #      with the other rows' and a click on it hides Pin:1, the marker stays.
 #   6. Unisolate, and the eye back in Classic.
+#   7. The Assembly Pose of Bolt:1 turned on without moving it: the arrows
+#      in the marker's place, their tooltip the click's result (mitcad#7377).
 # Run by tools/ui-browser-isolated-marker-test.sh (Linux) and
 # tools/ui-macos-browser-isolated-marker-test.sh (macOS).
 expect-ever 'View area'
@@ -190,5 +192,12 @@ key Return
 wait-log '^Preferences: browser show eye classic$'
 focus-main
 wait-log '^Browser controls: activate classic, eye classic$'
+wait-idle
+
+# 7. The Assembly Pose marker in its place.
+mark
+model-command '{"cmd": "set_assembly_pose", "occurrence": "Bolt:1", "on": true}'
+wait-log '^Browser assembly pose marker Root/Bolt:1: on$'
+wait-log '^Browser isolated marker Root/Bolt:1 tooltip "Click to turn off Assembly Pose and show the component as built"$'
 wait-idle
 expect-never 'Recompute failed|TestDriver: FAIL'

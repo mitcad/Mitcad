@@ -2,6 +2,7 @@
 #include "CommandRegistry.hpp"
 
 #include <algorithm>
+#include <memory>
 #include <utility>
 
 #include <QAction>
@@ -12,8 +13,10 @@
 #include <QtGlobal>
 #include <QtLogging>
 
+#include "../mcp/LogNames.hpp"
 #include "CommandSearchRank.hpp"
 #include "Icons.hpp"
+#include "RibbonLabels.hpp"
 
 namespace mitcad {
 namespace {
@@ -30,6 +33,7 @@ QString contextSettingsKey(const QString& id, unsigned context) {
   const QString group = context == SketchShortcutContext         ? QStringLiteral("shortcuts.sketch")
                         : context == CommandShortcutContext      ? QStringLiteral("shortcuts.commands")
                         : context == Sketch3dToolShortcutContext ? QStringLiteral("shortcuts.sketch3d_tools")
+                        : context == DrawingShortcutContext      ? QStringLiteral("shortcuts.drawing")
                                                                  : QStringLiteral("shortcuts.model");
   return group + QLatin1Char('/') + id;
 }
@@ -38,11 +42,44 @@ QString contextSettingsKey(const QString& id, unsigned context) {
 // ("E, X, C", mitcad#2095). Qt quotes a value with commas in an INI file;
 // one written there by hand without the quotes reads as a list of its
 // parts (shortcutTextFromList).
-QKeySequence storedKey(const QSettings& settings, const QString& key) {
+QString storedText(const QSettings& settings, const QString& key) {
   const QVariant value = settings.value(key);
-  const QString text =
-      value.typeId() == QMetaType::QStringList ? shortcutTextFromList(value.toStringList()) : value.toString();
-  return QKeySequence(text, QKeySequence::PortableText);
+  return value.typeId() == QMetaType::QStringList ? shortcutTextFromList(value.toStringList()) : value.toString();
+}
+
+// The keys in use: every key of the "shortcuts" groups.
+ShortcutOverrides storedShortcuts(const QSettings& settings) {
+  ShortcutOverrides keys;
+  const QStringList all = settings.allKeys();
+  for (const QString& key : all) {
+    if (key.startsWith(kShortcutGroup + QLatin1Char('/')) || key.startsWith(kShortcutGroup + QLatin1Char('.'))) {
+      keys.insert(key, storedText(settings, key));
+    }
+  }
+  return keys;
+}
+
+// The command of a shortcut's settings key.
+QString commandOfKey(const QString& key) { return key.section(QLatin1Char('/'), 1); }
+
+// Whether one key is the other or its start: an enabled action with the one
+// takes the presses of the other.
+bool sameStart(const QKeySequence& a, const QKeySequence& b) {
+  return a.matches(b) != QKeySequence::NoMatch || b.matches(a) != QKeySequence::NoMatch;
+}
+
+// A command that would leave an open drawing and has keys in the 3D view.
+bool leavesDrawing(unsigned contexts) {
+  return (contexts & ModelShortcutContext) != 0 && (contexts & DrawingShortcutContext) == 0;
+}
+
+// A command's name without its ellipsis: "Export as Symbol…" and "Export as
+// Symbol" read as the same command.
+QString plainName(QString name) {
+  while (name.endsWith(QChar(0x2026)) || name.endsWith(QLatin1Char('.'))) {
+    name.chop(1);
+  }
+  return name;
 }
 
 // For UI tests of a handle whose field is disabled or folded away
@@ -81,6 +118,26 @@ void applyTestInputStates(CommandDef& def) {
 }
 
 } // namespace
+
+// The changed keys that a key is looked up in: those in use, in the
+// settings (one look each: reading them all for one command's key would be
+// slow), or a set's (mitcad#7316). Made of either where one is passed.
+class SavedShortcuts {
+public:
+  SavedShortcuts(const QSettings& settings) : m_settings(&settings) {}
+  SavedShortcuts(const ShortcutOverrides& keys) : m_keys(&keys) {}
+  bool contains(const QString& key) const {
+    return m_settings != nullptr ? m_settings->contains(key) : m_keys->contains(key);
+  }
+  QKeySequence key(const QString& key) const {
+    return QKeySequence(m_settings != nullptr ? storedText(*m_settings, key) : m_keys->value(key),
+                        QKeySequence::PortableText);
+  }
+
+private:
+  const QSettings* m_settings = nullptr;
+  const ShortcutOverrides* m_keys = nullptr;
+};
 
 CommandRegistry::CommandRegistry(QObject* parent) : QObject(parent) {}
 
@@ -183,7 +240,21 @@ void CommandRegistry::createActions(QWidget* owner,
       action->setProperty(kHiddenInUiProperty, true);
     }
   }
+  followShortcuts(ShortcutsFrom::Settings);
   refreshShortcuts();
+}
+
+void CommandRegistry::setOffered(const QString& id, bool on) {
+  for (const auto& def : m_commands) {
+    if (def->id != id) {
+      continue;
+    }
+    def->withheld = !on;
+    def->hiddenInUi = !on;
+    if (QAction* made = action(id)) {
+      made->setProperty(kHiddenInUiProperty, !on);
+    }
+  }
 }
 
 QKeySequence CommandRegistry::defaultShortcut(const QString& id) const {
@@ -194,6 +265,10 @@ QKeySequence CommandRegistry::defaultShortcut(const QString& id) const {
 unsigned CommandRegistry::contextsOf(const CommandDef& def) const {
   // Its own (mitcad#1661: a 3D sketch drawing tool's keys).
   if (def.shortcutContexts != 0) return def.shortcutContexts;
+  // A drawing's own command (mitcad#6800): enabled only with one open.
+  if (def.inDrawing == CommandDef::InDrawing::Only) {
+    return DrawingShortcutContext | (def.duringCommands ? unsigned(CommandShortcutContext) : 0u);
+  }
   unsigned contexts = def.mode == CommandDef::Mode::Sketch ? SketchShortcutContext : ModelShortcutContext;
   if (def.mode == CommandDef::Mode::Any) contexts = ModelShortcutContext | SketchShortcutContext;
   if (def.mode == CommandDef::Mode::Model && def.kind == CommandDef::Kind::Feature) {
@@ -203,7 +278,37 @@ unsigned CommandRegistry::contextsOf(const CommandDef& def) const {
     if (input != nullptr && input->filter.testFlag(SelectKind::Profile)) contexts |= SketchShortcutContext;
   }
   if (def.duringCommands) contexts |= CommandShortcutContext;
+  if (def.inDrawing == CommandDef::InDrawing::Works && def.mode != CommandDef::Mode::Sketch) {
+    contexts |= DrawingShortcutContext;
+  }
   return contexts;
+}
+
+void CommandRegistry::noteDrawingCommands(const std::function<bool(const CommandDef&)>& works) {
+  for (const auto& def : m_commands) {
+    if (def->inDrawing == CommandDef::InDrawing::Only || def->mode == CommandDef::Mode::Sketch) continue;
+    def->inDrawing = works(*def) ? CommandDef::InDrawing::Works : CommandDef::InDrawing::Leaves;
+  }
+}
+
+QString CommandRegistry::shortcutName(const CommandDef& def) const {
+  if (def.inDrawing != CommandDef::InDrawing::Only) return def.name;
+  const QString plain = plainName(def.name);
+  const bool shared = std::any_of(m_commands.cbegin(), m_commands.cend(), [&def, &plain](const auto& other) {
+    return other->id != def.id && plainName(other->name).compare(plain, Qt::CaseInsensitive) == 0;
+  });
+  if (!shared) return def.name;
+  // The sheet's Line and the Drafting tab's work in the same drawing.
+  const QString named =
+      def.id.startsWith(QLatin1String("drafting.")) ? tr("%1 (Drafting)").arg(plain) : tr("%1 (Drawing)").arg(plain);
+  // The ellipsis stays last: "Export as Symbol (Drafting)…".
+  return named + def.name.mid(plain.size());
+}
+
+QString CommandRegistry::shownName(const CommandDef& def) const {
+  const QAction* own = action(def.id);
+  const QString text = own != nullptr ? own->text() : QString();
+  return text.isEmpty() || text == def.name ? shortcutName(def) : text;
 }
 
 unsigned CommandRegistry::shortcutContexts(const QString& id) const {
@@ -227,32 +332,44 @@ void CommandRegistry::setShortcutContext(unsigned context) {
     const unsigned contexts = contextsOf(*def);
     if ((contexts & (contexts - 1)) != 0 || def->inSketch) applyShortcut(*def, settings);
   }
+  // Which key a command has in the drawing goes by the context too.
+  if (m_drawingOpen) applyDrawingKeys(settings);
   emit shortcutContextChanged();
 }
 
-QKeySequence CommandRegistry::savedShortcut(const QSettings& settings, const CommandDef& def,
-                                            unsigned context) const {
-  const QString own = contextSettingsKey(def.id, context);
-  if ((contextsOf(def) & context) != 0 && settings.contains(own)) return storedKey(settings, own);
-  if (settings.contains(settingsKey(def.id))) return storedKey(settings, settingsKey(def.id));
-  return defaultKeyTaken(settings, def, context) ? QKeySequence() : def.shortcut;
+QString CommandRegistry::savedKeyName(const SavedShortcuts& saved, const CommandDef& def, unsigned context) const {
+  const unsigned contexts = contextsOf(def);
+  if ((contexts & context) != 0) {
+    const QString own = contextSettingsKey(def.id, context);
+    if (saved.contains(own)) return own;
+    if (context == DrawingShortcutContext && (contexts & ModelShortcutContext) != 0) {
+      const QString model = contextSettingsKey(def.id, ModelShortcutContext);
+      if (saved.contains(model)) return model;
+    }
+  }
+  const QString every = settingsKey(def.id);
+  return saved.contains(every) ? every : QString();
 }
 
-bool CommandRegistry::defaultKeyTaken(const QSettings& settings, const CommandDef& def, unsigned context) const {
+QKeySequence CommandRegistry::savedShortcut(const SavedShortcuts& saved, const CommandDef& def,
+                                            unsigned context) const {
+  const QString name = savedKeyName(saved, def, context);
+  if (!name.isEmpty()) return saved.key(name);
+  return defaultKeyTaken(saved, def, context) ? QKeySequence() : def.shortcut;
+}
+
+bool CommandRegistry::defaultKeyTaken(const SavedShortcuts& saved, const CommandDef& def, unsigned context) const {
   if (!def.defaultKeyYields || def.shortcut.isEmpty()) return false;
-  if (settings.contains(contextSettingsKey(def.id, context)) || settings.contains(settingsKey(def.id))) return false;
+  if (!savedKeyName(saved, def, context).isEmpty()) return false;
   for (const auto& other : m_commands) {
     if (other->id == def.id || (contextsOf(*other) & context) == 0) continue;
     // The other command's key there as savedShortcut reads it, when it
     // is one of its own (saved, not its default).
-    const QString own = contextSettingsKey(other->id, context);
-    const QString every = settingsKey(other->id);
-    if (!settings.contains(own) && !settings.contains(every)) continue;
-    const QKeySequence key = storedKey(settings, settings.contains(own) ? own : every);
+    const QString name = savedKeyName(saved, *other, context);
+    if (name.isEmpty()) continue;
+    const QKeySequence key = saved.key(name);
     if (key.isEmpty() || key == other->shortcut) continue;
-    if (key.matches(def.shortcut) != QKeySequence::NoMatch || def.shortcut.matches(key) != QKeySequence::NoMatch) {
-      return true;
-    }
+    if (sameStart(key, def.shortcut)) return true;
   }
   return false;
 }
@@ -305,6 +422,10 @@ QList<ShortcutBinding> CommandRegistry::bindings(const CommandDef& def, const Co
       list.append(binding(def, it.key(), it.value()));
     }
   }
+  // The conflicts' messages name the drawing's Dimension apart from the 3D
+  // view's (mitcad#6800).
+  const QString name = shortcutName(def);
+  for (ShortcutBinding& entry : list) entry.name = name;
   return list;
 }
 
@@ -341,12 +462,30 @@ const CommandDef* CommandRegistry::commandWithShortcut(
   return nullptr;
 }
 
+bool CommandRegistry::startsShortcut(const QKeySequence& key, unsigned contexts) const {
+  const QSettings settings;
+  return std::any_of(m_commands.cbegin(), m_commands.cend(), [&](const auto& def) {
+    if ((contextsOf(*def) & contexts) == 0) return false;
+    const QAction* action = m_actions.value(def->id);
+    if (action == nullptr || !action->isEnabled()) return false;
+    const QList<QKeySequence> keys = effectiveKeys(*def, settings);
+    return std::any_of(keys.cbegin(), keys.cend(),
+                       [&key](const QKeySequence& own) { return key.matches(own) != QKeySequence::NoMatch; });
+  });
+}
+
 QString CommandRegistry::shortcutHint(const QString& id) const {
   const CommandDef* def = find(id);
   if (def == nullptr) return QString();
   const QList<QKeySequence> keys = effectiveShortcuts(id);
   return keys.isEmpty() ? def->name
                         : tr("%1 (%2)").arg(def->name, keys.front().toString(QKeySequence::NativeText));
+}
+
+QString CommandRegistry::shortcutAside(const QString& id) const {
+  const QList<QKeySequence> keys = effectiveShortcuts(id);
+  return keys.isEmpty() ? QString()
+                        : QStringLiteral(" (%1)").arg(keys.front().toString(QKeySequence::NativeText));
 }
 
 QList<ShortcutConflict> CommandRegistry::shortcutConflicts(const QHash<QString, ContextShortcuts>& proposed) const {
@@ -397,60 +536,156 @@ void CommandRegistry::setShortcut(const QString& id, unsigned context, const QKe
 }
 
 void CommandRegistry::setShortcuts(const QHash<QString, ContextShortcuts>& proposal) {
-  QSettings settings;
+  ShortcutSets sets = shortcutSets();
+  const ShortcutOverrides keys = changedShortcuts(sets.keys(sets.selected()), proposal);
+  if (!sets.selected().isEmpty()) {
+    sets.put(sets.selected(), keys);
+  } else if (!keys.isEmpty()) {
+    // MitCad Default stays as it is.
+    const QString name = freeShortcutSetName(customShortcutSetName(), sets.names());
+    sets.put(name, keys);
+    sets.select(name);
+  }
+  setShortcutSets(std::move(sets));
+}
+
+ShortcutOverrides CommandRegistry::changedShortcuts(const ShortcutOverrides& keys,
+                                                    const QHash<QString, ContextShortcuts>& proposal) const {
+  // The keys as Keyboard Shortcuts shows them.
+  const ShortcutOverrides shown = withLockedShortcuts(keys, storedShortcuts(QSettings()));
   // The contexts where a default key gives way now (defaultKeyTaken,
-  // mitcad#3100), read before anything is saved: Keyboard Shortcuts shows
-  // no key there and gives none back, which keeps the default (it comes
-  // back once the other key is changed), not a key cleared by the user.
+  // mitcad#3100): Keyboard Shortcuts shows no key there and gives none back,
+  // which keeps the default (it comes back once the other key is changed),
+  // not a key cleared by the user.
   QHash<QString, unsigned> yielded;
   for (const auto& def : m_commands) {
     for (const unsigned context : shortcutContextList(contextsOf(*def))) {
-      if (defaultKeyTaken(settings, *def, context)) yielded[def->id] |= context;
+      if (defaultKeyTaken(shown, *def, context)) yielded[def->id] |= context;
     }
   }
+  ShortcutOverrides next = keys;
   for (auto it = proposal.cbegin(); it != proposal.cend(); ++it) {
     const CommandDef* def = find(it.key());
-    if (def == nullptr) continue;
-    ContextShortcuts keys;
+    if (def == nullptr || shortcutLocked(def->id)) continue;
+    ContextShortcuts own;
     for (const unsigned context : shortcutContextList(contextsOf(*def))) {
       QKeySequence key = it.value().contains(context) ? it.value().value(context)
-                                                      : savedShortcut(settings, *def, context);
+                                                      : savedShortcut(shown, *def, context);
       if (key.isEmpty() && (yielded.value(def->id) & context) != 0) key = def->shortcut;
-      keys.insert(context, key);
+      own.insert(context, key);
     }
+    next.remove(settingsKey(def->id));
     for (const unsigned context : shortcutContextList(EveryShortcutContext)) {
-      settings.remove(contextSettingsKey(def->id, context));
+      next.remove(contextSettingsKey(def->id, context));
     }
-    const QList<QKeySequence> values = keys.values();
+    const QList<QKeySequence> values = own.values();
     const bool same = std::all_of(values.cbegin(), values.cend(),
                                   [&values](const QKeySequence& key) { return key == values.front(); });
     if (same) {
       // One key in every context: saved as before mitcad#720.
       const QKeySequence key = values.value(0);
-      if (key == def->shortcut) settings.remove(settingsKey(def->id));
-      else settings.setValue(settingsKey(def->id), key.toString(QKeySequence::PortableText));
-    } else {
-      settings.remove(settingsKey(def->id));
-      for (auto key = keys.cbegin(); key != keys.cend(); ++key) {
-        if (key.value() != def->shortcut) {
-          settings.setValue(contextSettingsKey(def->id, key.key()), key.value().toString(QKeySequence::PortableText));
-        }
+      if (key != def->shortcut) next.insert(settingsKey(def->id), key.toString(QKeySequence::PortableText));
+      continue;
+    }
+    for (auto key = own.cbegin(); key != own.cend(); ++key) {
+      // A drawing without a key of its own has the 3D view's
+      // (savedKeyName).
+      const bool asModel = key.key() == DrawingShortcutContext && own.contains(ModelShortcutContext);
+      if (key.value() != (asModel ? own.value(ModelShortcutContext) : def->shortcut)) {
+        next.insert(contextSettingsKey(def->id, key.key()), key.value().toString(QKeySequence::PortableText));
       }
     }
+  }
+  return next;
+}
+
+bool CommandRegistry::shortcutLocked(const QString& id) const {
+  if (!m_shortcutLocks) return false;
+  if (m_shortcutLocks(settingsKey(id))) return true;
+  const QList<unsigned> contexts = shortcutContextList(EveryShortcutContext);
+  return std::any_of(contexts.cbegin(), contexts.cend(), [this, &id](unsigned context) {
+    return m_shortcutLocks(contextSettingsKey(id, context));
+  });
+}
+
+ShortcutOverrides CommandRegistry::withLockedShortcuts(const ShortcutOverrides& keys,
+                                                       const ShortcutOverrides& active) const {
+  if (!m_shortcutLocks) return keys;
+  ShortcutOverrides next;
+  for (auto it = keys.cbegin(); it != keys.cend(); ++it) {
+    if (!shortcutLocked(commandOfKey(it.key()))) next.insert(it.key(), it.value());
+  }
+  for (auto it = active.cbegin(); it != active.cend(); ++it) {
+    if (shortcutLocked(commandOfKey(it.key()))) next.insert(it.key(), it.value());
+  }
+  return next;
+}
+
+ShortcutSets CommandRegistry::savedShortcutSets(const QSettings& settings) const {
+  ShortcutSets sets = ShortcutSets::load(settings);
+  // As alias() moves the keys in use.
+  sets.renameKeys([this](const QString& key) {
+    const QString id = m_aliases.value(commandOfKey(key));
+    return id.isEmpty() ? key : key.section(QLatin1Char('/'), 0, 0) + QLatin1Char('/') + id;
+  });
+  return sets;
+}
+
+bool CommandRegistry::followShortcuts(ShortcutSets& sets, const QSettings& settings, ShortcutsFrom from) const {
+  return sets.follow(storedShortcuts(settings), from,
+                     [this](const QString& key) { return shortcutLocked(commandOfKey(key)); });
+}
+
+void CommandRegistry::followShortcuts(ShortcutsFrom from) {
+  QSettings settings;
+  ShortcutSets sets = savedShortcutSets(settings);
+  if (!followShortcuts(sets, settings, from)) return;
+  sets.save(settings);
+  qInfo().noquote() << QStringLiteral("Shortcut set in use: %1")
+                           .arg(sets.selected().isEmpty() ? QStringLiteral("MitCad Default")
+                                                          : logname::text(sets.selected()));
+}
+
+ShortcutSets CommandRegistry::shortcutSets() const {
+  const QSettings settings;
+  ShortcutSets sets = savedShortcutSets(settings);
+  followShortcuts(sets, settings, ShortcutsFrom::Settings);
+  return sets;
+}
+
+QHash<QString, ContextShortcuts> CommandRegistry::shortcutsOf(const ShortcutOverrides& keys) const {
+  const ShortcutOverrides shown = withLockedShortcuts(keys, storedShortcuts(QSettings()));
+  QHash<QString, ContextShortcuts> all;
+  for (const auto& def : m_commands) {
+    ContextShortcuts own;
+    for (const unsigned context : shortcutContextList(contextsOf(*def))) {
+      own.insert(context, savedShortcut(shown, *def, context));
+    }
+    if (!own.isEmpty()) all.insert(def->id, own);
+  }
+  return all;
+}
+
+void CommandRegistry::setShortcutSets(ShortcutSets sets) {
+  {
+    QSettings settings;
+    const ShortcutOverrides before = storedShortcuts(settings);
+    const ShortcutOverrides active = withLockedShortcuts(sets.keys(sets.selected()), before);
+    for (auto it = before.cbegin(); it != before.cend(); ++it) {
+      if (!active.contains(it.key())) settings.remove(it.key());
+    }
+    for (auto it = active.cbegin(); it != active.cend(); ++it) {
+      if (!before.contains(it.key()) || before.value(it.key()) != it.value()) settings.setValue(it.key(), it.value());
+    }
+    sets.setActive(active);
+    sets.save(settings);
   }
   refreshShortcuts();
 }
 
-void CommandRegistry::reloadShortcuts() {
-  int saved = 0;
-  {
-    const QSettings settings;
-    for (const QString& key : settings.allKeys()) {
-      if (key.startsWith(kShortcutGroup + QLatin1Char('/')) || key.startsWith(kShortcutGroup + QLatin1Char('.'))) {
-        ++saved;
-      }
-    }
-  }
+void CommandRegistry::reloadShortcuts(ShortcutsFrom from) {
+  const qsizetype saved = storedShortcuts(QSettings()).size();
+  followShortcuts(from);
   refreshShortcuts();
   qInfo().noquote() << QStringLiteral("Shortcuts reloaded from the settings: %1 saved").arg(saved);
 }
@@ -465,6 +700,7 @@ void CommandRegistry::refreshShortcuts() {
   }
   const QSettings settings;
   updateOverlayKeys(settings); // before the keys are applied
+  updateDrawingKeys(settings);
   for (const auto& def : m_commands) {
     // A command's keys that differ by context, in the log (the UI tests).
     const QList<unsigned> contexts = shortcutContextList(contextsOf(*def));
@@ -489,7 +725,7 @@ void CommandRegistry::refreshShortcuts() {
   if (!m_shortcutWarnings.isEmpty()) {
     qWarning().noquote() << tr("Conflicting saved shortcuts are disabled; commands remain in menus. "
                                "Open Keyboard Shortcuts to repair them.")
-                        << m_shortcutWarnings.join(QLatin1Char('\n'));
+                        << logname::text(m_shortcutWarnings.join(QLatin1Char('\n')));
   }
 }
 
@@ -504,11 +740,23 @@ void CommandRegistry::applyShortcut(const CommandDef& def, const QSettings& sett
   if (m_overlay != 0 && (contextsOf(def) & m_overlay) == 0) {
     installed.removeIf([this](const QKeySequence& key) { return m_overlayKeys.contains(key); });
   }
+  // An open drawing's keys are its own commands' (mitcad#6800): a command
+  // that would leave it installs none that meets one of them. Its other
+  // single keys stay installed; the drawing keeps them from it
+  // (DrawingWorkspace). A shortcut of several keys it could not keep: Qt asks
+  // no widget for the keys after the first (mitcad#7189), so none is
+  // installed.
+  if (m_drawingOpen && leavesDrawing(contextsOf(def))) {
+    installed.removeIf([this](const QKeySequence& key) {
+      return key.count() > 1 || std::any_of(m_drawingKeys.cbegin(), m_drawingKeys.cend(),
+                                            [&key](const QKeySequence& own) { return sameStart(own, key); });
+    });
+  }
   // A Model command that also runs in a sketch (inSketch: Edit Parameters,
   // mitcad#2951) is enabled there, unlike the other Model commands whose
   // actions carry their keys disabled: outside its contexts it installs
   // none, so a sketch command's same key stays the sketch command's alone.
-  if (def.inSketch && (contextsOf(def) & m_context) == 0) {
+  if (def.inSketch && m_context != DrawingShortcutContext && (contextsOf(def) & m_context) == 0) {
     installed.clear();
   }
   action->setShortcuts(installed);
@@ -546,6 +794,43 @@ void CommandRegistry::updateOverlayKeys(const QSettings& settings) {
   for (const auto& def : m_commands) {
     if ((contextsOf(*def) & m_overlay) != 0) m_overlayKeys.append(effectiveKeys(*def, settings));
   }
+}
+
+void CommandRegistry::setDrawingOpen(bool open) {
+  if (open == m_drawingOpen) return;
+  m_drawingOpen = open;
+  applyDrawingKeys(QSettings());
+}
+
+void CommandRegistry::updateDrawingKeys(const QSettings& settings) {
+  m_drawingKeys.clear();
+  if (!m_drawingOpen) return;
+  for (const auto& def : m_commands) {
+    if ((contextsOf(*def) & DrawingShortcutContext) != 0) m_drawingKeys.append(effectiveKeys(*def, settings));
+  }
+}
+
+void CommandRegistry::applyDrawingKeys(const QSettings& settings) {
+  updateDrawingKeys(settings);
+  for (const auto& def : m_commands) {
+    if (leavesDrawing(contextsOf(*def))) applyShortcut(*def, settings);
+  }
+}
+
+void CommandRegistry::rename(const QString& id, const QString& name, const QString& tooltip,
+                             const QString& shortLabel) {
+  QAction* action = m_actions.value(id);
+  const auto found = std::find_if(m_commands.begin(), m_commands.end(),
+                                  [&id](const std::unique_ptr<CommandDef>& def) { return def->id == id; });
+  if (action == nullptr || found == m_commands.end() || (*found)->name == name) {
+    return;
+  }
+  (*found)->name = name;
+  (*found)->tooltip = tooltip;
+  // Before the text, whose change draws the buttons again.
+  action->setProperty(kRibbonActionShortLabel, shortLabel);
+  action->setText(name);
+  applyShortcut(**found, QSettings()); // the tooltip
 }
 
 void CommandRegistry::updateEnabled(const std::function<bool(const CommandDef&)>& available) {

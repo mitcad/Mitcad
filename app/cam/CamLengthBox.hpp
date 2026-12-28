@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // A number field of the CNC dialogs for a length kept in millimetres and
-// shown and typed in the design's length unit (mitcad#6456): Nest Parts'
-// stock sizes and clearances, Simulate's Leftover Stock, Tolerance and
+// shown and typed in the design's length unit (mitcad#6456): the plasma
+// torch's settings (mitcad#7222), Simulate's Leftover Stock, Tolerance and
 // section distance (mitcad#6621).
 #pragma once
 

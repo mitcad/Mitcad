@@ -168,6 +168,9 @@ pub struct RouterEdgeDef<P = ParamId> {
     /// How a path's ends end.
     #[serde(default, skip_serializing_if = "is_through")]
     pub ends: RouterEnds,
+    /// The tool the sizes were taken from (mitcad#7226): for the panel only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cutter: Option<super::CutterOrigin>,
 }
 
 impl<P> RouterEdgeDef<P> {
@@ -192,6 +195,7 @@ impl<P> RouterEdgeDef<P> {
             profile_sketch: clone,
             depth: option,
             ends: copy,
+            cutter: clone,
         }
     }
 }

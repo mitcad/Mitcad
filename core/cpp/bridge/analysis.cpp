@@ -7,13 +7,16 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <functional>
 #include <limits>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <numeric>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -62,7 +65,6 @@
 #include <TopoDS_Wire.hxx>
 #include <gp_Pnt2d.hxx>
 #include <IntCurveSurface_TransitionOnCurve.hxx>
-#include <IntCurvesFace_ShapeIntersector.hxx>
 #include <Precision.hxx>
 #include <TopAbs_State.hxx>
 #include <OSD_Parallel.hxx>
@@ -259,6 +261,9 @@ constexpr std::size_t kSeeds = 64;
 // How many times OCCT's distance query measured a point against a face
 // (analysis_whole_face_searches).
 std::atomic<std::size_t> whole_face_searches{0};
+
+// How many endless rays RayClassifier has cast (analysis_endless_rays).
+std::atomic<std::size_t> endless_rays{0};
 
 // What boundary_distances keeps of a shape between calls: its faces with
 // their boxes, each face's projection and classifier once a point near it
@@ -865,12 +870,53 @@ std::string clip_note(const analysis::ClipReport& report) {
   return std::string(text) + " (" + report.failed + ")";
 }
 
+// Names the clip's edges and vertices as those of `shape` they are pieces
+// of (mitcad#6991): each that `shape` has itself, and the pieces the clip
+// tells of. The names a clip derives from its own faces count its pieces: a
+// circle cut into two arcs gave `#0` and `#1`, and one of two edges between
+// the same faces, the other cut away, lost its number. The cut's own edges
+// and vertices, round the caps, have no name.
+void name_as_pieces(geometry::Shape& clip, const geometry::Shape& shape,
+                    const std::vector<analysis::ClippedPart>& parts) {
+  std::vector<std::string> edges(static_cast<std::size_t>(clip.edge_count()));
+  std::vector<std::string> vertices(static_cast<std::size_t>(clip.vertex_count()));
+  for (int i = 0; i < clip.edge_count(); ++i) {
+    if (const int own = shape.edge_index(clip.edge(i)); own >= 0) {
+      edges[static_cast<std::size_t>(i)] = shape.edge_name(own);
+    }
+  }
+  for (int i = 0; i < clip.vertex_count(); ++i) {
+    if (const int own = shape.vertex_index(clip.vertex(i)); own >= 0) {
+      vertices[static_cast<std::size_t>(i)] = shape.vertex_name(own);
+    }
+  }
+  for (const analysis::ClippedPart& part : parts) {
+    const bool edge = part.part.ShapeType() == TopAbs_EDGE;
+    const int own = edge ? shape.edge_index(part.part) : shape.vertex_index(part.part);
+    if (own < 0) {
+      continue;
+    }
+    const std::string& name = edge ? shape.edge_name(own) : shape.vertex_name(own);
+    for (const TopoDS_Shape& piece : part.pieces) {
+      const int at = edge ? clip.edge_index(piece) : clip.vertex_index(piece);
+      if (at < 0) {
+        continue;
+      }
+      std::string& given = (edge ? edges : vertices)[static_cast<std::size_t>(at)];
+      if (given.empty()) { // two the cut made one: the first's
+        given = name;
+      }
+    }
+  }
+  clip.set_clipped_names(std::move(edges), std::move(vertices));
+}
+
 // What Section Analysis shows of a body cut at the plane: null when the
 // plane leaves it whole, for the caller to show the body's own Shape (the
 // same B-rep, which the view keeps drawn as it is, mitcad#438), and no
 // faces when the plane removes all of it. A body the plane does not reach
 // is told from its box, without a boolean. What is left of each face keeps
-// the body's names, and so do the edges and vertices between them: picks
+// the body's names, and so do the edges and vertices (name_as_pieces): picks
 // on the clipped view refer to the body (mitcad#233). The caps have none
 // and cannot be picked.
 // The body's kept box is the clip's (analysis::clip_in_box, mitcad#3086):
@@ -909,6 +955,19 @@ std::shared_ptr<geometry::Shape> clip_of(const geometry::Shape& shape, const ana
       }
     }
     auto result = std::make_shared<geometry::Shape>(std::move(clipped), named);
+    // Which face each is a piece of, also of those without a name
+    // (mitcad#6956); the caps are none's.
+    std::vector<int> from(static_cast<std::size_t>(result->face_count()), -1);
+    for (const analysis::ClippedFace& face : faces) {
+      const int i = shape.face_index(face.face);
+      for (const TopoDS_Shape& piece : face.pieces) {
+        if (const int at = result->face_index(piece); i >= 0 && at >= 0) {
+          from[static_cast<std::size_t>(at)] = i;
+        }
+      }
+    }
+    result->set_clipped_from(std::move(from));
+    name_as_pieces(*result, shape, report.parts);
     if (report.attempt != analysis::ClipAttempt::Plain) {
       result->add_info(clip_note(report));
     }
@@ -927,7 +986,14 @@ std::shared_ptr<geometry::Shape> clip_in_round(const geometry::Shape& shape, con
   }
   const std::shared_ptr<geometry::Shape> own = guarded("copy", [&] { return copy_with_meshes(shape); });
   std::shared_ptr<geometry::Shape> clipped = clip_of(*own, plane);
-  return clipped ? clipped : own;
+  if (clipped) {
+    return clipped;
+  }
+  // Left whole: each face is its own piece (mitcad#6956).
+  std::vector<int> from(static_cast<std::size_t>(own->face_count()));
+  std::iota(from.begin(), from.end(), 0);
+  own->set_clipped_from(std::move(from));
+  return own;
 }
 
 // Runs work(i) for each of `count` items on all cores (OCCT's thread
@@ -1296,6 +1362,21 @@ std::unique_ptr<AnalysisClips> analysis_detach_all(const ShapeList& shapes,
   return std::make_unique<AnalysisClips>(std::move(detached), std::move(errors));
 }
 
+std::unique_ptr<ShapeList> analysis_independent_copies(const ShapeList& shapes) {
+  return guarded("copy", [&] {
+    for (const std::shared_ptr<geometry::Shape>& shape : shapes.items()) {
+      if (!shape) {
+        throw std::invalid_argument("the body has no shape");
+      }
+    }
+    auto copies = std::make_unique<ShapeList>();
+    for (std::shared_ptr<geometry::Shape>& copy : geometry::independent_copies(shapes.items())) {
+      copies->push(std::move(copy));
+    }
+    return copies;
+  });
+}
+
 AnalysisComparison analysis_compare_step(const ShapeList& bodies, rust::Str path,
                                          rust::Str step_body, std::size_t samples, double fuzzy,
                                          double seconds, double booleans_above) {
@@ -1530,6 +1611,8 @@ rust::Vec<double> analysis_boundary_distances(const geometry::Shape& shape,
 
 std::size_t analysis_whole_face_searches() { return whole_face_searches.load(); }
 
+std::size_t analysis_endless_rays() { return endless_rays.load(); }
+
 bool analysis_face_point(const geometry::Shape& shape, const std::vector<int>& faces,
                          const std::array<double, 3>& near, std::array<double, 3>& point,
                          std::array<double, 3>& normal) {
@@ -1601,36 +1684,70 @@ namespace {
 // that is a global search taking milliseconds, and the import's region
 // tests ask it of thousands of points (one 17-face part took 51 s for one
 // cut's regions). Here a ray from the point crosses the solid's faces
-// (IntCurvesFace_ShapeIntersector: the line against each face's surface,
-// the hits classified on the face in its parameters), and an odd number of
-// crossings is inside. A ray is used only when it is clean: every hit
-// inside its face (not on a boundary within the faces' tolerance), none
+// (IntCurvesFace_Intersector: the line against each face's surface, the
+// hits classified on the face in its parameters; only of the faces whose
+// boxes the line passes), and an odd number of crossings is inside. A ray
+// is used only when it is clean: every hit inside its face
+// (not on a boundary within the faces' tolerance), none
 // tangent, no two hits nearer along it than the solid's largest edge or
 // vertex tolerance (one crossing of two faces at a tolerant edge). Two
 // clean rays in different directions must agree; a point within the
 // classifier's tolerance of a face is on it (not inside), as OCCT's
 // classifier answers it. A point the rays do not settle so (no two clean
 // rays among seven, or two that disagree) is left to OCCT's classifier,
-// and so is a solid that is not closed or has a face without a surface (a
-// mesh body).
+// and so is a solid with a shell that is not closed or a face without a
+// surface (a mesh body).
+//
+// Left to it too are the points where a count of crossings and the
+// classifier could answer differently (mitcad#7499): on the boundary of a
+// face, or on its surface just beside it; on a solid with elementary faces
+// only, nearer a face than the solid's tolerances (within an edge's or a
+// vertex's tolerance the classifier finds a point on the solid); and where
+// the first crossing's side is not the count's (shells that overlap or are
+// turned the wrong way: the classifier goes by the side).
+//
+// On a solid with free-form faces a line through all of it is dear, OCCT's
+// classifier's as well as a ray here: its crossings are looked for among the
+// triangles of a net over each such face it passes (a point took OCCT's
+// classifier some 7 ms beside one modelled thread, and 20 ms beside three;
+// mitcad#7456). There a point is told first by segments to the nearest
+// points told before (`tell`): an even number of crossings on the way is the
+// same side. A segment meets the few faces beside it, and is held to a ray's
+// rules: clean, and two in different directions, or one and a ray, must
+// agree.
 class RayClassifier {
 public:
-  // `tolerance`: within it of a face a point is on the face (mm).
-  RayClassifier(const TopoDS_Shape& solid, double tolerance) : on_(tolerance) {
-    if (!BRep_Tool::IsClosed(solid)) {
-      return;
-    }
-    int faces = 0;
+  // `box`: the solid's; `tolerance`: within it of a face a point is on the
+  // face (mm).
+  RayClassifier(const TopoDS_Shape& solid, const Bnd_Box& box, double tolerance) : on_(tolerance) {
     for (TopExp_Explorer it(solid, TopAbs_FACE); it.More(); it.Next()) {
+      Face face;
+      face.face = TopoDS::Face(it.Current());
       TopLoc_Location location;
-      if (BRep_Tool::Surface(TopoDS::Face(it.Current()), location).IsNull()) {
+      // (A face inside the material is no boundary: crossing it changes
+      // nothing.)
+      if (BRep_Tool::Surface(face.face, location).IsNull() ||
+          (face.face.Orientation() != TopAbs_FORWARD && face.face.Orientation() != TopAbs_REVERSED)) {
         return;
       }
-      ++faces;
+      switch (BRepAdaptor_Surface(face.face, false).GetType()) {
+      case GeomAbs_Plane:
+      case GeomAbs_Cylinder:
+      case GeomAbs_Cone:
+      case GeomAbs_Sphere:
+      case GeomAbs_Torus:
+        break;
+      default:
+        free_form_ = true;
+      }
+      faces_.push_back(std::move(face));
     }
-    if (faces == 0) {
+    if (faces_.empty() || !shells_closed(solid)) {
       return;
     }
+    const double across = std::sqrt(box.SquareExtent());
+    reach_ = 0.25 * across;
+    beyond_ = 0.01 * across;
     double widest = 0.0;
     for (TopExp_Explorer it(solid, TopAbs_EDGE); it.More(); it.Next()) {
       widest = std::max(widest, BRep_Tool::Tolerance(TopoDS::Edge(it.Current())));
@@ -1639,9 +1756,12 @@ public:
       widest = std::max(widest, BRep_Tool::Tolerance(TopoDS::Vertex(it.Current())));
     }
     apart_ = std::max(1e-6, 2.0 * widest);
-    // The faces' hits within that band of their boundaries count as on
-    // them: such a ray is not clean.
-    intersector_.Load(solid, apart_);
+    for (Face& face : faces_) {
+      // From the surface and the edges' curves, not a display mesh, as
+      // kept_faces.
+      BRepBndLib::Add(face.face, face.box, false);
+      face.box.Enlarge(beyond_ + apart_);
+    }
     usable_ = true;
   }
 
@@ -1658,77 +1778,265 @@ public:
                                                                      {0.83, 0.12, -0.54},
                                                                      {-0.71, 0.64, -0.29},
                                                                      {0.13, -0.36, 0.92}}};
-    int clean = 0;
-    bool first = false;
-    for (const std::array<double, 3>& d : directions) {
-      bool on = false;
-      bool odd = false;
-      if (!ray(p, gp_Dir(d[0], d[1], d[2]), on, odd)) {
-        continue;
-      }
-      if (on) {
-        return TopAbs_ON;
-      }
-      const bool inside = odd != inverted;
-      if (clean == 0) {
+    // The first clean answer, and whether a second has settled the point.
+    std::optional<bool> first;
+    TopAbs_State state = TopAbs_UNKNOWN;
+    const auto settled = [&](bool inside) {
+      if (!first) {
         first = inside;
-        clean = 1;
+        return false;
+      }
+      if (inside == *first) {
+        state = inside ? TopAbs_IN : TopAbs_OUT;
+      }
+      return true;
+    };
+    Met met;
+    for (const Told* other : told_near(p)) {
+      if (other == nullptr) {
         continue;
       }
-      if (inside != first) {
+      const bool clean = segment(p, other->point, met);
+      if (met.beside) {
         return TopAbs_UNKNOWN;
       }
-      return inside ? TopAbs_IN : TopAbs_OUT;
+      if (!clean) {
+        continue;
+      }
+      if (met.on) {
+        return TopAbs_ON;
+      }
+      if (settled(met.odd != other->inside)) {
+        return state;
+      }
+    }
+    for (const std::array<double, 3>& d : directions) {
+      const bool clean = ray(p, gp_Dir(d[0], d[1], d[2]), met);
+      if (met.beside) {
+        return TopAbs_UNKNOWN;
+      }
+      if (!clean) {
+        continue;
+      }
+      if (met.on) {
+        return TopAbs_ON;
+      }
+      const bool inside = met.odd != inverted;
+      if (met.leaves && *met.leaves != inside) {
+        return TopAbs_UNKNOWN;
+      }
+      if (settled(inside)) {
+        return state;
+      }
     }
     return TopAbs_UNKNOWN;
   }
 
+  // A point told, for the points near it; not one on a face.
+  void tell(const gp_Pnt& p, bool inside) {
+    if (!free_form_) {
+      return;
+    }
+    if (told_.size() < kTold) {
+      told_.push_back({p, inside});
+      return;
+    }
+    told_[oldest_] = {p, inside};
+    oldest_ = (oldest_ + 1) % kTold;
+  }
+
 private:
-  // One ray from `p` along `d`: false when it is not clean; else `on` when
-  // a face passes within the tolerance of `p`, and `odd` when it crosses
-  // the faces an odd number of times.
-  bool ray(const gp_Pnt& p, const gp_Dir& d, bool& on, bool& odd) {
-    try {
-      intersector_.Perform(gp_Lin(p, d), -apart_, Precision::Infinite());
-    } catch (const Standard_Failure&) {
+  // A face, the box a line must pass to cross it, and its intersector once
+  // one has.
+  struct Face {
+    TopoDS_Face face;
+    Bnd_Box box;
+    std::unique_ptr<IntCurvesFace_Intersector> intersector;
+  };
+
+  struct Told {
+    gp_Pnt point;
+    bool inside = false;
+  };
+
+  // What a line from a point met.
+  struct Met {
+    // A face within the tolerance of the point.
+    bool on = false;
+    // A face so near the point, or its boundary there, that OCCT's
+    // classifier is to tell the point.
+    bool beside = false;
+    // The faces, an odd number of times.
+    bool odd = false;
+    // Whether the first crossing leaves the material; none without one.
+    std::optional<bool> leaves;
+  };
+
+  // The points kept to be reached from the next ones.
+  static constexpr std::size_t kTold = 256;
+
+  // Whether every shell of the solid is closed. BRep_Tool::IsClosed looks at
+  // a shell's edges, but of a solid it only reads a flag that its builders
+  // leave unset, so that nearly no solid came out closed and OCCT's
+  // classifier told every point (mitcad#7456).
+  static bool shells_closed(const TopoDS_Shape& solid) {
+    TopExp_Explorer it(solid, TopAbs_SHELL);
+    if (!it.More()) {
       return false;
     }
-    if (!intersector_.IsDone()) {
-      return false;
-    }
-    std::vector<double> hits;
-    for (int i = 1; i <= intersector_.NbPnt(); ++i) {
-      const double w = intersector_.WParameter(i);
-      if (std::abs(w) <= on_) {
-        on = true;
-        return true;
-      }
-      if (w < 0.0) {
-        continue;
-      }
-      if (intersector_.State(i) != TopAbs_IN || intersector_.Transition(i) == IntCurveSurface_Tangent) {
-        return false;
-      }
-      hits.push_back(w);
-    }
-    std::sort(hits.begin(), hits.end());
-    for (std::size_t k = 1; k < hits.size(); ++k) {
-      if (hits[k] - hits[k - 1] <= apart_) {
+    for (; it.More(); it.Next()) {
+      if (!BRep_Tool::IsClosed(it.Current())) {
         return false;
       }
     }
-    odd = hits.size() % 2 == 1;
     return true;
   }
 
-  IntCurvesFace_ShapeIntersector intersector_;
+  // The nearest point told within reach, and the nearest in another
+  // direction (over about 8 degrees from the first's); null without one.
+  std::array<const Told*, 2> told_near(const gp_Pnt& p) const {
+    std::array<const Told*, 2> out{nullptr, nullptr};
+    const double least = std::max(1e-3, 10.0 * apart_);
+    const auto nearest = [&](const auto& taken) {
+      const Told* found = nullptr;
+      double best = reach_;
+      for (const Told& t : told_) {
+        const double d = p.Distance(t.point);
+        if (d > least && d < best && taken(t)) {
+          best = d;
+          found = &t;
+        }
+      }
+      return found;
+    };
+    out[0] = nearest([](const Told&) { return true; });
+    if (out[0] != nullptr) {
+      const gp_Dir first(gp_Vec(p, out[0]->point));
+      out[1] = nearest([&](const Told& t) { return first.Dot(gp_Dir(gp_Vec(p, t.point))) < 0.99; });
+    }
+    return out;
+  }
+
+  // One ray from `p` along `d`: false when it is not clean; else what it
+  // met.
+  bool ray(const gp_Pnt& p, const gp_Dir& d, Met& met) {
+    ++endless_rays;
+    return crossings(gp_Lin(p, d), -apart_, Precision::Infinite(), Precision::Infinite(), nullptr, met);
+  }
+
+  // The same of the segment from `p` to `end`; not clean either when a face
+  // passes near `end`. (Looked for a little beyond both ends: the net over
+  // a free-form face stands off it, and a crossing near an end can lie past
+  // the end on the net.)
+  bool segment(const gp_Pnt& p, const gp_Pnt& end, Met& met) {
+    const double length = p.Distance(end);
+    // (The faces' boxes are wider by what is looked for past its ends.)
+    Bnd_Box reach;
+    reach.Add(p);
+    reach.Add(end);
+    return crossings(gp_Lin(p, gp_Dir(gp_Vec(p, end))), -beyond_ - apart_, length + beyond_ + apart_, length, &reach,
+                     met);
+  }
+
+  // The crossings of `line` from 0 to `length`, looked for between `from`
+  // and `to`, on the faces whose boxes the line passes and `reach` (the
+  // segment's own box, if it has an end) meets. False when they are not
+  // clean; `met.beside` is told then too.
+  bool crossings(const gp_Lin& line, double from, double to, double length, const Bnd_Box* reach, Met& met) {
+    met = Met{};
+    bool clean = true;
+    // Where along the line, and whether it leaves the material there.
+    std::vector<std::pair<double, bool>> hits;
+    for (Face& face : faces_) {
+      if ((reach != nullptr && face.box.IsOut(*reach)) || face.box.IsOut(line)) {
+        continue;
+      }
+      try {
+        if (!face.intersector) {
+          // Hits within that band of the face's boundary count as on it:
+          // such a line is not clean.
+          face.intersector = std::make_unique<IntCurvesFace_Intersector>(face.face, apart_);
+        }
+        face.intersector->Perform(line, from, to);
+      } catch (const Standard_Failure&) {
+        return false;
+      }
+      if (!face.intersector->IsDone()) {
+        return false;
+      }
+      for (int i = 1; i <= face.intersector->NbPnt(); ++i) {
+        const double w = face.intersector->WParameter(i);
+        const bool within = face.intersector->State(i) == TopAbs_IN;
+        if (std::abs(w) <= on_ && within) {
+          met.on = true;
+          met.beside = false;
+          return true;
+        }
+        // (A free-form face as near as that is left to the count: there
+        // OCCT's classifier takes milliseconds a point.)
+        if (std::abs(w) <= (free_form_ ? on_ : apart_)) {
+          met.beside = true;
+          clean = false;
+          continue;
+        }
+        if (w < 0.0 || w > length + apart_) {
+          continue;
+        }
+        const IntCurveSurface_TransitionOnCurve transition = face.intersector->Transition(i);
+        if (w >= length - apart_ || !within || transition == IntCurveSurface_Tangent) {
+          // (Another face may still pass through the point itself.)
+          clean = false;
+          continue;
+        }
+        hits.emplace_back(w, transition == IntCurveSurface_Out);
+      }
+    }
+    if (!clean) {
+      return false;
+    }
+    std::sort(hits.begin(), hits.end());
+    for (std::size_t k = 1; k < hits.size(); ++k) {
+      if (hits[k].first - hits[k - 1].first <= apart_) {
+        return false;
+      }
+    }
+    met.odd = hits.size() % 2 == 1;
+    if (!hits.empty()) {
+      met.leaves = hits.front().second;
+    }
+    return true;
+  }
+
+  std::vector<Face> faces_;
   // Within this of a face a point is on it (the classifier's tolerance).
   double on_ = 1e-7;
   // Hits nearer than this along a ray, or this near a face's boundary, make
   // the ray not clean (mm).
   double apart_ = 1e-6;
+  // Whether a face is free-form: points are then told by segments first, to
+  // points told nearer than `reach_`, looked for `beyond_` past their ends
+  // (mm).
+  bool free_form_ = false;
+  double reach_ = 0.0;
+  double beyond_ = 0.0;
+  std::vector<Told> told_;
+  std::size_t oldest_ = 0;
   bool usable_ = false;
 };
+
+// A point's hash, for the answers kept of a solid (KeptSolid::answers).
+struct PointHash {
+  std::size_t operator()(const std::array<double, 3>& p) const noexcept {
+    std::size_t out = 0;
+    for (const double v : p) {
+      out = out * 1000003U + std::hash<double>{}(v);
+    }
+    return out;
+  }
+};
+
+// The most answers kept of one solid (about a megabyte).
+constexpr std::size_t kKeptAnswers = 20000;
 
 // A solid's box, classifier and rays, kept for the next calls on the same
 // solid (mitcad#2929): an import's replay tests points against the file's
@@ -1746,6 +2054,12 @@ struct KeptSolid {
   // whether the solid holds the point at infinity (inside out).
   std::unique_ptr<RayClassifier> rays;
   bool inverted = false;
+  // The points told so far, inside or not, by their exact coordinates
+  // (mitcad#7239): on a body with modelled threads, spline faces all around
+  // the point, one takes milliseconds, and CAM's search of threaded holes
+  // asks for the same points of the same body after every change to a
+  // setup.
+  std::unordered_map<std::array<double, 3>, bool, PointHash> answers;
   // Testing points: still so at the next call when a crash inside OCCT
   // (which does not unwind the frames between on Linux and macOS) ended
   // the last one halfway, and then set up again.
@@ -2153,7 +2467,7 @@ rust::Vec<bool> analysis_points_inside(const geometry::Shape& shape, rust::Slice
           // By rays first (RayClassifier, mitcad#4853), OCCT's classifier
           // for the points they leave. Whether the solid holds the point at
           // infinity (inside out) from the classifier, once.
-          solid.rays = std::make_unique<RayClassifier>(solid.solid, tolerance);
+          solid.rays = std::make_unique<RayClassifier>(solid.solid, solid.box, tolerance);
           solid.inverted = false;
           if (solid.rays->usable()) {
             solid.classifier->PerformInfinitePoint(tolerance);
@@ -2161,15 +2475,28 @@ rust::Vec<bool> analysis_points_inside(const geometry::Shape& shape, rust::Slice
           }
         }
         for (const std::size_t i : candidates) {
-          const gp_Pnt p(points[3 * i], points[3 * i + 1], points[3 * i + 2]);
-          const TopAbs_State state =
-              solid.rays->usable() ? solid.rays->classify(p, solid.inverted) : TopAbs_UNKNOWN;
-          if (state != TopAbs_UNKNOWN) {
-            inside[i] = state == TopAbs_IN;
+          const std::array<double, 3> at{points[3 * i], points[3 * i + 1], points[3 * i + 2]};
+          const auto told = solid.answers.find(at);
+          if (told != solid.answers.end()) {
+            inside[i] = told->second;
             continue;
           }
-          solid.classifier->Perform(p, tolerance);
-          inside[i] = solid.classifier->State() == TopAbs_IN;
+          const gp_Pnt p(at[0], at[1], at[2]);
+          TopAbs_State state =
+              solid.rays->usable() ? solid.rays->classify(p, solid.inverted) : TopAbs_UNKNOWN;
+          if (state == TopAbs_UNKNOWN) {
+            solid.classifier->Perform(p, tolerance);
+            state = solid.classifier->State();
+          }
+          const bool in = state == TopAbs_IN;
+          if (in || state == TopAbs_OUT) {
+            solid.rays->tell(p, in);
+          }
+          inside[i] = in;
+          if (solid.answers.size() >= kKeptAnswers) {
+            solid.answers.clear();
+          }
+          solid.answers.emplace(at, in);
         }
         solid.busy = false;
       }

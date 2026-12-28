@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: MIT
+# Transparent by a key after a restart (mitcad#7412), in the Docked layout,
+# on transparent-key.json opened again and the settings
+# transparent-key.mitcad-ui left (F8 for Transparent):
+#   1. F8 changes Part:1 selected in the Browser and Body1 by its face in the
+#      view; Ctrl+T does nothing.
+#   2. The key cleared in Keyboard Shortcuts: neither key does anything.
+# Run by the wrappers of transparent-key.mitcad-ui.
+wait-idle 30
+command view.iso
+command view.fit
+wait-idle
+expect-ever '^View transparent bodies: F3\.b0$'
+
+# 1. F8 is still Transparent's, in the Browser and in the view.
+click-logged '^Browser Root/Part:1 at '
+expect-selection 1 0
+mark
+key ctrl+t
+sleep 1000
+wait-idle
+expect-no-log '^(Transparent|Opaque): |^Transparent by command: |^Visibility '
+mark
+key F8
+wait-log '^Transparent: Part:1$'
+wait-log '^View transparent bodies: F3\.b0, F4\.b0@O1$'
+focus-widget modelView
+key Escape
+wait-idle
+expect-selection 0 0
+idle-pick-places
+click-pick 'face F1[.]b0/F1:top at '
+expect-selection 1 0
+mark
+focus-widget modelView
+key F8
+wait-log '^Transparent: Body1$'
+wait-log '^View transparent bodies: F1\.b0, F3\.b0, F4\.b0@O1$'
+wait-idle
+
+# 2. No key.
+mark
+command tools.shortcuts
+focus-dialog '^Keyboard Shortcuts$'
+qt-choice shortcutContextFilter 'All Contexts'
+wait-log '^Keyboard Shortcuts context filter: All Contexts$'
+focus-widget shortcutSearch
+type opaque
+key Down
+wait-log '^Keyboard Shortcuts row: Transparent \| [^|]+ \| F8$'
+key Delete
+wait-log '^Keyboard Shortcuts key: Transparent \| [^|]+ = \(none\)$'
+focus-widget shortcutSearch
+key Return
+wait-log '^Keyboard Shortcuts saved$'
+expect-dialog-gone '^Keyboard Shortcuts$'
+focus-main
+focus-widget modelView
+mark
+key F8
+key ctrl+t
+sleep 1000
+wait-idle
+expect-no-log '^(Transparent|Opaque): |^Transparent by command: |^Visibility '
+expect-never 'Conflicting saved shortcuts are disabled|Recompute failed|TestDriver: FAIL'

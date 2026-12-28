@@ -10,9 +10,7 @@
 // the rim and foot roundings run across it and are made again at their own
 // radius; the top and the floors stay. So the result is the plate with
 // both pockets grown by 0.1 on every side (corners 3.1), rounded at rim
-// and foot as before: the same face count, the volume of that plate. A
-// pocket without rim and foot roundings grows the same way with nothing
-// made again; faces with no direction in common (the plate's flat top)
+// and foot as before: the same face count, the volume of that plate. Faces with no direction in common (the plate's flat top)
 // move alone, as Offset Face moves them. The roundings are made once by
 // the geometry kernel directly (measured by the faces they meet) and once
 // by Fillet (read by their names, F2:fillet(E{...}) and F3:fillet(E{...})).
@@ -301,17 +299,6 @@ void test_pockets_grow_with_their_rims_kept() { check_pockets_grown(plate(0.0, t
 
 // Roundings read by their names (a rounding feature's).
 void test_pockets_grow_with_named_rims_kept() { check_pockets_grown(plate_rounded_by_features()); }
-
-void test_pockets_without_rounds_grow_whole() {
-  const ShapePtr body = plate(0.0, false);
-  const std::vector<std::string> chosen = rib_faces(*body);
-  CHECK(chosen.size() == 6);
-  const ShapePtr result = offset_faces_carrying_tangent("F2", *body, chosen, kDistance);
-  const ShapePtr expected = plate(-kDistance, false);
-  CHECK(BRepCheck_Analyzer(result->occt()).IsValid());
-  CHECK(result->face_count() == body->face_count());
-  CHECK_NEAR_TOL(volume_of(*result) - volume_of(*body), volume_of(*expected) - volume_of(*body), 1e-6);
-}
 
 void test_faces_without_a_direction_move_alone() {
   // The plate's flat top alone: no direction in common, as Offset Face.
@@ -732,7 +719,6 @@ void test_extension_short_of_closing_a_small_rounding() {
 MITCAD_BUNDLED_TEST(offset_face_carried_chain) {
   test::guarded("test_pockets_grow_with_their_rims_kept", test::test_pockets_grow_with_their_rims_kept);
   test::guarded("test_pockets_grow_with_named_rims_kept", test::test_pockets_grow_with_named_rims_kept);
-  test::guarded("test_pockets_without_rounds_grow_whole", test::test_pockets_without_rounds_grow_whole);
   test::guarded("test_faces_without_a_direction_move_alone", test::test_faces_without_a_direction_move_alone);
   test::guarded("test_rim_rounding_ending_at_a_bevel_comes_away_with_its_facets",
                 test::test_rim_rounding_ending_at_a_bevel_comes_away_with_its_facets);

@@ -214,14 +214,23 @@ fn a_block_is_written_with_its_nested_blocks_and_only_what_it_uses() {
     }
     assert!(out.tables.linetypes.by_name("Continuous").is_some());
     assert!(out.tables.text_styles.by_name("Standard").is_some());
-    // Read back the same, in each version.
-    for v in [DxfVersion::R2000, DxfVersion::R2018] {
-        let read = back(&p.d, &WblockSource::Block(p.door), Some(v));
+    // Read back the same, in each version: nothing left out, and its
+    // entities' handles once, not also a block's of the new drawing
+    // (mitcad#5033).
+    let door = WblockSource::Block(p.door);
+    for v in DxfVersion::ALL {
+        let (bytes, left) = write_wblock(&p.d, &door, &WblockPaths::default(), Some(v)).unwrap();
+        assert!(left.is_empty(), "{v:?}: {left:?}");
+        let written = read(&bytes).unwrap();
+        assert_eq!(written.handle_clashes, 0, "{v:?}");
+        let read = written.drafting;
         assert_eq!(version(&read), v.code());
         assert!(has_block(&read, "Bolt") && !has_block(&read, "Door"));
         assert!(has_layer(&read, "Inner") && !has_layer(&read, "Unused"));
-        assert_eq!(read.model.len(), 2);
+        assert_eq!(read.model.len(), 2, "{v:?}");
     }
+    // Without a version, the drawing's own.
+    assert_eq!(version(&back(&p.d, &door, None)), version(&p.d));
     // An external reference's drawing is a file already; a block that is
     // not there is refused.
     let paths = WblockPaths::default();
@@ -247,9 +256,17 @@ fn objects_are_written_from_their_base_point_with_their_hatch_s_sources() {
     assert_eq!(sources(&out, p.fill), (vec![p.wall], true));
     assert!(has_block(&out, "Door") && has_block(&out, "Bolt"));
     assert!(!has_block(&out, "site") && !has_layer(&out, "Loose"));
-    let read = back(&p.d, &source, None);
-    assert_eq!(read.model.len(), 3);
-    assert!(has_block(&read, "Door") && has_block(&read, "Bolt"));
+    // Read back the same, in the drawing's own version, the oldest and the
+    // newest.
+    for v in [None, Some(DxfVersion::R2000), Some(DxfVersion::R2018)] {
+        let read = back(&p.d, &source, v);
+        let code = v.map_or_else(|| version(&p.d), |v| v.code().to_string());
+        assert_eq!(version(&read), code, "{v:?}");
+        assert_eq!(read.model.len(), 3, "{v:?}");
+        assert!(has_block(&read, "Door") && has_block(&read, "Bolt"));
+        assert_eq!(sources(&read, p.fill), (vec![p.wall], true), "{v:?}");
+        assert_eq!(line_of(&read, p.wall), ([-10.0, 0.0], [0.0, 0.0]), "{v:?}");
+    }
 
     // A hatch alone: none of its sources is written, so it follows none.
     let alone = WblockSource::Objects {
@@ -291,9 +308,18 @@ fn the_entire_drawing_is_its_model_space_with_what_it_uses() {
     // Not moved: the origin is the drawing's.
     assert_eq!(line_of(&out, p.loose), ([20.0, 0.0], [30.0, 0.0]));
     assert_eq!(sources(&out, p.fill), (vec![p.wall, p.loose], true));
-    let read = back(&p.d, &WblockSource::Entire, None);
-    assert_eq!(read.model.len(), p.d.model.len());
-    assert!(!has_layer(&read, "Unused"));
+    // Read back the same, in the drawing's own version, the oldest and the
+    // newest.
+    for v in [None, Some(DxfVersion::R2000), Some(DxfVersion::R2018)] {
+        let read = back(&p.d, &WblockSource::Entire, v);
+        let code = v.map_or_else(|| version(&p.d), |v| v.code().to_string());
+        assert_eq!(version(&read), code, "{v:?}");
+        assert_eq!(read.model.len(), p.d.model.len(), "{v:?}");
+        assert!(!has_layer(&read, "Unused") && !has_block(&read, "Frame"));
+        assert!(has_block(&read, "Bolt"), "{v:?}");
+        let both = vec![p.wall, p.loose];
+        assert_eq!(sources(&read, p.fill), (both, true), "{v:?}");
+    }
 }
 
 #[test]

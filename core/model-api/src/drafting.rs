@@ -20,11 +20,12 @@ use serde_json::{Map, Value, json};
 use super::ApiError;
 use super::dispatch::named_enum;
 use mitcad_model::Document;
+use mitcad_model::drafting::render::{ViewSpec, render_selected};
 use mitcad_model::drafting::select;
 use mitcad_model::drafting::units::unit_by_name;
 use mitcad_model::drafting::{
-    AngleFormat, DrawingUnits, Entity, Handle, LengthFormat, LinetypeRef, Measurement, Pick, Rect,
-    Tables,
+    AngleFormat, Drafting, DrawingUnits, Entity, EntityKind, Handle, LengthFormat, LinetypeRef,
+    Measurement, Pick, Rect, Tables,
 };
 use mitcad_model::kernel::Kernel;
 use mitcad_model_drawing::def::Drawing;
@@ -96,6 +97,20 @@ pub(crate) struct DraftingPickQuery {
     /// takes (its prompt's `types`).
     #[serde(default)]
     types: Option<Vec<String>>,
+    /// Only what a click on a sheet with no command running selects as
+    /// drafting (mitcad#7453): not what the sheet selects as an item of
+    /// its own (its lines, arcs, circles and texts), nor a view's frame,
+    /// nor what cannot be selected.
+    #[serde(default)]
+    beside_items: bool,
+    /// With `pixel` the `highlight` of the entity found in this window, as
+    /// `drafting_selection` gives the selection's (mitcad#7453: the hover
+    /// on a sheet).
+    #[serde(default)]
+    window: Option<[[f64; 2]; 2]>,
+    /// A pixel's size in the space's unit.
+    #[serde(default)]
+    pixel: Option<f64>,
 }
 
 /// The `drafting_query` query: the entities of a space in a window.
@@ -456,7 +471,9 @@ fn entities_json<'a>(entities: impl Iterator<Item = &'a Entity>) -> Result<Value
 /// Runs `drafting_pick`: the nearest `entity` within the tolerance (null
 /// when there is none) and its `distance`; with `types` only of those. A
 /// dimension is found on its lines, arrowheads and text, not in the box
-/// round its points (mitcad#5351, `select::near`).
+/// round its points (mitcad#5351, `select::near`). With `beside_items` only
+/// what a click on a sheet selects as drafting, with `window` and `pixel`
+/// also its `highlight` (mitcad#7453).
 pub(crate) fn pick<K: Kernel>(
     doc: &Document<K>,
     query: &DraftingPickQuery,
@@ -466,15 +483,34 @@ pub(crate) fn pick<K: Kernel>(
             "the tolerance is a length of 0 or more".to_owned(),
         ));
     }
+    if query
+        .window
+        .iter()
+        .flatten()
+        .flatten()
+        .any(|v| !v.is_finite())
+    {
+        return Err(ApiError("the window's corners are points".to_owned()));
+    }
+    if query.pixel.is_some_and(|p| !p.is_finite() || p <= 0.0) {
+        return Err(ApiError("the pixel is a length above 0".to_owned()));
+    }
     let drawing = doc.find_drawing(&query.drawing)?;
     let space = drawing.space_id(query.sheet).map_err(ApiError)?;
     let (Some(store), Some(drafting)) = (drawing.space(query.sheet), drawing.drafting.get()) else {
         return Ok(json!({"drawing": drawing.uid, "entity": null}));
     };
     let types: Vec<&str> = query.types.iter().flatten().map(String::as_str).collect();
+    let near = select::near(drafting, &space, query.at, query.tolerance, &types);
+    let taken = near.iter().find(|pick| {
+        !query.beside_items
+            || store
+                .get(pick.handle)
+                .is_some_and(|e| beside_items(drafting, drawing, query.sheet, e))
+    });
     let Some(&Pick {
         handle, distance, ..
-    }) = select::near(drafting, &space, query.at, query.tolerance, &types).first()
+    }) = taken
     else {
         return Ok(json!({"drawing": drawing.uid, "entity": null}));
     };
@@ -482,7 +518,42 @@ pub(crate) fn pick<K: Kernel>(
         return Ok(json!({"drawing": drawing.uid, "entity": null}));
     };
     let entity = serde_json::to_value(&**entity).map_err(|e| ApiError(e.to_string()))?;
-    Ok(json!({"drawing": drawing.uid, "entity": entity, "distance": distance}))
+    let mut out = json!({"drawing": drawing.uid, "entity": entity, "distance": distance});
+    if let (Some([a, b]), Some(pixel)) = (query.window, query.pixel) {
+        let spec = ViewSpec {
+            window: Rect::new(a, b),
+            pixel,
+            viewport_scale: None,
+            frozen_layers: Vec::new(),
+            view_height: None,
+        };
+        let mut one = select::Selection::default();
+        one.set([handle]);
+        if let Some(h) = render_selected(drafting, &space, &spec, &one) {
+            out["highlight"] = json!(h.group);
+        }
+    }
+    Ok(out)
+}
+
+/// Whether a click with no command running selects the entity as drafting
+/// on its space (mitcad#7453): it can be selected, and on a sheet it is
+/// neither an item the sheet selects itself nor a view's frame.
+fn beside_items(
+    drafting: &Drafting,
+    drawing: &Drawing,
+    sheet: Option<usize>,
+    entity: &Entity,
+) -> bool {
+    if !select::selectable(entity, &drafting.tables) {
+        return false;
+    }
+    let Some(si) = sheet else {
+        return true;
+    };
+    let item =
+        u32::try_from(entity.handle.0).is_ok_and(|id| drawing.sheet_sketch_item(si, id).is_some());
+    !item && !matches!(entity.kind, EntityKind::Viewport(_))
 }
 
 /// The handle of the layer a query names by name or handle; refused in

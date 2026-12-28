@@ -57,7 +57,6 @@
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
-#include <BRep_Tool.hxx>
 #include <GC_MakeArcOfCircle.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <TopExp_Explorer.hxx>
@@ -171,41 +170,12 @@ void test_cut_across_the_seam_is_the_cut_away_from_it() {
   // walked and added about a tenth less.)
   CHECK(std::abs(in_cut - away) < 1e-4);
   CHECK(test::near(away, 19.80, 1e-2));
-}
-
-// Whether the hole's wall in `body` has an edge of its own seam (an edge
-// closed on the wall's face).
-bool wall_has_seam_edge(const TopoDS_Shape& body) {
-  for (TopExp_Explorer f(body, TopAbs_FACE); f.More(); f.Next()) {
-    const TopoDS_Face face = TopoDS::Face(f.Current());
-    if (BRepAdaptor_Surface(face).GetType() != GeomAbs_Cylinder) {
-      continue;
-    }
-    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
-      if (BRep_Tool::IsClosed(TopoDS::Edge(e.Current()), face)) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
-void test_cut_across_the_walls_own_seam_is_the_cut_away_from_it() {
-  const TopoDS_Shape block = block_with_void(25.0);
-  CHECK(wall_has_seam_edge(holed(block, -10.0)));
-  int          faces_away = 0, tori_away = 0, splines_away = 0;
-  const double away = added(block, 180.0, faces_away, tori_away, splines_away);
-  CHECK(test::near(away, 19.90, 1e-2));
-  CHECK(tori_away == 1 && splines_away == 0);
-  for (const double degrees : {-15.0, -10.0, -5.0}) {
-    int          faces = 0, tori = 0, splines = 0;
-    const double under = added(block, degrees, faces, tori, splines);
-    // (The seam's edge runs up from under the rounding: the same rounding,
-    // in two pieces of the one torus, no walked patch.)
-    CHECK(tori == 1 && splines == 0);
-    CHECK(faces == faces_away);
-    CHECK(std::abs(under - away) < 1e-4);
-  }
+  // The block 25 deep: the hole's wall is closed round, its own seam's edge
+  // runs up from under the rounding. The same rounding, not a walked one
+  // (17.80).
+  const double own = added(block_with_void(25.0), -10.0, faces_in, tori_in, splines_in);
+  CHECK(test::near(own, 19.90, 1e-2));
+  CHECK(tori_in == 1 && splines_in == 0);
 }
 
 // mitcad#4436: a wall (x 0 to 10, up to z = 10) standing on a plate (x -20
@@ -272,7 +242,6 @@ void test_rounding_over_a_hole_across_its_seams_prolongation() {
 }
 
 MITCAD_PORT_TEST("3996", test_cut_across_the_seam_is_the_cut_away_from_it);
-MITCAD_PORT_TEST("3996", test_cut_across_the_walls_own_seam_is_the_cut_away_from_it);
 MITCAD_PORT_TEST("3996", test_rounding_over_a_hole_across_its_seams_prolongation);
 
 } // namespace

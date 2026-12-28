@@ -414,7 +414,7 @@ void readFile(CommandState& state, const QString& prefix, const CommandContext& 
       refusal = refusalText(e);
     }
   }
-  qDebug().noquote() << QStringLiteral("Airfoil file refused: %1").arg(refusal);
+  qDebug().noquote() << QStringLiteral("Airfoil file refused: %1").arg(logname::text(refusal));
   state.setObject(sectionKey(prefix), {{QStringLiteral("refusal"), refusal}});
 }
 
@@ -429,14 +429,14 @@ QString smallNumber(double value) {
 
 // "ROOT SECTION: 61 points. The curves follow them within 0.0035 mm, 0.0012 %
 // of the chord." and what the reader skipped, as a warning.
-InputNote fileNote(const CommandState& state, const QString& prefix, const QString& chord) {
+InputNote fileNote(const CommandState& state, const QString& prefix, const AirfoilChord& chord) {
   const QJsonObject section = state.object(sectionKey(prefix));
   const QJsonObject file = section.value(QStringLiteral("file")).toObject();
   if (file.isEmpty()) {
     return {};
   }
   const double deviation = file.value(QStringLiteral("deviation")).toDouble();
-  const double length = deviation * state.value(chord) / section.value(QStringLiteral("unit_mm")).toDouble(1.0);
+  const double length = deviation * chord(state) / section.value(QStringLiteral("unit_mm")).toDouble(1.0);
   const QString name = file.value(QStringLiteral("name")).toString();
   const int points = file.value(QStringLiteral("points")).toInt();
   const QString share = smallNumber(100.0 * deviation) + QStringLiteral("\u00a0%");
@@ -461,7 +461,7 @@ InputNote fileNote(const CommandState& state, const QString& prefix, const QStri
 
 // The rows of a coordinate file, hidden for the types with values.
 QVector<InputDef> fileInputs(const QString& prefix, const std::function<bool(const CommandState&)>& shown,
-                             const QString& chord) {
+                             const AirfoilChord& chord) {
   const auto visible = [prefix, shown](const CommandState& state) {
     return typeOf(state, prefix).file && (!shown || shown(state));
   };
@@ -545,6 +545,12 @@ const std::vector<AirfoilType>& airfoilTypes() {
 
 QVector<InputDef> airfoilProfileInputs(const QString& prefix, const QString& heading, Shown shown,
                                        const QString& chord) {
+  return airfoilProfileInputs(prefix, heading, std::move(shown),
+                              AirfoilChord([chord](const CommandState& state) { return state.value(chord); }));
+}
+
+QVector<InputDef> airfoilProfileInputs(const QString& prefix, const QString& heading, Shown shown,
+                                       const AirfoilChord& chord) {
   const std::vector<AirfoilType>& types = airfoilTypes();
   QVector<InputDef> rows;
 

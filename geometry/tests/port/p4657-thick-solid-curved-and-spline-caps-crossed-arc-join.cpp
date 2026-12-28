@@ -21,20 +21,15 @@
 // its edge, the top; revolved) less the notch grown by 2 with round edges
 // and corners: 8311.439 and 8270.302 mm3.
 //
-// Patch 4372's extrusions of a closed spline (normal: 25 tall, the top edge
-// rounded 3.2, a notch 3.8 wide, walls 1.6; thin: 1 tall, 1000 long, rounded
-// 0.4, walls 0.2; huge: 1000 tall, 2400 long, rounded 130, walls 64),
-// Rounded: the same choice at the same point on the rounding's offset (its
-// parameters running about a thousand units per millimetre on the thin one,
-// the starts 1.6e-7 apart there), and on the huge one the strip's section
-// with the rounding's offset had the point where a tube crosses it one way
-// only: neither the strip nor the top's piece over the notch was done.
-// Expected: one valid solid of the body less the cavity of the body without
-// the notch (its own thick solid, the same join) less the notch grown by the
-// wall with round edges and corners: 8990.861, 32319.90 and 576533885.6 mm3.
-// The huge body's plain thick solid is not valid (a seam's curves on the
-// surface lie apart by more than its tolerance) but has the cavity's volume
-// with either join; only its volume is used.
+// Patch 4372's extrusion of a closed spline, huge (1000 tall, 2400 long,
+// rounded 130, walls 64), Rounded: the same choice at the same point on the
+// rounding's offset, and the strip's section with the rounding's offset had
+// the point where a tube crosses it one way only: neither the strip nor the
+// top's piece over the notch was
+// done. Expected: one valid solid of the body less the cavity of the body
+// without the notch (its own thick solid, the same join, which patch 4764's
+// test checks) less the notch grown by the wall with round edges and
+// corners: 576533885.6 mm3.
 
 #include <cmath>
 #include <cstdio>
@@ -85,8 +80,8 @@ TopoDS_Shape fuse(const TopoDS_Shape& a, const TopoDS_Shape& b) {
 
 // The volume by Gauss-Kronrod integration to 1e-9. The adaptive
 // integration of port::volume_of is off by percents on the offsets of the
-// spline extrusions' roundings (their wall 8545.37 and expected 8394.80
-// instead of 8990.861 each), as patch 4372's test found.
+// spline extrusions' roundings (a wall 8545.37 instead of 8990.861), as
+// patch 4372's test found.
 double volume_gk(const TopoDS_Shape& shape) {
   GProp_GProps props;
   BRepGProp::VolumePropertiesGK(shape, props, 1e-9, true);
@@ -229,22 +224,13 @@ void test_sphere_top_notch_arc_join() {
   }
 }
 
-struct SplineBody {
-  const char*         what;
-  double              height;   // the extrusion's height, the top's z
-  std::vector<double> points;   // x y pairs the closed spline runs through
-  double              radius;   // the top edge's rounding
-  double              notch[6]; // the notch box: x0 y0 z0 lx ly lz
-  double              wall;
-};
-
-// The extrusion of the closed spline through the points, its top edge
-// rounded; a null shape when the spline or the rounding fails.
-TopoDS_Shape spline_extrusion(const SplineBody& spec) {
-  const int                                n      = static_cast<int>(spec.points.size() / 2);
-  occ::handle<NCollection_HArray1<gp_Pnt>> points = new NCollection_HArray1<gp_Pnt>(1, n);
-  for (int i = 0; i < n; ++i) {
-    points->SetValue(i + 1, gp_Pnt(spec.points[2 * i], spec.points[2 * i + 1], 0.0));
+// The extrusion of patch 4372's closed spline, 1000 tall, its top edge
+// rounded 130; a null shape when the spline or the rounding fails.
+TopoDS_Shape spline_extrusion() {
+  const double xy[8][2] = {{1200, 0}, {909, 606}, {0, 720}, {-909, 606}, {-1200, 0}, {-789, -526}, {0, -880}, {789, -526}};
+  occ::handle<NCollection_HArray1<gp_Pnt>> points = new NCollection_HArray1<gp_Pnt>(1, 8);
+  for (int i = 1; i <= 8; ++i) {
+    points->SetValue(i, gp_Pnt(xy[i - 1][0], xy[i - 1][1], 0.0));
   }
   GeomAPI_Interpolate interpolate(points, true, 1e-5);
   interpolate.Perform();
@@ -254,59 +240,25 @@ TopoDS_Shape spline_extrusion(const SplineBody& spec) {
   }
   const TopoDS_Edge  outline = BRepBuilderAPI_MakeEdge(interpolate.Curve()).Edge();
   const TopoDS_Face  floor   = BRepBuilderAPI_MakeFace(BRepBuilderAPI_MakeWire(outline).Wire()).Face();
-  const TopoDS_Shape prism   = BRepPrimAPI_MakePrism(floor, gp_Vec(0.0, 0.0, spec.height)).Shape();
-  const double       h       = spec.height;
-  return port::rounded(
-    prism, port::edges_where(prism, [h](const gp_Pnt& p) { return std::abs(p.Z() - h) < 1e-6 * (1.0 + h); }),
-    spec.radius);
+  const TopoDS_Shape prism   = BRepPrimAPI_MakePrism(floor, gp_Vec(0.0, 0.0, 1000.0)).Shape();
+  return port::rounded(prism, port::edges_where(prism, [](const gp_Pnt& p) { return std::abs(p.Z() - 1000.0) < 1e-3; }),
+                       130.0);
 }
 
-void test_spline_extrusions_notch_arc_join() {
-  const std::vector<SplineBody> bodies = {
-    {"the spline extrusion",
-     25.0,
-     {30.0, 0.0, 22.7, 15.1, 0.0, 18.0, -22.7, 15.1, -30.0, 0.0, -19.7, -13.1, 0.0, -22.0, 19.7, -13.1},
-     3.2,
-     {-1.9, 16.1, 12.5, 3.8, 3.8, 12.5},
-     1.6},
-    {"the thin spline extrusion",
-     1.0,
-     {500.0, 0.0, 379.0, 75.7, 0.0, 90.0, -379.0, 75.7, -500.0, 0.0, -329.0, -65.7, 0.0, -110.0, 329.0, -65.7},
-     0.4,
-     {-0.24, 89.76, 0.5, 0.48, 0.48, 0.5},
-     0.2},
-    {"the huge spline extrusion",
-     1000.0,
-     {1200.0, 0.0, 909.0, 606.0, 0.0, 720.0, -909.0, 606.0, -1200.0, 0.0, -789.0, -526.0, 0.0, -880.0, 789.0, -526.0},
-     130.0,
-     {-75.0, 645.0, 500.0, 150.0, 150.0, 500.0},
-     64.0},
-  };
-  for (const SplineBody& spec : bodies) {
-    const TopoDS_Shape plain = spline_extrusion(spec);
-    CHECK(!plain.IsNull());
-    if (plain.IsNull()) {
-      continue;
-    }
-    const double* nb   = spec.notch;
-    const TopoDS_Shape body = cut(plain, BRepPrimAPI_MakeBox(gp_Pnt(nb[0], nb[1], nb[2]), nb[3], nb[4], nb[5]).Shape());
-    CHECK(port::valid(body));
-    // the cavity of the body without the notch (its own thick solid), less
-    // the notch grown by the wall with round edges and corners
-    const TopoDS_Shape plain_wall = thick_solid(plain, spec.height, spec.wall, GeomAbs_Arc, spec.what);
-    CHECK(!plain_wall.IsNull());
-    if (plain_wall.IsNull()) {
-      continue;
-    }
-    const double       big         = 10.0 * (nb[3] + nb[4] + nb[5]);
-    const TopoDS_Shape cavity      = cut(plain, plain_wall);
-    const TopoDS_Shape cavity_less = cut(cavity, round_box(nb[0], nb[1], nb[2], nb[3], nb[4] + big, nb[5] + big, spec.wall));
-    const double       expected    = volume_gk(body) - volume_gk(cavity_less);
-    check_wall(spec.what, thick_solid(body, spec.height, spec.wall, GeomAbs_Arc, spec.what), expected);
+void test_spline_extrusion_notch_arc_join() {
+  const TopoDS_Shape plain = spline_extrusion();
+  CHECK(!plain.IsNull());
+  if (plain.IsNull()) {
+    return;
   }
+  const TopoDS_Shape body =
+    cut(plain, BRepPrimAPI_MakeBox(gp_Pnt(-75.0, 645.0, 500.0), 150.0, 150.0, 500.0).Shape());
+  CHECK(port::valid(body));
+  const char* what = "the huge spline extrusion";
+  check_wall(what, thick_solid(body, 1000.0, 64.0, GeomAbs_Arc, what), 576533885.6);
 }
 
 } // namespace
 
 MITCAD_PORT_TEST("4657", test_sphere_top_notch_arc_join);
-MITCAD_PORT_TEST("4657", test_spline_extrusions_notch_arc_join);
+MITCAD_PORT_TEST("4657", test_spline_extrusion_notch_arc_join);

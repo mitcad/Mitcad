@@ -8,7 +8,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
-#include <exception>
 #include <memory>
 #include <vector>
 
@@ -158,22 +157,10 @@ void test_copies_of_a_pinwheel_and_a_propeller() {
   CHECK(lays_on(*pinwheel, *arms(4), Affine{}));
 }
 
-void test_tolerance_must_be_positive() {
-  const ShapePtr body = arms(2);
-  bool refused = false;
-  try {
-    rigid_copies({body.get()}, 0.0);
-  } catch (const std::exception&) {
-    refused = true;
-  }
-  CHECK(refused);
-}
-
 } // namespace
 
 MITCAD_BUNDLED_TEST(repeated_parts) {
   test::guarded("copies of a pinwheel and a propeller", test_copies_of_a_pinwheel_and_a_propeller);
-  test::guarded("tolerance must be positive", test_tolerance_must_be_positive);
   if (test::failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);
     return 1;

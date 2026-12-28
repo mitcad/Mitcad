@@ -4,9 +4,16 @@
 //! patterns has every copy of their operations ([`Document::cam_program`]),
 //! each program operation's place says which operation and which copy it
 //! is ([`ProgramPlace`]), and the stock the simulation starts from has a
-//! copy of the setup's stock at every copy ([`Document::cam_stock_shifts`]),
-//! so the post, the simulation, the run-alone check (LK0) and the machine
-//! check all see the copies. A setup without patterns: as before.
+//! copy of the setup's stock at every copy ([`Document::cam_stock_places`]),
+//! turned with it, so the post, the simulation, the run-alone check (LK0)
+//! and the machine check all see the copies. A setup without patterns: as
+//! before.
+//!
+//! A direction or an axis picked in the design (mitcad#7227) is found where
+//! the setup's work axes are known; while it is gone the pattern says so and
+//! its operations fail with its words. An operation's own toolpath does not
+//! follow where the copies are, but for the few that look around them
+//! ([`CamPatternsOps::cam_copies_fingerprint`]).
 
 #[allow(unused_imports)]
 use crate::ops::*;
@@ -16,10 +23,17 @@ use super::simulate::mesh_deviation;
 use super::{SetupFrame, SetupRun};
 use crate::cam::Stock;
 use crate::cam::engine::TriMesh;
+use crate::cam::engine::pattern::CopyPlace;
 use crate::cam::engine::stock::{Grid, HeightMap};
-use crate::cam::pattern::{CamPattern, CamPatternKind, auto_spacing};
-use crate::cam::{CamOperation, CamSetup, ValueKind, engine};
+use crate::cam::outline::WorkFrame;
+use crate::cam::pattern::{
+    CamPattern, CamPatternAxis, CamPatternDirection, CamPatternKind, CopyCount, auto_spacing,
+};
+use crate::cam::{CamOperation, CamSetup, CamValue, OperationKind, ValueKind, engine};
+use crate::fingerprint::Fingerprint;
 use crate::kernel::Kernel;
+use mitcad_vec3::unit_above;
+use serde_json::json;
 
 /// Where an operation of a setup's program comes from: the setup's
 /// operation (`id`) and, for a pattern's, its copy (1: as it is).
@@ -29,46 +43,157 @@ pub(crate) struct ProgramPlace {
     pub copy: Option<u32>,
 }
 
-/// Shifts within this (mm) are one place.
+/// Places within this (mm, degrees) are one.
 const SAME_PLACE: f64 = 1e-6;
+
+/// How far a picked direction may lean out of the work XY, and an axis from
+/// the work Z (the sine of the angle).
+const LEANS: f64 = 1e-5;
+
+const NO_DIRECTION: [&str; 2] = [
+    "Direction 1 cannot be found: pick a straight edge, a sketch line, an axis or a flat face again.",
+    "Direction 2 cannot be found: pick a straight edge, a sketch line, an axis or a flat face again.",
+];
+const SLANTED_DIRECTION: [&str; 2] = [
+    "Direction 1 is slanted: pick one that lies across the work Z.",
+    "Direction 2 is slanted: pick one that lies across the work Z.",
+];
+const NO_AXIS: &str = "The axis cannot be found: pick a round edge, a cylinder's face, an axis or \
+                       a point again.";
+const SLANTED_AXIS: &str = "The axis is slanted: pick one that stands along the work Z.";
+
+const NOT_WHOLE: [&str; 2] = [
+    "The quantity must be a whole number of copies, 1 or more.",
+    "The second quantity must be a whole number of copies, 1 or more.",
+];
+
+/// Where a pattern's directions and axis are now, in the work X and Y.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct PatternPlaces {
+    /// Its first and second direction: none round a circle.
+    pub directions: Vec<[f64; 2]>,
+    /// Where the axis of a circle stands (while the setup's frame is not
+    /// known, only checked: the work zero).
+    pub center: Option<[f64; 2]>,
+}
 
 /// A patterned stock's map has at most this many times the nodes a single
 /// stock's has: more copies spread them thinner.
 const MORE_NODES: usize = 4;
 
-/// A mesh with a copy at every shift (work X and Y).
-pub(super) fn shifted_mesh(mesh: &TriMesh, shifts: &[[f64; 2]]) -> TriMesh {
+/// A point where a copy has it.
+pub(super) fn placed_point(at: impl Fn([f64; 2]) -> [f64; 2], p: [f64; 3]) -> [f64; 3] {
+    let q = at([p[0], p[1]]);
+    [q[0], q[1], p[2]]
+}
+
+/// A mesh with a copy at every place.
+pub(super) fn placed_mesh(mesh: &TriMesh, places: &[CopyPlace]) -> TriMesh {
     // No pattern: the mesh as it is.
-    if shifts == [[0.0, 0.0]] {
+    if places == [CopyPlace::default()] {
         return mesh.clone();
     }
     let mut out = TriMesh {
-        vertices: Vec::with_capacity(mesh.vertices.len() * shifts.len()),
-        triangles: Vec::with_capacity(mesh.triangles.len() * shifts.len()),
+        vertices: Vec::with_capacity(mesh.vertices.len() * places.len()),
+        triangles: Vec::with_capacity(mesh.triangles.len() * places.len()),
     };
-    for s in shifts {
+    for place in places {
         let base = out.vertices.len() as u32;
-        out.vertices.extend(
-            mesh.vertices
-                .iter()
-                .map(|p| [p[0] + s[0], p[1] + s[1], p[2]]),
-        );
+        let at = place.at();
+        out.vertices
+            .extend(mesh.vertices.iter().map(|p| placed_point(at, *p)));
         out.triangles
             .extend(mesh.triangles.iter().map(|t| t.map(|i| i + base)));
     }
     out
 }
 
+/// The box of a copy's stock as a closed mesh, turned with the copy.
+pub(super) fn placed_box(place: CopyPlace, min: [f64; 3], max: [f64; 3]) -> TriMesh {
+    let corners = place.corners([min[0], min[1]], [max[0], max[1]]);
+    let vertices = [min[2], max[2]]
+        .iter()
+        .flat_map(|z| corners.iter().map(move |c| [c[0], c[1], *z]))
+        .collect();
+    let mut triangles = vec![[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7]];
+    for i in 0..4u32 {
+        let j = (i + 1) % 4;
+        triangles.push([i, j, j + 4]);
+        triangles.push([i, j + 4, i + 4]);
+    }
+    TriMesh {
+        vertices,
+        triangles,
+    }
+}
+
 /// What this crate alone calls of this file, on a document.
 pub(crate) trait CamPatternsOps<K: Kernel> {
-    /// A pattern as the engine takes it: its spacings evaluated, a spacing
-    /// left out the stock along the direction plus 10 mm (1 mm while the
-    /// setup's frame is not known: only for checking the rest).
+    /// Where a pattern's directions and axis are now: those in numbers as
+    /// they are, those picked in the design where they are in the setup's
+    /// work axes. Refused in words for a pick that is gone, a direction
+    /// that does not lie in the work XY and an axis that does not stand
+    /// along the work Z.
+    fn cam_pattern_places(
+        &self,
+        setup: &CamSetup,
+        pattern: &CamPattern,
+        sf: Option<&SetupFrame>,
+    ) -> Result<PatternPlaces, String>;
+
+    /// Why an operation waits for its pattern: a direction or the axis
+    /// picked for it is gone or slanted, the pattern named. None for an
+    /// operation in no pattern, or in one whose picks are found.
+    fn cam_waits_for_pattern(
+        &self,
+        setup: &CamSetup,
+        operation: u32,
+        sf: &SetupFrame,
+    ) -> Option<String>;
+
+    /// A pattern as the engine takes it: its picks found, its quantities,
+    /// spacings and angle evaluated, a spacing left out the stock along the
+    /// direction plus 10 mm (1 mm while the setup's frame is not known:
+    /// only for checking the rest).
     fn cam_engine_pattern(
         &self,
+        setup: &CamSetup,
         pattern: &CamPattern,
         sf: Option<&SetupFrame>,
     ) -> Result<engine::pattern::Pattern, String>;
+
+    /// How many copies a pattern has now, the skipped ones too.
+    fn cam_pattern_count(&self, setup: &CamSetup, pattern: &CamPattern) -> Result<u32, String>;
+
+    /// The setup's patterns for where its design is not (a template): what
+    /// they pick in the numbers it comes to now. A pick that cannot be
+    /// worked out stays one ([`CamSetup::leave_pattern_picks`]).
+    fn cam_patterns_in_numbers(&self, setup: &CamSetup) -> Vec<CamPattern>;
+
+    /// Adds what a pattern comes to now to its `row`: `copies` as they are
+    /// cut, how many it has (`count`; along each direction `counts`), its
+    /// `spacings` and `directions`, or its `center` and `angle`, and a
+    /// `warning` where the copies' stock overlaps; or its `error`.
+    fn cam_pattern_row(
+        &self,
+        setup: &CamSetup,
+        pattern: &CamPattern,
+        sf: &SetupFrame,
+        row: &mut serde_json::Value,
+    );
+
+    /// What of the patterns' places the toolpath of `op` follows, into its
+    /// fingerprint: its own pattern's picks being gone; for a drilling, a
+    /// Trace and a Deburr that look for room around them at every copy,
+    /// where the copies are. No other operation follows them, so that a
+    /// quantity or a spacing changes the program and leaves the toolpaths.
+    fn cam_copies_fingerprint(
+        &self,
+        setup: &CamSetup,
+        sf: &Result<SetupFrame, String>,
+        op: &CamOperation,
+        f: &mut Fingerprint,
+    );
 
     /// The pattern that cuts `earlier` at places `op` after it is not cut
     /// at: `op` itself is outside it.
@@ -92,18 +217,19 @@ pub(crate) trait CamPatternsOps<K: Kernel> {
 
     /// Where the copies of [`Self::cam_cut_before`] are, for the
     /// fingerprint of `op`: None for one cut once.
-    fn cam_shifts_before(
+    fn cam_places_before(
         &self,
         setup: &CamSetup,
         sf: &SetupFrame,
         op: &CamOperation,
         earlier: &CamOperation,
-    ) -> Option<Result<Vec<[f64; 2]>, String>>;
+    ) -> Option<Result<Vec<CopyPlace>, String>>;
 
-    /// Where the setup's stock is on the table: at its own place, and
-    /// shifted to every copy its patterns cut (suppressed patterns and
-    /// skipped copies have none). One `[0, 0]` without patterns.
-    fn cam_stock_shifts(&self, setup: &CamSetup, sf: &SetupFrame) -> Result<Vec<[f64; 2]>, String>;
+    /// Where the setup's stock is on the table: at its own place, and at
+    /// every copy its patterns cut (suppressed patterns and skipped copies
+    /// have none). Its own place alone without patterns.
+    fn cam_stock_places(&self, setup: &CamSetup, sf: &SetupFrame)
+    -> Result<Vec<CopyPlace>, String>;
 
     /// The setup's stock before the cut as the simulation starts from it
     /// (S4, LK0, the player): [`Self::cam_stock_map`] with a copy of the
@@ -165,12 +291,137 @@ pub(crate) trait CamPatternsOps<K: Kernel> {
 }
 
 impl<K: Kernel> CamPatternsOps<K> for Document<K> {
+    fn cam_pattern_places(
+        &self,
+        setup: &CamSetup,
+        pattern: &CamPattern,
+        sf: Option<&SetupFrame>,
+    ) -> Result<PatternPlaces, String> {
+        if !pattern.kind.is_picked() {
+            return Ok(match &pattern.kind {
+                CamPatternKind::Linear { direction, .. } => PatternPlaces {
+                    directions: numbers(direction).into_iter().collect(),
+                    center: None,
+                },
+                CamPatternKind::Grid {
+                    direction,
+                    direction2,
+                    ..
+                } => PatternPlaces {
+                    directions: numbers(direction)
+                        .into_iter()
+                        .chain(numbers(direction2))
+                        .collect(),
+                    center: None,
+                },
+                CamPatternKind::Circular { axis, .. } => PatternPlaces {
+                    directions: Vec::new(),
+                    center: match axis {
+                        CamPatternAxis::Numbers(at) => Some(*at),
+                        CamPatternAxis::Picked(_) => None,
+                    },
+                },
+            });
+        }
+        let frame = match sf {
+            Some(sf) => sf.frame,
+            None => {
+                let [x, y, z] = self.cam_work_axes(&setup.wcs)?;
+                WorkFrame {
+                    origin: [0.0; 3],
+                    x,
+                    y,
+                    z,
+                }
+            }
+        };
+        let direction = |d: &CamPatternDirection, which: usize| -> Result<[f64; 2], String> {
+            let p = match d {
+                CamPatternDirection::Numbers(d) => return Ok(*d),
+                CamPatternDirection::Picked(p) => p,
+            };
+            let (along, _) = self
+                .cam_direction(&p.at, &p.occurrence, true)
+                .ok_or(NO_DIRECTION[which])?;
+            let along = unit_above(along, 1e-12).ok_or(NO_DIRECTION[which])?;
+            let [x, y, z] = frame.direction(along);
+            if z.abs() > LEANS {
+                return Err(SLANTED_DIRECTION[which].to_owned());
+            }
+            Ok(if p.flip { [-x, -y] } else { [x, y] })
+        };
+        match &pattern.kind {
+            CamPatternKind::Linear { direction: d, .. } => Ok(PatternPlaces {
+                directions: vec![direction(d, 0)?],
+                center: None,
+            }),
+            CamPatternKind::Grid {
+                direction: d,
+                direction2,
+                ..
+            } => Ok(PatternPlaces {
+                directions: vec![direction(d, 0)?, direction(direction2, 1)?],
+                center: None,
+            }),
+            CamPatternKind::Circular { axis, .. } => {
+                let center = match axis {
+                    CamPatternAxis::Numbers(at) => *at,
+                    CamPatternAxis::Picked(p) => {
+                        // An axis stands along the work Z; through a point
+                        // one along it is taken. (The wall a modelled thread
+                        // took whole is an axis too, mitcad#7497.)
+                        if let Some((along, _)) = self.cam_direction(&p.at, &p.occurrence, false) {
+                            let along = unit_above(along, 1e-12).ok_or(NO_AXIS)?;
+                            let [x, y, _] = frame.direction(along);
+                            if x.hypot(y) > LEANS {
+                                return Err(SLANTED_AXIS.to_owned());
+                            }
+                        }
+                        let at = self.cam_point(&p.at, &p.occurrence).map_err(|_| NO_AXIS)?;
+                        let [x, y, _] = frame.to_work(at);
+                        if sf.is_some() { [x, y] } else { [0.0, 0.0] }
+                    }
+                };
+                Ok(PatternPlaces {
+                    directions: Vec::new(),
+                    center: Some(center),
+                })
+            }
+        }
+    }
+
+    fn cam_waits_for_pattern(
+        &self,
+        setup: &CamSetup,
+        operation: u32,
+        sf: &SetupFrame,
+    ) -> Option<String> {
+        let pattern = setup.copied_with(operation)?;
+        self.cam_pattern_places(setup, pattern, Some(sf))
+            .err()
+            .map(|e| format!("{}: {e}", pattern.name))
+    }
+
     fn cam_engine_pattern(
         &self,
+        setup: &CamSetup,
         pattern: &CamPattern,
         sf: Option<&SetupFrame>,
     ) -> Result<engine::pattern::Pattern, String> {
-        let spacing = |value: &Option<crate::cam::CamValue>, direction: [f64; 2]| {
+        let places = self.cam_pattern_places(setup, pattern, sf)?;
+        let along = |k: usize| places.directions.get(k).copied().unwrap_or_default();
+        let count = |count: &CopyCount, which: usize| -> Result<u32, String> {
+            let value = match count {
+                CopyCount::Number(n) => return Ok(*n),
+                CopyCount::Value(value) => value.evaluate(self.parameters(), ValueKind::Number)?,
+            };
+            if value < 1.0 || (value - value.round()).abs() > 1e-9 {
+                return Err(NOT_WHOLE[which].to_owned());
+            }
+            // (Too many are refused by the engine.)
+            Ok(value.round().min(f64::from(u32::MAX)) as u32)
+        };
+        let spacing = |value: &Option<CamValue>, direction: [f64; 2]| {
             Ok::<f64, String>(match self.cam_value(value, ValueKind::Length)? {
                 Some(v) => v,
                 None => sf.map_or(1.0, |sf| {
@@ -180,28 +431,43 @@ impl<K: Kernel> CamPatternsOps<K> for Document<K> {
         };
         let kind = match &pattern.kind {
             CamPatternKind::Linear {
-                direction,
-                count,
+                direction: _,
+                count: n,
                 spacing: s,
             } => engine::pattern::PatternKind::Linear {
-                direction: *direction,
-                count: *count,
-                spacing: spacing(s, *direction)?,
+                direction: along(0),
+                count: count(n, 0)?,
+                spacing: spacing(s, along(0))?,
             },
             CamPatternKind::Grid {
-                direction,
-                count,
+                direction: _,
+                count: n,
                 spacing: s,
-                direction2,
+                direction2: _,
                 count2,
                 spacing2,
             } => engine::pattern::PatternKind::Grid {
-                direction: *direction,
-                count: *count,
-                spacing: spacing(s, *direction)?,
-                direction2: *direction2,
-                count2: *count2,
-                spacing2: spacing(spacing2, *direction2)?,
+                direction: along(0),
+                count: count(n, 0)?,
+                spacing: spacing(s, along(0))?,
+                direction2: along(1),
+                count2: count(count2, 1)?,
+                spacing2: spacing(spacing2, along(1))?,
+            },
+            CamPatternKind::Circular {
+                axis: _,
+                count: n,
+                angle,
+                rotate_copies,
+            } => engine::pattern::PatternKind::Circular {
+                center: places.center.unwrap_or_default(),
+                count: count(n, 0)?,
+                angle: self.cam_value(angle, ValueKind::Angle)?.unwrap_or(360.0),
+                rotate: *rotate_copies,
+                // The stock's center goes round where the copies only move.
+                about: sf.map_or([0.0, 0.0], |sf| {
+                    [0, 1].map(|k| (sf.stock_min[k] + sf.stock_max[k]) / 2.0)
+                }),
             },
         };
         Ok(engine::pattern::Pattern {
@@ -210,6 +476,132 @@ impl<K: Kernel> CamPatternsOps<K> for Document<K> {
             skipped: pattern.skipped.clone(),
             work_offsets: pattern.work_offsets,
         })
+    }
+
+    fn cam_pattern_count(&self, setup: &CamSetup, pattern: &CamPattern) -> Result<u32, String> {
+        self.cam_engine_pattern(setup, pattern, None)
+            .and_then(|p| p.validate().map(|()| p.count()).map_err(|e| e.message))
+            .map_err(|e| format!("{}: {e}", pattern.name))
+    }
+
+    fn cam_patterns_in_numbers(&self, setup: &CamSetup) -> Vec<CamPattern> {
+        let mut patterns = setup.patterns.clone();
+        if patterns.iter().any(|p| p.kind.is_picked())
+            && let Ok(sf) = self.cam_setup_frame(setup)
+        {
+            for pattern in patterns.iter_mut().filter(|p| p.kind.is_picked()) {
+                if let Ok(made) = self.cam_engine_pattern(setup, pattern, Some(&sf)) {
+                    pattern.kind.put_in_numbers(&made.kind);
+                }
+            }
+        }
+        patterns
+    }
+
+    fn cam_pattern_row(
+        &self,
+        setup: &CamSetup,
+        pattern: &CamPattern,
+        sf: &SetupFrame,
+        row: &mut serde_json::Value,
+    ) {
+        use engine::pattern::PatternKind;
+        let made = self
+            .cam_engine_pattern(setup, pattern, Some(sf))
+            .and_then(|p| p.copies().map_err(|e| e.message).map(|c| (p, c)));
+        let (made, copies) = match made {
+            Ok(made) => made,
+            Err(e) => {
+                row["error"] = json!(e);
+                row["copies"] = json!([]);
+                return;
+            }
+        };
+        row["count"] = json!(made.count());
+        let mut warning = "The copies are closer than the stock is wide: their stock overlaps. \
+                           Make the spacing at least the stock's size.";
+        match made.kind {
+            PatternKind::Linear {
+                direction,
+                count,
+                spacing,
+            } => {
+                row["counts"] = json!([count]);
+                row["spacings"] = json!([spacing]);
+                row["directions"] = json!([direction]);
+            }
+            PatternKind::Grid {
+                direction,
+                count,
+                spacing,
+                direction2,
+                count2,
+                spacing2,
+            } => {
+                row["counts"] = json!([count, count2]);
+                row["spacings"] = json!([spacing, spacing2]);
+                row["directions"] = json!([direction, direction2]);
+            }
+            PatternKind::Circular {
+                center,
+                count,
+                angle,
+                ..
+            } => {
+                row["counts"] = json!([count]);
+                row["center"] = json!(center);
+                row["angle"] = json!(angle);
+                warning = "The copies' stock overlaps: use fewer copies, a larger angle or an \
+                           axis farther from the stock.";
+            }
+        }
+        // Copies closer than the stock's size: their stock overlaps (a
+        // warning, not refused).
+        let corner = |p: [f64; 3]| [p[0], p[1]];
+        if engine::pattern::stock_overlaps(&copies, corner(sf.stock_min), corner(sf.stock_max)) {
+            row["warning"] = json!(warning);
+        }
+        row["copies"] = json!(copies);
+    }
+
+    fn cam_copies_fingerprint(
+        &self,
+        setup: &CamSetup,
+        sf: &Result<SetupFrame, String>,
+        op: &CamOperation,
+        f: &mut Fingerprint,
+    ) {
+        // (Without a frame its error stands for all of it.)
+        let Ok(sf) = sf else {
+            return;
+        };
+        if let Some(waits) = self.cam_waits_for_pattern(setup, op.id, sf) {
+            f.str(&waits);
+        }
+        let fixtures = !setup.fixtures.is_empty();
+        // Room for the tool between holes, or letters. Over a box of stock
+        // with nothing else on the table the box itself decides: the copies'
+        // are as high, and no nearer than the one the tool is over.
+        let hops = match op.kind {
+            OperationKind::Drill { .. } => {
+                sf.clamp_z.is_none()
+                    && (fixtures
+                        || matches!(setup.stock, Stock::Body { .. })
+                        || !self.cam_outlines(op, sf).is_ok_and(|found| {
+                            found.points.iter().all(|p| {
+                                (0..2).all(|k| (sf.stock_min[k]..=sf.stock_max[k]).contains(&p[k]))
+                            })
+                        }))
+            }
+            OperationKind::Trace { .. } => fixtures,
+            _ => false,
+        };
+        let clears = fixtures && matches!(op.kind, OperationKind::Deburr { .. });
+        if hops || clears {
+            let own = self.cam_own_places(setup, sf, op);
+            let stock = hops.then(|| self.cam_stock_places(setup, sf));
+            let _ = serde_json::to_writer(f, &(own, stock));
+        }
     }
 
     fn cam_pattern_before<'a>(
@@ -234,51 +626,52 @@ impl<K: Kernel> CamPatternsOps<K> for Document<K> {
             return Ok(vec![made]);
         };
         let copies = self
-            .cam_engine_pattern(pattern, Some(sf))?
+            .cam_engine_pattern(setup, pattern, Some(sf))?
             .copies()
             .map_err(|e| format!("{}: {}", pattern.name, e.message))?;
         Ok(copies
             .iter()
             .map(|copy| engine::ProgramOp {
-                toolpath: engine::pattern::shifted(&made.toolpath, copy.shift),
+                toolpath: engine::pattern::placed(&made.toolpath, copy.place()),
                 ..made.clone()
             })
             .collect())
     }
 
-    fn cam_shifts_before(
+    fn cam_places_before(
         &self,
         setup: &CamSetup,
         sf: &SetupFrame,
         op: &CamOperation,
         earlier: &CamOperation,
-    ) -> Option<Result<Vec<[f64; 2]>, String>> {
+    ) -> Option<Result<Vec<CopyPlace>, String>> {
         let pattern = Self::cam_pattern_before(setup, op, earlier)?;
         Some(
-            self.cam_engine_pattern(pattern, Some(sf))
+            self.cam_engine_pattern(setup, pattern, Some(sf))
                 .and_then(|p| p.copies().map_err(|e| e.message))
-                .map(|copies| copies.iter().map(|c| c.shift).collect()),
+                .map(|copies| copies.iter().map(|c| c.place()).collect()),
         )
     }
 
-    fn cam_stock_shifts(&self, setup: &CamSetup, sf: &SetupFrame) -> Result<Vec<[f64; 2]>, String> {
-        let mut shifts = vec![[0.0, 0.0]];
+    fn cam_stock_places(
+        &self,
+        setup: &CamSetup,
+        sf: &SetupFrame,
+    ) -> Result<Vec<CopyPlace>, String> {
+        let mut places = vec![CopyPlace::default()];
         for pattern in setup.patterns.iter().filter(|p| !p.suppressed) {
             let copies = self
-                .cam_engine_pattern(pattern, Some(sf))?
-                .copies()
-                .map_err(|e| format!("{}: {}", pattern.name, e.message))?;
+                .cam_engine_pattern(setup, pattern, Some(sf))
+                .and_then(|p| p.copies().map_err(|e| e.message))
+                .map_err(|e| format!("{}: {e}", pattern.name))?;
             for copy in copies {
-                let s = copy.shift;
-                if !shifts
-                    .iter()
-                    .any(|t| (t[0] - s[0]).abs() <= SAME_PLACE && (t[1] - s[1]).abs() <= SAME_PLACE)
-                {
-                    shifts.push(s);
+                let place = copy.place();
+                if !places.iter().any(|p| p.is_near(&place, SAME_PLACE)) {
+                    places.push(place);
                 }
             }
         }
-        Ok(shifts)
+        Ok(places)
     }
 
     fn cam_stock_map_placed(
@@ -288,24 +681,26 @@ impl<K: Kernel> CamPatternsOps<K> for Document<K> {
         finest: f64,
         max_nodes: usize,
     ) -> Result<HeightMap, String> {
-        let shifts = self.cam_stock_shifts(setup, sf)?;
-        if shifts.len() == 1 {
+        let places = self.cam_stock_places(setup, sf)?;
+        if places.len() == 1 {
             return self.cam_stock_map(setup, sf, finest, max_nodes);
         }
         let (lo, hi) = (sf.stock_min, sf.stock_max);
         let mut min = [f64::INFINITY; 2];
         let mut max = [f64::NEG_INFINITY; 2];
-        for s in &shifts {
-            for k in 0..2 {
-                min[k] = min[k].min(lo[k] + s[k]);
-                max[k] = max[k].max(hi[k] + s[k]);
+        for place in &places {
+            for corner in place.corners([lo[0], lo[1]], [hi[0], hi[1]]) {
+                for k in 0..2 {
+                    min[k] = min[k].min(corner[k]);
+                    max[k] = max[k].max(corner[k]);
+                }
             }
         }
         let grid = Grid::for_stock(
             min,
             max,
             finest,
-            max_nodes.saturating_mul(shifts.len().min(MORE_NODES)),
+            max_nodes.saturating_mul(places.len().min(MORE_NODES)),
         );
         Ok(match &setup.stock {
             Stock::Body { body, occurrence } => {
@@ -313,13 +708,16 @@ impl<K: Kernel> CamPatternsOps<K> for Document<K> {
                     body: *body,
                     occurrence: occurrence.clone(),
                 })?;
-                let mesh = self.cam_work_mesh(&[placed], sf, mesh_deviation(&grid))?;
-                HeightMap::top_of_mesh(grid, lo[2], &shifted_mesh(&mesh, &shifts))
+                let mesh = self.cam_part_mesh(&[placed], sf, mesh_deviation(&grid))?;
+                HeightMap::top_of_mesh(grid, lo[2], &placed_mesh(&mesh, &places))
             }
             _ => {
                 // A box at every copy.
                 let mut map = HeightMap::flat(grid, lo[2], lo[2]);
-                for s in &shifts {
+                let (turned, moved): (Vec<CopyPlace>, Vec<CopyPlace>) =
+                    places.iter().copied().partition(CopyPlace::turns);
+                for place in moved {
+                    let s = place.shift;
                     let (Some((i0, i1)), Some((j0, j1))) = (
                         grid.span(0, lo[0] + s[0], hi[0] + s[0]),
                         grid.span(1, lo[1] + s[1], hi[1] + s[1]),
@@ -331,6 +729,22 @@ impl<K: Kernel> CamPatternsOps<K> for Document<K> {
                             let k = grid.index(i, j);
                             map.z[k] = map.z[k].max(hi[2]);
                         }
+                    }
+                }
+                if !turned.is_empty() {
+                    // The turned boxes from above.
+                    let mut boxes = TriMesh::default();
+                    for place in turned {
+                        let base = boxes.vertices.len() as u32;
+                        let one = placed_box(place, lo, hi);
+                        boxes.vertices.extend(one.vertices);
+                        boxes
+                            .triangles
+                            .extend(one.triangles.iter().map(|t| t.map(|i| i + base)));
+                    }
+                    let seen = HeightMap::top_of_mesh(grid, lo[2], &boxes);
+                    for (z, turned) in map.z.iter_mut().zip(seen.z) {
+                        *z = z.max(turned);
                     }
                 }
                 map
@@ -433,7 +847,9 @@ impl<K: Kernel> CamPatternsOps<K> for Document<K> {
                 members = super::sort::members_by_tool(setup, members);
             }
             if !members.is_empty() {
-                let engine_pattern = self.cam_engine_pattern(pattern, Some(sf))?;
+                let engine_pattern = self
+                    .cam_engine_pattern(setup, pattern, Some(sf))
+                    .map_err(|e| format!("{}: {e}", pattern.name))?;
                 let member_ops: Vec<engine::ProgramOp> =
                     members.iter().map(|(_, op)| op.clone()).collect();
                 let expanded = engine::pattern::expand(
@@ -527,6 +943,14 @@ impl<K: Kernel> CamPatternsOps<K> for Document<K> {
 
     fn cam_program(&self, setup: &CamSetup, run: &SetupRun<'_>) -> Result<engine::Program, String> {
         self.cam_program_placed(setup, run).map(|(p, _)| p)
+    }
+}
+
+/// A direction in numbers.
+fn numbers(direction: &CamPatternDirection) -> Option<[f64; 2]> {
+    match direction {
+        CamPatternDirection::Numbers(d) => Some(*d),
+        CamPatternDirection::Picked(_) => None,
     }
 }
 

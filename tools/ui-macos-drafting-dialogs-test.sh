@@ -8,7 +8,7 @@
 # tools/ui-drafting-dialogs-test.sh in the Qt frontend: Quick Select from
 # the Drafting tab, typed and from the panel; Image Adjust from the drawing
 # area's menu, typed and from the Properties section; PDF Adjust's
-# Monochrome; both dialogs in the dark theme.
+# Monochrome, and its Cancel.
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-macos-lib.sh"

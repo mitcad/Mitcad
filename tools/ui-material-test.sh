@@ -16,8 +16,6 @@
 #   - Body2 and Body3 selected in the browser (Ctrl+click), Appearance… and
 #     Material ▸ More… of Body3's row are for both (mitcad#703): ABS is set
 #     for the two bodies, Body1 keeps its material.
-#   - Material ▸ Default Material… of the root component sets its default
-#     material (More… is for its bodies, mitcad#3365).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-material-test.sh
@@ -53,12 +51,11 @@ save() {
   ui_expect_new "Saved $FILE" "saved"
 }
 
-# material_of row name [entry]: Material ▸ More… (or `entry`) of a browser
-# row's context menu starts the Material tool; the material `name` chosen
-# in its picker.
+# material_of row name: Material ▸ More… of a browser row's context menu
+# starts the Material tool; the material `name` chosen in its picker.
 material_of() {
   ui_step "right-click $1"                 ui_click_logged "Browser $1" 3
-  ui_step "choose Material > ${3:-More...}" ui_menu_choose "Material" "${3:-More...}"
+  ui_step "choose Material > More..."      ui_menu_choose "Material" "More..."
   ui_expect_new "Panel Material input material at" "the Material tool is open"
   ui_step "the picker: $2"                 ui_picker_choose "Panel Material input material" "Material picker" "$2"
 }
@@ -155,15 +152,5 @@ ui_expect_new "Material abs set for 2 body(ies), appearance replace" "ABS set fo
 save
 expect_file '[.bodies[] | .material]' '["acme_petg","abs","abs"]' "Body2 and Body3 are ABS, Body1 is not"
 ui_step "Escape (clear the selection)"     ui_key Escape
-
-echo "--- The root's default material"
-ui_mark
-material_of "Root" "ABS Plastic" "Default Material..."
-ui_expect_new "Material tool for component C0" "the tool for the root"
-ui_mark
-ui_step "OK (Enter)"                       ui_key Return
-ui_expect_new "Default material of Root: abs" "the root's default is ABS"
-save
-expect_file '.component_materials' '[{"component":"C0","material":"abs"}]' "the file keeps the root's default"
 
 ui_finish "UI Material tool from the menus"

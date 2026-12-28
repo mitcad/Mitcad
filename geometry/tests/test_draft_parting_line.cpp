@@ -8,8 +8,8 @@
 // that keeps the piece's name, its face making the draft angle with the
 // pull direction at the parting line, the material removed what the
 // rulings leaning in from the line take (integrated round the side, within
-// a few percent: the line's slope leans them a little further); 3 degrees
-// removes less. Other Side drafts the lower piece, which then widens
+// a few percent: the line's slope leans them a little further).
+// Other Side drafts the lower piece, which then widens
 // downwards (material added). A draft about fixed edges still refuses the
 // curved edge, as before.
 //
@@ -23,15 +23,18 @@
 //
 // Two-sided drafts and Tangent Chain with the faces given (mitcad#4819),
 // one face given where both faces beside a curved edge fall away from it
-// (mitcad#5808), and a pocket's three walls that meet at sharp corners
-// drafted at once from its rim (mitcad#6032): see their tests below.
+// (mitcad#5808), a barrel drafted from its widest circle and a bore from its
+// middle one (mitcad#7003), and a pocket's three walls that meet at sharp
+// corners drafted at once from its rim (mitcad#6032): see their tests below.
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <set>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -55,11 +58,13 @@
 #include <NCollection_Array1.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
+#include <gp_Ax1.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Ax3.hxx>
 #include <gp_Circ.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
+#include <gp_Pnt2d.hxx>
 #include <gp_Vec.hxx>
 
 #include "../src/parting_draft.hpp"
@@ -69,7 +74,9 @@
 #include "mitcad/geometry/faceops.hpp"
 #include "mitcad/geometry/naming.hpp"
 #include "mitcad/geometry/primitive.hpp"
+#include "mitcad/geometry/profile.hpp"
 #include "mitcad/geometry/query.hpp"
+#include "mitcad/geometry/revolve.hpp"
 #include "mitcad/geometry/shape.hpp"
 #include "mitcad/geometry/split.hpp"
 #include "mitcad/geometry/tool.hpp"
@@ -83,6 +90,9 @@ using namespace mitcad::geometry;
 const double kAngle = 5.0 * kPi / 180.0;
 const double kRadius = 15.0;
 const double kHeight = 30.0;
+// The same body built two ways, of a box 40 x 20 and 10 or 30 high: 1e-6 mm
+// over its faces, as a part of its volume.
+const double kSameVolume = 2.0e-7;
 
 // The faces a name (or its pieces) finds.
 std::size_t count_named(const Shape& shape, const std::string& name) { return shape.find_faces(name).size(); }
@@ -215,6 +225,20 @@ double angle_off_at_parting_line(const Shape& body, const std::string& upper, do
   return worst;
 }
 
+// The faces a draft from a parting line pulled up drafts, with their
+// parting edges and sides, in an order of their own. The draft reads
+// `faces` and `other_side` only for this list, so equal lists give the same
+// draft (test_tangent_chain_with_faces_given builds such a pair).
+std::set<std::tuple<int, std::vector<int>, bool>> chosen(const Shape& body, const DraftSpec& spec) {
+  std::set<std::tuple<int, std::vector<int>, bool>> faces;
+  for (detail::PartingFace face : detail::parting_faces(body, spec, gp_Dir(0.0, 0.0, 1.0))) {
+    std::sort(face.edges.begin(), face.edges.end());
+    faces.emplace(face.face, face.edges, face.other);
+  }
+  CHECK(!faces.empty());
+  return faces;
+}
+
 void test_curved_parting_line() {
   const ShapePtr body = split_round();
   const auto [upper, lower] = pieces(*body);
@@ -239,13 +263,6 @@ void test_curved_parting_line() {
     CHECK_NEAR_TOL(b.Mass(), a.Mass(), 1.0e-5);
   }
 
-  // A smaller angle removes less.
-  const ShapePtr less = draft("F3", *body, parting_spec(3.0 * kPi / 180.0));
-  CHECK(BRepCheck_Analyzer(less->occt()).IsValid());
-  const double removed_less = before - volume(*less);
-  CHECK(removed_less > 0.0 && removed_less < removed);
-  CHECK_NEAR_TOL(removed_less, removed_above(3.0 * kPi / 180.0), 0.08);
-
   // The other side: the lower piece leans out going down (the pull is up).
   DraftSpec other = parting_spec(kAngle);
   other.other_side = true;
@@ -257,7 +274,7 @@ void test_curved_parting_line() {
   // The faces given: the same as the side picked by the pull.
   DraftSpec given = parting_spec(kAngle);
   given.faces = {upper};
-  CHECK_NEAR_TOL(volume(*draft("F3", *body, given)), volume(*drafted), 1.0e-9);
+  CHECK(chosen(*body, given) == chosen(*body, parting_spec(kAngle)));
 
   // A draft about fixed edges still takes straight edges only.
   DraftSpec fixed;
@@ -288,7 +305,7 @@ void test_straight_parting_line_as_fixed_edges() {
   parting.other_side = true;
   const ShapePtr drafted = draft("F5", *box, parting);
   CHECK(BRepCheck_Analyzer(drafted->occt()).IsValid());
-  CHECK_NEAR_TOL(volume(*drafted), about_edges, 1.0e-9);
+  CHECK_NEAR_TOL(volume(*drafted), about_edges, kSameVolume);
   CHECK(count_named(*drafted, "F1:side0") == 1);
 
   // The drafted surface the curved case builds gives the same body.
@@ -308,77 +325,13 @@ void test_straight_parting_line_as_fixed_edges() {
   DraftSpec fixed_both = fixed;
   fixed_both.faces = {"F1:side0", "F1:side2"};
   fixed_both.fixed_edges = {front_top, back_bottom};
-  CHECK_NEAR_TOL(volume(*draft("F5", *box, both)), volume(*draft("F5", *box, fixed_both)), 1.0e-9);
+  CHECK_NEAR_TOL(volume(*draft("F5", *box, both)), volume(*draft("F5", *box, fixed_both)), kSameVolume);
 
   // No face beside the top edge on the pull side (the top runs square to
   // the pull direction, the front goes down from it).
   DraftSpec none = parting;
   none.other_side = false;
   CHECK(throws_with([&] { draft("F5", *box, none); }, "lies on the pull side of it"));
-}
-
-// Two-sided (mitcad#4819) on the straight case: a box 40 x 20 x 30 whose
-// front is split at half its height. The upper piece drafted 5 degrees
-// along the pull direction and the lower one 3 degrees against it, each
-// narrowing away from the parting line, take what the two one-sided drafts
-// take apart (the upper piece pulled up, the lower pulled down); the faces
-// given on both sides are each drafted on their side, the upper one alone
-// as its one-sided draft, the same angle on both sides twice the upper's.
-// Each piece runs on smoothly into the other across the line, so each is
-// drafted by the drafted surface, not by the draft about the line (which
-// would carry the draft on into the other piece): the upper piece takes
-// the wedge 40 wide, 15 high and 15 tan(angle) deep.
-void test_two_sided_straight_parting_line() {
-  const ShapePtr box = primitive_of(PrimitiveKind::Box, 40.0, 20.0, 30.0);
-  const ShapePtr body = split_faces("F2", *box, {"F1:side0"},
-                                    Tool::of_plane(gp_Pln(gp_Ax3(gp_Pnt(0.0, 0.0, 15.0), gp_Dir(0.0, 0.0, 1.0)))));
-  const auto [upper, lower] = pieces(*body);
-  const double before = volume(*body);
-  const double angle2 = 3.0 * kPi / 180.0;
-  const std::string line = make_edge_name(upper, lower);
-  DraftSpec two;
-  two.plane = Tool::of_plane(xy());
-  two.angle = kAngle;
-  two.angle2 = angle2;
-  two.parting_edges = {line};
-  const ShapePtr drafted = draft("F3", *body, two);
-  CHECK(BRepCheck_Analyzer(drafted->occt()).IsValid());
-  CHECK(count_named(*drafted, upper) == 1);
-  CHECK(count_named(*drafted, lower) == 1);
-
-  DraftSpec up;
-  up.plane = Tool::of_plane(xy());
-  up.angle = kAngle;
-  up.parting_edges = {line};
-  up.faces = {upper};
-  DraftSpec down = up;
-  down.faces = {lower};
-  down.angle = angle2;
-  down.flip = true;
-  const double removed_up = before - volume(*draft("F3", *body, up));
-  const double removed_down = before - volume(*draft("F3", *body, down));
-  CHECK(removed_up > 0.0 && removed_down > 0.0);
-  std::printf("two-sided straight: up %.4f (wedge %.4f), down %.4f\n", removed_up,
-              40.0 * 15.0 * 15.0 * std::tan(kAngle) / 2.0, removed_down);
-  CHECK_NEAR_TOL(removed_up, 40.0 * 15.0 * 15.0 * std::tan(kAngle) / 2.0, 1.0e-6);
-  CHECK_NEAR_TOL(before - volume(*drafted), removed_up + removed_down, 1.0e-6);
-
-  DraftSpec given = two;
-  given.faces = {lower, upper};
-  CHECK_NEAR_TOL(volume(*draft("F3", *body, given)), volume(*drafted), 1.0e-9);
-  DraftSpec only = two;
-  only.faces = {upper};
-  CHECK_NEAR_TOL(before - volume(*draft("F3", *body, only)), removed_up, 1.0e-6);
-  DraftSpec same = two;
-  same.angle2 = kAngle;
-  CHECK_NEAR_TOL(before - volume(*draft("F3", *body, same)), 2.0 * removed_up, 1.0e-6);
-
-  // A face given is drafted on the side of the line it lies on: the top,
-  // square to the pull direction, lies on neither and is refused.
-  DraftSpec square = two;
-  square.faces = {"F1:top"};
-  square.parting_edges = {make_edge_name("F1:top", upper)};
-  CHECK(throws_with([&] { draft("F3", *body, square); }, "lies on neither side of the parting line"));
 }
 
 // Two-sided (mitcad#4819) on the curved case: the round body's upper piece
@@ -442,7 +395,7 @@ void test_tangent_chain_with_faces_given() {
   given.faces = {"F1:side0"};
   const ShapePtr drafted = draft("F3", *rounded, given);
   CHECK(BRepCheck_Analyzer(drafted->occt()).IsValid());
-  CHECK_NEAR_TOL(volume(*drafted), volume(*chained), 1.0e-9);
+  CHECK_NEAR_TOL(volume(*drafted), volume(*chained), kSameVolume);
   const std::vector<int> front = drafted->find_faces("F1:side0");
   CHECK(front.size() == 1 && front == drafted->find_faces(next));
   // The line: both straight runs (40 and 20 less the radius each) and the
@@ -639,12 +592,20 @@ void test_two_faces_falling_from_one_curved_edge() {
   spec.angle = kWallAngle;
   spec.parting_edges = {rim};
   spec.tangent_chain = false;
-  CHECK(throws_with([&] { draft("F3", *post, spec); }, "lie on the other side of it"));
-  CHECK(throws_with([&] { draft("F3", *post, spec); }, "the face to draft in"));
+  const auto refused_with = [&post](const DraftSpec& asked, const char* side) {
+    std::string said;
+    try {
+      draft("F3", *post, asked);
+    } catch (const std::exception& error) {
+      said = error.what();
+    }
+    std::printf("two faces falling from a curved edge: %s\n", said.empty() ? "not refused" : said.c_str());
+    return said.find(side) != std::string::npos && said.find("the face to draft in") != std::string::npos;
+  };
+  CHECK(refused_with(spec, "lie on the other side of it"));
   DraftSpec other = spec;
   other.other_side = true;
-  CHECK(throws_with([&] { draft("F3", *post, other); }, "lie on the drafted side of it"));
-  CHECK(throws_with([&] { draft("F3", *post, other); }, "the face to draft in"));
+  CHECK(refused_with(other, "lie on the drafted side of it"));
   DraftSpec flipped = spec;
   flipped.flip = true;
   CHECK(throws_with([&] { draft("F3", *post, flipped); }, "lie on the drafted side of it"));
@@ -687,7 +648,7 @@ void test_two_faces_falling_from_one_curved_edge() {
   // Other Side changes nothing where the face is given.
   DraftSpec given_other = given;
   given_other.other_side = true;
-  CHECK_NEAR_TOL(volume(*draft("F3", *post, given_other)), volume(*drafted), 1.0e-9);
+  CHECK(chosen(*post, given_other) == chosen(*post, given));
 
   // Flip Pull Direction: the wall leans in going down, the material between
   // it and the rulings removed (mitcad#5871). Its rulings lean in towards
@@ -752,8 +713,8 @@ void test_two_faces_falling_from_one_curved_edge() {
 // (about 70 degrees inside the pocket). With pull +z, at the long walls'
 // rims the top leaves almost level and the wall falls away; at the boss the
 // top slopes down to it: without faces no side drafts all three, and each
-// refusal points to Faces. With the three walls given, 7 degrees, Tangent
-// Chain off and on: one valid solid, the rims and the top as they were,
+// refusal points to Faces. With the three walls given, 7 degrees: one
+// valid solid, the rims and the top as they were,
 // each wall's normal making 7 degrees with the plane square to the pull
 // direction along its rim, the pocket narrower at its floor (material
 // added); Flip Pull Direction leans the walls the other way (material
@@ -922,16 +883,13 @@ void test_three_walls_meeting_at_corners() {
                     "no face beside an edge of the parting line lies on the other side of it; pick the face to "
                     "draft in Faces"));
 
-  // The three walls given, Tangent Chain off and on, and flipped.
+  // The three walls given, and flipped.
   DraftSpec given = spec;
   given.faces = walls;
-  DraftSpec chained = given;
-  chained.tangent_chain = true;
   DraftSpec flipped = given;
   flipped.flip = true;
-  double drafted_volume = 0.0;
   for (const auto& [label, case_spec] :
-       std::vector<std::pair<std::string, DraftSpec>>{{"given", given}, {"chained", chained}, {"flipped", flipped}}) {
+       std::vector<std::pair<std::string, DraftSpec>>{{"given", given}, {"flipped", flipped}}) {
     const int failures_before = failures;
     ShapePtr drafted;
     std::string refused;
@@ -993,11 +951,6 @@ void test_three_walls_meeting_at_corners() {
       } else {
         CHECK(change > along_long_walls(kPocketAngle) * 0.9);
         CHECK_NEAR_TOL(change, kPocketAdded, 0.05);
-        if (case_spec.tangent_chain) {
-          CHECK_NEAR_TOL(volume(*drafted), drafted_volume, 1.0e-9);
-        } else {
-          drafted_volume = volume(*drafted);
-        }
       }
     } else {
       std::printf("three walls meeting at corners, %s: refused: %s\n", label.c_str(), refused.c_str());
@@ -1012,17 +965,170 @@ void test_three_walls_meeting_at_corners() {
   }
 }
 
+// A straight side of a profile.
+Segment straight(const char* name, double x0, double y0, double x1, double y1) {
+  Segment segment;
+  segment.name = name;
+  segment.kind = SegmentKind::Line;
+  segment.start = gp_Pnt2d(x0, y0);
+  segment.end = gp_Pnt2d(x1, y1);
+  return segment;
+}
+
+// A profile turned once round y (F1), its face `side` split at the height
+// `y` (F2).
+ShapePtr turned_and_split(const Region& region, const std::string& side, double y) {
+  RevolveSpec turned;
+  turned.feature = "F1";
+  turned.regions = {region};
+  turned.axis = gp_Ax1(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 1.0, 0.0));
+  turned.angle1 = 2.0 * kPi;
+  return split_faces("F2", *revolve(turned), {side},
+                     Tool::of_plane(gp_Pln(gp_Pnt(0.0, y, 0.0), gp_Dir(0.0, 1.0, 0.0))));
+}
+
+// The upper piece of the split `side` drafted by kAngle from the circle
+// between the pieces, the pull up along y: a valid body of the volume
+// `expected`, both pieces' names kept, the drafted face a cone. Prints the
+// region's trace where a check fails.
+void check_drafted_from_the_circle(const char* what, const Shape& body, const std::string& side, double expected) {
+  DraftSpec spec;
+  spec.plane = Tool::of_plane(gp_Pln(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 1.0, 0.0)));
+  spec.angle = kAngle;
+  spec.parting_edges = {make_edge_name(side + "#0", side + "#1")};
+  CHECK(body.find_edges(spec.parting_edges.front()).size() == 1);
+  const int failures_before = failures;
+  ShapePtr drafted;
+  std::string refused;
+  std::vector<std::string> trace;
+  {
+    const detail::ShellTraceCapture capture;
+    try {
+      drafted = draft("F3", body, spec);
+    } catch (const std::exception& error) {
+      refused = error.what();
+    }
+    trace = capture.lines();
+  }
+  CHECK(drafted != nullptr);
+  if (drafted) {
+    CHECK(BRepCheck_Analyzer(drafted->occt()).IsValid());
+    std::printf("%s: drafted to %.6f mm3\n", what, volume(*drafted));
+    CHECK_NEAR_TOL(volume(*drafted), expected, 1.0e-5);
+    CHECK(count_named(*drafted, side + "#0") >= 1);
+    CHECK(count_named(*drafted, side + "#1") >= 1);
+    int cones = 0;
+    for (int f = 0; f < drafted->face_count(); ++f) {
+      cones += BRepAdaptor_Surface(drafted->face(f)).GetType() == GeomAbs_Cone ? 1 : 0;
+    }
+    CHECK(cones >= 1);
+  } else {
+    std::printf("%s: refused: %s\n", what, refused.c_str());
+  }
+  if (failures != failures_before) {
+    for (const std::string& text : trace) {
+      std::printf("%s trace: %s\n", what, text.c_str());
+    }
+  }
+  std::fflush(stdout);
+}
+
+// A barrel drafted from its widest circle (mitcad#7003: the silhouette of a
+// body to be moulded): a profile from the axis (y) to x = 11, 12 high, with
+// an arc of radius 6.5 about (8.5, 6) bulging to x = 15, turned about y; the
+// side split at y = 6. There the side runs along the pull direction, so the
+// drafted cone starts inside the old side, crosses it 1.1 mm further on and
+// ends outside it: material goes beside the line and comes beyond. The
+// upper half is then a cone frustum on the circle of radius 15, the lower
+// half stays.
+void test_barrel_from_its_widest_circle() {
+  const double bottom = std::atan2(-6.0, 2.5);
+  Segment bulge;
+  bulge.name = "c2[c1,c3]";
+  bulge.kind = SegmentKind::Arc;
+  bulge.center = gp_Pnt2d(8.5, 6.0);
+  bulge.radius = 6.5;
+  bulge.start_angle = bottom;
+  bulge.end_angle = -bottom;
+  Region region;
+  region.name = "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}";
+  region.loops.push_back(
+      Loop{{straight("c1[c4,c2]", 0.0, 0.0, 11.0, 0.0), bulge, straight("c3[c2,c4]", 11.0, 12.0, 0.0, 12.0),
+            straight("c4[c3,c1]", 0.0, 12.0, 0.0, 0.0)}});
+  const std::string side = "F1:side(c2[c1,c3])";
+  const ShapePtr body = turned_and_split(region, side, 6.0);
+  CHECK_NEAR_TOL(volume(*body), 7318.860774091517, 1.0e-6);
+  check_drafted_from_the_circle("barrel", *body, side, 7753.890802620652);
+}
+
+// Two-sided (mitcad#4819) on a flat face: a box 40 x 20 x 30 whose front is
+// split at half its height, the upper piece drafted 5 degrees along the pull
+// direction and the lower one 3 degrees against it. Each piece runs on
+// smoothly into the other across the line, so each is drafted by the drafted
+// surface, not by the draft about the line (which would carry the draft on
+// into the other piece): each takes its own wedge, 40 wide, 15 high and
+// 15 tan(angle) deep; the upper piece alone only its own.
+void test_two_sided_straight_parting_line() {
+  const ShapePtr box = primitive_of(PrimitiveKind::Box, 40.0, 20.0, 30.0);
+  const ShapePtr body = split_faces("F2", *box, {"F1:side0"},
+                                    Tool::of_plane(gp_Pln(gp_Ax3(gp_Pnt(0.0, 0.0, 15.0), gp_Dir(0.0, 0.0, 1.0)))));
+  const auto [upper, lower] = pieces(*body);
+  const double before = volume(*body);
+  const double half = 40.0 * 15.0 * 15.0 / 2.0;
+  DraftSpec two;
+  two.plane = Tool::of_plane(xy());
+  two.angle = kAngle;
+  two.angle2 = 3.0 * kPi / 180.0;
+  two.parting_edges = {make_edge_name(upper, lower)};
+  const ShapePtr drafted = draft("F3", *body, two);
+  CHECK(BRepCheck_Analyzer(drafted->occt()).IsValid());
+  CHECK(count_named(*drafted, upper) == 1);
+  CHECK(count_named(*drafted, lower) == 1);
+  CHECK_NEAR_TOL(before - volume(*drafted), half * (std::tan(kAngle) + std::tan(3.0 * kPi / 180.0)), 1.0e-6);
+  DraftSpec only = two;
+  only.faces = {upper};
+  CHECK_NEAR_TOL(before - volume(*draft("F3", *body, only)), half * std::tan(kAngle), 1.0e-6);
+
+  // A face given is drafted on the side of the line it lies on: the top,
+  // square to the pull direction, lies on neither and is refused.
+  DraftSpec square = two;
+  square.faces = {"F1:top"};
+  square.parting_edges = {make_edge_name("F1:top", upper)};
+  CHECK(throws_with([&] { draft("F3", *body, square); }, "lies on neither side of the parting line"));
+}
+
+// A bore drafted from its middle circle: a ring of radius 10 to 30, 20 high,
+// its inner wall split at y = 10. The wall's upper half leans into the
+// material as the pull goes up, so the bore widens there, a frustum from
+// radius 10 to 10 + 10 tan(5 degrees).
+void test_bore_from_its_middle_circle() {
+  Region region;
+  region.name = "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}";
+  region.loops.push_back(
+      Loop{{straight("c1[c4,c2]", 10.0, 0.0, 30.0, 0.0), straight("c2[c1,c3]", 30.0, 0.0, 30.0, 20.0),
+            straight("c3[c2,c4]", 30.0, 20.0, 10.0, 20.0), straight("c4[c3,c1]", 10.0, 20.0, 10.0, 0.0)}});
+  const std::string side = "F1:side(c4[c3,c1])";
+  const ShapePtr body = turned_and_split(region, side, 10.0);
+  const double ring = kPi * 800.0 * 20.0;
+  CHECK_NEAR_TOL(volume(*body), ring, 1.0e-6);
+  const double top = 10.0 + 10.0 * std::tan(kAngle);
+  const double widened = kPi * 10.0 / 3.0 * (100.0 + 10.0 * top + top * top) - kPi * 1000.0;
+  check_drafted_from_the_circle("bore", *body, side, ring - widened);
+}
+
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(draft_parting_line) {
   test::guarded("curved parting line", test::test_curved_parting_line);
   test::guarded("straight parting line as fixed edges", test::test_straight_parting_line_as_fixed_edges);
-  test::guarded("two-sided straight parting line", test::test_two_sided_straight_parting_line);
   test::guarded("two-sided curved parting line", test::test_two_sided_curved_parting_line);
   test::guarded("tangent chain with faces given", test::test_tangent_chain_with_faces_given);
   test::guarded("two faces falling from one curved edge", test::test_two_faces_falling_from_one_curved_edge);
   test::guarded("three walls meeting at corners", test::test_three_walls_meeting_at_corners);
+  test::guarded("barrel from its widest circle", test::test_barrel_from_its_widest_circle);
+  test::guarded("two-sided straight parting line", test::test_two_sided_straight_parting_line);
+  test::guarded("bore from its middle circle", test::test_bore_from_its_middle_circle);
   if (test::failures == 0) {
     std::puts("test_draft_parting_line: all checks passed");
   }

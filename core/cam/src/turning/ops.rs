@@ -1373,7 +1373,7 @@ pub fn part_off(part: &TurnPart, op: &PartOp, tool: &TurningTool) -> Result<Turn
     }
     if part.stock_radius - op.to_x > tool.max_depth + 1e-9 {
         return Err(err(
-            "The parting blade does not reach the centre of the stock.",
+            "The parting blade does not reach the center of the stock.",
         ));
     }
     let z = op.z.unwrap_or_else(|| part.back_z()) - width;

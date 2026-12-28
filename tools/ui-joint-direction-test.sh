@@ -10,9 +10,10 @@
 #     plate; Direction B shows once both are picked, takes an edge of the
 #     plate, and the preview places the pin with B's Z axis along it;
 #     Reverse turns it the other way. The saved design, checked by
-#     mitcad-cli: the joint holds, origin B keeps its direction, reversed.
+#     mitcad-cli: the joint holds, origin B keeps its direction, reversed,
+#     and the pin lies along the edge, one way or the other.
 #   - The joint edited from the timeline: Direction B and Reverse come from
-#     the joint; Reverse off is kept.
+#     the joint; Reverse off is kept, and the pin lies the other way.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-joint-direction-test.sh [screenshot.png]
@@ -26,6 +27,17 @@ WORK=$(mktemp -d /tmp/mitcad-ui-joint-direction.XXXXXX)
 FILE=$WORK/joint-direction.mitcad
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 RECT='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
+# The pin's bottom front right corner, (10, 0, 0) in the pin; the plate's
+# top front right corner, (40, 0, 10), and its top front edge, along X.
+PIN_CORNER="vertex F4.b0/V{F4:side(c1[c4,c2])|F4:side(c2[c1,c3])|F4:start("
+PLATE_CORNER="vertex F2.b0/V{F2:end($RECT)|F2:side(c1[c4,c2])|F2:side(c2[c1,c3])}"
+PLATE_EDGE="edge F2.b0/E{F2:end($RECT)|F2:side(c1[c4,c2])}"
+# The pin's centre is (-5, 5, 10) from its corner. With B's Z axis along
+# the design's X, one way or the other, B's X axis is the design's Y and its
+# Y axis the design's Z, the same way as X: the centre is the plate's corner
+# plus -5 Y +- 5 Z +- 10 X. (Without the direction: 35, 5, 20.)
+ALONG_X="50, -5, 15"
+AGAINST_X="30, -5, 5"
 
 # Plate (C1, Plate:1 O1): Sketch1 F1, Extrude1 F2 (body Plate); Pin (C2,
 # Pin:1 O2): Sketch2 F3, Extrude2 F4 (body Pin).
@@ -59,6 +71,12 @@ check() {
   echo "ok   $description"
 }
 
+# pin_at "x, y, z": whether the saved design has the pin's centre there.
+pin_at() {
+  echo '[{"expect": {"occurrence": "Pin:1", "body": "Pin", "center": ['"$1"'], "tolerance": 1e-6}}]' > "$WORK/pin.json"
+  "$CLI" run "$WORK/pin.json" --open "$FILE" > "$WORK/check.log" 2>&1
+}
+
 save() {
   ui_mark
   ui_key ctrl+s
@@ -75,21 +93,19 @@ ui_mark
 ui_step "joint (the Assembly tab)"       ui_click_logged "Ribbon button assemble.joint"
 ui_expect_new "Command Joint started" "Joint started"
 ui_expect_new "Pick places:" "Joint logs where its picks are"
-ui_step "pick a vertex of the pin"       ui_click_pick "vertex F4.b0/"
+ui_step "pick a vertex of the pin"       ui_click_pick "$PIN_CORNER"
 ui_expect_log "Joint Origin A: 1 vertex [vertex " "origin A on a vertex of the pin"
 ui_mark
-ui_step "pick a vertex of the plate"     ui_click_pick "vertex F2.b0/"
+ui_step "pick a vertex of the plate"     ui_click_pick "$PLATE_CORNER"
 ui_expect_log "Joint Origin B: 1 vertex [vertex " "origin B on a vertex of the plate"
 ui_expect_new "Preview Joint: ok" "previewed"
-ui_expect_new "Panel Joint input b_direction at" "Direction B shows for a vertex"
 ui_mark
 ui_step "the Direction B input"          ui_click_logged "Panel Joint input b_direction"
 ui_expect_new "Pick places:" "Direction B logs where its picks are"
 ui_mark
-ui_step "pick an edge of the plate"      ui_click_pick "edge F2.b0/"
+ui_step "pick an edge of the plate"      ui_click_pick "$PLATE_EDGE"
 ui_expect_log "Joint Direction B: 1 edge [edge " "Direction B on an edge of the plate"
 ui_expect_new "Preview Joint: ok" "previewed along the edge"
-ui_expect_log "Panel Joint input b_reverse at" "Reverse shows with a direction"
 ui_mark
 ui_step "reverse"                        ui_click_logged "Panel Joint input b_reverse"
 ui_expect_log "Joint: Reverse = on" "reversed"
@@ -101,6 +117,17 @@ ui_expect_new "Added Joint as F5" "Joint1 is F5"
 save
 check "origin B keeps its direction, reversed" \
   '{"expect": {"query": {"query": "joints"}, "result": {"joints": [{"name": "Joint1", "kind": "rigid", "state": "placed", "b": {"direction": {"geometry": {"body": "F2.b0"}, "reverse": true}}}]}}}'
+# Which way along X the edge itself runs is the kernel's matter: the pin
+# lies one way reversed, and has to lie the other way without Reverse.
+if pin_at "$ALONG_X"; then
+  other=$AGAINST_X
+elif pin_at "$AGAINST_X"; then
+  other=$ALONG_X
+else
+  cat "$WORK/check.log"
+  ui_fail "the pin does not lie along the plate's edge: its centre is at neither $ALONG_X nor $AGAINST_X"
+fi
+echo "ok   the pin lies along the plate's edge, its corner on the plate's"
 [ -n "$SHOT" ] && ui_capture "$SHOT"
 
 echo "--- Joint1 edited from the timeline: the direction comes back, Reverse off"
@@ -108,7 +135,6 @@ ui_mark
 ui_step "double-click Joint1"            ui_double_click_logged "Timeline Joint1"
 ui_expect_new "Editing F5 with Joint" "editing Joint1"
 ui_expect_new "Joint Direction B: 1 edge [edge " "Direction B came from the joint"
-ui_expect_log "Panel Joint input b_reverse at" "Reverse shows"
 ui_mark
 ui_step "reverse off"                    ui_click_logged "Panel Joint input b_reverse"
 ui_expect_log "Joint: Reverse = off" "not reversed"
@@ -118,6 +144,7 @@ ui_step "OK (Enter)"                     ui_key Return
 ui_expect_new "Edited F5" "Joint1 edited"
 save
 check "origin B keeps its direction, not reversed" \
-  '{"expect": {"query": {"query": "joints"}, "result": {"joints": [{"name": "Joint1", "state": "placed", "b": {"direction": {"geometry": {"body": "F2.b0"}}}}]}}}'
+  '{"expect": {"query": {"query": "joints"}, "result": {"joints": [{"name": "Joint1", "state": "placed", "b": {"direction": {"geometry": {"body": "F2.b0"}}}}]}}}' \
+  '{"expect": {"occurrence": "Pin:1", "body": "Pin", "center": ['"$other"'], "tolerance": 1e-6}}'
 
 ui_finish "UI joint direction test"

@@ -143,7 +143,7 @@ fn licences() -> Vec<Value> {
             true,
             false,
             &["CC-BY-SA-4.0"],
-            "Anyone may copy, change and share it, crediting the author; changes keep this licence.",
+            "Anyone may copy, change and share it, crediting the author; changes keep this license.",
         ),
         licence(
             "CC-BY-NC-4.0",
@@ -161,7 +161,7 @@ fn licences() -> Vec<Value> {
             true,
             true,
             &["CC-BY-NC-SA-4.0"],
-            "Anyone may copy, change and share it, crediting the author, not commercially; changes keep this licence.",
+            "Anyone may copy, change and share it, crediting the author, not commercially; changes keep this license.",
         ),
         licence(
             "MIT",
@@ -197,7 +197,7 @@ fn licences() -> Vec<Value> {
             true,
             false,
             &["CERN-OHL-W-2.0", "CERN-OHL-S-2.0"],
-            "Anyone may make, change and share the hardware; changes to it keep this licence.",
+            "Anyone may make, change and share the hardware; changes to it keep this license.",
         ),
         licence(
             "CERN-OHL-S-2.0",
@@ -206,7 +206,7 @@ fn licences() -> Vec<Value> {
             true,
             false,
             &["CERN-OHL-S-2.0"],
-            "Anyone may make, change and share the hardware; whatever is made from it keeps this licence.",
+            "Anyone may make, change and share the hardware; whatever is made from it keeps this license.",
         ),
     ]
 }
@@ -784,7 +784,7 @@ impl World {
             return Response::error(
                 400,
                 "licence_not_allowed",
-                "The original's licence does not allow that licence for a remix.",
+                "The original's license does not allow that license for a remix.",
                 None,
             );
         }
@@ -954,7 +954,7 @@ impl World {
             return Response::error(
                 400,
                 "licence_not_allowed",
-                "The original's licence does not allow that licence for a remix.",
+                "The original's license does not allow that license for a remix.",
                 None,
             );
         }
@@ -1153,10 +1153,10 @@ impl World {
             return bad("That is not a category of the gallery.");
         }
         let Some(licence) = field("licence") else {
-            return bad("A publication needs a licence.");
+            return bad("A publication needs a license.");
         };
         if !licences().iter().any(|l| l["id"] == licence.as_str()) {
-            return bad("MitCad Cloud does not take that licence.");
+            return bad("MitCad Cloud does not take that license.");
         }
         let tags = match body["tags"].as_array() {
             Some(sent) if sent.len() > 12 => return bad("A publication takes at most 12 tags."),

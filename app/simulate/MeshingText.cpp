@@ -108,7 +108,8 @@ constexpr Lines kMeshing{
          nullptr},
     }};
 
-// Generate Mesh of a large mesh, of which only the least is known.
+// Generate Mesh with sizes that ask for more elements than Qt's plural forms
+// can count.
 constexpr Lines kMeshingMoreThan{
     //: %1 the study.
     QT_TRANSLATE_N_NOOP("SimulationMesh", "Meshing %1, more than %Ln element(s)…"),
@@ -393,15 +394,16 @@ QString meshingLine(const Lines& lines, const QString& study, const QJsonObject&
 
 QString aboutCount(double count) { return QLocale().toString(rounded(count), 'f', 0); }
 
-QString meshingText(const QString& study, const MeshSize& size, const QJsonObject& progress) {
-  if (!(size.elements > kLargeMesh)) {
+QString meshingText(const QString& study, double elements, const QJsonObject& progress) {
+  if (!(elements > kLargeMesh)) {
     return meshingLine(kMeshing, study, progress);
   }
-  // Qt's plural forms take an int; "more than" stays true of a count cut there.
+  // Qt's plural forms take an int; a count cut there is "more than" that. No
+  // mesh ends below it: the mesher takes 5 million elements at most and refuses
+  // a body whose surface alone is divided this finely.
   constexpr double kMost = 2.0e9;
-  const int elements = static_cast<int>(std::min(rounded(size.elements), kMost));
-  return meshingLine(size.atLeast || size.elements > kMost ? kMeshingMoreThan : kMeshingAbout, study, progress,
-                     elements);
+  const int count = static_cast<int>(std::min(rounded(elements), kMost));
+  return meshingLine(elements > kMost ? kMeshingMoreThan : kMeshingAbout, study, progress, count);
 }
 
 QString solveMeshingText(const QString& study, const QJsonObject& progress) {

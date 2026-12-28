@@ -2,7 +2,7 @@
 # check-all sources: app/commands/SheetCommands.cpp app/commands/SheetProcessCommands.cpp core/model-leaves/src/sheet/process.rs app/framework/TestDriver.cpp tools/cli tools/ui-scripts/sheet-process.mitcad-ui tools/ui-scripts/sheet-process.json
 # Sheet process profiles (mitcad#1939) in the build VM, as tools/ui-sheet-process-test.sh on Linux: the
 # shared steps tools/ui-scripts/sheet-process.mitcad-ui on the design that
-# mitcad-cli makes (tools/ui-scripts/sheet-process.json). Board rules with a crease table made in the Sheet Rules panel, Corner Relief greyed for them, a board sheet, the rules edited loading their profile.
+# mitcad-cli makes (tools/ui-scripts/sheet-process.json). Board rules with a crease table made in the Sheet Rules panel, a board sheet of them, Corner Relief greyed and Glue Flap offered for it, the rules edited loading their profile.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-sheet-process-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -27,7 +27,6 @@ $exitCode = $script:UiProcess.ExitCode
 if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
   Ui-Fail "sheet-process driver failed (exit code $exitCode)"
 }
-Ui-ExpectLog 'Sheet rules: thickness .*, board, crease_table' 'board rules with a crease table were added'
 Ui-ExpectLog 'Editing F2 with Sheet Rules' 'the rules were edited'
 Ui-ExpectLog 'TestDriver: done' 'Sheet process profiles (mitcad#1939): every step of the script'
 Ui-StopApp

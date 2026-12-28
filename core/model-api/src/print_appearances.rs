@@ -174,10 +174,17 @@ fn mesh_json<K: Kernel>(doc: &Document<K>, body: BodyUid, report: &PrintAppearan
     type Group = (Vec<f64>, [f64; 3]);
     let mut groups: BTreeMap<(&str, [u64; 3]), Group> = BTreeMap::new();
     for (triangle, face) in report.mesh.triangles.iter().zip(&report.triangle_faces) {
-        let face = *face as usize;
+        // A modelled thread's crests on a face with relief have none.
+        let crest = (*face as usize)
+            .checked_sub(report.faces.len())
+            .and_then(|k| report.crests.get(k));
+        let (state, face) = match crest {
+            Some(face) => ("smooth", *face as usize),
+            None => (state(*face as usize), *face as usize),
+        };
         let color = report.colors.get(face).copied().unwrap_or([0.5; 3]);
         let group = groups
-            .entry((state(face), color.map(f64::to_bits)))
+            .entry((state, color.map(f64::to_bits)))
             .or_insert_with(|| (Vec::new(), color));
         for corner in triangle {
             // Micrometres are more than a view shows.

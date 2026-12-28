@@ -11,16 +11,15 @@
 #      Cradle); 40 mm along X runs along the turned Holder:2's X, so the Pin
 #      there moves 40 mm along the design's Y, and the Pin of Holder:1 (the
 #      same placement in Holder) 40 mm along X; the preview and OK agree,
-#      Cradle stays active and does not move, one undo step, which undo
-#      puts back.
-#   2. Pin:1 (placed in Holder) and Cradle:1 (placed in Base) picked
+#      Cradle stays active and does not move, one undo step.
+#   2. The timeline, filtered to the active Cradle, does not list the
+#      move; filtered to Holder it lists it once. Edited from there: the
+#      edit opens in Holder with its 40 mm; 25 mm instead moves the Pins
+#      to 25 mm from where they were, one more undo step. One undo puts
+#      the Pins back to 40 mm, a second one to where they were.
+#   3. Pin:1 (placed in Holder) and Cradle:1 (placed in Base) picked
 #      together: one move cannot move components of two components; the
 #      panel says so and OK does nothing; Esc changes nothing.
-#   3. The move of 1. made again: the timeline, filtered to the active
-#      Cradle, does not list it; filtered to Holder it lists it once. Edited
-#      from there: the edit
-#      opens in Holder with its 40 mm; 25 mm instead moves the Pins to
-#      25 mm from where they were, one more undo step.
 wait-idle
 key F6
 wait-idle
@@ -80,58 +79,10 @@ expect-shown-body F1.b0 O1/O2 8000 0 -60 0 40 -40 10
 expect-model-text '{"query":"components"}' 'active' '^C2$'
 expect-model-text '{"query":"timeline"}' 'features.type=move_occurrence.component' '^C3$'
 expect-no-log 'is placed in .*, not in '
-mark
-command edit.undo
-wait-log '^Undo: '
-wait-idle
-expect-undo-depth ${baseline} 0
-expect-shown-body F2.b0 O5/O4 576 -12 110 0 0 118 6
-expect-shown-body F2.b0 O3/O4 576 110 0 0 118 12 6
 
-# --- 2. Pin:1 (in Holder) and Cradle:1 (in Base): refused in words.
-mark
-command solid.move
-wait-log '^Command Move/Copy started'
-wait-idle
-qt-choice input_move_type 'Components'
-wait-log '^Move/Copy: Move Object = Components$'
-wait-idle
-mark
-click-logged '^Browser Root/Holder:2/Pin:1 at '
-wait-log '^Move/Copy Objects: 1 component '
-wait-idle
-click-logged '^Browser Root/Base:1/Cradle:1 at '
-wait-log '^Move/Copy Objects: 2 components '
-wait-log '^Preview Move/Copy: not built: These components are placed in different components'
-wait-idle
-key Escape
-wait-idle
-expect-undo-depth ${baseline} 0
-expect-shown-body F2.b0 O5/O4 576 -12 110 0 0 118 6
-expect-shown-body F1.b0 O1/O2 8000 0 -60 0 40 -40 10
-
-# --- 3. The move made again and edited from the timeline: the edit opens
-# in Holder, the move's own component, with its 40 mm; 25 mm instead.
-mark
-command solid.move
-wait-log '^Command Move/Copy started'
-wait-idle
-qt-choice input_move_type 'Components'
-wait-log '^Move/Copy: Move Object = Components$'
-wait-idle
-mark
-click-logged '^Browser Root/Holder:2/Pin:1 at '
-wait-log '^Move/Copy: moving in C3 \(at O5\), the parent of O5/O4 \(active component C2\)$'
-wait-idle
-type-in '^Panel Move/Copy input tx at ' '40 mm'
-wait-log '^Preview Move/Copy: ok'
-wait-idle
-mark
-key Return
-wait-log '^Moved 1 components \('
-wait-idle
-expect-undo-depth ${baseline} 1
-expect-shown-body F2.b0 O5/O4 576 -12 150 0 0 158 6
+# --- 2. The move edited from the timeline: the edit opens in Holder, the
+# move's own component, with its 40 mm; 25 mm instead. Then one undo gives
+# the 40 mm back, a second one the places before the move.
 # The timeline shows the active Cradle's features, which the move is not
 # one of: shown for Holder, the move's component, it is there once, beside
 # Pin's box.
@@ -163,4 +114,40 @@ expect-shown-body F2.b0 O3/O4 576 135 0 0 143 12 6
 expect-shown-body F1.b0 O1/O2 8000 0 -60 0 40 -40 10
 expect-model-text '{"query":"components"}' 'active' '^C2$'
 expect-no-log 'is placed in .*, not in '
+mark
+command edit.undo
+wait-log '^Undo: '
+wait-idle
+expect-undo-depth ${baseline} 1
+expect-shown-body F2.b0 O5/O4 576 -12 150 0 0 158 6
+expect-shown-body F2.b0 O3/O4 576 150 0 0 158 12 6
+mark
+command edit.undo
+wait-log '^Undo: '
+wait-idle
+expect-undo-depth ${baseline} 0
+expect-shown-body F2.b0 O5/O4 576 -12 110 0 0 118 6
+expect-shown-body F2.b0 O3/O4 576 110 0 0 118 12 6
+
+# --- 3. Pin:1 (in Holder) and Cradle:1 (in Base): refused in words.
+mark
+command solid.move
+wait-log '^Command Move/Copy started'
+wait-idle
+qt-choice input_move_type 'Components'
+wait-log '^Move/Copy: Move Object = Components$'
+wait-idle
+mark
+click-logged '^Browser Root/Holder:2/Pin:1 at '
+wait-log '^Move/Copy Objects: 1 component '
+wait-idle
+click-logged '^Browser Root/Base:1/Cradle:1 at '
+wait-log '^Move/Copy Objects: 2 components '
+wait-log '^Preview Move/Copy: not built: These components are placed in different components'
+wait-idle
+key Escape
+wait-idle
+expect-undo-depth ${baseline} 0
+expect-shown-body F2.b0 O5/O4 576 -12 110 0 0 118 6
+expect-shown-body F1.b0 O1/O2 8000 0 -60 0 40 -40 10
 expect-never 'Recompute failed|TestDriver: FAIL'

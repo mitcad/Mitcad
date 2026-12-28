@@ -558,6 +558,46 @@ class Slips(lctest.Case):
                  "    match r {\n        Read::Faces | Read::Profiles => 1 | 2,\n        Read::Edges(n) => *n,\n    }\n}\n"}
         self.assertEqual(self.told("J", self.READ, after), [])
 
+    # -- Y: bundles 1268 and 1324 -----------------------------------------
+
+    API = {"core/base/src/lib.rs": "pub struct Document<K> { k: K }\nimpl<K> Document<K> {\n    pub fn new(k: K) -> Self { Document { k } }\n}\n"
+           "pub trait DocumentApi<K> {\n    fn command(&mut self, json: &str) -> String;\n    fn query(&self, json: &str) -> String;\n}\n",
+           "core/part/src/lib.rs": "\n"}
+    ASKS = "use x_base::{Document%s};\npub fn f(doc: &mut Document<u8>) {\n    doc.command(\"{}\");\n    doc.query(\"{}\");\n}\n" \
+           "fn made() -> Document<u8> { Document::new(1) }\npub fn g() {\n    let own = made();\n    own.query(\"{}\");\n}\n"
+
+    def test_a_documents_call_without_the_trait(self):
+        """1324, a new test; and a `use` taken away, the calls left."""
+        before = dict(self.API, **{"core/part/src/lib.rs": "pub mod a;\npub mod b;\n", "core/part/src/a.rs": self.ASKS % ", DocumentApi",
+                                   "core/part/src/b.rs": "\n"})
+        found = self.told("Y", before, {"core/part/src/a.rs": self.ASKS % "", "core/part/src/b.rs": self.ASKS % ""})
+        self.assertEqual(len(found), 4, found)
+        self.assertIn("core/part/src/a.rs:3: Y: doc.command() without `use mitcad_model_api::DocumentApi`", found[0])
+        self.assertIn("core/part/src/a.rs:9: Y: own.query()", found[1])
+        self.assertIn("core/part/src/b.rs:3: Y: doc.command()", found[2])
+
+    def test_a_document_of_another_crate(self):
+        """The bridge's own Document has a query() and no kernel; it makes
+        no other Document's call right."""
+        files = {"core/part/src/lib.rs": "pub mod a;\npub mod b;\n", "core/part/src/a.rs": self.ASKS % "",
+                 "core/part/src/b.rs": "pub struct Document {\n    n: u8,\n}\nimpl Document {\n    pub fn new(n: u8) -> Self { Document { n } }\n"
+                 "    pub fn query(&self, json: &str) {}\n}\npub fn f() {\n    let doc = Document::new(1);\n    doc.query(\"\");\n}\n"}
+        found = self.told("Y", self.API, files)
+        self.assertEqual(len(found), 2, found)
+        self.assertTrue(all("core/part/src/a.rs:" in line for line in found), found)
+
+    def test_a_call_that_has_its_trait(self):
+        """Imported by name, by `*`, as `_` or in the function; a value of
+        another type; a name that hides the document."""
+        self.assertEqual(self.told("Y", self.API, {
+            "core/part/src/lib.rs": "pub mod a;\npub mod b;\npub mod c;\npub mod d;\n", "core/part/src/a.rs": self.ASKS % ", DocumentApi",
+            "core/part/src/b.rs": (self.ASKS % "").replace("{Document}", "*") + "mod tests {\n    use super::*;\n    fn h(doc: &Document<u8>) { doc.query(\"\"); }\n}\n",
+            "core/part/src/c.rs": self.ASKS % ", DocumentApi as _",
+            "core/part/src/d.rs": "use x_base::Document;\npub fn f(doc: &mut Document<u8>, db: &Db) {\n    use x_base::DocumentApi;\n    doc.query(\"\");\n    db.query(\"\");\n}\n"
+            "pub fn g(doc: &Document<u8>) {\n    let doc = Db::open();\n    doc.query(\"\");\n    let _ = \"doc.query(1)\";\n}\n"
+            # A name of its own: a name's first call in a module is the one looked at.
+            "pub fn h(raw: &Document<u8>) {\n    let _ = (br#\"\" raw.query(1)\"#, r\"\\\", \"raw.query(1)\", \"\\\" raw.query(1)\", '\"', \"raw.query(1)\");\n}\n"}), [])
+
     # -- what a change did not touch --------------------------------------
 
     def test_a_slip_the_base_has_is_not_told(self):

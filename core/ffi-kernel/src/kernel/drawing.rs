@@ -24,6 +24,9 @@ pub mod ffi {
         /// `CutPlane::cross_section` (mitcad#3892): only what lies in the
         /// plane.
         section_cross: bool,
+        /// `CutPlane::depth` (mitcad#6983): how far behind the cut the view
+        /// shows, millimetres; 0 without one.
+        section_depth: f64,
         deflection: f64,
         /// `ViewSpec::quick_deviation`; 0 when the view has no scale.
         quick_deviation: f64,
@@ -36,19 +39,13 @@ pub mod ffi {
         local_cuts: Vec<DrawingLocalCut>,
         /// `ViewSpec::section_path` (mitcad#3954): 0 none, 1 an offset
         /// section (`path_along`, and its legs in `path_legs` as depth,
-        /// from and to in turn), 2 an aligned one (`path_bend`,
-        /// `path_axis`, `path_first`, `path_second`, `path_normal`,
-        /// `path_before`, `path_after`). Open ends are infinite.
+        /// from and to in turn), 2 an aligned one (`path_axis`, and its
+        /// legs in `path_legs` as start, direction and normal (three values
+        /// each), from and to in turn). Open ends are infinite.
         path_kind: u8,
         path_along: [f64; 3],
         path_legs: Vec<f64>,
-        path_bend: [f64; 3],
         path_axis: [f64; 3],
-        path_first: [f64; 3],
-        path_second: [f64; 3],
-        path_normal: [f64; 3],
-        path_before: f64,
-        path_after: f64,
     }
 
     /// [`mitcad_model::drawing::LocalCut`]: the boundary's corners as x, y
@@ -145,6 +142,7 @@ pub fn view(spec: &ViewSpec) -> ffi::DrawingView {
         None => (false, [0.0; 3], [0.0, 0.0, 1.0]),
     };
     let section_cross = spec.section.is_some_and(|plane| plane.cross_section);
+    let section_depth = spec.section.and_then(|plane| plane.depth).unwrap_or(0.0);
     let (has_section_bound, section_along, section_from, section_to) =
         match spec.section.and_then(|plane| plane.bound) {
             Some(bound) => (true, bound.along, bound.from, bound.to),
@@ -165,6 +163,7 @@ pub fn view(spec: &ViewSpec) -> ffi::DrawingView {
         section_from,
         section_to,
         section_cross,
+        section_depth,
         deflection: spec.deflection,
         quick_deviation: spec.quick_deviation().unwrap_or(0.0),
         quick_chord_angle: spec.quick_chord_angle(),
@@ -192,6 +191,7 @@ fn section_path(path: Option<&CutPath>) -> ffi::DrawingView {
         section_from: 0.0,
         section_to: 0.0,
         section_cross: false,
+        section_depth: 0.0,
         deflection: 0.01,
         quick_deviation: 0.0,
         quick_chord_angle: 0.0,
@@ -200,13 +200,7 @@ fn section_path(path: Option<&CutPath>) -> ffi::DrawingView {
         path_kind: 0,
         path_along: [1.0, 0.0, 0.0],
         path_legs: Vec::new(),
-        path_bend: [0.0; 3],
         path_axis: [0.0, 0.0, 1.0],
-        path_first: [1.0, 0.0, 0.0],
-        path_second: [1.0, 0.0, 0.0],
-        path_normal: [0.0, 0.0, 1.0],
-        path_before: 0.0,
-        path_after: 0.0,
     };
     match path {
         Some(CutPath::Offset { along, legs }) => {
@@ -216,13 +210,13 @@ fn section_path(path: Option<&CutPath>) -> ffi::DrawingView {
         }
         Some(CutPath::Aligned(a)) => {
             out.path_kind = 2;
-            out.path_bend = a.bend;
             out.path_axis = a.axis;
-            out.path_first = a.first;
-            out.path_second = a.second;
-            out.path_normal = a.normal;
-            out.path_before = a.before;
-            out.path_after = a.after;
+            for leg in &a.legs {
+                for v in [leg.start, leg.along, leg.normal] {
+                    out.path_legs.extend(v);
+                }
+                out.path_legs.extend([leg.from, leg.to]);
+            }
         }
         None => {}
     }

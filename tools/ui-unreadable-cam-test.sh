@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files app/MainWindow.cpp app/MainWindow.hpp core/model/src/file core/model-leaves/src/file core/model/src/cam core/model-cam/src/cam
-# check-all sources: core/model-api/src/lib.rs tools/cli
+# check-all sources: core/model-api/src/lib.rs tools/cli tools/ui-scripts/unreadable-cam-file.py
 # A design whose CAM section this MitCad cannot read (mitcad#2581; here two
 # setups with one id) opens without its CAM instead of being refused.
 #   1. mitcad-cli: opening says why the CAM was left out; a save over the
@@ -11,7 +11,8 @@
 #      file as it is; Save As writes a new file without the CAM and leaves
 #      the old one as it is.
 #   3. Docked: the same warning; Save asks, and Save and Drop Them writes
-#      over the file without the CAM. Opened again, the design warns no more.
+#      over the file without the CAM. Read again (mitcad-cli), the design
+#      warns no more.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh). The app uses Qt's own file
 # dialog (--no-native-dialogs), so a path can be typed into it.
@@ -44,22 +45,17 @@ REASON="two setups or operations have the same id"
 WARNING="Status warning: This design's CAM could not be read and was left out (machines, setups and operations). Two setups or operations have the same id. Saving over the design drops it."
 HAS_CAM='"cam" in doc'
 
-ui_start_display
-
 echo "--- A design, and a CAM section this MitCad cannot read"
-ui_start_app --demo --set d3=30 --no-native-dialogs
-ui_step "save as (Ctrl+Shift+S)"         ui_key ctrl+shift+s
-ui_step "type the path, Enter"           ui_type_path "Save As" "$FILE"
-ui_focus_main
-ui_expect_log "Saved $FILE" "saved"
-ui_stop_app
-python3 -c '
-import json, sys
-path = sys.argv[1]
-doc = json.load(open(path))
-doc["cam"] = {"version": 1, "setups": [{"id": 1, "name": "Setup 1"}, {"id": 1, "name": "Setup 2"}]}
-json.dump(doc, open(path, "w"), indent=2)
-' "$FILE" || ui_fail "cannot add the CAM section"
+cat > "$WORK/block.json" << 'JSON'
+[
+  {"cmd": "add_parameter", "name": "height", "value": "30 mm"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 60, "width": 40, "height": "height", "operation": "new_body"}}
+]
+JSON
+"$CLI" run "$WORK/block.json" --save "$FILE" > "$WORK/cli.log" 2>&1 ||
+  { cat "$WORK/cli.log"; ui_fail "mitcad-cli: the block"; }
+python3 -I "$(dirname "$0")/ui-scripts/unreadable-cam-file.py" add "$FILE" || ui_fail "cannot add the CAM section"
 expect_file "$FILE" "$HAS_CAM" "True" "the file has the CAM section"
 cp "$FILE" "$CLI_FILE"
 
@@ -75,8 +71,10 @@ grep -qF "newer MitCad" "$WORK/cli.err" && { cat "$WORK/cli.err"; ui_fail "mitca
 echo "ok   saving warns that it drops the CAM"
 expect_file "$CLI_FILE" "$HAS_CAM" "False" "written without asking, without the CAM"
 
+ui_start_display
+
 echo "--- 2. Floating: the warning; Save asks, Cancel, then Save As"
-ui_start_app --open "$FILE" --set d3=35 --no-native-dialogs --chrome=floating
+ui_start_app --open "$FILE" --set height=35 --no-native-dialogs --chrome=floating
 ui_expect_log "Opened $FILE" "opened"
 ui_expect_log "CAM of $FILE not read: $REASON" "the reason in the log"
 ui_expect_log "$WARNING" "the warning on opening"
@@ -101,11 +99,11 @@ ui_expect_new "Saved $COPY" "saved to the new file"
 [ "$(sha256sum "$FILE")" = "$before" ] || ui_fail "Save As wrote the file it was read from"
 echo "ok   the file read is as it was"
 expect_file "$COPY" "$HAS_CAM" "False" "the new file has no CAM"
-expect_file "$COPY" '[p["value"] for p in doc["parameters"] if p["name"] == "d3"]' "[35.0]" "with the change"
+expect_file "$COPY" '[p["value"] for p in doc["parameters"] if p["name"] == "height"]' "[35.0]" "with the change"
 ui_stop_app
 
 echo "--- 3. Docked: the warning; Save and Drop Them"
-ui_start_app --open "$FILE" --set d3=36 --no-native-dialogs
+ui_start_app --open "$FILE" --set height=36 --no-native-dialogs
 ui_expect_log "Opened $FILE" "opened"
 ui_expect_log "$WARNING" "the warning on opening"
 ui_mark
@@ -117,14 +115,15 @@ ui_focus_main
 ui_expect_new "Save drops unknown fields: save" "the CAM dropped"
 ui_expect_new "Saved $FILE" "saved over the file"
 expect_file "$FILE" "$HAS_CAM" "False" "the file has no CAM"
-expect_file "$FILE" '[p["value"] for p in doc["parameters"] if p["name"] == "d3"]' "[36.0]" "with the change"
+expect_file "$FILE" '[p["value"] for p in doc["parameters"] if p["name"] == "height"]' "[36.0]" "with the change"
 ui_stop_app
 
-ui_start_app --open "$FILE" --no-native-dialogs
-ui_expect_log "Opened $FILE" "opened again"
-ui_sync
-grep -qF "CAM of" "$UI_LOG" && ui_fail "the saved design still warns"
+# The saved design is an ordinary one: opened again, by the library the
+# application opens it with, nothing is said about its CAM.
+"$CLI" convert "$FILE" "$WORK/again.mitcad" > "$WORK/cli.out" 2> "$WORK/cli.err" ||
+  { cat "$WORK/cli.out" "$WORK/cli.err"; ui_fail "mitcad-cli convert of the saved design"; }
+[ -s "$WORK/again.mitcad" ] || ui_fail "the saved design was not read again"
+grep -qF "could not be read" "$WORK/cli.err" && { cat "$WORK/cli.err"; ui_fail "the saved design still warns"; }
 echo "ok   opened again, no warning"
-ui_stop_app
 
 ui_finish "UI unreadable CAM test"

@@ -44,6 +44,7 @@ export MITCAD_LOG_ORIENTATION_CUBE=1
 ui_start_display
 
 for chrome in floating docked; do
+  ui_layout_pass "$chrome" || continue
   echo "=== $chrome"
   if [ "$chrome" = floating ]; then
     export MITCAD_TEST_INPUT=$here/ui-scripts/cube-navigate.mitcad-ui

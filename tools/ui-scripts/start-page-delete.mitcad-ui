@@ -26,7 +26,6 @@ mark
 click-logged '^Timeline Sketch1 at '
 wait-log '^Selected: .*\[.*\]$' 10
 wait-idle
-sleep 300
 
 # 2. The Start tab clears the selection behind the page.
 mark

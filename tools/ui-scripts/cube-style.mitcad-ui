@@ -3,8 +3,7 @@
 # Preferences > 3D View > Style, on a new design with the cube's places
 # logged (MITCAD_LOG_ORIENTATION_CUBE=1). The view's pictures go to
 # ${MITCAD_TEST_WORK} as <layout>-<background>-<style>.png
-# (MITCAD_TEST_CHROME is the layout); the unit test view_cube_label.cpp
-# checks the Plain face itself (one opaque colour, lines along its edges).
+# (MITCAD_TEST_CHROME is the layout).
 #   1. Glass (the default) over a white background, the picture taken.
 #   2. Plain in Preferences, then Cancel: the view takes it at once, and
 #      Cancel puts Glass back, the view as in 1, nothing saved.

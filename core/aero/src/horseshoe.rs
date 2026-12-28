@@ -10,7 +10,7 @@
 
 use std::f64::consts::PI;
 
-use mitcad_vec3::{Vec3, add, cross, dot, norm, scale, sub};
+use mitcad_vec3::{Vec3, add, add_scaled, cross, dot, norm, scale, sub};
 
 /// Closer to a vortex line than this share of the distance to its ends, a
 /// point is on it: no velocity of its own.
@@ -43,6 +43,30 @@ pub fn ray(p: Vec3, from: Vec3, direction: Vec3, core: f64) -> Vec3 {
     }
     let ends = 1.0 + dot(r, direction) / distance;
     scale(across, ends / (4.0 * PI * (square + core * core)))
+}
+
+/// How the velocity of [`ray`] at `p` changes as the ray along x turns
+/// toward y, by the tangent of the turn (m/s for a whole one).
+pub fn blown(p: Vec3, from: Vec3) -> Vec3 {
+    let r = sub(p, from);
+    let distance = norm(r);
+    let square = r[1] * r[1] + r[2] * r[2];
+    // `distance − x`, exact also far along the ray.
+    let behind = if r[0] > 0.0 {
+        square / (distance + r[0])
+    } else {
+        distance - r[0]
+    };
+    if square <= ON_LINE * ON_LINE * distance * distance {
+        return [0.0; 3];
+    }
+    let by = 1.0 / (4.0 * PI * distance * behind);
+    let along = cross([1.0, 0.0, 0.0], r);
+    add_scaled(
+        scale(cross([0.0, 1.0, 0.0], r), by),
+        along,
+        by * r[1] / behind,
+    )
 }
 
 /// The velocity at `p` by the two trailing legs of a horseshoe of 1 m²/s.

@@ -2,15 +2,18 @@
 // Two shapes of a union tell alone that a fuzzy union of all is wrong
 // (mitcad#6112, detail::lone_seams and acquires_self_intersection), as the
 // join of a ring's wrapped tiles asks them:
-// - a ring of six wrapped plates has six lone seams, each of two plates
-//   beside each other; a block set over one seam takes that one away;
 // - a block with a V-shaped slot 5e-4 mm wide at its top, a second block's
 //   edge along the slot: at the fuzzy value 1e-3 mm the slot's two edges
 //   meet through that edge, exactly they do not, and OCCT's union of the
-//   two says the same;
-// - in a ring whose plates overlap by a thin wedge, what two plates tell
-//   at a fuzzy value holds in OCCT's union of all six at it;
-// - the ring's union is one valid solid of the closed ring's volume.
+//   two says the same, and so does its union of these and a third block
+//   beside them, what the two tell holding in the union of all;
+// - the few faces at the place where those edges met tell the same alone,
+//   and exactly nothing (mitcad#7337, detail::meeting_faces), as a union of
+//   two shapes or three asks them; the faces of the third block, away from
+//   the place, are not among them, and where the faces there are most of the
+//   shapes' none are given;
+// - the union of a ring of six wrapped plates is one valid solid of the
+//   closed ring's volume.
 
 #include <algorithm>
 #include <cstddef>
@@ -29,7 +32,9 @@
 #include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
+#include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
+#include <Message_Alert.hxx>
 #include <Message_Report.hxx>
 #include <NCollection_List.hxx>
 #include <TopExp_Explorer.hxx>
@@ -134,71 +139,85 @@ bool has_seam(const std::vector<detail::LoneSeam>& seams, std::size_t first, std
                      [&](const detail::LoneSeam& seam) { return seam.first == first && seam.second == second; });
 }
 
-void test_lone_seams() {
-  std::vector<g::ShapePtr> plates = ring(0.0);
-  CHECK(plates.size() == kPlates);
-  if (plates.size() != kPlates) {
-    return;
-  }
-  const std::vector<detail::LoneSeam> seams = detail::lone_seams(pointers(plates), 1e-2);
-  std::printf("union seam tells: %zu lone seams of six plates\n", seams.size());
-  CHECK(seams.size() == 6);
-  for (std::size_t k = 0; k + 1 < plates.size(); ++k) {
-    CHECK(has_seam(seams, k, k + 1));
-  }
-  CHECK(has_seam(seams, 0, 5));
-  // A block over the seam of the first two, half a plate's turn from the
-  // first's middle: that seam is no longer theirs alone, those on the
-  // other side of the ring are as they were.
-  const double radius = radius_of(0.0);
-  gp_Trsf turn;
-  turn.SetRotation(gp_Ax1(gp_Pnt(0, 0, -radius), gp::DY()), kPi / 6.0);
-  plates.push_back(named(
-      BRepBuilderAPI_Transform(BRepPrimAPI_MakeBox(gp_Pnt(-1, 4, -1), 2.0, 2.0, 4.0).Shape(), turn, true).Shape(), "B"));
-  const std::vector<detail::LoneSeam> blocked = detail::lone_seams(pointers(plates), 1e-2);
-  CHECK(!has_seam(blocked, 0, 1));
-  CHECK(has_seam(blocked, 2, 3));
-  CHECK(has_seam(blocked, 3, 4));
-}
-
-void test_slot_edges_meet() {
-  // The slot from (0, 5) up to 2.5e-4 on both sides of x = 0 at z = 10.
+// A block with a slot from (0, 5) up to 2.5e-4 on both sides of x = 0 at
+// z = 10.
+g::ShapePtr slotted_block() {
   BRepBuilderAPI_MakePolygon outline;
   for (const auto& [x, z] : std::vector<std::pair<double, double>>{
            {-10, 0}, {10, 0}, {10, 10}, {2.5e-4, 10}, {0, 5}, {-2.5e-4, 10}, {-10, 10}}) {
     outline.Add(gp_Pnt(x, 0, z));
   }
   outline.Close();
-  const g::ShapePtr slotted = named(
-      BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(outline.Wire(), true).Face(), gp_Vec(0, 10, 0)).Shape(), "S");
+  return named(BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(outline.Wire(), true).Face(), gp_Vec(0, 10, 0)).Shape(),
+               "S");
+}
+
+void test_slot_edges_meet() {
+  const g::ShapePtr slotted = slotted_block();
   // Its edge at x = 0, z = 10 runs along the slot.
   const g::ShapePtr block = named(BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 10), 5.0, 10.0, 5.0).Shape(), "B");
   CHECK(!detail::acquires_self_intersection(*slotted, *block, 0.0));
   CHECK(detail::acquires_self_intersection(*slotted, *block, 1e-3));
   CHECK(union_is_wrong({slotted, block}, 1e-3));
+  // A third block against the slotted one's far side: the seam of the two
+  // stays theirs alone, and what they tell holds in the union of all three.
+  const g::ShapePtr third = named(BRepPrimAPI_MakeBox(gp_Pnt(-20, 0, 0), 10.0, 10.0, 10.0).Shape(), "T");
+  const std::vector<g::ShapePtr> all{slotted, block, third};
+  CHECK(has_seam(detail::lone_seams(pointers(all), 1e-2), 0, 1));
+  CHECK(union_is_wrong(all, 1e-3));
 }
 
-void test_two_tell_of_all() {
-  // The wedge of mitcad#5744's copies, and none.
-  for (const double overlap : {7.6e-5, 0.0}) {
-    const std::vector<g::ShapePtr> plates = ring(overlap);
-    CHECK(plates.size() == kPlates);
-    if (plates.size() != kPlates) {
-      return;
-    }
-    const std::vector<detail::LoneSeam> seams = detail::lone_seams(pointers(plates), 1e-2);
-    CHECK(!seams.empty());
-    for (const double fuzzy : {1e-4, 3e-4, 1e-3}) {
-      const bool all = union_is_wrong(plates, fuzzy);
-      int told = 0;
-      for (const detail::LoneSeam& seam : seams) {
-        told += detail::acquires_self_intersection(*plates[seam.first], *plates[seam.second], fuzzy) ? 1 : 0;
-      }
-      std::printf("union seam tells: overlap %.1e rad, fuzzy %.1e: told by %d of %zu seams, the union of all %s\n",
-                  overlap, fuzzy, told, seams.size(), all ? "wrong" : "not wrong");
-      CHECK(told == 0 || all);
+// Where the union of the shapes at the fuzzy value has sub-shapes of one of
+// them meet.
+std::vector<Bnd_Box> meeting_places(const std::vector<g::ShapePtr>& shapes, double fuzzy) {
+  BRepAlgoAPI_Fuse fuse;
+  NCollection_List<TopoDS_Shape> arguments;
+  NCollection_List<TopoDS_Shape> tools;
+  for (std::size_t i = 0; i < shapes.size(); ++i) {
+    (i == 0 ? arguments : tools).Append(shapes[i]->occt());
+  }
+  fuse.SetArguments(arguments);
+  fuse.SetTools(tools);
+  fuse.SetNonDestructive(true);
+  fuse.SetFuzzyValue(fuzzy);
+  fuse.Build();
+  std::vector<Bnd_Box> places;
+  for (const occ::handle<Message_Alert>& alert : fuse.GetReport()->GetAlerts(Message_Warning)) {
+    if (const Bnd_Box place = detail::meeting_place(alert, detail::kUnusedReach); !place.IsVoid()) {
+      places.push_back(place);
     }
   }
+  return places;
+}
+
+void test_faces_at_a_place_tell() {
+  const g::ShapePtr slotted = slotted_block();
+  const g::ShapePtr block = named(BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 10), 5.0, 10.0, 5.0).Shape(), "B");
+  const g::ShapePtr third = named(BRepPrimAPI_MakeBox(gp_Pnt(-20, 0, 0), 10.0, 10.0, 10.0).Shape(), "T");
+  const std::vector<g::ShapePtr> all{slotted, block, third};
+  const std::vector<Bnd_Box> places = meeting_places(all, 1e-3);
+  CHECK(!places.empty());
+  const std::vector<detail::MeetingFaces> meetings = detail::meeting_faces(pointers(all), places, 1e-2);
+  CHECK(!meetings.empty());
+  int told = 0;
+  int told_exactly = 0;
+  for (const detail::MeetingFaces& meeting : meetings) {
+    // Faces of the slotted block and of the one on it, not of the third.
+    CHECK(meeting.parts.size() == 2);
+    CHECK(2 * meeting.faces <= 21);
+    told += detail::acquires_self_intersection(meeting, 1e-3) ? 1 : 0;
+    told_exactly += detail::acquires_self_intersection(meeting, 0.0) ? 1 : 0;
+  }
+  std::printf("union seam tells: %zu groups of faces at %zu places, %d tell at 1e-3, %d exactly\n", meetings.size(),
+              places.size(), told, told_exactly);
+  CHECK(told > 0);
+  CHECK(told_exactly == 0);
+  // Of one block beside the slotted one, the faces at the slot are most of
+  // the two shapes' faces: the union itself costs no more.
+  Bnd_Box slot;
+  slot.Update(-1e-3, 0.0, 10.0 - 1e-3, 1e-3, 10.0, 10.0 + 1e-3);
+  CHECK(detail::meeting_faces(pointers({slotted, block}), {slot}, 1e-2).empty());
+  CHECK(detail::meeting_faces(pointers(all), {slot}, 1e-2).size() == 1);
 }
 
 void test_ring_united() {
@@ -227,9 +246,8 @@ void test_ring_united() {
 } // namespace test
 
 MITCAD_BUNDLED_TEST(union_seam_tells) {
-  test::guarded("lone seams", test::test_lone_seams);
   test::guarded("slot edges meet", test::test_slot_edges_meet);
-  test::guarded("two tell of all", test::test_two_tell_of_all);
+  test::guarded("faces at a place tell", test::test_faces_at_a_place_tell);
   test::guarded("ring united", test::test_ring_united);
   if (test::failures == 0) {
     std::puts("test_union_seam_tells: all checks passed");

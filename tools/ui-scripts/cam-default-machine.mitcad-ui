@@ -40,7 +40,7 @@ wait-log '^Command New Setup cancelled'
 # 2. Default for new setups on the lathe.
 mark
 command make.cam_machines
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 wait-log '^CAM machines dialog: 2 machine\(s\): router 0 tool\(s\), lathe 1 tool\(s\)$'
 expect-widget-property camDefaultMachine checked false
 focus-widget camMachineList
@@ -94,7 +94,7 @@ wait-log '^Command New Setup cancelled'
 
 mark
 command make.cam_machines
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 wait-log '^CAM machines dialog: 1 machine\(s\): lathe 1 tool\(s\)$'
 expect-widget-property camDefaultMachine checked true
 key Escape
@@ -104,7 +104,7 @@ mark
 command edit.undo
 wait-log '^Undo: Set CAM Machine$'
 command make.cam_machines
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 wait-log '^CAM machines dialog: 0 machine\(s\)$'
 key Escape
 wait-log '^CAM machines dialog closed$'
@@ -131,16 +131,17 @@ mark
 command edit.undo
 wait-log '^Undo: Set CAM Machine$'
 command make.cam_machines
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 wait-log '^CAM machines dialog: 0 machine\(s\)$'
-button '.*' camNewMachine
+button '.*' camMachinesNew
+popup 'This design'
 focus-dialog '^New Machine$'
 qt-choice camNewMachineKind 'Lathe'
 button '^OK$'
 wait-log '^CAM machine set: lathe \(new\)$'
 focus-dialog '^Edit Machine$'
 key Escape
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 wait-log '^CAM machines dialog: 1 machine\(s\): lathe 0 tool\(s\)$'
 expect-widget-property camDefaultMachine checked false
 key Escape
@@ -155,7 +156,7 @@ wait-log '^Command New Setup cancelled'
 
 mark
 command make.cam_machines
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 wait-log '^CAM machines dialog: 2 machine\(s\): lathe 0 tool\(s\), lathe-2 1 tool\(s\)$'
 expect-widget-property camDefaultMachine checked false
 focus-widget camMachineList
@@ -182,7 +183,7 @@ wait-log '^Command New Setup cancelled'
 # Ticked again on lathe-2: saved as the library's lathe, its next version.
 mark
 command make.cam_machines
-focus-dialog '^Machines and Tools$'
+focus-dialog '^CNC Libraries$'
 focus-widget camMachineList
 key Down
 expect-widget-property camDefaultMachine checked false

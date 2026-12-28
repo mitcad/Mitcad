@@ -260,7 +260,7 @@ public:
   // `clicked` called when the row (its name, its value or the gap between
   // them) is clicked with the left button (mitcad#2638), the pointing hand
   // over it.
-  void watchClick(std::function<void()> clicked) {
+  void watchClick(std::function<void(Qt::KeyboardModifiers)> clicked) {
     m_clicked = std::move(clicked);
     for (QWidget* watched : {static_cast<QWidget*>(this), static_cast<QWidget*>(m_name),
                              static_cast<QWidget*>(m_value)}) {
@@ -318,7 +318,7 @@ protected:
       break;
     case QEvent::MouseButtonRelease:
       if (m_clicked && static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton) {
-        m_clicked();
+        m_clicked(static_cast<QMouseEvent*>(event)->modifiers());
         return true;
       }
       break;
@@ -388,7 +388,7 @@ private:
   std::shared_ptr<const ResultColumns> m_columns; // shared by the card's rows
   int m_height = 0; // its height at the width it has: one line, a wrapped name, or the value under its name
   std::function<void(bool)> m_hovered;
-  std::function<void()> m_clicked;
+  std::function<void(Qt::KeyboardModifiers)> m_clicked;
   bool m_on = false;
 };
 
@@ -536,6 +536,8 @@ void ResultRows::set(const Inspection& result) {
   m_nameTitle = nullptr;
   m_sortTitle = nullptr;
   m_highlighted.clear(); // with the rows it was on
+  m_commandButtons.clear();
+  m_chosen.clear();
   m_answer = result;
   if (result.values.empty() && result.groups.empty()) {
     m_answer = Inspection();
@@ -557,6 +559,16 @@ void ResultRows::set(const Inspection& result) {
   Inspection ordered = result;
   if (result.sortable && m_reversed) {
     std::reverse(ordered.values.begin(), ordered.values.end());
+  }
+  // What the rows alone would not say (mitcad#7242).
+  if (!result.summary.isEmpty()) {
+    auto* summary = new QLabel(result.summary, m_content);
+    summary->setObjectName(QStringLiteral("commandResultSummary"));
+    summary->setTextFormat(Qt::PlainText);
+    summary->setWordWrap(true);
+    followColumnWidth(summary);
+    column->addWidget(summary);
+    qDebug().noquote() << QStringLiteral("Panel %1 result summary: %2").arg(m_command, result.summary);
   }
   // The column titles above the rows (mitcad#5423: Interference's Pair and
   // Volume), the second one sorting the rows where they sort.
@@ -592,8 +604,10 @@ void ResultRows::set(const Inspection& result) {
                                   .arg(m_command, m_reversed ? QStringLiteral("smallest first")
                                                              : QStringLiteral("largest first"));
         const QString kept = m_highlighted;
+        const QStringList chosen = m_chosen;
         const Inspection answer = m_answer;
         set(answer);
+        setChosen(chosen);
         if (!kept.isEmpty()) {
           setHighlighted(kept);
         }
@@ -623,6 +637,7 @@ void ResultRows::set(const Inspection& result) {
     if (m_folded.size() <= g) {
       m_folded.resize(g + 1, false);
     }
+    m_folded[g] = m_foldedBy.value(foldKey(group, index), group.folded);
     auto* header = new QToolButton(m_content);
     header->setObjectName(QStringLiteral("commandResultGroup%1").arg(index + 1));
     header->setText(group.title);
@@ -650,10 +665,22 @@ void ResultRows::set(const Inspection& result) {
     rows->setContentsMargins(kGroupIndent, 0, 0, 0);
     rows->setSpacing(2);
     addRows(rows, group.values, index);
+    // The commands of its rows, folded with them (mitcad#7242).
+    auto* buttons = new QHBoxLayout;
+    buttons->setContentsMargins(0, 4, 0, 0);
+    buttons->setSpacing(6);
+    if (addCommandButtons(buttons, index) > 0) {
+      buttons->addStretch(1);
+      rows->addLayout(buttons);
+    } else {
+      delete buttons;
+    }
     column->addWidget(body);
     m_headers.push_back(header);
     m_bodies.push_back(body);
-    QObject::connect(header, &QToolButton::clicked, this, [this, index](bool open) {
+    const QString remembered = foldKey(group, index);
+    QObject::connect(header, &QToolButton::clicked, this, [this, index, remembered](bool open) {
+      m_foldedBy.insert(remembered, !open);
       fold(index, !open);
       qDebug().noquote() << QStringLiteral("Panel %1 result group %2 %3")
                                 .arg(m_command)
@@ -664,7 +691,9 @@ void ResultRows::set(const Inspection& result) {
   }
   // Buttons under the rows (mitcad#5423: Interference's Isolate), never the
   // panel's default: Enter stays OK's.
-  if (!result.actions.empty()) {
+  const bool listCommands = std::any_of(result.rowCommands.cbegin(), result.rowCommands.cend(),
+                                        [](const Inspection::RowCommand& command) { return command.group < 0; });
+  if (!result.actions.empty() || listCommands) {
     auto* buttons = new QWidget(m_content);
     followColumnWidth(buttons);
     auto* line = new QHBoxLayout(buttons);
@@ -687,6 +716,7 @@ void ResultRows::set(const Inspection& result) {
       });
       line->addWidget(button);
     }
+    addCommandButtons(line, -1);
     line->addStretch(1);
     column->addWidget(buttons);
   }
@@ -700,8 +730,89 @@ void ResultRows::set(const Inspection& result) {
     row.line->setColumns(columns);
   }
   static_cast<QVBoxLayout*>(layout())->addWidget(m_content);
+  updateCommandButtons();
   setVisible(true);
   logRows(m_command, ordered);
+}
+
+QString ResultRows::foldKey(const Inspection::Group& group, int index) {
+  return group.key.isEmpty() ? QString::number(index) : group.key;
+}
+
+int ResultRows::addCommandButtons(QHBoxLayout* line, int group) {
+  int added = 0;
+  for (const Inspection::RowCommand& command : m_answer.rowCommands) {
+    if (command.group != group) {
+      continue;
+    }
+    // Never the panel's default: Enter stays OK's.
+    auto* button = new QPushButton(command.label);
+    button->setObjectName(QStringLiteral("commandResult_") + command.id);
+    button->setAutoDefault(false);
+    button->setDefault(false);
+    button->setProperty(kResultPlaceProperty,
+                        QStringLiteral("Panel %1 result button %2").arg(m_command, command.label));
+    QObject::connect(button, &QPushButton::clicked, this, [this, command] { runCommand(command, targetsOf(command)); });
+    line->addWidget(button);
+    m_commandButtons.push_back({button, command});
+    ++added;
+  }
+  return added;
+}
+
+QStringList ResultRows::targetsOf(const Inspection::RowCommand& command) const {
+  QStringList offering;
+  QStringList chosen;
+  for (const Row& row : m_rows) {
+    if (!row.commands.contains(command.id)) {
+      continue;
+    }
+    offering << row.key;
+    if (m_chosen.contains(row.key)) {
+      chosen << row.key;
+    }
+  }
+  const QStringList targets = m_chosen.isEmpty() ? offering : chosen;
+  return targets.size() == 1 || (command.several && !m_chosen.isEmpty()) ? targets : QStringList();
+}
+
+void ResultRows::runCommand(const Inspection::RowCommand& command, const QStringList& keys) {
+  if (keys.isEmpty()) {
+    return;
+  }
+  qDebug().noquote() << QStringLiteral("Panel %1 result command %2: %3")
+                            .arg(m_command, command.label, keys.join(QStringLiteral(", ")));
+  if (m_rowCommand) {
+    m_rowCommand(command.id, keys);
+  }
+}
+
+void ResultRows::updateCommandButtons() {
+  for (const CommandButton& entry : m_commandButtons) {
+    const bool on = !targetsOf(entry.command).isEmpty();
+    entry.button->setEnabled(on);
+    QString tip = entry.command.tooltip;
+    if (!on) {
+      const QString next = entry.command.several ? tr("Choose the rows first; Ctrl-click chooses several.")
+                                                 : tr("Choose one row first.");
+      tip = tip.isEmpty() ? next : tip + QLatin1Char('\n') + next;
+    }
+    entry.button->setToolTip(tip);
+  }
+}
+
+void ResultRows::setChosen(const QStringList& keys) {
+  if (keys == m_chosen) {
+    return;
+  }
+  const bool several = keys.size() > 1 || m_chosen.size() > 1;
+  m_chosen = keys;
+  updateCommandButtons();
+  if (several) {
+    paintHighlight();
+    qDebug().noquote() << QStringLiteral("Panel %1 result rows chosen: %2")
+                              .arg(m_command, keys.isEmpty() ? QStringLiteral("none") : keys.join(QStringLiteral(", ")));
+  }
 }
 
 void ResultRows::logRows(const QString& command, const Inspection& result) {
@@ -709,9 +820,12 @@ void ResultRows::logRows(const QString& command, const Inspection& result) {
   const auto listed = [](const std::vector<Inspection::Value>& values) {
     QStringList entries;
     for (const Inspection::Value& value : values) {
-      entries << QStringLiteral("%1 = %2").arg(value.name, value.value);
+      entries << QStringLiteral("%1 = %2%3")
+                     .arg(value.name, value.value,
+                          value.detail.isEmpty() ? QString() : QStringLiteral(" [%1]").arg(value.detail));
     }
-    return entries.join(QStringLiteral(", "));
+    // (A value of two lines on one.)
+    return entries.join(QStringLiteral(", ")).replace(QLatin1Char('\n'), QStringLiteral(", "));
   };
   if (!result.values.empty()) {
     qDebug().noquote() << QStringLiteral("Panel %1 result values: %2").arg(command, listed(result.values));
@@ -739,6 +853,7 @@ void ResultRows::addRows(QVBoxLayout* column, const std::vector<Inspection::Valu
     row.value = value.value;
     row.group = group;
     row.parameter = !value.parameter.isEmpty();
+    row.commands = value.commands;
     row.name = lineLabel(value.name);
     auto* shown = lineLabel<ResultValueLabel>(value.value);
     row.text = shown;
@@ -781,7 +896,7 @@ void ResultRows::addRows(QVBoxLayout* column, const std::vector<Inspection::Valu
     if (!value.link.isEmpty() && m_rowClicked) {
       const QString clickedKey = row.key;
       const QString link = value.link;
-      row.line->watchClick([this, clickedKey, link] {
+      row.line->watchClick([this, clickedKey, link](Qt::KeyboardModifiers) {
         qDebug().noquote() << QStringLiteral("Panel %1 result %2 clicked: %3").arg(m_command, clickedKey, link);
         if (m_rowClicked) {
           m_rowClicked(link);
@@ -789,10 +904,12 @@ void ResultRows::addRows(QVBoxLayout* column, const std::vector<Inspection::Valu
       });
     } else if (choosable && m_rowChosen) {
       const QString clickedKey = row.key;
-      row.line->watchClick([this, clickedKey] {
+      row.line->watchClick([this, clickedKey](Qt::KeyboardModifiers keys) {
         qDebug().noquote() << QStringLiteral("Panel %1 result %2 clicked").arg(m_command, clickedKey);
         if (m_rowChosen) {
-          m_rowChosen(clickedKey);
+          const bool beside = !m_answer.rowCommands.empty() &&
+                              (keys.testFlag(Qt::ControlModifier) || keys.testFlag(Qt::ShiftModifier));
+          m_rowChosen(clickedKey, beside);
         }
       });
     }
@@ -811,7 +928,24 @@ void ResultRows::addRows(QVBoxLayout* column, const std::vector<Inspection::Valu
     const QString key = row.key;
     const QString text = row.value;
     const bool parameter = row.parameter;
-    for (QLabel* label : {row.name, row.text}) {
+    std::vector<QLabel*> labels{row.name, row.text};
+    // Its smaller line (mitcad#7242): a note may be long, so it wraps.
+    if (!value.detail.isEmpty()) {
+      auto* detail = new QLabel(value.detail, column->parentWidget());
+      detail->setObjectName(QStringLiteral("commandResultDetail"));
+      detail->setTextFormat(Qt::PlainText);
+      detail->setWordWrap(true);
+      detail->setContentsMargins(0, 0, 0, 4);
+      detail->setContextMenuPolicy(Qt::CustomContextMenu);
+      if (!value.tip.isEmpty()) {
+        detail->setToolTip(value.tip);
+      }
+      setRoleStyleSheet(detail, ColorRole::TextSecondary);
+      followColumnWidth(detail);
+      column->addWidget(detail);
+      labels.push_back(detail);
+    }
+    for (QLabel* label : labels) {
       QObject::connect(label, &QWidget::customContextMenuRequested, this,
                        [this, key, text, parameter, label](const QPoint& point) {
                          menu(key, text, parameter, label->mapToGlobal(point));
@@ -842,7 +976,8 @@ void ResultRows::paintHighlight() {
   const QColor fill = themeColor(ColorRole::HoverFill, dark);
   const QColor text = themeColor(ColorRole::Text, dark);
   for (Row& row : m_rows) {
-    const bool on = !m_highlighted.isEmpty() && row.key == m_highlighted;
+    const bool on = (!m_highlighted.isEmpty() && row.key == m_highlighted) ||
+                    (m_chosen.size() > 1 && m_chosen.contains(row.key));
     if (on) {
       QPalette shown;
       shown.setColor(QPalette::Window, fill);
@@ -879,7 +1014,7 @@ void ResultRows::changeEvent(QEvent* event) {
   case QEvent::ParentChange:
     // The theme changed with a row highlighted: its pair of the new theme,
     // once the new palette has reached the card's ancestors.
-    if (!m_highlighted.isEmpty() && !m_highlightPending) {
+    if ((!m_highlighted.isEmpty() || m_chosen.size() > 1) && !m_highlightPending) {
       m_highlightPending = true;
       QTimer::singleShot(0, this, [this] {
         m_highlightPending = false;
@@ -897,15 +1032,47 @@ void ResultRows::menu(const QString& key, const QString& value, bool parameter, 
   // event loop runs.
   const QPointer<ResultRows> self(this);
   QMenu menu;
+  // What can be done with the row (mitcad#7242), done to every chosen row
+  // that offers it when this one is chosen too.
+  std::vector<std::pair<QAction*, std::pair<Inspection::RowCommand, QStringList>>> commands;
+  const auto clicked =
+      std::find_if(m_rows.cbegin(), m_rows.cend(), [&key](const Row& row) { return row.key == key; });
+  if (clicked != m_rows.cend()) {
+    for (const Inspection::RowCommand& command : m_answer.rowCommands) {
+      if (!clicked->commands.contains(command.id)) {
+        continue;
+      }
+      QStringList keys{key};
+      if (command.several && m_chosen.contains(key)) {
+        keys = targetsOf(command);
+      }
+      QAction* action = menu.addAction(command.label);
+      action->setToolTip(command.tooltip);
+      commands.push_back({action, {command, keys}});
+    }
+  }
+  QStringList offered;
+  for (const auto& [action, what] : commands) {
+    offered << what.first.label;
+  }
+  if (!commands.empty()) {
+    menu.addSeparator();
+  }
   QAction* copy = menu.addAction(tr("Copy"));
+  offered << QStringLiteral("Copy");
+  QAction* copyAll = nullptr;
+  const QString whole = m_answer.copyText;
+  if (!whole.isEmpty()) {
+    copyAll = menu.addAction(tr("Copy All"));
+    offered << QStringLiteral("Copy All");
+  }
   // The value as a parameter later features use (mitcad#4708, Measure).
   QAction* make = nullptr;
   if (parameter && m_rowParameter) {
     make = menu.addAction(tr("Make Parameter…"));
-    qDebug().noquote() << QStringLiteral("Context menu: Copy | Make Parameter…");
-  } else {
-    qDebug().noquote() << QStringLiteral("Context menu: Copy");
+    offered << QStringLiteral("Make Parameter…");
   }
+  qDebug().noquote() << QStringLiteral("Context menu: %1").arg(offered.join(QStringLiteral(" | ")));
   QAction* chosen = execMenu(&menu, global);
   if (self.isNull()) {
     return;
@@ -915,6 +1082,21 @@ void ResultRows::menu(const QString& key, const QString& value, bool parameter, 
     if (m_rowParameter) {
       m_rowParameter(key);
     }
+    return;
+  }
+  for (const auto& [action, what] : commands) {
+    if (chosen == action) {
+      runCommand(what.first, what.second);
+      return;
+    }
+  }
+  if (copyAll != nullptr && chosen == copyAll) {
+    if (QClipboard* clipboard = QGuiApplication::clipboard()) {
+      clipboard->setText(whole);
+    }
+    qDebug().noquote() << QStringLiteral("Panel %1 result copied all: %2 lines")
+                              .arg(m_command)
+                              .arg(whole.count(QLatin1Char('\n')) + 1);
     return;
   }
   if (chosen != copy) {

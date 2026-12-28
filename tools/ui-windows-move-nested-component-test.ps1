@@ -6,10 +6,10 @@
 # tools/ui-scripts/move-nested-component.mitcad-ui on the design mitcad-cli
 # makes in the work folder from tools/ui-scripts/move-nested-component.json.
 # The move goes into the component the picked one is placed in; 40 mm
-# along X moves that part only, one undo puts it back, and two picks in
-# different components are refused in words; the move made again and
-# edited from the timeline opens in its own component and changes to 25 mm
-# (mitcad#2305).
+# along X moves that part only; the move edited from the timeline opens in
+# its own component and changes to 25 mm (mitcad#2305); one undo gives the
+# 40 mm back, a second one the place before; two picks in different
+# components are refused in words.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-move-nested-component-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(

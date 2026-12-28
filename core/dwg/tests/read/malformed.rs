@@ -1,37 +1,74 @@
 // SPDX-License-Identifier: MIT
 //! Damaged `.dwg` drawings (mitcad#939), made from the synthetic test
-//! drawing of `testfile`: cut short in each container layout, with a
-//! version id that is no drawing's, or with a section declaring more than
-//! the file holds. Each is read as far as it goes or refused, never a
-//! panic. (Damaged pages of the R2007 layout are tested in `r2007.rs`.)
+//! drawing of `testfile`: cut short or overwritten in places in each
+//! container layout, with a version id that is no drawing's, or with a
+//! section declaring more than the file holds. Each is read as far as it
+//! goes or refused, never a panic. (Damaged pages of the R2007 layout are
+//! tested in `r2007.rs`.)
 
 use mitcad_dwg::scene::Scene;
 use mitcad_dwg::{DwgError, Version, testfile};
 
-/// Reads what the import worker reads before it builds any geometry.
-fn read_all(data: &[u8]) {
+/// A drawing of each container layout.
+const LAYOUTS: [Version; 4] = [
+    Version::R2000,
+    Version::R2004,
+    Version::R2007,
+    Version::R2018,
+];
+
+/// Reads what the import worker reads before it builds any geometry:
+/// whether the file's sections were read at all.
+fn read_all(data: &[u8]) -> bool {
     let Ok(file) = mitcad_dwg::read(data) else {
-        return;
+        return false;
     };
     let _ = mitcad_dwg::flat::drawing(&file);
     let _ = Scene::of(&file).plan();
+    true
 }
 
+/// The object map (R2000) and the page and section maps (R2004 on) are a
+/// file's last bytes and the first ones the reader needs: a file cut short
+/// is refused, never taken as a whole drawing.
 #[test]
-fn every_cut_of_a_drawing_is_read_as_far_as_it_goes_or_refused() {
+fn every_cut_of_a_drawing_is_refused() {
     let drawing = testfile::test_drawing();
-    for version in [
-        Version::R2000,
-        Version::R2004,
-        Version::R2007,
-        Version::R2018,
-    ] {
+    for version in LAYOUTS {
         let full = testfile::write(&drawing, version);
-        // A prime step reaches every part of the sections.
-        for cut in (0..full.len()).step_by(13) {
-            read_all(&full[..cut]);
+        assert!(read_all(&full), "{version}: the whole file");
+        let len = full.len();
+        let later = [len / 4, len / 2, 3 * (len / 4), len - 64];
+        for cut in (0..0x500).chain(later) {
+            assert!(
+                mitcad_dwg::read(&full[..cut]).is_err(),
+                "{version}: cut at {cut} of {len}"
+            );
         }
-        read_all(&full);
+    }
+}
+
+/// Eight bytes overwritten at a hundred places from the first section to
+/// the maps, the file's length kept: the damage reaches the decompression,
+/// the header variables, the classes, the objects and the scene (no
+/// checksum is looked at), and each file is read as far as it goes or
+/// refused, never a panic.
+#[test]
+fn a_drawing_damaged_anywhere_is_read_as_far_as_it_goes_or_refused() {
+    let drawing = testfile::test_drawing();
+    for version in LAYOUTS {
+        let full = testfile::write(&drawing, version);
+        let (first, places) = (0x100, 100);
+        let mut read = 0;
+        for k in 0..places {
+            let at = first + k * (full.len() - first - 8) / places;
+            let mut damaged = full.clone();
+            damaged[at..at + 8].fill(0xff);
+            read += usize::from(read_all(&damaged));
+        }
+        // Some of them get past the container, else nothing after it was
+        // tried.
+        assert!(read > 0, "{version}: every damaged file is refused");
     }
 }
 

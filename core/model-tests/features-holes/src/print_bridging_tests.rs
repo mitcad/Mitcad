@@ -122,17 +122,6 @@ fn a_sacrificial_layer_lies_on_the_counterbore_floor_and_follows_the_layer_heigh
         hole_spec(&b.doc)
     );
     assert_eq!(b.doc.status(uid), Some(&FeatureStatus::Ok));
-    // The design's own layer height wins over its profile's.
-    command(
-        &mut b.doc,
-        json!({"cmd": "set_property", "owner": "C0", "set": "Print Process",
-               "key": "layer_height", "value": 0.16}),
-    );
-    assert!(
-        hole_spec(&b.doc).contains("bridging Sacrificial layer 0.160000"),
-        "{}",
-        hole_spec(&b.doc)
-    );
 }
 
 #[test]

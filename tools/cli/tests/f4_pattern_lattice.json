@@ -59,7 +59,9 @@
     "axis": "x", "quantity": 3, "angle": "180 deg", "symmetric": true,
     "axis2": {"axis": "z", "quantity": 4, "angle": "360 deg"},
     "compute": "identical"}},
-  {"expect": {"feature": "CircularPattern1", "status": "ok", "bodies": 1}},
+  {"comment": "The whole lattice: eight corner balls and the centre ball, twelve rods of radius 1.6 along the edges and four along the diagonals, each rod counted between the balls only."},
+  {"expect": {"feature": "CircularPattern1", "status": "ok", "bodies": 1, "body": "F3.b0", "volume": 13446.16964, "tolerance": 1e-4,
+    "keep": "lattice"}},
   {"expect": {"body": "F3.b0", "has_face": "F5:inst3(F3:side(c12[c8,c9]))",
     "no_face": "F5:inst5(F3:side(c12[c8,c9]))"}},
   {"expect": {"body": "F3.b0", "has_face": "F5:inst11(F4:side0)", "no_face": "F5:inst4(F3:side(c12[c9,c7]))"}},
@@ -74,5 +76,7 @@
       "F5:inst2(F3:side(c12[c8,c9]))", "F5:inst2(F3:side(c12[c9,c7]))",
       "F5:inst3(F3:side(c12[c8,c9]))", "F5:inst3(F3:side(c12[c9,c7]))"],
       "size": {"type": "constant", "radius": 1.6}}]}},
-  {"expect": {"feature": "Fillet1", "status": "ok", "bodies": 1}}
+  {"comment": "Rounded at all 40 joints: the ring between a rod, a ball and the rounding is 2.3511428 mm3 at each of the 32 joints with a corner ball and 3.0366717 at the 8 with the centre ball, 99.529942 in all; the tolerance is less than one joint's."},
+  {"expect": {"feature": "Fillet1", "status": "ok", "bodies": 1, "body": "F3.b0", "volume_kept": "lattice", "added": 99.529942,
+    "tolerance": 1e-4}}
 ]

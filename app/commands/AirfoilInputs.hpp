@@ -64,7 +64,11 @@ const std::vector<AirfoilType>& airfoilTypes();
 // The rows under `prefix`, the first one with `heading` when it is not
 // empty; `shown` (none: always) hides them all, as a wing's tip that
 // follows its root does. `chord` is the panel's value row of the profile's
-// chord, for the deviation of a file's section in the design's unit.
+// chord, for the deviation of a file's section in the design's unit; or the
+// chord itself, in mm, where no one row always has it (NaN: none yet).
+using AirfoilChord = std::function<double(const CommandState&)>;
+QVector<InputDef> airfoilProfileInputs(const QString& prefix, const QString& heading,
+                                       std::function<bool(const CommandState&)> shown, const AirfoilChord& chord);
 QVector<InputDef> airfoilProfileInputs(const QString& prefix, const QString& heading = QString(),
                                        std::function<bool(const CommandState&)> shown = nullptr,
                                        const QString& chord = QStringLiteral("chord"));

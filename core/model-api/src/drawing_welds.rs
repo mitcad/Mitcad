@@ -46,7 +46,7 @@ use super::prelude::*;
 use mitcad_model::assembly::inverse;
 use mitcad_model::datum::{CurveGeometry, Vec3};
 use mitcad_model::features::{FeatureDef, OccurrencePath, WeldDef, WeldRuns, WeldSides, WeldType};
-use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid};
+use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::kernel::Kernel;
 use mitcad_model::parameters::ParamId;
 use mitcad_model::topo::EdgeName;
@@ -348,13 +348,15 @@ trait DrawingWeldsLocal<K: Kernel> {
     /// body the view shows, one drawn as a visible line, the longest seen.
     /// A solid groove's preparation cuts its joint edges away: then the edges
     /// it left where they were, between their faces and the weld's own
-    /// (mitcad#6562).
+    /// (mitcad#6562). Where a fillet leaves a gap along the edge, the
+    /// symbol points at the middle of its longest weld there
+    /// (mitcad#7373).
     fn model_weld_edge(
         &self,
         view: &ViewAt<'_>,
         s: &Shown,
         weld: FeatureUid,
-        edges: &[String],
+        runs: &WeldRuns,
     ) -> Option<JointEdge>;
 
     /// The edge the symbol points at where the weld cut its joint edges away
@@ -364,12 +366,14 @@ trait DrawingWeldsLocal<K: Kernel> {
     fn model_bead_edge(&self, view: &ViewAt<'_>, weld: FeatureUid) -> Option<JointEdge>;
 
     /// Of the body's edges that are `wanted`, one the view draws as a
-    /// visible line, the longest seen.
+    /// visible line, the longest seen. It is looked at in its middle, or
+    /// at the point `pointed_at` gives on it.
     fn seen_edge(
         &self,
         view: &ViewAt<'_>,
         s: &Shown,
         wanted: &dyn Fn(&ShownEdge) -> bool,
+        pointed_at: &dyn Fn(&ShownEdge) -> Option<Vec3>,
     ) -> Option<JointEdge>;
 }
 
@@ -423,16 +427,32 @@ impl<K: Kernel> DrawingWeldsLocal<K> for Document<K> {
         }
         let closed = closes(&contact);
         let spec = &view.placed.spec;
+        // The part an edge is of.
+        let on = |edge: &ShownEdge| {
+            if edge.pick.body == a.body && edge.pick.path() == a.path.as_slice() {
+                a
+            } else {
+                b
+            }
+        };
         let best = contact
             .iter()
-            .filter(|c| view.kept(c.middle) && view.sees(spec.project(c.middle)))
-            .map(|c| {
-                let middle = spec.project(c.middle);
+            .filter_map(|c| {
+                // Turned with the leg of an angled section that shows its
+                // middle (mitcad#6999), on an edge of a body left whole in
+                // front of the section's planes too (mitcad#7008).
+                let turn = view.turn_of_points(self, &[(on(c.edge), c.middle)])?;
+                Some((c, turn))
+            })
+            .filter(|(c, turn)| view.sees(spec.project(turn.apply_point(c.middle))))
+            .map(|(c, turn)| {
+                let project = |p| spec.project(turn.apply_point(p));
+                let middle = project(c.middle);
                 let seen: f64 = c
                     .points
                     .windows(2)
                     .map(|w| {
-                        let (p, q) = (spec.project(w[0]), spec.project(w[1]));
+                        let (p, q) = (project(w[0]), project(w[1]));
                         (q[0] - p[0]).hypot(q[1] - p[1])
                     })
                     .sum();
@@ -526,7 +546,17 @@ impl<K: Kernel> DrawingWeldsLocal<K> for Document<K> {
         let mut keys_here: Vec<String> = Vec::new();
         for (uid, name, def, runs) in &welds {
             let key = format!("{MODEL_WELD}{uid}");
-            let Some(s) = view.shown.iter().find(|s| !s.flat && s.body == def.body) else {
+            // The first part where it is welded, not another copy of its
+            // component (mitcad#7511).
+            let below = def.first_below();
+            let here = |path: &[OccurrenceUid]| {
+                below.is_none_or(|below| path.ends_with(below) || below.ends_with(path))
+            };
+            let Some(s) = view
+                .shown
+                .iter()
+                .find(|s| !s.flat && s.body == def.body && here(&s.path))
+            else {
                 // A weld of parts the view does not show.
                 continue;
             };
@@ -536,7 +566,7 @@ impl<K: Kernel> DrawingWeldsLocal<K> for Document<K> {
                 .iter()
                 .position(|x| proposal_of(x) == Some(key.as_str()));
             let edge = self
-                .model_weld_edge(&view, s, *uid, &runs.edges)
+                .model_weld_edge(&view, s, *uid, runs)
                 .or_else(|| self.model_bead_edge(&view, *uid));
             if let Some(k) = existing {
                 // Kept as edited; its edge found again when its pick is gone.
@@ -640,15 +670,22 @@ impl<K: Kernel> DrawingWeldsLocal<K> for Document<K> {
         view: &ViewAt<'_>,
         s: &Shown,
         weld: FeatureUid,
-        edges: &[String],
+        runs: &WeldRuns,
     ) -> Option<JointEdge> {
+        let edges = &runs.edges;
         let is_joint = |name: &EdgeName| edges.contains(&name.to_string());
         let remains = self
             .shown_edges(s)
             .iter()
             .any(|e| e.pick.edge.as_ref().is_some_and(is_joint));
         let cut: Vec<EdgeName> = edges.iter().filter_map(|e| e.parse().ok()).collect();
-        self.seen_edge(view, s, &|e| {
+        // On an edge the weld leaves a gap along, its arrow at the weld
+        // (mitcad#7373).
+        let welded = |e: &ShownEdge| {
+            let at = runs.welded_middle(&e.pick.edge.as_ref()?.to_string())?;
+            Some(s.transform.apply_point(at))
+        };
+        let wanted = |e: &ShownEdge| {
             e.pick.edge.as_ref().is_some_and(|name| {
                 if remains {
                     is_joint(name)
@@ -656,7 +693,8 @@ impl<K: Kernel> DrawingWeldsLocal<K> for Document<K> {
                     cut.iter().any(|joint| left_by(name, weld, joint))
                 }
             })
-        })
+        };
+        self.seen_edge(view, s, &wanted, &welded)
     }
 
     fn model_bead_edge(&self, view: &ViewAt<'_>, weld: FeatureUid) -> Option<JointEdge> {
@@ -665,7 +703,7 @@ impl<K: Kernel> DrawingWeldsLocal<K> for Document<K> {
             .iter()
             .filter(|s| !s.flat && s.body.feature == weld)
             .max_by_key(|s| s.body.index)?;
-        self.seen_edge(view, bead, &|_| true)
+        self.seen_edge(view, bead, &|_| true, &|_| None)
     }
 
     fn seen_edge(
@@ -673,20 +711,28 @@ impl<K: Kernel> DrawingWeldsLocal<K> for Document<K> {
         view: &ViewAt<'_>,
         s: &Shown,
         wanted: &dyn Fn(&ShownEdge) -> bool,
+        pointed_at: &dyn Fn(&ShownEdge) -> Option<Vec3>,
     ) -> Option<JointEdge> {
         let shown = self.shown_edges(s);
         let spec = &view.placed.spec;
         shown
             .iter()
             .filter(|e| wanted(e))
-            .filter(|e| view.kept(e.middle) && view.sees(spec.project(e.middle)))
-            .map(|e| {
-                let middle = spec.project(e.middle);
+            .filter_map(|e| {
+                let middle = pointed_at(e).unwrap_or(e.middle);
+                // As a joint's (mitcad#6999, mitcad#7008).
+                let turn = view.turn_of_points(self, &[(s, middle)])?;
+                Some((e, middle, turn))
+            })
+            .filter(|(_, middle, turn)| view.sees(spec.project(turn.apply_point(*middle))))
+            .map(|(e, middle, turn)| {
+                let project = |p| spec.project(turn.apply_point(p));
+                let middle = project(middle);
                 let seen: f64 = e
                     .points
                     .windows(2)
                     .map(|w| {
-                        let (p, q) = (spec.project(w[0]), spec.project(w[1]));
+                        let (p, q) = (project(w[0]), project(w[1]));
                         (q[0] - p[0]).hypot(q[1] - p[1])
                     })
                     .sum();
@@ -799,6 +845,7 @@ fn edge_pick(s: &Shown, occurrence: Option<OccurrencePath>, edge: &EdgeName) -> 
         bend: None,
         crossing: None,
         along: None,
+        leg: None,
     }
 }
 

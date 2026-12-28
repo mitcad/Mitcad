@@ -66,5 +66,7 @@ run_layout() {
 run_layout floating drafting-sheet-ribbon
 ui_expect_log 'Drafting command from the toolbar: trim' "Trim's button started the command"
 ui_expect_log 'Drafting pick on a line of the model in view 1' "a view's line said to come from the model"
-run_layout docked drafting-sheet-ribbon-docked
+if ui_layout_part docked; then
+  run_layout docked drafting-sheet-ribbon-docked
+fi
 ui_finish "UI Drafting tab on a drawing's sheet"

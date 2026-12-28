@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: MIT
+# Fit of an assembly with a part 26 000 km from the rest (mitcad#7093), on
+# far.iam of test_exchange --write-iam, opened with --open: 10 mm cubes at
+# (0, 0, 0) (the front one), at (-17, 20, -20) (behind it as the isometric
+# view looks) and at (0, -30, 0), and one at x = 2.6e10 mm.
+#   1. After the open the near cubes are in the view, by the pixels of the
+#      front one's nearest upright edge; the Import Report warns of the far
+#      one and says that the placements could not be compared.
+#   2. After F6 too, and the front cube's right face hides the edge of the
+#      cube behind it: no pixel in the edges' color inside the face (the
+#      edge at (-7, 20) runs behind it at y = 3). Also zoomed in on it, and
+#      with the view orbited a little.
+#   3. The far cube selected in the Browser and fitted: it is drawn where it
+#      is, its nearest upright edge solid.
+#   4. Nothing selected and F6: the near cubes again.
+# Run by tools/ui-fit-far-parts-test.sh.
+wait-log '^Import report verdict: far\.iam: ' 300
+expect-ever '^Import report summary: .*the placements could not be compared, as the file does not keep where it displayed them; 4 of 4 components. bodies lie'
+expect-ever '^Import of far\.iam: 1 component is placed very far from the rest of the assembly, as the file places it\. Fit leaves it out of the view\.$'
+focus-dialog '^Import Report$' 30
+key Escape
+wait-idle 60
+expect-ever 'View area'
+
+# The edge checks compare with the top face, the lightest one, not with the
+# right face beside the edge: the edge is one pixel wide, and where it falls
+# between two pixel columns each is drawn about 40 % in its color. That is
+# still nearer the edge's color than the top face's; the right face's own
+# color, seen where the edge is missing, is not.
+
+# 1. As opened.
+expect-ever '^View: the fit leaves out 1 group.s. far away'
+expect-ever '^View: fitted, scale [0-9]{2,3}\.[0-9]{3} mm per view height$'
+capture-view-point-pixel opened 5,5,10
+expect-view-line-solid 10,0,1 10,0,9 Edge ${opened}
+
+# 2. Fitted with F6, from the exact isometric direction. The style and the
+# projection are settings the app keeps: set here.
+command view.style.visible_edges
+wait-idle
+command view.orthographic
+wait-idle
+command view.iso
+wait-idle
+mark
+key F6
+wait-log '^Fit: everything shown$' 20
+wait-log '^View: fitted, scale [0-9]{2,3}\.[0-9]{3} mm per view height$' 20
+wait-idle
+capture-view-point-pixel top 5,5,10
+expect-view-line-solid 10,0,1 10,0,9 Edge ${top}
+expect-view-color-absent Edge 10,1.5,1.5 10,8.5,1.5 10,8.5,8.5 10,1.5,8.5
+wheel-view-point 10,3,5 3
+wait-idle
+# The pointer off the cubes, up left of them: over a face it paints the face
+# and its edges in the hover's color.
+move-view-point -17,-13,15
+wait-idle
+expect-view-line-solid 10,0,1 10,0,9 Edge ${top}
+expect-view-color-absent Edge 10,1.5,1.5 10,8.5,1.5 10,8.5,8.5 10,1.5,8.5
+drag-view-point 10,7,8 12 4 middle shift
+wait-idle
+move-view-point -17,-13,15
+wait-idle
+expect-view-line-solid 10,0,1 10,0,9 Edge ${top}
+expect-view-color-absent Edge 10,1.5,1.5 10,8.5,1.5 10,8.5,8.5 10,1.5,8.5
+
+# 3. The far cube selected and fitted.
+command view.iso
+wait-idle
+click-logged '^Browser Root/cube:4 at '
+wait-idle
+mark
+key F6
+wait-log '^Fit: the selection$' 20
+wait-log '^View: drawn about a group far away$' 20
+wait-idle
+mark
+key Escape
+wait-log '^Selected: nothing' 20
+wait-idle
+# Off the Browser's row, which highlights its bodies too: left of the cube.
+move-view-point 25999999998,-2,5
+wait-idle
+capture-view-point-pixel farTop 26000000005,5,10
+expect-view-line-solid 26000000010,0,1 26000000010,0,9 Edge ${farTop}
+
+# 4. Everything again: the near cubes.
+mark
+key F6
+wait-log '^Fit: everything shown$' 20
+wait-log '^View: drawn about the origin$' 20
+wait-idle
+expect-view-line-solid 10,0,1 10,0,9 Edge ${top}
+expect-never 'TestDriver: FAIL'

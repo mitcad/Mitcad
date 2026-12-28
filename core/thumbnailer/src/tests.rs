@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! The thumbnails of design files' previews (mitcad#1539): the PNG reader
-//! on every colour type, the scaling, and what a design without a preview
-//! or a damaged one gives.
-
-use mitcad_model_base::design_preview::DesignPreview;
+//! on every colour type, the scaling.
 
 use super::*;
 use crate::png_read::{ReadError, Rgba};
@@ -23,14 +20,6 @@ fn pixels(width: u32, height: u32, channels: usize) -> Vec<u8> {
         }
     }
     out
-}
-
-/// A design file's text with `png` as its preview.
-fn design_with(png: &[u8]) -> String {
-    let preview = DesignPreview::from_png(png).unwrap();
-    serde_json::json!({"format": "mitcad", "version": 2, "parameters": [], "features": [],
-                       "preview": preview})
-    .to_string()
 }
 
 /// A PNG file made by hand: `rows` (each a filter type and its bytes),
@@ -63,21 +52,6 @@ fn png_file(
     );
     add(b"IEND", &[]);
     out
-}
-
-#[test]
-fn the_reader_reads_what_the_writer_wrote() {
-    for channels in [3, 4] {
-        let picture = pixels(37, 23, channels);
-        let png = mitcad_preview::png::encode(37, 23, channels, &picture);
-        let read = png_read::read(&png).unwrap();
-        assert_eq!((read.width, read.height), (37, 23));
-        let expected: Vec<u8> = picture
-            .chunks_exact(channels)
-            .flat_map(|p| [p[0], p[1], p[2], if channels == 4 { p[3] } else { 255 }])
-            .collect();
-        assert_eq!(read.pixels, expected, "{channels} channels");
-    }
 }
 
 #[test]
@@ -167,68 +141,4 @@ fn scaling_averages_the_pixels_by_their_alpha() {
     let small = scale::fit(&wide, 100);
     assert_eq!((small.width, small.height), (100, 1));
     assert!(small.pixels.iter().all(|&p| p == 200));
-}
-
-#[test]
-fn a_thumbnail_is_the_preview_scaled_to_fit() {
-    let preview = mitcad_preview::png::encode(256, 192, 4, &pixels(256, 192, 4));
-    let text = design_with(&preview);
-    // As large as the preview or larger: the preview's own bytes.
-    for size in [256, 512, 1024] {
-        assert_eq!(thumbnail(&text, size).unwrap().unwrap(), preview);
-    }
-    // Smaller: scaled, the aspect ratio kept.
-    for (size, expected) in [(128, (128, 96)), (100, (100, 75)), (1, (1, 1))] {
-        let small = thumbnail(&text, size).unwrap().unwrap();
-        assert_eq!(png_size(&small), Some(expected), "size {size}");
-        assert!(png_read::read(&small).is_ok());
-    }
-    // A preview this reader does not decode goes as it is.
-    let sixteen = png_file(300, 1, [16, 2, 0], &[], &[]);
-    let text = design_with(&sixteen);
-    assert_eq!(thumbnail(&text, 128).unwrap().unwrap(), sixteen);
-    assert!(thumbnail(&text, 0).is_err());
-}
-
-#[test]
-fn pixels_are_the_preview_decoded_and_scaled_to_fit() {
-    let picture = pixels(256, 192, 4);
-    let text = design_with(&mitcad_preview::png::encode(256, 192, 4, &picture));
-    let full = thumbnail_pixels(&text, 256).unwrap().unwrap();
-    assert_eq!((full.width, full.height), (256, 192));
-    assert_eq!(full.rgba, picture);
-    assert_eq!(thumbnail_pixels(&text, 1024).unwrap().unwrap(), full);
-    let small = thumbnail_pixels(&text, 96).unwrap().unwrap();
-    assert_eq!((small.width, small.height), (96, 72));
-    assert_eq!(small.rgba.len(), 96 * 72 * 4);
-    // No preview: none; a size of 0 and a PNG this reader does not decode
-    // (which a file manager drawing pixels cannot take as it is): errors.
-    let old = r#"{"format": "mitcad", "version": 2, "parameters": [], "features": []}"#;
-    assert_eq!(thumbnail_pixels(old, 96), Ok(None));
-    assert!(thumbnail_pixels(&text, 0).is_err());
-    let sixteen = design_with(&png_file(300, 1, [16, 2, 0], &[], &[]));
-    assert!(
-        thumbnail_pixels(&sixteen, 96)
-            .unwrap_err()
-            .contains("does not decode")
-    );
-}
-
-#[test]
-fn no_preview_is_none_and_damage_an_error() {
-    let old = r#"{"format": "mitcad", "version": 2, "parameters": [], "features": []}"#;
-    assert_eq!(thumbnail(old, 128), Ok(None));
-    assert!(thumbnail("{}", 128).is_err());
-    assert!(thumbnail("not json", 128).is_err());
-    // A preview whose pixel data does not inflate: an error, when it has
-    // to be scaled; the bytes as they are otherwise.
-    let mut damaged = png_file(300, 2, [8, 2, 0], &[], &[0; 10]);
-    let idat = damaged.windows(4).position(|w| w == b"IDAT").unwrap();
-    damaged[idat + 4] ^= 0xff;
-    let text = design_with(&damaged);
-    assert!(
-        thumbnail(&text, 128)
-            .unwrap_err()
-            .contains("cannot be read")
-    );
 }

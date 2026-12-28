@@ -17,7 +17,8 @@
 #   2. Pulley2 edited: placed where it is, with Pulley1 as its Check Belt
 #      (200 mm belt, its rows under it); OK keeps `belt_with`.
 #   3. Gear2 edited: placed where its mesh had it ((0, -40) on XY), Mesh
-#      With Gear1; OK keeps `mesh_with.angle`.
+#      With Gear1; OK keeps `mesh_with.angle`. Saved: the file has all
+#      three in their earlier form, without an `at`.
 #   4. Box on the block's top face: measured from the two nearest edges,
 #      its x along Reference 1, the distances typed 10 and 12; More
 #      opened, Angle 10 in the panel shows its value box in the view
@@ -65,7 +66,6 @@ $output = Ui-Run $cli run $earlierJson --save $earlier
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: $($output -join ' / ')" }
 
 Ui-StartApp 'place' @('--open', $earlier)
-Start-Sleep -Milliseconds 800
 Ui-Step 'fit (F6)'                       { Ui-Key 'F6' }
 Ui-ExpectLog 'Bodies shown: F2.b0' 'the design shown'
 
@@ -79,7 +79,7 @@ Ui-Step 'height 25'                      { Ui-TypeIn 'Panel Cylinder input heigh
 Ui-ExpectNew 'Preview Cylinder: ok' '25 high previewed' 30
 Ui-Mark
 Ui-Step 'OK (Enter)'                     { Ui-Key 'Return' }
-Ui-ExpectNew 'Edited F3' 'Cylinder1 edited, its plane and centre kept' 30
+Ui-ExpectNew 'Edited F3' 'Cylinder1 edited' 30
 Ui-ExpectVolume 'Body \S+ \(F3\.b0\): volume [0-9.]+ -> ([0-9.]+) mm3' ([Math]::PI * 25 * 25) '25 high, where it was'
 
 Write-Host '--- 2. A pulley written beside another (belt_with)'
@@ -91,7 +91,7 @@ Ui-ExpectNew 'Pulley Check Belt: 1 feature' 'Pulley1 checks the belt'
 Ui-ExpectNew 'Pulley belt check with F4: Belt length 200 mm (100 teeth)' 'the belt round both' 30
 Ui-Mark
 Ui-Step 'OK (Enter)'                     { Ui-Key 'Return' }
-Ui-ExpectNew 'Edited F5' 'Pulley2 saved as it was (belt_with)' 30
+Ui-ExpectNew 'Edited F5' 'Pulley2 edited' 30
 
 Write-Host '--- 3. A gear written meshing another at an angle (mesh_with.angle)'
 Ui-Mark
@@ -102,7 +102,23 @@ Ui-ExpectNew 'Gear Mesh With: 1 feature' 'still meshing Gear1'
 Ui-ExpectNew 'Preview Gear: ok' 'previewed where it was' 30
 Ui-Mark
 Ui-Step 'OK (Enter)'                     { Ui-Key 'Return' }
-Ui-ExpectNew 'Edited F7' 'Gear2 saved as it was (mesh_with.angle)' 30
+Ui-ExpectNew 'Edited F7' 'Gear2 edited' 30
+# What the three keep, as the file has it: their earlier form, no `at`.
+Ui-FocusMain
+Ui-Mark
+Ui-Step 'save (Ctrl+S)'                  { Ui-Key 'ctrl+s' }
+Ui-ExpectNew 'Saved ' 'saved' 30
+$features = (Get-Content -Raw -Encoding UTF8 $earlier | ConvertFrom-Json).features
+$cylinder = @($features | Where-Object { $_.type -eq 'cylinder' })[0]
+$pulley = @($features | Where-Object { $_.type -eq 'pulley' })[1]
+$gear = @($features | Where-Object { $_.type -eq 'gear' })[1]
+if ($null -eq $cylinder.plane -or $null -eq $cylinder.center) { Ui-Fail 'Cylinder1 is saved without its plane and centre' }
+if ($null -eq $pulley.belt_with) { Ui-Fail 'Pulley2 is saved without its belt_with' }
+if ($null -eq $gear.mesh_with -or $null -eq $gear.mesh_with.angle) { Ui-Fail 'Gear2 is saved without its mesh_with.angle' }
+foreach ($feature in @($cylinder, $pulley, $gear)) {
+  if ($null -ne $feature.at) { Ui-Fail "the $($feature.type) edited is saved with an at: $($feature.at | ConvertTo-Json -Compress)" }
+}
+Write-Host 'ok   saved in their earlier form: plane and centre, belt_with, mesh_with.angle, no at'
 
 Write-Host "--- 4. A box on the block's top face, measured from its edges"
 Ui-Mark

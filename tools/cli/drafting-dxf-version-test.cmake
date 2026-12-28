@@ -3,10 +3,10 @@ cmake_minimum_required(VERSION 3.24)
 # mitcad-cli convert of a design's drawing to DXF in a version chosen
 # (mitcad#5131): a synthetic R2018 plate written here (a line in a true
 # color, half transparent, and a circle, in millimeters) converted to a
-# design, then written in each version from r2000 to r2018 and read back:
-# the answer's version, the lines and circles read back; in R2000 the notes
-# say what the version has no form for; without --version the drawing's
-# own; a version not written refused.
+# design, then written in R2000 and read back: the answer's version, the
+# lines and circles read back, and the notes that say what the version has
+# no form for; without --version the drawing's own; a version not written
+# refused.
 #
 # cmake -DCLI=<mitcad-cli> -DWORK=<folder> -P drafting-dxf-version-test.cmake
 
@@ -46,22 +46,19 @@ endfunction()
 
 run(ignored convert "${WORK}/plate.dxf" "${WORK}/plate.mitcad" --name Plate)
 
-# Each version: the answer's $ACADVER and the entities read back.
-foreach(pair "r2000=AC1015" "r2004=AC1018" "r2007=AC1021" "r2010=AC1024" "r2013=AC1027" "r2018=AC1032")
-  string(REPLACE "=" ";" pair "${pair}")
-  list(GET pair 0 name)
-  list(GET pair 1 code)
-  run(written convert "${WORK}/plate.mitcad" "${WORK}/${name}.dxf" --drawing Plate --version ${name} --json)
-  check("${written}" "${name}'s version" "${code}" version)
-  run(back convert "${WORK}/${name}.dxf" "${WORK}/${name}.mitcad" --json)
-  check("${back}" "${name}'s lines" "1" read LINE)
-  check("${back}" "${name}'s circles" "1" read CIRCLE)
-  file(STRINGS "${WORK}/${name}.dxf" lines)
-  list(FIND lines "${code}" at)
-  if(at EQUAL -1)
-    message(FATAL_ERROR "${name}.dxf has no \$ACADVER ${code}")
-  endif()
-endforeach()
+# A version other than the drawing's own: the answer's $ACADVER and the
+# entities read back. (The command passes the version's name on as it is;
+# each of the six: core/model-tests/api/src/drafting_dxf_version_5131_tests.rs.)
+run(written convert "${WORK}/plate.mitcad" "${WORK}/r2000.dxf" --drawing Plate --version r2000 --json)
+check("${written}" "r2000's version" "AC1015" version)
+run(back convert "${WORK}/r2000.dxf" "${WORK}/r2000.mitcad" --json)
+check("${back}" "r2000's lines" "1" read LINE)
+check("${back}" "r2000's circles" "1" read CIRCLE)
+file(STRINGS "${WORK}/r2000.dxf" lines)
+list(FIND lines "AC1015" at)
+if(at EQUAL -1)
+  message(FATAL_ERROR "r2000.dxf has no \$ACADVER AC1015")
+endif()
 
 # R2000: the true color and the transparency, each said as a note.
 execute_process(COMMAND "${CLI}" convert "${WORK}/plate.mitcad" "${WORK}/r2000.dxf" --drawing Plate --version r2000

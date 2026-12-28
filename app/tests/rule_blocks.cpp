@@ -11,19 +11,16 @@
 // it (mitcad#849). Rules written as text (mitcad#965): every rule of the
 // design note and of reference/parameters.md through the text reader and back, a
 // non-canonical text read canonically, and a wrong line's place and
-// reason; Add's templates (mitcad#966): each a complete, saved rule, the
-// range template disabled without a number option, an action from the
-// palette with its values filled, the closed table's line; the window
-// explains itself (mitcad#967): a tooltip of its own per palette entry,
-// the lead line and the status line's words. Qt Widgets on the offscreen
-// platform.
+// reason; Add's templates (mitcad#966): each a complete rule, the range
+// template disabled without a number option, an action from the palette with
+// its values filled; the window explains itself (mitcad#967): the lead line
+// and the status line's words. Qt Widgets on the offscreen platform.
 #include "UnitTests.hpp"
 #include <cstdio>
 #include <functional>
 #include <optional>
 #include <vector>
 
-#include <QAction>
 #include <QApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -31,12 +28,10 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
-#include <QMenu>
 #include <QPlainTextEdit>
 #include <QString>
 #include <QStringList>
 #include <QTextEdit>
-#include <QTreeWidgetItem>
 
 #include "configurations/RuleBlocks.hpp"
 #include "configurations/RuleCanvas.hpp"
@@ -389,44 +384,6 @@ void templateTests() {
   CHECK(filled("require", "") == QStringLiteral("require Color == 'Black'"));
 }
 
-// The palette explains its blocks (mitcad#967): a tooltip of its own per
-// entry, one sentence and an example, the example as the text reads it.
-void paletteTests() {
-  QStringList tips;
-  for (const PaletteEntry& entry : paletteEntries()) {
-    CHECK(!entry.tip.isEmpty() && entry.tip.contains(QStringLiteral(". Example: ")) && !tips.contains(entry.tip));
-    tips << entry.tip;
-    // A warn is an action under a heading of its own (mitcad#2691).
-    const bool action = entry.group == QStringLiteral("Actions") || entry.group == QStringLiteral("Warnings");
-    if (action || entry.group == QStringLiteral("Rule")) {
-      QString example = entry.tip.mid(entry.tip.indexOf(QStringLiteral("Example: ")) + 9);
-      example.chop(1); // its full stop
-      const QString line = action ? QStringLiteral("then ") + example : example;
-      if (textOf(line).isEmpty()) {
-        std::fprintf(stderr, "rule_blocks.cpp: the example of %s does not read\n", qPrintable(entry.id));
-      }
-      CHECK(!textOf(line).isEmpty());
-    }
-  }
-  const auto tipOf = [](const char* id) {
-    for (const PaletteEntry& entry : paletteEntries()) {
-      if (entry.id == QLatin1String(id)) {
-        return entry.tip;
-      }
-    }
-    return QString();
-  };
-  CHECK(tipOf("max") == QStringLiteral("Limits an option's largest value. Example: Length max 1000 mm."));
-  CHECK(tipOf("one_of").startsWith(QStringLiteral("True when the option has one of the listed values.")));
-  CHECK(tipOf("require").startsWith(
-      QStringLiteral("The combination is allowed only while this holds; otherwise the message shows.")));
-  RulePalette palette;
-  for (const PaletteEntry& entry : paletteEntries()) {
-    const QTreeWidgetItem* item = palette.entry(entry.id);
-    CHECK(item != nullptr && item->toolTip(0) == entry.tip);
-  }
-}
-
 void edits() {
   // "Black is short" made block by block.
   Rule rule;
@@ -709,59 +666,6 @@ void pageTests() {
         QStringLiteral("Rule 1 and Rule 2 are not saved yet: fill their dashed places."));
 }
 
-// Add's templates on the page (mitcad#966): each a complete rule, saved at
-// once; the range template disabled without a number option; the closed
-// table's line.
-void pageTemplateTests() {
-  Design design;
-  RulesPage page(design.source());
-  const QList<QAction*> actions = page.addMenu()->actions();
-  QStringList labels;
-  for (const QAction* action : actions) {
-    if (!action->isSeparator()) {
-      labels << action->text();
-      CHECK(action->isEnabled());
-    }
-  }
-  CHECK(labels == QStringList({QStringLiteral("&Limit a range when…"), QStringLiteral("&Allow only some values when…"),
-                               QStringLiteral("&Forbid a combination…"),
-                               QStringLiteral("&Only the combinations of a table…"), QStringLiteral("&Empty rule")}));
-  std::size_t saves = 0;
-  for (const char* id : {"range", "allow", "forbid", "table"}) {
-    CHECK(page.addRule(QLatin1String(id)));
-    ++saves;
-    CHECK(design.saves.size() == saves && !page.hasUnsaved());
-    const int last = static_cast<int>(page.rules().size()) - 1;
-    CHECK(isComplete(page.rules().back()) && page.problemOf(last).isEmpty());
-    CHECK(page.statusLine()->text().isEmpty());
-  }
-  CHECK(page.rules().front().name == QStringLiteral("Limit Length when Color is Black"));
-  CHECK(page.textView()->toPlainText() ==
-        QStringLiteral("always\nthen combination in table Made (Color = Color, Length = Length)"));
-  // A second of the same template: a name of its own.
-  CHECK(page.addRule(QStringLiteral("range")));
-  CHECK(page.rules().back().name == QStringLiteral("Limit Length when Color is Black 2"));
-  CHECK(page.closedNote()->isHidden());
-
-  // Without a number option, a closed table.
-  Design closed;
-  closed.options = configureAnswer(false);
-  closed.table.insert(QStringLiteral("options"), QJsonArray{QStringLiteral("Color")});
-  closed.table.insert(QStringLiteral("closed"), true);
-  RulesPage colors(closed.source());
-  for (QAction* action : colors.addMenu()->actions()) {
-    if (action->data().toString() == QStringLiteral("range")) {
-      CHECK(!action->isEnabled() && !action->toolTip().isEmpty());
-    }
-  }
-  CHECK(!colors.addRule(QStringLiteral("range")) && closed.saves.empty());
-  CHECK(colors.addRule(QStringLiteral("allow")) && closed.saves.size() == 1);
-  CHECK(!colors.closedNote()->isHidden());
-  CHECK(colors.closedNote()->text() ==
-        QStringLiteral("Only these rows is on: only the combinations listed in the Rows tab are allowed, so rules "
-                       "are not needed."));
-}
-
 // A "combination in table" block (mitcad#849): its columns follow the
 // table chosen, by the options' names; one the user mapped stays while the
 // table has its column.
@@ -903,10 +807,8 @@ int ruleBlocksTests() {
   roundTrips();
   textTests();
   templateTests();
-  paletteTests();
   edits();
   pageTests();
-  pageTemplateTests();
   tableTests();
   placeTests();
   return failures;

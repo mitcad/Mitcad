@@ -38,13 +38,16 @@ class QVBoxLayout;
 namespace mitcad {
 
 class BusyMark;
+class WrappingButtonBox;
 class CommandMessage;
 class CutTargetsPanel;
+class FeatureNameField;
 class ListLineLayout;
 class NoteRow;
 class PickHoverWatch;
 class FieldHoverWatch;
 class ResultRows;
+class TitleRowField;
 
 // A window action's property (mitcad#3236): its keys run it also while a
 // value field the panel gave the keyboard by itself has it, until the field
@@ -67,6 +70,10 @@ public:
   CommandPanel(const CommandDef& def, const CommandState& state, bool editing,
                QWidget* parent = nullptr);
   ~CommandPanel() override;
+
+  // The design's length unit ("mm", "in"): Make Default keeps a length
+  // typed without a unit with it (mitcad#7325).
+  void setLengthUnit(const QString& unit) { m_lengthUnit = unit; }
 
   // Counts, checks, choices, list rows and which rows are shown.
   void refresh(const CommandState& state) override;
@@ -106,6 +113,7 @@ public:
   void setResult(const QString& text) override;
   void setInspection(const Inspection& result) override;
   void setResultHighlighted(const QString& key) override;
+  void setResultsChosen(const QStringList& keys) override;
   // The row of the input whose arrow the pointer is on in the view
   // (mitcad#3833): a HoverFill band under its label and field while the
   // row shows, logged "Panel <command> input <key> highlighted" (with ",
@@ -119,6 +127,10 @@ public:
   // scrolls (mitcad#655: 3D Print's Send and Cancel in the Floating card);
   // the caller lays them out. Null after the first call.
   QWidget* takeButtons();
+  // The third button's own keys (CommandDef::okThen, mitcad#7113), for the
+  // window to have while the panel is open: on when the button is, gone
+  // with the panel. Null without such keys.
+  QAction* okThenKeys() const { return m_okThenKeys; }
   // Puts the keyboard into the first value field shown; false if none.
   bool focusFirstValue() override;
   // Puts the keyboard into a value field by its key, its text selected
@@ -170,6 +182,13 @@ public:
   // settings button). The panel takes it over; one per panel. Its focus
   // policy and keys are its own.
   void addHeaderStop(QToolButton* button, const QString& id);
+  // The feature's name after the command's name in the title row, on a line
+  // of its own under it while the row has no room (mitcad#6699;
+  // CommandPanelHeader.cpp). The first stop of the panel's Tab, logged as
+  // "name"; its place is logged as "Panel <command> name at x,y" and what
+  // it shows untouched as "Panel <command> name: Extrude3".
+  void setFeatureName(const FeatureName& name) override;
+  void editBecameNew() override;
   // Logs the title row's buttons in their order, left to right, by the ids
   // addHeaderAction names them by ("Panel Extrude title row: parameters,
   // settings, help"; mitcad#5827: Help last, the settings button before it).
@@ -225,6 +244,8 @@ signals:
   void accepted();
   // Shift + click on OK (CommandDef::okAgain, mitcad#2670).
   void acceptedAgain();
+  // The third button (CommandDef::okThen, mitcad#7113).
+  void acceptedThen();
   void rejected();
 
 protected:
@@ -297,8 +318,10 @@ private:
     bool selectMissing = false; // some of them gone
     QStringList selectTexts;    // what the button was given: its texts longest first, then its own
     QLineEdit* edit = nullptr;
+    bool parameterShown = false; // its label and tooltip name the parameter it edits
     QPlainTextEdit* lines = nullptr; // a text of several lines (InputDef::multiLine)
     QSlider* slider = nullptr; // beside a value field (InputDef::withSlider)
+    InputDef::SliderSpan sliderSpan; // its ends and marks as shown (InputDef::sliderSpanFor, mitcad#7238)
     int leftAt = -1; // the cursor as the field lost the keyboard
     // A value field's mark (InputDef::markFor, mitcad#980), in the field;
     // the mark it shows.
@@ -314,6 +337,9 @@ private:
     NoteRow* noteRow = nullptr;   // a note row (InputDef::Type::Note)
     // A choice shown as icon buttons (InputDef::choiceIcons), by option.
     QHash<QString, QToolButton*> choiceButtons;
+    // Of tiles with names (InputDef::choiceNames, mitcad#7161): those that
+    // cannot be chosen now with why, as last logged.
+    QStringList choiceDimmed;
     // Of such a row whose options follow other inputs (InputDef::choicesFor,
     // mitcad#4784): the labels of the buttons shown, as last logged.
     QStringList choiceShown;
@@ -378,8 +404,18 @@ private:
   // Whether the row is in a folded section (a list's row: its list).
   bool inFoldedSection(const Row& row) const;
   // The message without its lines that a folded section's line says
-  // (InputDef::headingSays, mitcad#2691).
-  QString foldedLinesLeftOut(const QString& message) const;
+  // (InputDef::headingSays, mitcad#2691) or a note row shown
+  // (InputDef::noteSaysMessage).
+  QString saidLinesLeftOut(const QString& message) const;
+  // The note row whose notice has `line` (InputDef::noteSaysMessage),
+  // shown or not; null for none.
+  const Row* rowSaying(const QString& line) const;
+  // Whether the row can be seen: shown and not in a folded section.
+  bool rowOpen(const Row& row) const { return row.shownNow && !inFoldedSection(row); }
+  // After the rows changed: the message's lines they say left out or shown
+  // again; one that a row said and no longer says goes, as the inputs it
+  // was about changed.
+  void followSayingRows();
   // Opens the folded section that holds input `key` (an error under it, the
   // keyboard put into it).
   void revealInput(const QString& key);
@@ -402,6 +438,10 @@ private:
   // A grid's field: no fx, as narrow as a short number.
   static void compactGridCell(QLineEdit* edit);
   void refreshRow(Row& row, const CommandState& scope, const CommandState& state);
+  // A value's slider over a span (InputDef::sliderSpanFor, mitcad#7238): its
+  // ends, its marks and its handle at `value`, or where the span rests
+  // while the field is empty.
+  void showSliderSpan(Row& row, const InputDef::SliderSpan& span, double value, int steps);
   void updateNote(Row& row);
   // Shows or hides the list of picks of an input that is not ordered
   // (mitcad#2064): shown while it has picks and this panel's lists are open
@@ -430,10 +470,15 @@ private:
   // The widget of a row that Tab moves the keyboard to: a value or text
   // field, a tile or a choice's rows; none for the rest.
   static QWidget* tabStop(const Row& row);
+  // An arrow key on the tile `from` of a choice shown as tiles with names
+  // (InputDef::choiceNames, mitcad#7161): the next tile that can be chosen
+  // that way is chosen and has the keyboard.
+  void stepTile(const QString& key, const QString& from, int by);
   // Tab and Shift+Tab in one of the panel's fields (mitcad#1181): the
   // keyboard to the next or the previous field the panel shows, in the
   // panel's own order, from the last back to the first, by way of the title
-  // row's settings button (addHeaderStop, logged as "settings"); hidden and
+  // row's settings button (addHeaderStop, logged as "settings") and its
+  // name field (setFeatureName, logged as "name"); hidden and
   // disabled fields are skipped. False when `from` is not one of them or
   // the panel has no other.
   bool stepFocus(QWidget* from, bool back);
@@ -447,6 +492,9 @@ private:
   // It edits a feature: an input that takes several items for a new one
   // may take one (InputDef::editMax, mitcad#2670).
   bool m_editing = false;
+  // OK's tooltip outside an edit that offers a copy; `okAgain`: a Shift +
+  // click on it starts the next one.
+  QString okToolTip(bool okAgain) const;
   // Whether this panel's lists of picks are open (mitcad#4783): closed
   // when the panel is made, not remembered, not shared with other panels.
   PanelPicksState m_picksState;
@@ -456,9 +504,13 @@ private:
   // with the level's icon and word.
   QString m_messageText;
   // The message as the session gave it, before the lines a folded
-  // section's line already says were left out (foldedLinesLeftOut), and
-  // its level: shown again when a section folds or opens.
+  // section's line or a note row already says were left out
+  // (saidLinesLeftOut), and its level: shown again when a section folds
+  // or opens.
   QString m_givenMessage;
+  // The message a note row says in the box's place (rowSaying); empty
+  // while the box says it or there is none.
+  QString m_saidByRow;
   NoticeLevel m_givenLevel = NoticeLevel::Hint;
   NoticeLevel m_messageLevel = NoticeLevel::Hint;
   // The button under the message (setMessageAction), hidden while it has
@@ -474,6 +526,13 @@ private:
   // The title row's button that Tab reaches (addHeaderStop); null without
   // one.
   QPointer<QToolButton> m_headerStop;
+  // The title in that row, the feature's name field after it and what
+  // places it (setFeatureName); no field in a panel that names nothing.
+  QLabel* m_title = nullptr;
+  QVBoxLayout* m_titleColumn = nullptr; // the layout the row is in
+  FeatureNameField* m_nameField = nullptr;
+  TitleRowField* m_namePlace = nullptr;
+  QString m_loggedName;
   // A new error or warning not yet scrolled into view (revealMessage).
   bool m_revealMessage = false;
   // Where in the panel the message box was when it was last brought into
@@ -494,6 +553,11 @@ private:
   // Cancel (Close in a command that repeats); null in a panel with Close
   // only. Its place is logged with OK's (mitcad#2895).
   QPushButton* m_cancel = nullptr;
+  // The third button (CommandDef::okThen, mitcad#7113), null without one,
+  // and the box it wraps in.
+  QPushButton* m_okThen = nullptr;
+  QAction* m_okThenKeys = nullptr;
+  WrappingButtonBox* m_wrapping = nullptr;
   QWidget* m_buttonBox = nullptr; // OK and Cancel (and the busy mark) until takeButtons
   // Beside OK and Cancel while a preview computes (mitcad#1907).
   BusyMark* m_busy = nullptr;
@@ -505,6 +569,7 @@ private:
   // The state the rows were last shown for: a section opened or folded
   // shows them again (setSectionOpen).
   std::optional<CommandState> m_lastState;
+  QString m_lengthUnit = QStringLiteral("mm");
   QTimer* m_logTimer = nullptr;
   QTimer* m_fitTimer = nullptr;
   // The message's height when the rows' places were last logged: a message

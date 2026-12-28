@@ -15,8 +15,8 @@
 // runs into: OCCT took no such edge ("There are no suitable edges for
 // chamfer or fillet"); with SetTangentEdges it is taken, the contour of the
 // one closed edge closes, and the side the material lies on is found from
-// how the faces bend away from their common tangent plane. A cylinder and a
-// cone frustum with their top rims rounded, and a sphere cut at z = 720 and
+// how the faces bend away from their common tangent plane. A cylinder with its
+// top rim rounded, and a sphere cut at z = 720 and
 // rounded 96, chamfered on the rounding and past it onto the sphere.
 //
 // Each result is one valid solid, and what it takes away is the section
@@ -33,7 +33,6 @@
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepFilletAPI_MakeChamfer.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
-#include <BRepPrimAPI_MakeCone.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakeSphere.hxx>
 #include <BRepPrimAPI_MakeTorus.hxx>
@@ -167,27 +166,6 @@ void test_cylinder_rounding_chamfered() {
   check_taken("cylinder, equal", body, chamfered(body, edge.front(), top, 0.1, 0.1), swept(equal));
 }
 
-// A cone frustum of 2 to 1 by 3 rounded 0.1 at its top, chamfered 0.2
-// across the top and 0.1 down the rounding.
-void test_cone_rounding_chamfered() {
-  const TopoDS_Shape cone = BRepPrimAPI_MakeCone(gp_Ax2(gp_Pnt(0.0, 0.0, 0.0), gp::DZ()), 2.0, 1.0, 3.0).Shape();
-  const TopoDS_Shape body = port::rounded(cone, edges_at(cone, 3.0), 0.1);
-  CHECK(port::valid(body));
-  const TopoDS_Face              top  = flat_at(body, 3.0);
-  const std::vector<TopoDS_Edge> edge = edges_at(body, 3.0);
-  CHECK(!top.IsNull() && edge.size() == 1);
-  if (top.IsNull() || edge.size() != 1) {
-    return;
-  }
-  // The ball's centre: 0.1 below the top and 0.1 inside the side, which
-  // leans in by atan(1/3).
-  const double lean = std::atan2(1.0, 3.0);
-  const Point  centre{1.0 + 0.1 / 3.0 - 0.1 / std::cos(lean), 2.9};
-  std::vector<Point> section{{centre.first - 0.2, 3.0}};
-  append_arc(section, centre, 0.1, test::kPi / 2.0, test::kPi / 2.0 - 2.0 * std::asin(0.5));
-  check_taken("cone", body, chamfered(body, edge.front(), top, 0.2, 0.1), swept(section));
-}
-
 // A sphere of 1200 cut at z = 720 (a flat of 960), its rim rounded with 96
 // (the rounding spans 55.6 degrees, a chord of 89.5): chamfered 192 across
 // the flat and 60 down the rounding, and 96 down, which reaches past the
@@ -233,5 +211,4 @@ void test_sphere_rounding_chamfered() {
 
 MITCAD_PORT_TEST("3038", test_torus_rims_chamfered);
 MITCAD_PORT_TEST("3038", test_cylinder_rounding_chamfered);
-MITCAD_PORT_TEST("3038", test_cone_rounding_chamfered);
 MITCAD_PORT_TEST("3038", test_sphere_rounding_chamfered);

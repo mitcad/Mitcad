@@ -906,6 +906,7 @@ fn plate_solid<K: Kernel>(
                 walls: None,
             },
             side2: None,
+            direction_by_offset: false,
         })
         .map_err(kernel_error)
 }

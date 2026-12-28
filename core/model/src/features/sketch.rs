@@ -17,6 +17,7 @@ pub use mitcad_sketch::def::*;
 
 use super::construction::datum_kind;
 use super::geom_ref::GeomRef;
+use super::renamed::{Again, Cause};
 use super::{
     ChangedBodies, CheckContext, Evaluate, FeatureInfo, FeatureOutput, RecomputeRole, References,
 };
@@ -441,13 +442,11 @@ impl<K: Kernel> Evaluate<K> for SketchDef {
                 // Offsets made again at this evaluation stand for the
                 // definition as it is stored, not as it was placed here.
                 Some(retrimmed) => Some(retrimmed.def.clone()),
-                // An airfoil another value drew anew (a parameter set
-                // outside the sketch) has other control points and knots
-                // than the stored one: what reads the sketch reads it as it
-                // is drawn now.
-                None if !self.airfoils.is_empty() && placed.entities != self.entities => {
-                    Some(as_drawn(placed, sketch))
-                }
+                // A parameter set outside the sketch puts an equation curve's
+                // points elsewhere (mitcad#6210) and draws an airfoil anew,
+                // with other control points and knots than the stored one:
+                // what reads the sketch reads it as it is drawn now.
+                None if placed.entities != self.entities => Some(as_drawn(placed, sketch)),
                 None => None,
             };
             if let Some(def) = def {
@@ -461,7 +460,7 @@ impl<K: Kernel> Evaluate<K> for SketchDef {
 
 /// The definition `placed` as `output`, its evaluation, left it: linked
 /// projections where their sources are, everything where it was solved
-/// (mitcad#6184).
+/// (mitcad#6184, mitcad#6210).
 fn as_drawn(placed: SketchDef, output: &SketchOutput) -> SketchDef {
     let mut def = crate::sketch::project::with_moved(&placed, &output.moved).unwrap_or(placed);
     output.solved.store(&mut def.entities);
@@ -865,7 +864,14 @@ fn linked_offset_joins<K: Kernel>(
     frame: &SketchFrame,
     ctx: &mut super::EvalContext<'_, K>,
 ) -> OffsetPointAliases {
-    type SourcePoint = (OffsetJoinSource, Vec<OccurrenceUid>, Vec<OccurrenceUid>);
+    // The point and the link it is seen through: where, and in which saved
+    // Position (mitcad#7094).
+    type SourcePoint = (
+        OffsetJoinSource,
+        Vec<OccurrenceUid>,
+        Vec<OccurrenceUid>,
+        Option<u32>,
+    );
     let mut groups: BTreeMap<SourcePoint, BTreeSet<EntityUid>> = BTreeMap::new();
     let index = EntityIndex::new(&def.entities);
     let incomplete: BTreeSet<_> = reports.iter().map(|r| r.projection).collect();
@@ -928,13 +934,14 @@ fn linked_offset_joins<K: Kernel>(
             (false, true) => [(a, t), (b, s)],
             _ => continue,
         };
-        let (source, target) = projection.link.as_ref().map_or_else(
-            || (Vec::new(), Vec::new()),
-            |link| (link.source.0.clone(), link.target.0.clone()),
-        );
+        let OccurrenceLink {
+            source,
+            target,
+            position,
+        } = projection.link.clone().unwrap_or_default();
         for (point, original) in ends {
             groups
-                .entry((original, source.clone(), target.clone()))
+                .entry((original, source.0.clone(), target.0.clone(), position))
                 .or_default()
                 .insert(point);
         }
@@ -1310,12 +1317,11 @@ pub(crate) fn source_curves<K: Kernel>(
         // section of a face the plane misses is empty too, and the face is
         // then found as it is named).
         if curves.is_empty()
-            && let Ok(Some((found, what, maker))) =
-                super::renamed::find_name(ctx.kernel, &shape, source)
+            && let Ok(Some((found, what))) = super::renamed::find_name(ctx.kernel, &shape, source)
         {
-            curves = curves_of(ctx.kernel, &shape, &found)?;
+            curves = curves_of(ctx.kernel, &shape, &found.name)?;
             if !curves.is_empty() {
-                ctx.found_renamed(what, source, &found, maker);
+                super::renamed::taken(ctx, what, source, found);
             }
         }
         // The edges it continues into, joined with it into one curve; a
@@ -1552,12 +1558,16 @@ pub(crate) fn face_frame<K: Kernel>(
         None => ctx.bodies(),
     };
     let SketchFace {
-        body, found, moved, ..
+        body,
+        found,
+        renamed,
+        moved,
+        ..
     } = sketch_face(ctx.kernel, face, shapes)?;
-    match (&moved, &found) {
-        (Some(moved), _) => ctx.warn(moved.clone()),
-        (None, Some(found)) => ctx.found_renamed("face", face, found, face.feature),
-        (None, None) => {}
+    match (&moved, &found, renamed) {
+        (Some(moved), ..) => ctx.warn(moved.clone()),
+        (None, Some(found), Some(cause)) => ctx.found_renamed("face", face, found, cause),
+        (None, ..) => {}
     }
     let face = GeomRef::Face {
         body,
@@ -1711,12 +1721,14 @@ fn face_center<K: Kernel>(
 
 /// The body among `shapes` that has the face: exactly one must. A face a
 /// sketch change renamed is found again (`renamed.rs`, mitcad#272): then
-/// also the name it has now.
+/// also the name it has now, with what a warning says of it
+/// (`Again::cause`).
+#[allow(clippy::type_complexity)]
 pub(crate) fn face_body<K: Kernel>(
     kernel: &K,
     face: &FaceName,
     shapes: Vec<(BodyUid, K::Shape)>,
-) -> Result<(BodyUid, K::Shape, Option<FaceName>), String> {
+) -> Result<(BodyUid, K::Shape, Option<Again<FaceName>>), String> {
     let several = || format!("plane {face}: the face is on several bodies; name the body");
     let mut found = None;
     let mut missing = Vec::new();
@@ -1738,7 +1750,7 @@ pub(crate) fn face_body<K: Kernel>(
     }
     let mut ambiguous = None;
     for (uid, shape) in missing {
-        match super::renamed::find_face(kernel, &shape, face) {
+        match super::renamed::face_again(kernel, &shape, face) {
             Ok(Some(renamed)) => {
                 if found.is_some() {
                     return Err(several());
@@ -1764,9 +1776,12 @@ pub(crate) struct SketchFace<S> {
     pub shape: S,
     /// The face's name now, when it is not the stored one.
     pub found: Option<FaceName>,
+    /// Why the stored name finds nothing, which `found_renamed` tells
+    /// (mitcad#272); None where MitCad's own naming changed
+    /// (`Again::cause`, mitcad#7258) or `moved` says why.
+    pub renamed: Option<Cause>,
     /// In words, why the sketch lies on another face than the stored name
-    /// names (a piece of it, or the whole face of a piece); None for a face
-    /// a sketch change renamed, which `found_renamed` tells (mitcad#272).
+    /// names (a piece of it, or the whole face of a piece); else None.
     pub moved: Option<String>,
 }
 
@@ -1782,11 +1797,41 @@ pub(crate) fn sketch_face<K: Kernel>(
     face: &FaceName,
     shapes: Vec<(BodyUid, K::Shape)>,
 ) -> Result<SketchFace<K::Shape>, String> {
+    // A modelled thread's flat end that is part of the body's end face now,
+    // its name gone or a curved piece's (mitcad#7056).
+    let thread_end = |body: BodyUid, shape: &K::Shape| {
+        super::thread_ends::flat_end(kernel, shape, face).map(|end| SketchFace {
+            body,
+            shape: shape.clone(),
+            found: Some(end),
+            renamed: Some(Cause::Renamed(face.feature)),
+            moved: None,
+        })
+    };
     let (body, shape, found) = match face_body(kernel, face, shapes.clone()) {
         Ok(found) => found,
-        Err(error) => return whole_face(kernel, face, shapes).ok_or(error),
+        Err(error) => {
+            let mut ends = shapes.iter().filter_map(|(uid, s)| thread_end(*uid, s));
+            if let (Some(end), None) = (ends.next(), ends.next()) {
+                return Ok(end);
+            }
+            return whole_face(kernel, face, shapes).ok_or(error);
+        }
+    };
+    let (found, renamed) = match found {
+        Some(Again { name, cause }) => (Some(name), cause),
+        None => (None, None),
     };
     let name = found.clone().unwrap_or_else(|| face.clone());
+    if super::renamed::thread_piece(face)
+        && !matches!(
+            kernel.face_geometry(&shape, &name),
+            Ok(crate::datum::SurfaceGeometry::Plane { .. }) | Err(KernelError::Unsupported(_))
+        )
+        && let Some(end) = thread_end(body, &shape)
+    {
+        return Ok(end);
+    }
     let pieces = kernel.count_faces(&shape, &name).unwrap_or(1);
     // Pieces on one surface share its geometry; pieces on several do not.
     let apart = pieces > 1
@@ -1811,6 +1856,7 @@ pub(crate) fn sketch_face<K: Kernel>(
                  sketch lies on the largest, {piece} (Redefine Sketch Plane puts it on another)"
             )),
             found: Some(piece),
+            renamed: None,
         },
         // One face, pieces in one plane, or no planar piece (the plane's
         // own error then says why).
@@ -1818,6 +1864,7 @@ pub(crate) fn sketch_face<K: Kernel>(
             body,
             shape,
             found,
+            renamed,
             moved: None,
         },
     })
@@ -1835,7 +1882,7 @@ fn whole_face<K: Kernel>(
         let Ok((body, shape, found)) = face_body(kernel, &whole, shapes.clone()) else {
             continue;
         };
-        let name = found.unwrap_or_else(|| whole.clone());
+        let name = found.map_or_else(|| whole.clone(), |found| found.name);
         if kernel.count_faces(&shape, &name).ok() == Some(1) {
             return Some(SketchFace {
                 body,
@@ -1844,6 +1891,7 @@ fn whole_face<K: Kernel>(
                     "face {face} is no longer split; the sketch lies on the whole face {name}"
                 )),
                 found: Some(name),
+                renamed: None,
             });
         }
     }
@@ -1909,13 +1957,14 @@ pub(crate) fn linked_frame<K: Kernel>(
             let SketchFace {
                 shape,
                 found,
+                renamed,
                 moved,
                 ..
             } = sketch_face(ctx.kernel, face, shapes)?;
-            match (&moved, &found) {
-                (Some(moved), _) => ctx.warn(moved.clone()),
-                (None, Some(found)) => ctx.found_renamed("face", face, found, face.feature),
-                (None, None) => {}
+            match (&moved, &found, renamed) {
+                (Some(moved), ..) => ctx.warn(moved.clone()),
+                (None, Some(found), Some(cause)) => ctx.found_renamed("face", face, found, cause),
+                (None, ..) => {}
             }
             match ctx
                 .kernel

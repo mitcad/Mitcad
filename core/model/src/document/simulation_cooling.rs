@@ -23,6 +23,7 @@ use crate::kernel::Kernel;
 use crate::material::material_class;
 use crate::simulation::cache::ResultsFolder;
 use crate::simulation::cooling::{CoolingBody, StudyCooling, cooling_key};
+use crate::simulation::study_identity::StudyId;
 use crate::simulation::thermal::{StudyThermal, ThermalSpec, thermal_material};
 use crate::simulation::{Entities, SimulationStudy, StudyBody, StudyKind};
 use crate::topo::FaceName;
@@ -40,19 +41,20 @@ pub struct StudyCoolingResults {
     pub results: Arc<CoolingResults>,
 }
 
-/// The cooling results solved or read in this session, by study name.
+/// The cooling results solved or read in this session, by the study's
+/// identity (mitcad#7414).
 #[derive(Default)]
 pub struct CoolingSession {
-    by_study: Mutex<HashMap<String, StudyCoolingResults>>,
+    by_study: Mutex<HashMap<StudyId, StudyCoolingResults>>,
 }
 
 impl CoolingSession {
-    fn get(&self, study: &str) -> Option<StudyCoolingResults> {
-        lock(&self.by_study).get(study).cloned()
+    fn get(&self, study: StudyId) -> Option<StudyCoolingResults> {
+        lock(&self.by_study).get(&study).cloned()
     }
 
-    fn put(&self, study: &str, results: StudyCoolingResults) {
-        lock(&self.by_study).insert(study.to_owned(), results);
+    fn put(&self, study: StudyId, results: StudyCoolingResults) {
+        lock(&self.by_study).insert(study, results);
     }
 }
 
@@ -81,6 +83,8 @@ pub enum PreparedCooling {
 /// any thread, stopped by [`CoolingSolveJob::cancel`].
 pub struct CoolingSolveJob {
     name: String,
+    /// The study its results are kept for (mitcad#7414).
+    id: StudyId,
     key: String,
     problem: CoolingProblem,
     folder: Option<ResultsFolder>,
@@ -327,17 +331,31 @@ impl<K: Kernel> Document<K> {
 
     /// The last cooling results of a study in this session, current or not.
     pub fn cooling_results(&self, name: &str) -> Option<StudyCoolingResults> {
-        self.side_cache::<CoolingSession>().get(name)
+        let study = self.simulation_study(name).ok()?;
+        self.side_cache::<CoolingSession>().get(study.identity.id())
     }
 
     /// A study's current cooling results: from this session, else from `folder`
-    /// (then kept in the session).
+    /// (then kept in the session); of a study added in this session from its
+    /// first solve on (mitcad#7414).
     pub fn current_cooling_results(
         &self,
         name: &str,
         folder: Option<&ResultsFolder>,
     ) -> Result<Option<StudyCoolingResults>, ModelError> {
-        let key = self.cooling_results_key(self.cooling_study(name)?);
+        let study = self.cooling_study(name)?;
+        let had = self.cooling_results(name).is_some();
+        self.solved_cooling_results(name, Self::readable_results(study, had, folder))
+    }
+
+    /// The same for the study's solve, which reads `folder` for any study.
+    fn solved_cooling_results(
+        &self,
+        name: &str,
+        folder: Option<&ResultsFolder>,
+    ) -> Result<Option<StudyCoolingResults>, ModelError> {
+        let study = self.cooling_study(name)?;
+        let key = self.cooling_results_key(study);
         if let Some(found) = self.cooling_results(name).filter(|r| r.key == key) {
             return Ok(Some(found));
         }
@@ -352,7 +370,8 @@ impl<K: Kernel> Document<K> {
                 key,
                 results: Arc::new(results),
             };
-            self.side_cache::<CoolingSession>().put(name, found.clone());
+            self.side_cache::<CoolingSession>()
+                .put(study.identity.id(), found.clone());
             found
         }))
     }
@@ -391,7 +410,7 @@ impl<K: Kernel> Document<K> {
             )));
         }
         if let Some(found) = self
-            .current_cooling_results(name, folder)?
+            .solved_cooling_results(name, folder)?
             .filter(|r| r.results.flow.ended != Ended::Stopped)
         {
             return Ok(PreparedCooling::Current(CoolingReport {
@@ -404,6 +423,7 @@ impl<K: Kernel> Document<K> {
         let (problem, _) = self.cooling_problem(study, true)?;
         Ok(PreparedCooling::Job(Box::new(CoolingSolveJob {
             name: name.to_owned(),
+            id: study.identity.id(),
             key: self.cooling_results_key(study),
             problem,
             folder: folder.cloned(),
@@ -528,7 +548,7 @@ impl CoolingSolveJob {
     }
 
     /// Asks the job to stop: soon after it ends with what there is, or with
-    /// "the analysis was cancelled" when the air has not yet passed the
+    /// "the analysis was canceled" when the air has not yet passed the
     /// bodies.
     pub fn cancel(&self) {
         self.cancel.store(true, Ordering::Relaxed);
@@ -549,7 +569,7 @@ impl CoolingSolveJob {
             .with_gpu(self.gpu);
         let results = mitcad_flow::solve_cooling(&self.problem, &control)
             .map(Arc::new)
-            .map_err(|e| format!("{name}: {e}"))?;
+            .map_err(|e| format!("{name}: {}", e.of_air()))?;
         let file = match &self.folder {
             Some(folder) => Some(
                 folder
@@ -559,7 +579,7 @@ impl CoolingSolveJob {
             None => None,
         };
         self.session.put(
-            name,
+            self.id,
             StudyCoolingResults {
                 key: self.key.clone(),
                 results: Arc::clone(&results),

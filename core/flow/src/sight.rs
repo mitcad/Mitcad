@@ -26,6 +26,10 @@ const WAYS: usize = 64;
 /// How far from its own cell a way begins to meet bodies, in cells: the steps
 /// the cells make of a slope hide nothing.
 const CLEAR: f64 = 1.5;
+/// The triangles laid on the cells, and the pieces looked from, between two
+/// looks at the stop.
+const TRIANGLES_PER_LOOK: usize = 65_536;
+const PIECES_PER_LOOK: usize = 256;
 
 /// A piece of a face on one of the bodies' cells.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -48,7 +52,7 @@ pub(crate) struct Skin {
 
 /// The skin of the bodies' faces (in the tunnel, by face; `bodies`: each face's
 /// body), and what each of the bodies' records sees: its area (mm²) and the
-/// surroundings' share.
+/// surroundings' share. None once `stop` says so.
 pub(crate) fn skin(
     shape: &Shape,
     level: &Level,
@@ -56,7 +60,8 @@ pub(crate) fn skin(
     faces: &[Vec<[Vec3; 3]>],
     bodies: &[u32],
     threads: usize,
-) -> (Skin, Vec<[f64; 2]>) {
+    stop: &(dyn Fn() -> bool + Sync),
+) -> Option<(Skin, Vec<[f64; 2]>)> {
     let grid = &shape.grid;
     let h = grid.size;
     let surface = Surface::of(faces, 0.5 * h);
@@ -73,7 +78,10 @@ pub(crate) fn skin(
     };
     // By record: the area, and the sums of the normals and the middles by it.
     let mut sums = vec![([0.0f64; 3], [0.0f64; 3], 0.0f64); heat.solids];
-    for (t, face) in surface.triangles.iter().zip(&surface.bodies) {
+    for (number, (t, face)) in surface.triangles.iter().zip(&surface.bodies).enumerate() {
+        if number.is_multiple_of(TRIANGLES_PER_LOOK) && stop() {
+            return None;
+        }
         let [a, b, c] = t.map(|i| surface.points[i as usize]);
         let twice = v3::cross(v3::sub(b, a), v3::sub(c, a));
         let area = 0.5 * v3::norm(twice);
@@ -122,7 +130,11 @@ pub(crate) fn skin(
     std::thread::scope(|scope| {
         for (out, sums) in seen.chunks_mut(chunk).zip(sums.chunks(chunk)) {
             scope.spawn(move || {
-                for (out, (normal, middle, area)) in out.iter_mut().zip(sums) {
+                let pieces = out.iter_mut().zip(sums).enumerate();
+                for (number, (out, (normal, middle, area))) in pieces {
+                    if number.is_multiple_of(PIECES_PER_LOOK) && stop() {
+                        return;
+                    }
                     if *area <= 0.0 {
                         continue;
                     }
@@ -134,7 +146,7 @@ pub(crate) fn skin(
             });
         }
     });
-    (skin, seen)
+    (!stop()).then_some((skin, seen))
 }
 
 /// The share of the surroundings a point of a surface sees.

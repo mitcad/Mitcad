@@ -627,8 +627,8 @@ pub struct Movable {
     /// other checks' entries kept every node busy, and the run slept with
     /// its last test waiting and nothing running.
     pub node_lost: bool,
-    /// An entry of `NODE_WALL` or more that waits for a node (`for_a_node`,
-    /// mitcad#3963, mitcad#4067, mitcad#4906): it does not start on the
+    /// An entry of `node_wall` or more that waits for a node (`for_a_node`,
+    /// mitcad#3963, mitcad#4067, mitcad#4906, mitcad#7329): it does not start on the
     /// machine of the run while a node could take it (`here_first`). A long
     /// entry among them (`schedule::long_entry`) also goes to a node that
     /// takes it before anything else but the reruns, and a node is held for
@@ -638,7 +638,7 @@ pub struct Movable {
 
 /// Whether an entry waits for a node rather than starting on the machine
 /// of the run (`Movable::for_a_node`): its predicted wall time (`wall`,
-/// seconds) is at least `schedule::LONG_WALL`, and that machine's measured
+/// seconds) is at least `node_wall`, and that machine's measured
 /// load (`load`, 0 to 1) is at or above its CPU gate (mitcad#3963) or a
 /// node will take it (`node_will_take`: `will_take_any`, mitcad#4067).
 ///
@@ -667,26 +667,75 @@ pub struct Movable {
 /// tests of 60 to 240 s that started there took 1.2 to 1.4 times their
 /// CPU time on the nodes. So an entry predicted at least `NODE_WALL` waits
 /// for a node in the same way (`node_wall`); only the long entries go
-/// ahead of the rest and have a node held for them (`place`). A UI entry
-/// (`ui`) keeps `schedule::LONG_WALL`: its room among the UI entries is
-/// learnt mostly on the machine of the run, and each host has its own cap
-/// of them.
-pub fn for_a_node(wall: f64, ui: bool, load: f64, cpu_gate: f64, node_will_take: bool) -> bool {
-    wall >= node_wall(ui) && (load >= cpu_gate || node_will_take)
+/// ahead of the rest and have a node held for them (`place`).
+///
+/// mitcad#7329: the entries below `NODE_WALL` were still started there
+/// whenever the nodes were full, and so were the UI entries. In the bundle
+/// checks of 21 to 27.12.2026 those of 10 to 75 s took 2.1 times their node
+/// time there at the median (1.4 to 1.5 times the CPU time; on the nodes
+/// 1.0), the UI entries 1.7 to 1.9 times, while above 75 s hardly any ran
+/// there. About a tenth of them did in each check, others each time, so of a
+/// test's last three runs two were such ones often enough that 22 tests
+/// looked slower at once without any change of their own. So an entry with a
+/// history (`known`) waits from `WAIT_WALL` on, a UI entry too. Through the cluster's test queue a UI entry,
+/// one with a history of a few seconds and a timing-sensitive one wait for a
+/// node too while that machine is busy (`queue::World::waits_while_busy`,
+/// mitcad#7341, mitcad#7469).
+///
+/// mitcad#7417: from 5 s on, not from 10. In the bundle checks of 20 to
+/// 27.12.2026 the entries of 5 to 10 s that started there took 1.7 times
+/// their node time at the median, and a fifth of those runs 10 s and 30 %
+/// more, what the timing alarm counts as slower (`cli.draft_parting_line`,
+/// 7 s on the nodes, 20 and 28 s there). They were 33 runs a check, 250 s of
+/// node time in all. Of the entries of 3 to 5 s one run in 25 did.
+///
+/// mitcad#7460: `WAIT_WALL` was 10 s, as twice the time of a shorter entry is
+/// a few seconds. Beside a build that keeps that machine at a load of 0.93 to
+/// 0.96 it is more: 61 and 147 entries of 5 to 10 s
+/// started there in the checks of bundle-dev-1332 and -1333 and took 2.6 and
+/// 1.9 times their node time at the median, 38 and 24 of them at least 10 s
+/// longer.
+pub fn for_a_node(
+    wall: f64,
+    ui: bool,
+    known: bool,
+    load: f64,
+    cpu_gate: f64,
+    node_will_take: bool,
+) -> bool {
+    wall >= node_wall(ui, known) && (load >= cpu_gate || node_will_take)
 }
 
+/// An entry predicted from its own runs at this or more, seconds, waits for
+/// a node rather than starting on the machine of the run (`for_a_node`,
+/// mitcad#7329; 10 s until mitcad#7417 and mitcad#7460). The shorter ones,
+/// most of a check's entries, still start there while the nodes are full (at
+/// 2.6 times their time, the most a check's median was there, they take some
+/// 8 s longer), but through the queue those of a few seconds only while that
+/// machine has cores free (`queue::World::waits_while_busy`, mitcad#7469).
+pub const WAIT_WALL: f64 = 5.0;
+
 /// An entry that is not a UI entry and is predicted at least this, seconds,
-/// waits for a node rather than starting on the machine of the run while a
-/// node will take it (`for_a_node`, mitcad#4906); a long entry
-/// (`schedule::LONG_WALL`) also goes ahead of the rest and has a node held
-/// for it. Above the guess of a test with no history (`--default-wall`,
-/// 60 s), so that such tests still start here while the nodes are full.
+/// keeps a whole core on a node (`processor::Shares::whole_core_from`), and
+/// waits for a node (`for_a_node`, mitcad#4906) also when its time is only a
+/// guess; a long entry (`schedule::LONG_WALL`) also goes ahead of the rest
+/// and has a node held for it. Above the guess of a test with no history
+/// (`--default-wall`, 60 s), so that in a run without profiles the tests
+/// still start here while the nodes are full.
 pub const NODE_WALL: f64 = 75.0;
 
 /// From what predicted wall time an entry waits for a node (`for_a_node`):
-/// `schedule::LONG_WALL` for a UI entry, else `NODE_WALL`.
-pub fn node_wall(ui: bool) -> f64 {
-    if ui { schedule::LONG_WALL } else { NODE_WALL }
+/// `WAIT_WALL` for one predicted from its own runs (`known`), a UI entry
+/// (`ui`) or not; for a guess `schedule::LONG_WALL` for a UI entry, else
+/// `NODE_WALL`.
+pub fn node_wall(ui: bool, known: bool) -> f64 {
+    if known {
+        WAIT_WALL
+    } else if ui {
+        schedule::LONG_WALL
+    } else {
+        NODE_WALL
+    }
 }
 
 /// Whether the node `host` (with its `cap`, `node_cap`) will take the
@@ -2310,23 +2359,32 @@ mod tests {
         // mitcad#3963: a long entry found the nodes full and started here
         // while this machine compiled the next bundle (1095 s against 650
         // to 710 s on a node).
-        assert!(for_a_node(650.0, false, 0.95, 0.9, false));
-        assert!(for_a_node(300.0, false, 0.9, 0.9, false));
-        assert!(!for_a_node(650.0, false, 0.5, 0.9, false));
+        assert!(for_a_node(650.0, false, false, 0.95, 0.9, false));
+        assert!(for_a_node(300.0, false, false, 0.9, 0.9, false));
+        assert!(!for_a_node(650.0, false, false, 0.5, 0.9, false));
         // A UI entry from `schedule::LONG_WALL` only, as before mitcad#4906.
-        assert!(!for_a_node(120.0, true, 0.95, 0.9, false));
-        assert!(for_a_node(300.0, true, 0.95, 0.9, false));
+        assert!(!for_a_node(120.0, true, false, 0.95, 0.9, false));
+        assert!(for_a_node(300.0, true, false, 0.95, 0.9, false));
         // mitcad#4067: calm here, it still waits while a node will take it.
-        assert!(for_a_node(650.0, false, 0.1, 0.9, true));
-        assert!(for_a_node(240.0, false, 0.1, 0.9, true));
-        assert!(!for_a_node(120.0, true, 0.1, 0.9, true));
+        assert!(for_a_node(650.0, false, false, 0.1, 0.9, true));
+        assert!(for_a_node(240.0, false, false, 0.1, 0.9, true));
+        assert!(!for_a_node(120.0, true, false, 0.1, 0.9, true));
         // mitcad#4906: an entry of `NODE_WALL` or more that is not a UI
         // entry waits too; a test with no history (guessed at 60 s) or a
         // shorter one does not.
-        assert!(for_a_node(120.0, false, 0.95, 0.9, false));
-        assert!(for_a_node(NODE_WALL, false, 0.1, 0.9, true));
-        assert!(!for_a_node(60.0, false, 0.1, 0.9, true));
-        assert!(!for_a_node(60.0, false, 0.95, 0.9, false));
+        assert!(for_a_node(120.0, false, false, 0.95, 0.9, false));
+        assert!(for_a_node(NODE_WALL, false, false, 0.1, 0.9, true));
+        assert!(!for_a_node(60.0, false, false, 0.1, 0.9, true));
+        assert!(!for_a_node(60.0, false, false, 0.95, 0.9, false));
+        // mitcad#7329: predicted from its own runs it waits from `WAIT_WALL`
+        // on, a UI entry too; not a shorter one, nor one no node will take
+        // while this machine is calm.
+        for ui in [false, true] {
+            assert!(for_a_node(WAIT_WALL, ui, true, 0.1, 0.9, true));
+            assert!(for_a_node(56.0, ui, true, 0.95, 0.9, false));
+            assert!(!for_a_node(56.0, ui, true, 0.5, 0.9, false));
+            assert!(!for_a_node(WAIT_WALL - 1.0, ui, true, 0.95, 0.9, true));
+        }
         let cap = node_cap(gib(16.0), DEFAULT_RESERVE);
         let long = Movable {
             memory: gib(2.0),
@@ -2534,12 +2592,12 @@ mod tests {
         // So with this machine calm it waits for that node (not here), and
         // starts here when no node will take it.
         let waits = Movable {
-            for_a_node: for_a_node(long.prediction.wall, false, 0.1, 0.9, true),
+            for_a_node: for_a_node(long.prediction.wall, false, false, 0.1, 0.9, true),
             ..m
         };
         assert_eq!(here_first(&[waits], &[cap]), Vec::<usize>::new());
         let alone = Movable {
-            for_a_node: for_a_node(long.prediction.wall, false, 0.1, 0.9, false),
+            for_a_node: for_a_node(long.prediction.wall, false, false, 0.1, 0.9, false),
             ..m
         };
         assert_eq!(here_first(&[alone], &[cap]), vec![0]);
@@ -2576,14 +2634,21 @@ mod tests {
         let node_will_take = will_take(&fillet, &plain, busy_host, cap);
         assert!(node_will_take);
         let waits = Movable {
-            for_a_node: for_a_node(fillet.prediction.wall, false, 0.1, 0.9, node_will_take),
+            for_a_node: for_a_node(
+                fillet.prediction.wall,
+                false,
+                false,
+                0.1,
+                0.9,
+                node_will_take,
+            ),
             ..plain
         };
         assert!(waits.for_a_node);
         assert!(here_first(&[waits], &[cap]).is_empty());
         // With no node that will take it, it starts here as before.
         let alone = Movable {
-            for_a_node: for_a_node(fillet.prediction.wall, false, 0.1, 0.9, false),
+            for_a_node: for_a_node(fillet.prediction.wall, false, false, 0.1, 0.9, false),
             ..plain
         };
         assert_eq!(here_first(&[alone], &[cap]), vec![0]);
@@ -2703,8 +2768,8 @@ mod tests {
         // being a long entry.
         for wall in [177.0, 235.0] {
             assert!(!schedule::long_entry(&test(wall, 1.6, 0.8)));
-            assert!(for_a_node(wall, false, 0.1, 0.9, true));
-            assert!(for_a_node(wall, false, 0.95, 0.9, false));
+            assert!(for_a_node(wall, false, false, 0.1, 0.9, true));
+            assert!(for_a_node(wall, false, false, 0.95, 0.9, false));
         }
         // 17 one-core tests of the node's 18 under its gate: it refuses the
         // 1.6 cores now and will take them once one of those has ended.
@@ -2716,7 +2781,7 @@ mod tests {
         let will = will_take(&edit, &plain, host.as_ref().unwrap(), cap);
         assert!(will);
         let waits = Movable {
-            for_a_node: for_a_node(edit.prediction.wall, false, 0.1, 0.9, will),
+            for_a_node: for_a_node(edit.prediction.wall, false, false, 0.1, 0.9, will),
             ..plain
         };
         let short = test(60.0, 1.0, 0.5);
@@ -2756,7 +2821,7 @@ mod tests {
         let will = will_take_any(&edit, &plain, &[Some(host.clone())], &[cap]);
         assert!(will);
         let waits = Movable {
-            for_a_node: for_a_node(edit.prediction.wall, false, 0.1, 0.9, will),
+            for_a_node: for_a_node(edit.prediction.wall, false, false, 0.1, 0.9, will),
             ..plain
         };
         assert!(here_first(&[waits], &[cap]).is_empty());

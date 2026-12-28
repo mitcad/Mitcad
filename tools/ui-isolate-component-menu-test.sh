@@ -7,7 +7,7 @@
 # (O1) and Part:2 (O3), with two bodies of its own (F2.b0, F4.b0) and a
 # component Pin (C2) placed in it, Pin:1 (O1/O2 and O3/O2) with its body
 # F6.b0; a body of the root, F8.b0.
-#   - Docked: a face of Part's first body in Part:1 offers Isolate and
+#   - A face of Part's first body in Part:1 offers Isolate and
 #     Isolate Component; Isolate shows that body alone, Isolate Component
 #     Part:1 with both its bodies and Pin's, Part:2 and the root's body
 #     left out. Unisolate shows everything again.
@@ -18,8 +18,8 @@
 #   - A body of Part hidden by its light bulb: Isolate Component leaves it
 #     hidden, Unisolate shows the rest again and keeps it hidden.
 #   - Floating: Isolate Component and Unisolate from a face's menu.
-#   - The tooltips (mitcad#3603, GitHub mitcad/Mitcad#1212), Docked and
-#     Floating: on a face, Isolate "Shows only the selected bodies" and
+#   - The tooltips (mitcad#3603, GitHub mitcad/Mitcad#1212), in both
+#     parts: on a face, Isolate "Shows only the selected bodies" and
 #     Isolate Component "Shows the picked component placement, including
 #     its visible bodies and nested components"; the root's body's Isolate
 #     the same as a face's.
@@ -136,11 +136,13 @@ isolated_line() {
 
 # empty_space_menu: the selection cleared, a right-click over empty space
 # (top left of the view, above the fitted model; the orientation cube is
-# in the top right corner and has a menu of its own).
+# in the top right corner and has a menu of its own), taken in the room
+# the cards over the view leave free, where the fit put the model
+# (mitcad#5991).
 empty_space_menu() {
   ui_step "Escape (clear the selection)"   ui_key Escape
   ui_mark
-  ui_step "right-click empty space"        ui_view_click 8 10 3
+  UI_VIEW_FREE=1 ui_step "right-click empty space" ui_view_click 8 10 3
   expect_menu "Command Search" yes "the view's context menu, not the orientation cube's"
   expect_menu "Set Orbit Center Here" no "the right-click is over empty space"
 }
@@ -154,7 +156,7 @@ unisolate_from_empty_space() {
   ui_expect_new "Unisolated" "unisolated"
 }
 
-echo "=== Docked"
+echo "=== Isolate and Isolate Component in the default layout"
 ui_start_display
 ui_start_app --open "$FILE"
 ui_step "fit (F6)"                         ui_key F6

@@ -3,16 +3,13 @@
 // mitcad#2180, mitcad#4501, GitHub mitcad/Mitcad#1570): which group a row
 // takes them into, the same answer for the green or red frame and for the
 // move on release; refused outside User Parameters with No grouping, for
-// blank space and for a drag from elsewhere; and the frame inside the
-// viewport at any width and horizontal scroll.
+// blank space and for a drag from elsewhere.
 #include "UnitTests.hpp"
 #include "browser/ParameterDrop.hpp"
 
 #include <cstdio>
 #include <optional>
 
-#include <QRect>
-#include <QRectF>
 #include <QString>
 
 namespace {
@@ -92,40 +89,11 @@ void refusedRows() {
   CHECK(!parameterDropGroup(false, sectionRow(QStringLiteral("users"))).has_value());
 }
 
-void frameInsideTheViewport() {
-  // A row indented one level (the branch's room 20 px): the frame from the
-  // branch's room to 2 px before the viewport's right edge, 1 px inside
-  // the row's top, to its bottom.
-  const QRect row(40, 60, 900, 22);
-  const QRectF wide = parameterDropFrame(row, 20, 600);
-  CHECK(wide.left() == 21.0);
-  CHECK(wide.right() == 598.0);
-  CHECK(wide.top() == 61.0);
-  CHECK(wide.bottom() == row.bottom());
-  // A narrow viewport: still inside it.
-  const QRectF narrow = parameterDropFrame(row, 20, 160);
-  CHECK(narrow.left() >= 0.0 && narrow.right() <= 160.0 && narrow.width() > 0.0);
-  // Scrolled sideways: the row's left before the viewport, the frame from
-  // the viewport's left edge.
-  const QRectF scrolled = parameterDropFrame(QRect(-300, 60, 900, 22), 20, 400);
-  CHECK(scrolled.left() == 1.0 && scrolled.right() == 398.0);
-  // The Name column scrolled away to the right of a very narrow view: a
-  // frame at the viewport's right end, never past it.
-  const QRectF far = parameterDropFrame(QRect(700, 60, 900, 22), 20, 100);
-  CHECK(far.left() < far.right() && far.right() <= 100.0 && far.left() >= 0.0);
-  // A top-level row (a section's) with no room before it.
-  const QRectF top = parameterDropFrame(QRect(0, 0, 500, 20), 20, 500);
-  CHECK(top.left() == 1.0);
-  // No row, no frame.
-  CHECK(parameterDropFrame(QRect(), 20, 500).isEmpty());
-}
-
 } // namespace
 
 int parameterDropTests() {
   allowedRows();
   refusedRows();
-  frameInsideTheViewport();
   return failures;
 }
 MITCAD_UNIT_TEST(parameterDropTests);

@@ -18,6 +18,9 @@ mod brought;
 /// What the component left behind by Make Unique sees through its other
 /// placements (mitcad#6502).
 mod elsewhere;
+/// What a copy keeps besides its features: names, split pieces, sketch
+/// blocks, drawn items, sets and groups (mitcad#6935).
+mod kept;
 /// Patterns and mirrors of components in a copy (mitcad#6459).
 mod patterns;
 /// Features outside a component made unique that reach into it
@@ -48,6 +51,7 @@ use crate::library::{LibraryRequest, LinkResolver};
 use crate::links::{OccurrenceLink, OccurrenceLinkExt};
 use crate::parameters::ParamId;
 use crate::properties::PropertyOwner;
+use crate::sketch::equation::ExpressionUnits;
 use crate::sketch::spatial::SpatialSource;
 use crate::sketch::{Projection, ProjectionSource};
 use crate::topo::{
@@ -57,12 +61,18 @@ use crate::topo::{
 use crate::transform::Transform;
 pub(super) use beside::Standing;
 use brought::Scope;
+pub(crate) use kept::DrawnOn;
+use kept::Part;
+pub use kept::{CopiedItems, LeftOut};
 
 #[doc(hidden)]
 pub struct CopiedParameters {
     pub ids: HashMap<ParamId, ParamId>,
     names: HashMap<String, String>,
     tables: HashMap<String, String>,
+    /// The default units of the design the copy comes from; none in the
+    /// same design.
+    units: Option<ExpressionUnits>,
 }
 
 impl CopiedParameters {
@@ -75,12 +85,41 @@ impl CopiedParameters {
         })
     }
 
+    /// The tables brought under other names, by their names in the source.
+    pub(super) fn renamed_tables(&self) -> &HashMap<String, String> {
+        &self.tables
+    }
+
     #[doc(hidden)]
     pub fn expression(&self, text: &str) -> String {
         let Ok(expr) = crate::expr::Expr::parse(text) else {
             return text.to_owned();
         };
         super::tables::rename_tables_in(&rename_references(text, &expr, &self.names), &self.tables)
+    }
+
+    /// The equation curves of a copied feature (a sketch's, a 3D Equation
+    /// Curve) read the parameters and tables by their names in the copy
+    /// (mitcad#6905): their formulas name them by text, which [`copy_def`]
+    /// leaves as it is. From another design they keep the default units
+    /// they were written in (mitcad#6908), as the copied parameters do.
+    #[doc(hidden)]
+    pub fn equation_curves(&self, def: &mut FeatureDef) {
+        super::equation_curves::rewrite_curves(def, &|text, variable| {
+            let Some(variable) = variable.filter(|v| self.names.contains_key(*v)) else {
+                return self.expression(text);
+            };
+            // Inside a formula the variable hides the parameter of its name.
+            let Ok(expr) = crate::expr::Expr::parse(text) else {
+                return text.to_owned();
+            };
+            let mut names = self.names.clone();
+            names.remove(variable);
+            super::tables::rename_tables_in(&rename_references(text, &expr, &names), &self.tables)
+        });
+        if let Some(units) = self.units {
+            super::equation_curves::keep_units(def, units);
+        }
     }
 
     /// What a copied drawing reads of the design, by the names this has in
@@ -313,6 +352,8 @@ impl DocState {
             let made = self.assembly.create(name.as_deref(), Some(entry.uid));
             self.assembly
                 .place(made, entry.component, Transform::IDENTITY);
+            // Part of the copy the feature is in, if it is (mitcad#7119).
+            self.keep_join_tolerance(made, self.join_tolerance_in(entry.component));
             made
         });
         let uid = entry.uid;
@@ -365,6 +406,7 @@ impl DocState {
             overrides,
             &BTreeSet::new(),
             &[],
+            DrawnOn::Copied,
         )
     }
 
@@ -380,6 +422,9 @@ impl DocState {
     /// that name the copy from now on (Make Unique, mitcad#6485): what is
     /// copied from before such a feature goes right before it, the rest at
     /// the marker, so that each copy still comes after what it refers to.
+    ///
+    /// `drawn`: what becomes of the items drawn on the copied component
+    /// (`kept.rs`, mitcad#6935).
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn copy_component_sharing(
         &mut self,
@@ -391,6 +436,7 @@ impl DocState {
         overrides: &HashMap<ParamId, ParamId>,
         shared: &BTreeSet<ComponentUid>,
         before: &[usize],
+        drawn: DrawnOn,
     ) -> Result<(ComponentUid, ComponentCopy), ModelError> {
         let same_document = matches!(origin, CopySource::SameDocument);
         if !shared.is_empty() && !same_document {
@@ -477,7 +523,27 @@ impl DocState {
             .filter(|o| inside.contains(&o.parent) && copy_occurrence(o))
             .map(|o| o.uid)
             .collect();
-        let params = self.copy_parameters(
+        // The sketch blocks another design's sketches use come along, and
+        // the formulas of names (mitcad#6935).
+        let mut items = CopiedItems::default();
+        let (blocks, blocks_named) = if same_document {
+            Default::default()
+        } else {
+            source.used_blocks(&uids)
+        };
+        let mut expressions = self.kept_expressions(source, &uids, &inside, (from, into), &blocks);
+        // Another design's one component stands for the design (mitcad#2429).
+        let whole_design = !same_document
+            && super::link_tree::single_component(source)
+                .is_some_and(|top| *source_path == [top.occurrence]);
+        // The copied flow data (mitcad#7193) as written: what they read
+        // comes along.
+        let flows: Vec<_> = inside
+            .iter()
+            .filter_map(|c| Some((*c, source.flow_to_copy(*c, whole_design, same_document)?)))
+            .collect();
+        expressions.extend(flows.iter().flat_map(|(_, flow)| flow.texts()));
+        let mut params = self.copy_parameters(
             source,
             &features,
             &uids,
@@ -485,12 +551,31 @@ impl DocState {
             &inside,
             same_document,
             overrides,
+            &expressions,
         )?;
+        if !same_document {
+            let read: BTreeSet<String> = flows
+                .iter()
+                .flat_map(|(_, flow)| flow.tables().into_keys())
+                .filter(|table| !params.tables.contains_key(table))
+                .collect();
+            let renamed = self.bring_tables(source, read.iter().map(String::as_str))?;
+            params.tables.extend(renamed);
+        }
+        let block_numbers = self.copy_sketch_blocks(blocks, &blocks_named, &params, &mut items);
 
         let mut components: BTreeMap<ComponentUid, ComponentUid> = BTreeMap::new();
         components.insert(from, into);
         if let Some(maker) = maker.and_then(|m| source.entry(m)) {
             components.insert(maker.component, maker.component);
+        }
+        // The features keep the join tolerance they were made with
+        // (mitcad#7119), as their component's own where it is not this
+        // design's, or as that of the new design whose root this is; the
+        // components below likewise. A component that has features already
+        // (one converted to features) keeps the tolerance of those.
+        if !self.features.iter().any(|f| f.component == into) {
+            self.keep_join_tolerance(into, source.join_tolerance_in(from));
         }
         // Make the whole assembly before validating features: links and
         // joints must already be able to resolve their copied occurrences.
@@ -523,6 +608,13 @@ impl DocState {
                     source.purchased_rows_of(*c)
                 };
             }
+            if *c != from {
+                self.keep_join_tolerance(components[c], source.join_tolerance_in(*c));
+            }
+        }
+        for (c, mut flow) in flows {
+            flow.follow_copy(&params);
+            self.give_flow(components[&c], flow);
         }
         let mut occurrences: HashMap<OccurrenceUid, OccurrenceUid> = HashMap::new();
         for o in a
@@ -564,10 +656,37 @@ impl DocState {
             .map(|(c, copy)| (*c, *copy))
             .collect();
         self.copy_properties(source, &copied, &occurrences, &uids, &params);
-        // The copied components' drawings come along (mitcad#707).
-        let linked_views =
-            self.copy_drawings(source, &copied, &occurrences, &uids, &params, &origin);
         let prefix = crate::links::first_path(&self.assembly, into, None).map_err(invalid)?;
+        // The annotations on the copy (mitcad#6935), whose datum letters are
+        // one set with those of the copied components' drawings, which come
+        // along too (mitcad#707).
+        let part = Part {
+            source,
+            source_path,
+            prefix: &prefix,
+            components: &copied,
+            occurrences: &occurrences,
+            features: &uids,
+            shared: &kept,
+            same_document,
+            whole_design,
+            names: CopyNames::new(&uids.iter().map(|(a, b)| (*a, *b)).collect()),
+        };
+        let mut letters = BTreeMap::new();
+        let frame_datums = match drawn {
+            DrawnOn::Copied => self.copy_annotations(&part, &mut letters, &mut items),
+            DrawnOn::Followed => Vec::new(),
+        };
+        let linked_views = self.copy_drawings(
+            source,
+            &copied,
+            &occurrences,
+            &uids,
+            &params,
+            &origin,
+            &mut letters,
+        );
+        self.copy_frame_datums(frame_datums, &letters);
 
         // The features, in timeline order, checked only after all their
         // reference names and occurrence paths have been mapped.
@@ -582,9 +701,18 @@ impl DocState {
             // Their independent copies precede consumers in this component.
             let component = components.get(&f.component).copied().unwrap_or(into);
             let mut def = copy_def(&f.def, &params.ids, &uids)?;
+            params.equation_curves(&mut def);
             // Another document's derived part brings its source (mitcad#2676).
             if !same_document && let FeatureDef::DerivedPart(part) = &mut def {
                 part.source = self.bring_library_source(source, part.source);
+            }
+            // Its instances name the blocks here (mitcad#6935).
+            if let FeatureDef::Sketch(sketch) = &mut def {
+                for instance in &mut sketch.blocks {
+                    if let Some(number) = block_numbers.get(&instance.block) {
+                        instance.block = *number;
+                    }
+                }
             }
             let references = CopyReferences {
                 source: a,
@@ -811,6 +939,13 @@ impl DocState {
             })
             .collect();
         self.flat_patterns.extend(flat_patterns);
+        // What else the copy keeps (`kept.rs`, mitcad#6935).
+        self.copy_names(&part, &params, into);
+        self.copy_pieces(&part);
+        self.copy_sets_and_groups(&part, &mut items);
+        if drawn == DrawnOn::Copied {
+            self.copy_drawn_items(&part, &mut items);
+        }
         Ok((
             into,
             ComponentCopy {
@@ -819,6 +954,7 @@ impl DocState {
                 parameters: params.ids,
                 results: super::CopiedResults::default(),
                 linked_views,
+                kept: items,
             },
         ))
     }
@@ -827,8 +963,9 @@ impl DocState {
     /// (Paste New of a linked component or one made from bodies,
     /// mitcad#6740), what [`DocState::copy_component_sharing`] gives a copy
     /// with its history: the default material of `component` with its
-    /// appearance, its chosen color and its purchased items, as rows with
-    /// the values they have now.
+    /// appearance, its chosen color, its purchased items, as rows with the
+    /// values they have now, its flow data (mitcad#7193) and its join
+    /// tolerance (mitcad#7119).
     pub(super) fn keep_component_choices(&mut self, component: ComponentUid, copy: ComponentUid) {
         if let Some(id) = self.component_materials.get(&component).cloned() {
             self.component_materials.insert(copy, id);
@@ -837,11 +974,16 @@ impl DocState {
             self.component_appearances.insert(copy, look);
         }
         let color = self.assembly.component(component).and_then(|c| c.color);
-        let purchased = self.purchased_rows_of(component);
+        let given = super::given_facts::GivenFacts {
+            rows: self.purchased_rows_of(component),
+            // Written in this design's parameters, they follow them.
+            flow: self.flow_to_copy(component, false, true),
+        };
         if let Some(made) = self.assembly.component_mut(copy) {
             made.color = color;
-            made.purchased = purchased;
+            made.take_given(given);
         }
+        self.keep_join_tolerance(copy, self.join_tolerance_in(component));
     }
 
     fn copy_appearances(
@@ -945,7 +1087,8 @@ impl DocState {
     /// that the conditions of the copied `occurrences` use, and what the
     /// drawings of the copied `components` read: their dimensional
     /// constraints (mitcad#6726), their texts and their drawing sketches
-    /// (mitcad#6731).
+    /// (mitcad#6731). And those of `expressions`, what else the copy keeps
+    /// (mitcad#6935).
     #[allow(clippy::too_many_arguments)]
     #[doc(hidden)]
     pub fn copy_parameters(
@@ -957,6 +1100,7 @@ impl DocState {
         components: &BTreeSet<ComponentUid>,
         same_document: bool,
         overrides: &HashMap<ParamId, ParamId>,
+        expressions: &[String],
     ) -> Result<CopiedParameters, ModelError> {
         let table = source.parameters.table();
         let binding_exprs: Vec<_> = source
@@ -1001,6 +1145,7 @@ impl DocState {
                     .filter_map(|c| c.link.as_ref()?.tree.as_ref()?.options.as_ref())
                     .flat_map(|options| options.parameters.values()),
             )
+            .chain(expressions)
             .filter_map(|text| crate::expr::Expr::parse(text).ok())
             .collect();
         let mut drawn = copied::Reads::default();
@@ -1013,6 +1158,10 @@ impl DocState {
             }
             // Its texts and drawing sketches (mitcad#6731).
             drawing.add_design_reads(&mut drawn);
+        }
+        // The formulas of the features' equation curves (mitcad#6905).
+        for feature in features {
+            super::equation_curves::add_curve_reads(&feature.def, &mut drawn);
         }
         let mut independent: BTreeSet<ParamId> = features
             .iter()
@@ -1159,6 +1308,7 @@ impl DocState {
             ids: map,
             names,
             tables,
+            units: (!same_document).then(|| ExpressionUnits(source.parameters.context())),
         })
     }
 }
@@ -1717,7 +1867,19 @@ impl CopyReferences<'_> {
             // part as its link shows it, the first with its edges.
             (FeatureDef::Weld(copy), FeatureDef::Weld(original)) => {
                 copy.body = self.linked_body(&original.links, original.body);
-                copy.other = self.linked_body(&original.links, original.other);
+                copy.other = match &original.other_link {
+                    // By a link of its own (mitcad#7511).
+                    Some(link) => {
+                        let (link, internal) = self.link(link, component)?;
+                        copy.other_link = Some(link);
+                        if internal {
+                            self.body(original.other)
+                        } else {
+                            original.other
+                        }
+                    }
+                    None => self.linked_body(&original.links, original.other),
+                };
                 if self.is_outside(&original.links, original.body) {
                     copy.edges.clone_from(&original.edges);
                 }
@@ -2458,7 +2620,7 @@ impl TopologyCopy<'_> {
             // Derived-part source names keep the source document's ids.
             RoleKey::Face(_) if face.role == "part" => key.clone(),
             RoleKey::Face(source) => RoleKey::Face(Box::new(inside.face(source))),
-            RoleKey::Index(_) => key.clone(),
+            RoleKey::Index(_) | RoleKey::Panel(_) => key.clone(),
         });
         mapped
     }

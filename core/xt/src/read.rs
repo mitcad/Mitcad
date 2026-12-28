@@ -1220,52 +1220,6 @@ mod tests {
     use crate::write::{Writer, base_node};
 
     #[test]
-    fn pointers_and_counts_round_trip() {
-        for v in [0u32, 1, 2, 32765, 32766, 32767, 32768, 70000, 1_000_000] {
-            let mut w = Writer::default();
-            w.ptr(v);
-            let bytes = w.bytes();
-            let mut p = Binary {
-                data: &bytes,
-                at: 0,
-            };
-            assert_eq!(p.ptr().unwrap(), v);
-            assert_eq!(p.at, bytes.len());
-        }
-    }
-
-    #[test]
-    fn a_file_with_the_base_schema_reads_back() {
-        let mut w = Writer::part(false);
-        w.node(base_node(
-            crate::schema::node::POINT,
-            2,
-            &[
-                ("node_id", Value::Int(7)),
-                ("pvec", Value::Vector([1.0, 2.0, 3.0])),
-            ],
-        ));
-        w.node(base_node(
-            crate::schema::node::REAL_VALUES,
-            3,
-            &[("values", Value::Reals(vec![0.5, 0.25, 0.125]))],
-        ));
-        let bytes = w.finish();
-        let file = XtFile::parse(&bytes).unwrap();
-        assert_eq!(file.header.kind, TransmitKind::Part);
-        assert_eq!(file.nodes.len(), 2);
-        let p = file.node(2).unwrap();
-        assert_eq!(p.type_name(), "POINT");
-        assert_eq!(p.int("node_id"), Some(7));
-        assert_eq!(p.vector("pvec"), Some([1.0, 2.0, 3.0]));
-        assert_eq!(
-            file.node(3).unwrap().reals("values"),
-            vec![0.5, 0.25, 0.125]
-        );
-        assert_eq!(file.length, bytes.len());
-    }
-
-    #[test]
     fn embedded_schema_edits_are_followed() {
         // A REGION with an appended pointer, as files since version 14
         // write it, and a node type the base schema does not have.

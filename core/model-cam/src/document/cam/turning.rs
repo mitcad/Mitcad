@@ -505,8 +505,24 @@ impl<K: Kernel> CamTurningCommands<K> for Document<K> {
         if sub_spindle {
             tf = self.turn_sub_frame(setup, &tf).map_err(invalid)?;
         }
-        let (z, x) = self.turn_face_extent(&tf, input, inside).map_err(invalid)?;
-        Ok(json!({"z_start": z[1], "z_end": z[0], "diameter": 2.0 * x}))
+        // The thread the model has on it (mitcad#7221). A modelled one's
+        // faces are helical: its own ends and diameter in place of theirs.
+        let thread = self.cam_threads_picked(input).into_iter().next();
+        let told = thread.as_ref().map(|thread| thread.turn_json(&tf.frame));
+        let modelled = thread.is_some_and(|thread| thread.thread.modelled);
+        let mut answer = match (self.turn_face_extent(&tf, input, inside), &told) {
+            (_, Some(told)) if modelled => json!({
+                "z_start": told["z_start"], "z_end": told["z_end"], "diameter": told["diameter"],
+            }),
+            (extent, _) => {
+                let (z, x) = extent.map_err(invalid)?;
+                json!({"z_start": z[1], "z_end": z[0], "diameter": 2.0 * x})
+            }
+        };
+        if let Some(told) = told {
+            answer["thread"] = told;
+        }
+        Ok(answer)
     }
 }
 
@@ -687,18 +703,45 @@ pub(crate) trait CamTurningOps<K: Kernel> {
     /// What to look at before a tapping runs: no hole on the axis before
     /// it in the setup, or one too narrow or not deep enough for the tap.
     /// The stock's own bore and a boring before it are holes too. It never
-    /// keeps the tapping from being made or written.
+    /// keeps the tapping from being made or written. `drill`: the diameter
+    /// the tap wants its hole drilled to, as the tapping was made with
+    /// ([`Self::turn_tap_in_hole`]).
     fn turn_tap_warning(
         &self,
         tf: &TurnFrame,
         machine: &CamMachine,
         setup: &CamSetup,
         op: &CamOperation,
+        drill: f64,
     ) -> Option<String>;
+
+    /// A tapping on center as made, its tap with the tap drill of the
+    /// thread it cuts: that of a taper pipe thread of its size on the axis
+    /// (mitcad#7230), for the warning and the simulated hole. Every other
+    /// operation is as it was made.
+    fn turn_tap_in_hole(
+        &self,
+        setup: &CamSetup,
+        tf: &TurnFrame,
+        machine: &CamMachine,
+        op: &CamOperation,
+        made: TurningProgramOp,
+    ) -> TurningProgramOp;
 
     /// [`Self::turn_tap_warning`] of each tapping that was made, with its
     /// id.
     fn turn_tap_warnings(&self, setup: &CamSetup, run: &TurnRun<'_>) -> Vec<(u32, String)>;
+
+    /// The operations whose bar goes into a bore narrower than its tool's
+    /// smallest bore, or, of an inside grooving or threading tool without
+    /// one, than its bar is thick (a boring bar's is refused by its
+    /// operation), with their ids: the bore as the operations before leave
+    /// it ([`turn::bores_entered`]). They are made and written all the same.
+    fn turn_bore_warnings(&self, run: &TurnRun<'_>) -> Vec<(u32, String)>;
+
+    /// What to look at before a lathe program runs: its tappings' holes and
+    /// its bars' bores, in the operations' order.
+    fn turn_hole_warnings(&self, setup: &CamSetup, run: &TurnRun<'_>) -> Vec<(u32, String)>;
 
     /// The tappings on center that end inside the stock where the control
     /// taps with G33.1, each with what that does past its end.
@@ -1161,12 +1204,12 @@ impl<K: Kernel> CamTurningOps<K> for Document<K> {
             Some(reference) => {
                 let placement =
                     self.cam_placement(self.cam_ref_owner(reference), &setup.wcs.z_occurrence)?;
-                match self.resolve_axis(reference) {
-                    Ok(axis) => (
+                match self.cam_axis(reference) {
+                    Some(axis) => (
                         placement.apply_vector(axis.direction),
                         Some(placement.apply_point(axis.origin)),
                     ),
-                    Err(_) => {
+                    None => {
                         let (z, _) = self
                             .cam_direction(reference, &setup.wcs.z_occurrence, true)
                             .ok_or_else(|| {
@@ -1794,9 +1837,10 @@ impl<K: Kernel> CamTurningOps<K> for Document<K> {
         machine: &CamMachine,
         setup: &CamSetup,
         op: &CamOperation,
+        drill: f64,
     ) -> Option<String> {
         let tool = machine.tools.get(op.tool)?;
-        let wants = 0.5 * tool.tap_drill_diameter()?;
+        let wants = 0.5 * drill;
         let z = self.turn_tap_op(tf, op, tool).ok()?.z;
         // What a drill a little under the tap drill leaves will do.
         let wide = |radius: f64| radius >= 0.97 * wants;
@@ -1857,18 +1901,102 @@ impl<K: Kernel> CamTurningOps<K> for Document<K> {
         }
     }
 
+    fn turn_bore_warnings(&self, run: &TurnRun<'_>) -> Vec<(u32, String)> {
+        let Ok(tf) = &run.frame else {
+            return Vec::new();
+        };
+        let made: Vec<(&TurnComputed, TurningProgramOp)> = run
+            .operations
+            .iter()
+            .filter_map(|c| match &c.result {
+                Some(Ok(op)) => Some((c, op.clone())),
+                _ => None,
+            })
+            .collect();
+        let tool_of = |op: &TurningProgramOp| run.machine.tools.get(op.tool.number);
+        if !made
+            .iter()
+            .any(|(_, op)| tool_of(op).is_some_and(|t| t.shape.cuts_in_bore()))
+        {
+            return Vec::new();
+        }
+        let (computed, ops): (Vec<_>, Vec<_>) = made.into_iter().unzip();
+        let mm = |v: f64| engine::post::number(v, 2);
+        // Measured on the stock's grid: a bore finished to 16 is 15.96.
+        let measured = |v: f64| engine::post::number(v, 1);
+        turn::bores_entered(&tf.part, &ops)
+            .into_iter()
+            .zip(computed.iter().zip(&ops))
+            .filter_map(|(bore, (c, op))| {
+                let (bore, tool) = (2.0 * bore?, tool_of(op)?);
+                // The bore is known to a little less than this.
+                let narrow = |needs: f64| bore < needs - 0.05;
+                let name = &c.name;
+                let message = match tool.min_bore {
+                    Some(needs) if narrow(needs) => format!(
+                        "{name}: its tool needs a bore of at least {} mm, and goes into one of {} mm.",
+                        mm(needs),
+                        measured(bore)
+                    ),
+                    // (A smallest bore under the bar's own size helps nobody.)
+                    _ if narrow(tool.diameter) => format!(
+                        "{name}: its bar is {} mm thick, and goes into a bore of {} mm.",
+                        mm(tool.diameter),
+                        measured(bore)
+                    ),
+                    _ => return None,
+                };
+                Some((c.id, message))
+            })
+            .collect()
+    }
+
+    fn turn_hole_warnings(&self, setup: &CamSetup, run: &TurnRun<'_>) -> Vec<(u32, String)> {
+        let mut found = self.turn_tap_warnings(setup, run);
+        found.extend(self.turn_bore_warnings(run));
+        let place = |id: u32| run.operations.iter().position(|c| c.id == id);
+        found.sort_by_key(|(id, _)| place(*id));
+        found
+    }
+
     fn turn_tap_warnings(&self, setup: &CamSetup, run: &TurnRun<'_>) -> Vec<(u32, String)> {
         let Ok(tf) = &run.frame else {
             return Vec::new();
         };
         run.operations
             .iter()
-            .filter(|c| matches!(&c.result, Some(Ok(o)) if taps(&o.tool)))
             .filter_map(|c| {
+                let Some(Ok(made)) = &c.result else {
+                    return None;
+                };
+                let turn::TurningToolKind::Tap { drill, .. } = made.tool.kind else {
+                    return None;
+                };
                 let op = setup.operation(c.id)?;
-                Some((c.id, self.turn_tap_warning(tf, run.machine, setup, op)?))
+                let words = self.turn_tap_warning(tf, run.machine, setup, op, drill)?;
+                Some((c.id, words))
             })
             .collect()
+    }
+
+    fn turn_tap_in_hole(
+        &self,
+        setup: &CamSetup,
+        tf: &TurnFrame,
+        machine: &CamMachine,
+        op: &CamOperation,
+        mut made: TurningProgramOp,
+    ) -> TurningProgramOp {
+        if let turn::TurningToolKind::Tap { drill, .. } = &mut made.tool.kind
+            && let Some(tool) = machine.tools.get(op.tool)
+            && let Ok(tapping) = self.turn_tap_op(tf, op, tool)
+            && let Some(wanted) = self
+                .cam_tap_on_axis(setup, &tf.frame, tool, tapping.z)
+                .and_then(|tap| tap.tap_drill_diameter())
+        {
+            *drill = wanted;
+        }
+        made
     }
 
     fn turn_tap_runs_on(setup: &CamSetup, run: &TurnRun<'_>) -> Vec<(u32, String)> {
@@ -2388,9 +2516,9 @@ impl<K: Kernel> CamTurningOps<K> for Document<K> {
                         turned.sub = true;
                         Ok(turned)
                     }
-                    (Ok(tf), _) if op.kind.is_turning() => {
-                        self.turn_compute_operation(tf, machine, op, &earlier, profiles)
-                    }
+                    (Ok(tf), _) if op.kind.is_turning() => self
+                        .turn_compute_operation(tf, machine, op, &earlier, profiles)
+                        .map(|made| self.turn_tap_in_hole(setup, tf, machine, op, made)),
                     // A live tool on the C axis (mitcad#2067).
                     (Ok(tf), _) => self.live_compute_operation(setup, tf, machine, op),
                 });
@@ -2569,7 +2697,7 @@ impl<K: Kernel> CamTurningOps<K> for Document<K> {
             Some(placement) => json!(turn::check_lathe(&run.machine.machine, program, &placement)),
             None => json!([]),
         };
-        // The tappings to look at (`hole`): not the machine's.
+        // The tappings and bars to look at (`hole`): not the machine's.
         if let Some(list) = findings.as_array_mut() {
             let made: Vec<u32> = run
                 .operations
@@ -2577,7 +2705,7 @@ impl<K: Kernel> CamTurningOps<K> for Document<K> {
                 .filter(|c| matches!(c.result, Some(Ok(_))))
                 .map(|c| c.id)
                 .collect();
-            for (id, message) in self.turn_tap_warnings(setup, run) {
+            for (id, message) in self.turn_hole_warnings(setup, run) {
                 let index = made.iter().position(|o| *o == id);
                 list.push(json!({"message": message, "operation": index, "kind": "hole"}));
             }
@@ -2995,7 +3123,7 @@ impl<K: Kernel> CamTurningOps<K> for Document<K> {
             .into_iter()
             .filter_map(|(id, note)| Some(format!("{}: {note}", setup.operation(id)?.name)))
             .chain(
-                self.turn_tap_warnings(setup, &run)
+                self.turn_hole_warnings(setup, &run)
                     .into_iter()
                     .map(|(_, message)| message),
             )

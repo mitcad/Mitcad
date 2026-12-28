@@ -59,6 +59,9 @@ struct GltfResult {
   // What is not as in the design: bodies that cannot be meshed, texture
   // images that could not be read.
   QStringList warnings;
+  // With no bodies named: what the wings left out as their structures'
+  // references say (mitcad#7196, files/LeftOutWings.hpp).
+  QStringList leftOut;
 };
 
 // The design open in `context` as a glTF file at `path` (its extension

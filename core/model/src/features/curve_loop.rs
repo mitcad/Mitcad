@@ -21,6 +21,12 @@
 //! named as a sketch's are, a curve of another sketch than the first
 //! entry's `s<sketch>.c<curve>` ([`CurveId::SketchCurve`]).
 //!
+//! Curves of a sketch that the feature's `datum_links` link from another
+//! component (mitcad#7079: a sweep or a loft whose path runs along the same
+//! sketch) are read where the design shows them, as the path is; the points
+//! of their `portions` stay in the sketch's component's coordinates, so
+//! that they follow its occurrence with the curves.
+//!
 //! A 3D sketch's curves (the first entry's sketch a 3D sketch,
 //! mitcad#4223) may lie in one plane other than its sketch plane: a closed
 //! loop of its lines rising out of the plane, such as a side of a pyramid.
@@ -52,8 +58,9 @@ const TAU: f64 = std::f64::consts::TAU;
 
 /// The portion of a curve that a loop keeps where the curve is cut into
 /// several and the loop could close with more than one (mitcad#3212): the
-/// portion nearest `at` (mm, the component's coordinates, where the curve
-/// was clicked).
+/// portion nearest `at` (mm, where the curve was clicked, in the
+/// coordinates of the sketch's component: through a link it moves with the
+/// curves, mitcad#7076).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CurvePortion {
@@ -139,11 +146,14 @@ impl ProfileCurves {
 
 /// The references of a profile of curves: their sketches.
 pub(crate) fn add_references(entries: &[ProfileCurves], references: &mut References) {
-    references.features.extend(entries.iter().map(|e| e.sketch));
+    for entry in entries {
+        references.feature(entry.sketch);
+    }
 }
 
 /// Checks a profile of curves: entries of planar sketches or 3D sketches
-/// (their curves in the sketch plane), each sketch once.
+/// (their curves in the sketch plane), each sketch once; those of sketches a
+/// replacement does not have ([`FeatureUid::MISSING`]) name no sketch.
 pub(crate) fn check_profile_curves(
     ctx: &CheckContext<'_>,
     entries: &[ProfileCurves],
@@ -152,7 +162,7 @@ pub(crate) fn check_profile_curves(
         return Err("a profile of curves needs its curves".to_owned());
     }
     for (i, entry) in entries.iter().enumerate() {
-        if entries[..i].iter().any(|e| e.sketch == entry.sketch) {
+        if !entry.sketch.is_missing() && entries[..i].iter().any(|e| e.sketch == entry.sketch) {
             return Err(format!(
                 "the curves of {} go in one entry of the profile",
                 entry.sketch
@@ -761,7 +771,8 @@ pub(crate) struct Assembled {
 
 /// Reads the entries' curves, cuts them at their joins and joins them into
 /// loops and open chains. A point where more than two of them meet is
-/// refused in words.
+/// refused in words. The curves of a sketch the feature's `datum_links`
+/// link lie where the link shows them (mitcad#7076).
 pub(crate) fn assemble<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     entries: &[ProfileCurves],
@@ -769,7 +780,7 @@ pub(crate) fn assemble<K: Kernel>(
     let first = entries
         .first()
         .ok_or("a profile of curves needs its curves")?;
-    let output = ctx.sketch(first.sketch)?;
+    let output = ctx.sketch_in_place(first.sketch)?;
     if output.developed.is_some() {
         return Err(format!(
             "{} lies on a curved face: its curves lie in no plane",
@@ -782,12 +793,19 @@ pub(crate) fn assemble<K: Kernel>(
     );
     let mut pieces = Vec::new();
     let mut names = Vec::new();
+    let mut portions: Vec<Vec<CurvePortion>> = Vec::with_capacity(entries.len());
     for (i, entry) in entries.iter().enumerate() {
         names.push(ctx.feature_name(entry.sketch));
-        let (_, curves) = entry.sketch_curves().curves(ctx)?;
+        let (_, curves) = entry.sketch_curves().curves_in_place(ctx)?;
         pieces.extend(curves.into_iter().map(|curve| Piece { entry: i, curve }));
+        let mut kept = entry.portions.clone();
+        if let Some(transform) = ctx.datum_placement(entry.sketch)? {
+            for portion in &mut kept {
+                portion.at = transform.apply_point(portion.at);
+            }
+        }
+        portions.push(kept);
     }
-    let portions: Vec<Vec<CurvePortion>> = entries.iter().map(|e| e.portions.clone()).collect();
     if let Some(cut) = cut_at_joins(pieces.clone(), &portions, &names)? {
         pieces = cut;
     }
@@ -1036,52 +1054,72 @@ impl Assembled {
     /// plane.
     pub fn regions_in_plane(&self) -> Result<(SketchFrame, Vec<ProfileRegion>), String> {
         self.closed()?;
-        // Each piece's sampled points.
-        let samples: Vec<Vec<[f64; 3]>> = self
-            .pieces
-            .iter()
-            .map(|p| path::samples(&p.curve.curve))
-            .collect();
-        let tolerance = plane_tolerance(&samples);
-        let sketch_frame = self.output.frame;
-        let off = |frame: &SketchFrame| {
-            let normal = frame.normal();
-            samples.iter().any(|points| {
-                points
-                    .iter()
-                    .any(|p| dot(sub(*p, frame.origin), normal).abs() > tolerance)
-            })
-        };
-        let frame = if self.spatial && off(&sketch_frame) {
-            loops_frame(&sketch_frame, &samples, &self.loops)
-                .filter(|frame| !off(frame))
-                .unwrap_or(sketch_frame)
-        } else {
-            sketch_frame
-        };
-        let normal = frame.normal();
-        for (piece, points) in self.pieces.iter().zip(&samples) {
-            if points
-                .iter()
-                .any(|p| dot(sub(*p, frame.origin), normal).abs() > tolerance)
-            {
-                return Err(crate::notice::said(
-                    "the profile's curves do not lie in one plane",
-                    format!(
-                        "the profile's curves do not lie in one plane: {} {} leaves the plane of {}",
-                        self.names[piece.entry], piece.curve.name, self.names[0]
-                    ),
-                ));
-            }
-        }
         let ids = self
             .pieces
             .iter()
             .map(|p| self.curve_id(p))
             .collect::<Result<Vec<_>, _>>()?;
-        let regions = loop_regions(&frame, &self.pieces, &ids, &samples, &self.loops)?;
-        Ok((frame, regions))
+        plane_regions(
+            &self.output.frame,
+            self.spatial,
+            &self.pieces,
+            &self.names,
+            &ids,
+            &self.loops,
+        )
     }
+}
+
+/// The areas closed `loops` of `pieces` bound, with the frame of the plane
+/// they lie in ([`Assembled::regions_in_plane`]): `sketch_frame`, or with
+/// `spatial` (a 3D sketch's curves) the plane they all lie in. `names` are
+/// the entries' sketches for messages, `ids` each piece's curve.
+fn plane_regions(
+    sketch_frame: &SketchFrame,
+    spatial: bool,
+    pieces: &[Piece],
+    names: &[String],
+    ids: &[CurveId],
+    loops: &[Vec<(usize, bool)>],
+) -> Result<(SketchFrame, Vec<ProfileRegion>), String> {
+    // Each piece's sampled points.
+    let samples: Vec<Vec<[f64; 3]>> = pieces
+        .iter()
+        .map(|p| path::samples(&p.curve.curve))
+        .collect();
+    let tolerance = plane_tolerance(&samples);
+    let off = |frame: &SketchFrame| {
+        let normal = frame.normal();
+        samples.iter().any(|points| {
+            points
+                .iter()
+                .any(|p| dot(sub(*p, frame.origin), normal).abs() > tolerance)
+        })
+    };
+    let frame = if spatial && off(sketch_frame) {
+        loops_frame(sketch_frame, &samples, loops)
+            .filter(|frame| !off(frame))
+            .unwrap_or(*sketch_frame)
+    } else {
+        *sketch_frame
+    };
+    let normal = frame.normal();
+    for (piece, points) in pieces.iter().zip(&samples) {
+        if points
+            .iter()
+            .any(|p| dot(sub(*p, frame.origin), normal).abs() > tolerance)
+        {
+            return Err(crate::notice::said(
+                "the profile's curves do not lie in one plane",
+                format!(
+                    "the profile's curves do not lie in one plane: {} {} leaves the plane of {}",
+                    names[piece.entry], piece.curve.name, names[0]
+                ),
+            ));
+        }
+    }
+    let regions = loop_regions(&frame, pieces, ids, &samples, loops)?;
+    Ok((frame, regions))
 }
 
 /// The frame of the plane closed `loops` of pieces (each piece's sampled
@@ -1115,7 +1153,17 @@ fn loops_frame(
         }
         points.extend(outline);
     }
-    let mut normal = mitcad_vec3::unit(sum)?;
+    // A point of the plane: the points' centre.
+    let n = points.len().max(1) as f64;
+    let centre: [f64; 3] = std::array::from_fn(|k| points.iter().map(|p| p[k]).sum::<f64>() / n);
+    frame_in_plane(frame, sum, centre)
+}
+
+/// The frame of the plane through `point` with a normal along `normal` (of
+/// any length and sense), made from the sketch's `frame` as the module
+/// documentation says (mitcad#4223); None for a normal of no length.
+fn frame_in_plane(frame: &SketchFrame, normal: [f64; 3], point: [f64; 3]) -> Option<SketchFrame> {
+    let mut normal = mitcad_vec3::unit(normal)?;
     // The sense nearer the sketch's normal, then its x and y axes.
     let toward = [frame.normal(), frame.x_axis, frame.y_axis]
         .into_iter()
@@ -1133,14 +1181,8 @@ fn loops_frame(
     };
     let x_axis = along(frame.x_axis).or_else(|| along(frame.y_axis))?;
     let y_axis = mitcad_vec3::cross(normal, x_axis);
-    // A point of the plane: the points' centre.
-    let n = points.len().max(1) as f64;
-    let centre: [f64; 3] = std::array::from_fn(|k| points.iter().map(|p| p[k]).sum::<f64>() / n);
-    let origin = mitcad_vec3::add_scaled(
-        frame.origin,
-        normal,
-        -dot(sub(frame.origin, centre), normal),
-    );
+    let origin =
+        mitcad_vec3::add_scaled(frame.origin, normal, -dot(sub(frame.origin, point), normal));
     Some(SketchFrame {
         origin,
         x_axis,
@@ -1400,6 +1442,10 @@ pub(crate) fn profile_regions<K: Kernel>(
     };
     Ok((Arc::new(output), regions))
 }
+
+// The closed flat profiles a 3D sketch's curves bound out of its sketch
+// plane (mitcad#7383).
+pub mod spatial_loops;
 
 #[cfg(test)]
 #[path = "curve_loop_tests.rs"]

@@ -14,7 +14,6 @@ command file.import
 focus-dialog '^Import$'
 key ctrl+a
 type "${MITCAD_TEST_WORK}/iam/top.iam"
-sleep 300
 key Return
 wait-log '^Import Assembly dialog opened: top\.iam, ' 60
 focus-dialog '^Import Assembly$' 20

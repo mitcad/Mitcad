@@ -8,8 +8,9 @@
 //! and is its component's only body takes the name, and only after a
 //! command that adds or edits a modelling feature
 //! ([`Document::naming_bodies_after_components`]): opening a design,
-//! Recompute All, Update Link, an import, a link, a derived part and the
-//! copy commands name their bodies as before. The name is stored within
+//! Recompute All, Update Link, an import, a link and a derived part name
+//! their bodies as before, and a copied component's keep the names given
+//! to them (`copy/kept.rs`, mitcad#6935). The name is stored within
 //! the command, so its undo takes it away with the body.
 
 use std::collections::BTreeMap;

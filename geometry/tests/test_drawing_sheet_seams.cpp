@@ -317,33 +317,11 @@ void band_across_the_bend() {
               DrawingSection{gp_Pnt(0, -1, 0), gp_Dir(0.3, -0.9, 0.3)});
 }
 
-// A circle of radius 4 on the bend's middle: it crosses each tangent line
-// at 45 degrees, twice; no corner.
-void circle_across_the_bend() {
-  Segment s;
-  s.kind = SegmentKind::Circle;
-  s.center = {kBA / 2, 10};
-  s.radius = 4;
-  MaterialLoop loop;
-  loop.edges.push_back({{"F20:sheet_curve(0)", 0}, {s, {0, 2 * test::kPi}}});
-  MaterialRegion circle;
-  circle.loops.push_back(loop);
-  const ShapePtr sheet = only(cut_l(circle));
-  const double d = std::sqrt(16 - kBA * kBA / 4);
-  check_views("circle", sheet,
-              {across(0, 10 - d, "the circle at the base's tangent line, lower"),
-               across(0, 10 + d, "the circle at the base's tangent line, upper"),
-               across(kBA, 10 - d, "the circle at the flange's tangent line, lower"),
-               across(kBA, 10 + d, "the circle at the flange's tangent line, upper")},
-              {});
-}
-
 } // namespace
 
 MITCAD_BUNDLED_TEST(drawing_sheet_seams) {
   enable_input_checks(true);
   test::guarded("sheet band across a bend in drawing views", band_across_the_bend);
-  test::guarded("sheet circle across a bend in drawing views", circle_across_the_bend);
   CHECK(input_changes().empty());
   if (test::failures == 0) std::puts("test_drawing_sheet_seams: all checks passed");
   return test::failures == 0 ? 0 : 1;

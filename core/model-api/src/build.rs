@@ -12,6 +12,7 @@ use serde_json::{Map, Value, json};
 
 use super::ApiError;
 use super::dispatch::named_enum;
+use super::piping::PipingApi;
 use super::prelude::*;
 use mitcad_model::Document;
 use mitcad_model::expr::Unit;
@@ -85,17 +86,32 @@ named_enum! {
         "build_mount_edit" => BuildMountEdit(Box<MountEditCommand>),
         "build_mount_refresh" => BuildMountRefresh {
             component: String,
+            /// Every mount of its operation that is out of date (mitcad#7328).
+            #[serde(default)]
+            set: bool,
         },
-        // A mount dissolved into separate features (mitcad#4578).
+        // A mount dissolved into separate features (mitcad#4578), with
+        // `set` its whole operation or it alone (mitcad#7328).
         "build_mount_dissolve" => BuildMountDissolve {
             component: String,
+            #[serde(default)]
+            set: Option<bool>,
         },
         // A mount removed, its component kept (mitcad#4578).
         "build_mount_remove" => BuildMountRemove {
             component: String,
+            #[serde(default)]
+            set: Option<bool>,
         },
         // A shaft mounted into a hole (mitcad#4605).
         "build_mount_shaft" => BuildMountShaft(Box<mitcad_model_build::BuildMountShaftInput>),
+        // A mount taken out of its set (mitcad#7328).
+        "build_mount_take_out" => BuildMountTakeOut {
+            component: String,
+        },
+        // Piping components joined end by end (mitcad#7161).
+        "build_piping" => BuildPiping(Box<mitcad_model_build::PipingInput>),
+        "build_piping_edit" => BuildPipingEdit(Box<mitcad_model_build::PipingEdit>),
     }
 }
 
@@ -176,6 +192,16 @@ impl MountEditCommand {
     }
 }
 
+/// The mounts a command's `set` asks for (mitcad#7328).
+fn mounts_asked(set: Option<bool>) -> mitcad_model_build::MountsAsked {
+    use mitcad_model_build::MountsAsked;
+    match set {
+        None => MountsAsked::Set,
+        Some(true) => MountsAsked::Operation,
+        Some(false) => MountsAsked::One,
+    }
+}
+
 /// The `build_mount_holes` query (mitcad#4345): the holes of a component's
 /// mount face, all of them or those of a picked hole's diameter.
 #[derive(Debug, Deserialize)]
@@ -251,12 +277,20 @@ pub(crate) fn mounts_json<K: Kernel>(doc: &Document<K>) -> Value {
     let stale = doc.mounts_out_of_date();
     // What each mount's cell holds besides its own features (mitcad#4578).
     let folds = mitcad_model_build::mount_folds(doc);
+    // The operation each mount is in (mitcad#7328).
+    let operations = mitcad_model_build::mount_operations(doc.assembly());
+    let operation_of: BTreeMap<ComponentUid, usize> = operations
+        .iter()
+        .enumerate()
+        .flat_map(|(k, o)| o.mounts.iter().map(move |c| (*c, k)))
+        .collect();
     let list: Vec<Value> = doc
         .mounted_components()
         .into_iter()
         .map(|(component, mount)| {
             let off = stale.iter().find(|s| s.component == component);
             let fold = folds.get(&component);
+            let operation = operation_of.get(&component).map(|k| &operations[*k]);
             // What the mount made (mitcad#4533: the application opens Mount
             // Component's panel on any of them to edit the mount): its
             // joint, its points, holes and hardware, and the component's
@@ -296,6 +330,13 @@ pub(crate) fn mounts_json<K: Kernel>(doc: &Document<K>) -> Value {
                 // points and holes), and the repeated set it is in.
                 "hardware": mount_hardware_json(doc, record),
                 "set": record.and_then(|r| r.set),
+                // What made it with others (mitcad#7328: the timeline shows
+                // an operation as one cell): the operation by its first
+                // mount, its kind, and whether the others' spacing is no
+                // longer even without this one.
+                "operation": operation.map(|o| o.mounts[0]),
+                "operation_kind": operation.map(|o| o.kind.as_str()),
+                "breaks_spacing": operation.is_some_and(|o| o.between.contains(&component)),
                 // The cell is a container for what the mount did
                 // (mitcad#4578): the component's mount setup frames this
                 // mount holds (a shared setup in its earliest mount's
@@ -932,6 +973,15 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                 add_clashes(self, &mut answer, &clashes);
                 answer
             }
+            // Piping (mitcad#7161, `piping.rs`).
+            BuildCommand::BuildPiping(input) => {
+                let made = self.piping_place(&input)?;
+                self.piping_placed_json(&made)
+            }
+            BuildCommand::BuildPipingEdit(input) => {
+                let edited = self.piping_edit(&input)?;
+                self.piping_edited_json(&edited)
+            }
             // End caps (mitcad#2243).
             BuildCommand::BuildEndCap(input) => {
                 let made = self.build_end_cap(&input)?;
@@ -995,18 +1045,22 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                 };
                 mounted_json(&made)
             }
-            BuildCommand::BuildMountRefresh { component } => {
+            BuildCommand::BuildMountRefresh { component, set } => {
                 use mitcad_model_build::MountBuild;
                 let uid = self.component_by_ref(&component)?;
-                self.build_mount_refresh(uid)?;
-                json!({"component": uid})
+                if set {
+                    json!({"component": uid, "refreshed": self.build_mount_refresh_all(uid)?})
+                } else {
+                    self.build_mount_refresh(uid)?;
+                    json!({"component": uid})
+                }
             }
             // A mount dissolved (mitcad#4578): its record dropped, what it
             // made kept.
-            BuildCommand::BuildMountDissolve { component } => {
+            BuildCommand::BuildMountDissolve { component, set } => {
                 use mitcad_model_build::MountDissolveBuild;
                 let uid = self.component_by_ref(&component)?;
-                let dissolved = self.build_mount_dissolve(uid)?;
+                let dissolved = self.build_mount_dissolve(uid, mounts_asked(set))?;
                 json!({
                     "component": uid,
                     "dissolved": dissolved.components,
@@ -1016,10 +1070,10 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
             }
             // A mount removed (mitcad#4578): what it made goes, the
             // component stays where it is, unmounted.
-            BuildCommand::BuildMountRemove { component } => {
+            BuildCommand::BuildMountRemove { component, set } => {
                 use mitcad_model_build::MountDissolveBuild;
                 let uid = self.component_by_ref(&component)?;
-                let removed = self.build_mount_remove(uid)?;
+                let removed = self.build_mount_remove(uid, mounts_asked(set))?;
                 json!({
                     "component": uid,
                     "unmounted": removed.components,
@@ -1033,6 +1087,18 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
             BuildCommand::BuildMountShaft(input) => {
                 use mitcad_model_build::MountShaftBuild;
                 mounted_json(&self.build_mount_shaft(&input)?)
+            }
+            // A mount taken out of its set (mitcad#7328): a mount of its
+            // own, nothing moved.
+            BuildCommand::BuildMountTakeOut { component } => {
+                use mitcad_model_build::MountDissolveBuild;
+                let uid = self.component_by_ref(&component)?;
+                let taken = self.build_mount_take_out(uid)?;
+                json!({
+                    "component": uid,
+                    "rest": taken.rest,
+                    "rest_kind": taken.kind.map(|k| k.as_str()),
+                })
             }
             // Panel joints (mitcad#2604).
             BuildCommand::BuildPanelJoint(input) => {
@@ -1660,7 +1726,11 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                         info.meta.material.as_ref().map(|m| m.grade.clone()).filter(|g| !g.is_empty())
                     }),
                     "set": info.record.set,
-                    "spacing": info.record.spacing.as_ref().map(|s| json!({
+                    // (Not a mounted component's: its series is kept there,
+                    // mitcad#7328, which `build_mounts` gives.)
+                    "spacing": info.record.spacing.as_ref()
+                        .filter(|_| info.record.role != BuildRole::Mounted)
+                        .map(|s| json!({
                         "definition": s["spacing"], "count": s["count"]})),
                     "cuts": info.def.as_ref().map(|d| d.cuts.iter().map(|c| json!({
                         "kind": c.kind, "with": c.with, "junction": c.junction,

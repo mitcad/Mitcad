@@ -56,5 +56,7 @@ bump() {
 }
 
 bump "Floating" --chrome=floating
-bump "Docked" --chrome=docked
+if ui_layout_part docked; then
+  bump "Docked" --chrome=docked
+fi
 ui_finish 'UI sheet bump bending'

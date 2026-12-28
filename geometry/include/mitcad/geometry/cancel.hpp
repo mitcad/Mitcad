@@ -12,6 +12,7 @@
 #include <atomic>
 #include <memory>
 #include <stdexcept>
+#include <string>
 
 #include <Message_ProgressRange.hxx>
 
@@ -29,6 +30,10 @@ public:
   // operation is not stuck, for a caller watching for hangs (the .f3d
   // import's watchdog, mitcad#82). Nothing by default.
   virtual void progressed() const noexcept {}
+  // The operation has failed one way and goes on with another
+  // (note_failure): what it fails with, should it be given up before the
+  // other way ends. Empty: it failed no way so far. Nothing by default.
+  virtual void failed_so_far(const std::string& failure) const noexcept { static_cast<void>(failure); }
 
 protected:
   CancelSource() = default;
@@ -63,7 +68,7 @@ private:
 // An operation stopped on request.
 class Cancelled : public std::runtime_error {
 public:
-  Cancelled() : std::runtime_error("the operation was cancelled") {}
+  Cancelled() : std::runtime_error("the operation was canceled") {}
 };
 
 // Whether this thread's operations were asked to stop.
@@ -77,6 +82,13 @@ const CancelSource* cancel_source() noexcept;
 
 // Throws Cancelled when this thread's operations were asked to stop.
 void throw_if_cancelled();
+
+// Tells what stops this thread's operations that the running one has failed
+// one way with `failure` (an error's text, with its places,
+// user_error.hpp) and goes on with another (CancelSource::failed_so_far,
+// mitcad#7098): a caller that gives the operation up at a time limit then
+// says that failure instead of the time alone. Empty: no failure so far.
+void note_failure(const std::string& failure) noexcept;
 
 // A progress range for an OCCT call made outside the geometry's own
 // operations (the data exchange's reads in the bridge, mitcad#2032): its

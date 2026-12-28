@@ -11,8 +11,11 @@
 #   1. Corner Seam: the ends of A and C picked in the view zoomed in on
 #      their corner, Symmetric Gap, Gap 0.5, Extend Corner on; OK adds
 #      SheetCornerSeam1 (F18).
-#   2. to 4. SheetCornerSeam1 opened from the timeline three times: Overlap,
-#      Reverse Overlap, 45° Miter, each with its volume.
+#   2. SheetCornerSeam1 opened from the timeline: Symmetric Gap and 0.5
+#      loaded, Overlap chosen and previewed.
+#   3. In the same panel Reverse Overlap, OK: its volume (Overlap's is the
+#      same, so the feature's seam is read too).
+#   4. Opened again: 45° Miter with its volume.
 #   5. Opened again: Overlap with Gap 1.5, which ends C past its end and
 #      trims C's bend with it.
 #   6. The design fitted again. Rip, Face Extents: the lid and the line
@@ -70,7 +73,8 @@ expect-model-text '{"query":"sheet_state","body":"F3.b0"}' 'status' '^valid$'
 capture-model-number volume '{"query":"properties","bodies":["F3.b0"]}' total.volume
 expect-near ${volume} 17878.230016469244 0 0.001
 
-# 2. Overlap: A runs over C's end to x = 102, C ends 0.5 short of A.
+# 2. Overlap, previewed: A runs over C's end to x = 102, C ends 0.5 short
+#    of A.
 mark
 dblclick-logged '^Timeline SheetCornerSeam1 at '
 wait-log '^Editing F18 with Corner Seam$' 30
@@ -84,20 +88,8 @@ qt-choice input_seam 'Overlap'
 wait-log '^Corner Seam: Seam = Overlap' 30
 wait-log '^Preview Corner Seam: ok' 60
 wait-idle 60
-mark
-button '^OK$'
-wait-log '^Edited F18' 60
-wait-idle 60
-expect-model-text '{"query":"feature","uid":"F18"}' 'def.seam' '^overlap$'
-capture-model-number volume '{"query":"properties","bodies":["F3.b0"]}' total.volume
-expect-near ${volume} 17923.230016469244 0 0.001
 
 # 3. Reverse Overlap: C runs over A's end to y = -2.
-mark
-dblclick-logged '^Timeline SheetCornerSeam1 at '
-wait-log '^Editing F18 with Corner Seam$' 30
-wait-log '^Preview Corner Seam: ok' 60
-wait-idle 60
 mark
 qt-choice input_seam 'Reverse Overlap'
 wait-log '^Corner Seam: Seam = Reverse Overlap' 30

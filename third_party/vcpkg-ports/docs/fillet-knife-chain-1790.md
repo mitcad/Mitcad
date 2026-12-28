@@ -76,7 +76,5 @@ of every corner failure).
   the wrong body); the knife edge alone valid with the exact volume;
   MitCad's fillet of the square edge with its tangent chain valid, one
   solid, its volume the exact shape's within 1e-6 relative, at 1 and 3.
-- `cli.fillet_knife_chain`: the block sketched and cut, the square edge
-  rounded with its tangent chain from the model, the exact volume.
 - OCCT's own blend and chamfer groups (DRAW, 754 cases, against the port
   with 1727): no case changed with 1728 to 1730, 1770 and 1790.

@@ -81,9 +81,14 @@ mitcad-flow = { path = "../flow" }
 mitcad-pump = { path = "../pump" }
 # Aerodynamics of a model aircraft (mitcad#6073).
 mitcad-aero = { path = "../aero" }
+# The evaluated wing of the Wing and Wing Structure features (mitcad#7196).
+mitcad-wing = { path = "../wing" }
 # Test flights of a model aircraft (mitcad#6077), below the model as the
 # finite element solver.
 mitcad-flight = { path = "../flight" }
+# The flow data of components: the evaluated block's reader and what a path
+# drops (mitcad#7193), below the model.
+mitcad-pipe-flow = { path = "../pipe-flow" }
 
 [dev-dependencies]
 # Its test readers, for the model's own unit tests.

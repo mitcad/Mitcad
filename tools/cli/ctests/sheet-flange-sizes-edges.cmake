@@ -3,7 +3,8 @@
 # real kernel (mitcad#4727, after mitcad#3717; sheet-flange-sizes-edges-test.py):
 # the preview of its edit lists `angle` and `length` on its first edge, as
 # for the flange on that edge alone, no offsets or relief, and follows a
-# changed Length and Angle.
+# changed Length and Angle; the same on two edges that do not meet, with the
+# Length a parameter.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
   add_test(NAME cli.sheet_flange_sizes_edges

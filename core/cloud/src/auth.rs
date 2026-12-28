@@ -244,14 +244,14 @@ pub fn wait(key: &str, control: Option<&Control>) -> Result<SignedIn> {
             let Some(sign_in) = all.get(key) else {
                 return Err(CloudError::new(
                     ErrorClass::Cancelled,
-                    "the sign-in was cancelled",
+                    "the sign-in was canceled",
                 ));
             };
             if control.is_some_and(Control::is_cancelled) {
                 all.remove(key);
                 return Err(CloudError::new(
                     ErrorClass::Cancelled,
-                    "the sign-in was cancelled",
+                    "the sign-in was canceled",
                 ));
             }
             if sign_in.started.elapsed() > SIGN_IN_TIME {
@@ -291,7 +291,7 @@ pub fn wait(key: &str, control: Option<&Control>) -> Result<SignedIn> {
         match code {
             Some(code) => {
                 let sign_in = pending().remove(key).ok_or_else(|| {
-                    CloudError::new(ErrorClass::Cancelled, "the sign-in was cancelled")
+                    CloudError::new(ErrorClass::Cancelled, "the sign-in was canceled")
                 })?;
                 let tokens = exchange(
                     &sign_in.service,

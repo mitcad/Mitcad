@@ -2,8 +2,10 @@
 //! Regions (mitcad#4877) in the layout the reader's `to_dxf/region.rs`
 //! reads. Up to R2010 the entity holds the body's text form, from DXF's
 //! lines (groups 1 and 3, [`crate::solid::from_dxf_lines`]), version 1,
-//! masked in blocks. From R2013 on the body is the binary form in the
-//! file's data storage ([`crate::datastore`]), from DXF's data section,
+//! masked in blocks, its spaces and its lines' ends (a carriage return and
+//! a line feed) as the specification's example has them
+//! ([`crate::solid::stored_text`]; mitcad#6601). From R2013 on the body is
+//! the binary form in the file's data storage ([`crate::datastore`]), from DXF's data section,
 //! named there by the region's handle: the entity's common data says so
 //! ([`stored`]) and its own has no body, only the revision the body has
 //! (the id of DXF's group 2). Both end alike, as the regions and solids
@@ -71,7 +73,7 @@ pub(super) fn write(cx: &mut Cx, w: &mut ObjectWriter, g: Gs) -> bool {
         let Some(text) = text(g) else {
             return false;
         };
-        let masked = crate::solid::mask(&text);
+        let masked = crate::solid::stored_text(&text);
         // Not empty, the bit after it as text records have it, version 1.
         w.data.bit(false).bit(true).bs(1);
         for block in masked.chunks(4096) {

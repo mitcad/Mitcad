@@ -49,7 +49,7 @@ pub use mitcad_airfoil::{Air, Reading, SectionData};
 pub use modes::{Mode, ModeKind, Modes, find_modes};
 pub use script::{Control, Script, Track, fly};
 pub use session::{End, Event, FlightSession, FlightState, Start};
-pub use strips::{BodyAir, Influence, Strip, StripModel};
+pub use strips::{BodyAir, Influence, Leg, Strip, StripModel};
 pub use thrust::{Engine, Propeller, PropellerCurves};
 pub use trim::{Trim, TrimWanted, find_trim};
 pub use wind::Wind;

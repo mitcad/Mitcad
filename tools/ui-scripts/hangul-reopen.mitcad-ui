@@ -6,7 +6,7 @@
 # typed, saved or exported again: what the first run typed is shown as kept,
 # each dialog and panel is laid out whole at this size, and the sheet is
 # printed with this font. The runner sets:
-#   HT_RUN, HT_WIDTH, HT_HEIGHT   the run's name and the window's size;
+#   HT_WIDTH, HT_HEIGHT    the window's size;
 #   HT_TITLE_SHOWN, HT_3D_SHOWN, HT_SKETCH_SHOWN, HT_REVISION_SHOWN
 #                          the texts as the first run typed them;
 #   MITCAD_TEST_PRINT_PDF  the PDF File › Print prints to in place of the
@@ -81,7 +81,6 @@ key Escape
 expect-dialog-gone '^(Revision A|개정 A)$'
 focus-main
 wait-idle
-screenshot '${MITCAD_TEST_WORK}/drawing-${HT_RUN}.png'
 
 # The sheet printed with this font: the runner reads the page's text.
 mark
@@ -109,7 +108,6 @@ expect-dialog-gone '^주석 편집$'
 focus-main
 wait-idle
 expect-ever '^Annotation text 체결 메모 [0-9.]+ px$'
-screenshot '${MITCAD_TEST_WORK}/note3d-${HT_RUN}.png'
 
 # 4. Sketch2's text: its kept text in Edit Text, laid out in one line in
 # Droid Sans (its Hangul from the fallback font).
@@ -130,7 +128,6 @@ expect-texts-whole commandPanel
 key Escape
 wait-idle
 expect-sketch-text '^${HT_SKETCH_SHOWN:re}$' 1
-screenshot '${MITCAD_TEST_WORK}/sketch-${HT_RUN}.png'
 command sketch.finish
 wait-log '^Sketch finished'
 wait-idle

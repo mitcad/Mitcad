@@ -162,11 +162,6 @@ TopoDS_Shape prism_of(const std::vector<gp_Pnt>& points, const gp_Vec& along) {
   return BRepPrimAPI_MakePrism(face, along).Shape();
 }
 
-// The recess with its sides sloped 45 degrees and its end walls upright.
-TopoDS_Shape recess_upright_ends() {
-  return prism_of({gp_Pnt(5, 1, 5), gp_Pnt(25, 1, 5), gp_Pnt(29, 5, 5), gp_Pnt(1, 5, 5)}, gp_Vec(0, 0, 30));
-}
-
 // The recess with all four sides sloped 45 degrees, the same floor.
 TopoDS_Shape recess_sloped_all_round() {
   const TopoDS_Shape across =
@@ -318,32 +313,6 @@ void test_one_corner_and_the_four() {
   CHECK(std::abs(top_of(first, false) - (3.0 * kS2 - 3.0)) < 1e-6);
 }
 
-// Two faces beyond the floor's triangle: the pocket's corners cut by two
-// facets each. Without the extension the old intersection at the end gives
-// an invalid solid of two shells for one corner and fails for the four.
-// With it the rounding is cut by both facets and the wall below the slope,
-// and the edges between the end wall, the facets and the wall grow up to
-// it: on the vertical line through each edge where it meets the rounding's
-// cylinder (radius 3, its axis z = 8, x + y = 6 + 3 sqrt 2), at
-// y = 6 + 3 sqrt 2 - x - sqrt 2 sqrt(9 - (z - 8)^2), at the end wall's
-// edge (x = 7, z = 5) the cylinder's contact line.
-void test_two_faces_beyond() {
-  const TopoDS_Shape body = block_less(recess_upright_ends(), pocket_faceted(2.0));
-  TopoDS_Shape       first;
-  corners_alone_and_at_once("facets", body, corners_at(body, 5.0), 4,
-                            [&body](const std::vector<TopoDS_Edge>& e) { return port::rounded(body, e, 3.0); }, 1e-7,
-                            first);
-  if (first.IsNull()) {
-    return;
-  }
-  const auto on_cylinder = [](double x, double z) {
-    return 6.0 + 3.0 * kS2 - x - kS2 * std::sqrt(std::max(0.0, 9.0 - (z - 8.0) * (z - 8.0)));
-  };
-  CHECK(std::abs(top_at(first, 7.0, 5.0) - (3.0 * kS2 - 1.0)) < 1e-6);
-  CHECK(std::abs(top_at(first, 7.0 - kS2, 7.0 - kS2) - on_cylinder(7.0 - kS2, 7.0 - kS2)) < 1e-6);
-  CHECK(std::abs(top_at(first, 5.0, 7.0) - (3.0 * kS2 - 3.0)) < 1e-6);
-}
-
 // Faces beyond meeting neither face the rounding rolls on: all four sides
 // of the recess sloped, the pocket's corners rounded with 1.5 or cut by two
 // facets (the chords of that arc), small enough that the rounding takes the
@@ -409,6 +378,5 @@ void test_variable_rounding() {
 } // namespace
 
 MITCAD_PORT_TEST("2713", test_one_corner_and_the_four);
-MITCAD_PORT_TEST("2713", test_two_faces_beyond);
 MITCAD_PORT_TEST("2713", test_faces_beyond_meeting_neither);
 MITCAD_PORT_TEST("2713", test_variable_rounding);

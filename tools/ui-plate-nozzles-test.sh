@@ -39,6 +39,7 @@ done
 [ -s "$WORK/project.3mf" ] || { ui_fail "no project.3mf"; exit 1; }
 ui_start_display
 for run in light:floating dark:docked; do
+  ui_layout_part "$run" || continue
   scheme=${run%%:*}
   chrome=${run#*:}
   # A slicer that does nothing: the 3MF stays where it was written.

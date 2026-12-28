@@ -1,0 +1,131 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset, arc join: no loose tubes beside dropped slivers in the closed offset
+of a body with a pole (mitcad#6517).
+
+A face narrower than the offset beside a tube gets no offset of its own
+(mitcad#4482, mitcad#5367), and the tube along its edge is cut by the offsets
+of the faces across it. Where those two meet each other in front of the whole
+tube (a flat sliver in the waist between a ball and a loft leaning outwards
+below it), nothing cuts it: it keeps its own edges and is a shell of its own.
+
+SelectShells drops such open shells of a closed body, and of a wall with
+removed faces. Of a body with a pole or an apex and no removed face it drops
+none: a degenerated edge has one face, as a free border has, and a shape with
+free borders and no caps is not unwound. So the open walls of a body with two
+slivers beside a ball were right, and its closed offset had two loose faces.
+
+DropLooseTubes (new), after SelectShells: the open shells made only of tubes
+along edges of faces whose offsets vanish are dropped, where every other shell
+is closed. The degenerated edge goes on counting as a free border: unwinding
+such a body would also drop a face whose loops failed, and the rest can close
+up without it (a disc without the cone that stood on it, mitcad#6514).
+
+The patch's test: third_party/vcpkg-ports/docs/opencascade-patch-tests.md,
+section 6517.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 8b4698a377..1bad2cf5d6 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -358,8 +358,13 @@ static void GiveTubesAtLensTips(const NCollection_Map<TopoDS_Shape, TopTools_Sha
+                                 const double                                                  theOffset,
+                                 BRepOffset_Analyse&                                           theAnalyse);
+
++static void DropLooseTubes(const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theVanished,
++                           const BRepAlgo_Image&                                         theInitOffsetFace,
++                           const BRepAlgo_Image&                                         theImageOffset,
++                           TopoDS_Shape&                                                 theShells);
++
+ static void GiveSlightPiecesTheirKind(const TopoDS_Shape& theShape, BRepOffset_Analyse& theAnalyse);
+
+ //! Whether the arc join puts a tube along the edge (mitcad#4482): an edge
+ //! between two faces, concave for an inward offset, convex for an outward one.
+ static bool IsTubeEdge(const BRepOffset_Analyse& theAnalyse, const TopoDS_Shape& theE, const double theOffset)
+@@ -4418,6 +4423,11 @@ void BRepOffset_MakeOffset::MakeOffsetShape(const Message_ProgressRange& theRang
+   // Unwinding 3D.
+   //--------------
+   SelectShells();
++  if (myJoin == GeomAbs_Arc && pVanished != nullptr)
++  {
++    // (the tubes beside vanished faces that nothing cut, mitcad#6517)
++    DropLooseTubes(aMFVanished, myInitOffsetFace, myImageOffset, myOffsetShape);
++  }
+   if (myOffsetShape.IsNull())
+   {
+     // Unwinding removed every shell: none closes up (an offset face left
+@@ -7718,6 +7728,73 @@ static void GiveTubesAtLensTips(const NCollection_Map<TopoDS_Shape, TopTools_Sha
+ 
+ //=================================================================================================
+ 
++//! (mitcad#6517) The tubes along the edges of the vanished faces that nothing
++//! cut, left loose. Such a face has no offset, and the tube along its edge is
++//! cut by the offsets of the faces across it (mitcad#4482). Where those meet
++//! each other in front of the whole tube, none cuts it: it keeps its own four
++//! edges and bounds nothing, a shell of its own beside the closed one.
++//! SelectShells drops such shells, but not of a closed body with a pole or an
++//! apex: that degenerated edge has one face, as a free border has, and nothing
++//! is unwound. Counting it as none would drop too much: a face whose loops
++//! failed would go as well, and the rest can close up without it. So only
++//! open shells made of such tubes alone go, and only where every other shell
++//! is closed.
++static void DropLooseTubes(const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theVanished,
++                           const BRepAlgo_Image&                                         theInitOffsetFace,
++                           const BRepAlgo_Image&                                         theImageOffset,
++                           TopoDS_Shape&                                                 theShells)
++{
++  if (theShells.IsNull() || theShells.ShapeType() != TopAbs_COMPOUND)
++  {
++    return;
++  }
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aTubes;
++  for (NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator aItF(theVanished); aItF.More(); aItF.Next())
++  {
++    for (TopExp_Explorer aExpE(aItF.Value(), TopAbs_EDGE); aExpE.More(); aExpE.Next())
++    {
++      if (!theInitOffsetFace.HasImage(aExpE.Current()))
++      {
++        continue;
++      }
++      NCollection_List<TopoDS_Shape> aPieces;
++      theImageOffset.LastImage(theInitOffsetFace.Image(aExpE.Current()).First(), aPieces);
++      for (NCollection_List<TopoDS_Shape>::Iterator aItP(aPieces); aItP.More(); aItP.Next())
++      {
++        aTubes.Add(aItP.Value());
++      }
++    }
++  }
++  BRep_Builder    aBB;
++  TopoDS_Compound aKept;
++  aBB.MakeCompound(aKept);
++  int aNbKept = 0, aNbLoose = 0;
++  for (TopoDS_Iterator aItS(theShells); aItS.More(); aItS.Next())
++  {
++    const TopoDS_Shape& aSh = aItS.Value();
++    if (BRep_Tool::IsClosed(aSh))
++    {
++      aBB.Add(aKept, aSh);
++      ++aNbKept;
++      continue;
++    }
++    for (TopExp_Explorer aExpF(aSh, TopAbs_FACE); aExpF.More(); aExpF.Next())
++    {
++      if (!aTubes.Contains(aExpF.Current()))
++      {
++        return;
++      }
++    }
++    ++aNbLoose;
++  }
++  if (aNbKept > 0 && aNbLoose > 0)
++  {
++    theShells = aKept;
++  }
++}
++
++//=================================================================================================
++
+ void BRepOffset_MakeOffset::BuildOffsetByArc(
+   const Message_ProgressRange&                                  theRange,
+   const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theVanished,

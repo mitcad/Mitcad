@@ -13,13 +13,18 @@
 //!   ([`annotate::placing_point`]): a dimension's line under its text, a
 //!   leader's text, an angle's arc (its radius in whole steps).
 //!
+//! With Center Dimension Text on too (mitcad#7441) a linear dimension keeps
+//! its text in the middle between its extension lines, and the middle of
+//! its line goes to the grid instead ([`center_text`], [`place_centered`],
+//! [`move_centered`]).
+//!
 //! The grid takes the place of dimension spacing (mitcad#1173) while it is
 //! on; a leader's drag keeps its 45 degree snap (mitcad#1294), its text
 //! moved along the leader to the grid's line across it. The caller (the
 //! `drawing_snap` query, `model-api/src/drawing_spacing.rs`) leaves
 //! everything as given when placed freely.
 
-use mitcad_vec3::vec2::{add as add2, dot as dot2, norm as len2, scale as mul2, sub as sub2};
+use mitcad_vec3::vec2::{add as add2, dot as dot2, norm as len2, perp, scale as mul2, sub as sub2};
 
 use super::P2;
 use super::annotate::{
@@ -202,6 +207,113 @@ pub fn snap_move(
     Some(snap_drag(place, delta, origin, step, [true, true]))
 }
 
+/// Center Dimension Text (mitcad#7441): a linear dimension's text in the
+/// middle between its extension lines, and its line's middle where the way
+/// it moves out along, square to the dimension through its picks' middle,
+/// crosses the grid's line nearest where it is now ([`slide`]): a
+/// horizontal dimension's line on a grid row, an upright one's on a grid
+/// column. Along its line the middle is the picks' own, so that it stands
+/// on a grid point only where that way passes through one. What is not a
+/// linear dimension, or has no direction, stays as it is.
+pub fn center_text(
+    annotation: &mut ViewAnnotation,
+    seen: &[Seen],
+    frame: &Frame<'_>,
+    origin: P2,
+    step: f64,
+) {
+    if annotation.kind != AnnotationType::Linear || seen.len() < 2 || step <= 0.0 {
+        return;
+    }
+    let Ok((_, d)) = annotate::linear_axes(annotation.along, annotation.turn, seen) else {
+        return;
+    };
+    annotation.text_offset = None;
+    let (Some(middle), Some((_, offset))) = (
+        placing_point(annotation, seen, frame),
+        annotate::line_position(annotation, seen, frame),
+    ) else {
+        return;
+    };
+    let n = perp(d);
+    let to = slide(middle, n, origin, step);
+    annotation.line_offset = Some(offset + dot2(sub2(to, middle), n));
+}
+
+/// A linear dimension's placing click `at` (sheet) while Center Dimension
+/// Text is on (mitcad#7441), as [`annotate::placed_at`] takes it: its
+/// line's middle as [`center_text`] puts it, nearest the click; a click
+/// clearly beyond an extension line places the text there, on the nearest
+/// grid point, as without it.
+pub fn place_centered(
+    annotation: &ViewAnnotation,
+    seen: &[Seen],
+    frame: &Frame<'_>,
+    at: P2,
+    origin: P2,
+    step: f64,
+) -> P2 {
+    let mut placed = annotation.clone();
+    annotate::placed_at(&mut placed, seen, frame, at);
+    if placed.text_offset.is_some() {
+        let at = on_grid(at, origin, step);
+        annotate::placed_at(&mut placed, seen, frame, at);
+        if placed.text_offset.is_some() {
+            return at;
+        }
+    }
+    center_text(&mut placed, seen, frame, origin, step);
+    placing_point(&placed, seen, frame).unwrap_or(at)
+}
+
+/// A placed linear dimension's drag `delta` (sheet) while Center Dimension
+/// Text is on (mitcad#7441): `annotation` where it goes, its line's middle
+/// as [`center_text`] puts it, its text in the middle; a drag that takes
+/// the text clearly beyond an extension line keeps it where it is dropped,
+/// on the nearest grid point ([`snap_move`]). A text without an offset
+/// counts from the middle, also one drawn past the line's end for want of
+/// room (`value`, as [`moved`] takes it), which stays drawn there. Returns
+/// the drag that puts it there; None, nothing changed, for what is not a
+/// linear dimension or has no direction.
+pub fn move_centered(
+    annotation: &mut ViewAnnotation,
+    seen: &[Seen],
+    frame: &Frame<'_>,
+    value: Option<&ValueText>,
+    delta: P2,
+    origin: P2,
+    step: f64,
+) -> Option<P2> {
+    if annotation.kind != AnnotationType::Linear || seen.len() < 2 || step <= 0.0 {
+        return None;
+    }
+    let (_, d) = annotate::linear_axes(annotation.along, annotation.turn, seen).ok()?;
+    let (_, before) = annotate::line_position(annotation, seen, frame)?;
+    // Where a drag takes it, its text from the middle unless it has a place
+    // of its own; and whether that is clearly beyond an extension line.
+    let dragged = |by: P2| {
+        let mut to = annotation.clone();
+        moved(&mut to, seen, frame, None, by);
+        let u = to.text_offset.map_or(0.0, |t| t[0]);
+        (to, annotate::clearly_off(seen, frame, u))
+    };
+    let (mut to, off) = dragged(delta);
+    if off {
+        let snapped = snap_move(annotation, seen, frame, value, delta, origin, step)?;
+        let (inside, still_off) = dragged(snapped);
+        if still_off {
+            moved(annotation, seen, frame, value, snapped);
+            return Some(snapped);
+        }
+        to = inside;
+    }
+    center_text(&mut to, seen, frame, origin, step);
+    let across = to.line_offset? - before;
+    let along = annotation.text_offset.map_or(0.0, |t| -t[0]);
+    *annotation = to;
+    Some(add2(mul2(perp(d), across), mul2(upright_along(d), along)))
+}
+
 /// A leader's drag snapped to a multiple of 45 degrees
 /// ([`annotate::snap_leader`]) with its text moved along the leader to
 /// the grid's line across it: a horizontal or a slanted leader's text to
@@ -317,6 +429,87 @@ mod tests {
         // Placed beyond an extension line: where it was placed.
         let text = linear(0.0, 27.0, [160.0, 140.0]).unwrap();
         assert!(near(text[0], 160.0), "{text:?}");
+    }
+
+    #[test]
+    fn center_dimension_text_puts_a_lines_middle_on_the_grid_at_any_angle() {
+        use crate::clip::ViewMap;
+        use crate::compose::Bounds;
+        let map = ViewMap::new(1.0, [0.0, 0.0], [100.0, 100.0]);
+        let mut view_box = Bounds::empty();
+        view_box.add([100.0, 100.0]);
+        view_box.add([140.0, 120.0]);
+        let frame = Frame {
+            map: &map,
+            view_box,
+            text: mitcad_model::internal::drawing::DIMENSION_TEXT,
+            standard: crate::Standard::Iso,
+            separator: crate::DecimalSeparator::Point,
+            extension_gap: crate::compose::EXTENSION_GAP,
+            marks: &[],
+        };
+        let origin = [100.0, 100.0];
+        // Across, up, and slanted: their picks' middle off the grid.
+        for (a, b, along) in [
+            ([0.0, 3.0], [27.0, 3.0], annotate::Along::Horizontal),
+            ([3.0, 0.0], [3.0, 17.0], annotate::Along::Vertical),
+            ([0.0, 0.0], [31.0, 12.0], annotate::Along::Aligned),
+        ] {
+            let seen = [Seen::Point(a), Seen::Point(b)];
+            let mut annotation = ViewAnnotation::new(1, AnnotationType::Linear, Vec::new());
+            annotation.along = Some(along);
+            let (_, d) = annotate::linear_axes(annotation.along, None, &seen).unwrap();
+            let n = perp(d);
+            let k = usize::from(n[1].abs() > n[0].abs());
+            let middle = map.at(mul2(add2(a, b), 0.5));
+            // Clicked `out` from the picks and 3 mm off the middle.
+            let placed = |out: f64| {
+                let at = add2(middle, add2(mul2(n, out), mul2(d, 3.0)));
+                let to = place_centered(&annotation, &seen, &frame, at, origin, 5.0);
+                let mut placed = annotation.clone();
+                annotate::placed_at(&mut placed, &seen, &frame, to);
+                assert_eq!(placed.text_offset, None, "{along:?}");
+                let place = placing_point(&placed, &seen, &frame).unwrap();
+                let row = (place[k] - origin[k]) / 5.0;
+                assert!((row - row.round()).abs() < 1e-9, "{along:?} {place:?}");
+                assert!(near(dot2(sub2(place, middle), d), 0.0), "{along:?}");
+                let offset = placed.line_offset.unwrap();
+                assert!((offset - out).abs() <= 2.5 / n[k].abs() + 1e-9, "{offset}");
+                (placed, offset)
+            };
+            // One after another a grid step apart: evenly spaced.
+            let row = 5.0 / n[k].abs();
+            let (first, near_one) = placed(12.3);
+            let (_, next) = placed(12.3 + row);
+            let (_, far) = placed(12.3 + 2.0 * row);
+            assert!(near(next - near_one, row) && near(far - next, row));
+
+            // Dragged from a text moved off the middle: back in it, on the
+            // grid's line nearest; the drag answered takes it there.
+            let mut dragged = first.clone();
+            dragged.text_offset = Some([4.0, 0.0]);
+            let mut moved_by = dragged.clone();
+            let delta = add2(mul2(n, 6.4), mul2(d, 2.0));
+            let to = move_centered(&mut dragged, &seen, &frame, None, delta, origin, 5.0).unwrap();
+            assert_eq!(dragged.text_offset, None, "{along:?}");
+            let place = placing_point(&dragged, &seen, &frame).unwrap();
+            assert!(near(nearest(place[k], origin[k], 5.0), place[k]));
+            moved(&mut moved_by, &seen, &frame, None, to);
+            assert!(near(
+                moved_by.line_offset.unwrap(),
+                dragged.line_offset.unwrap()
+            ));
+            assert!(near(moved_by.text_offset.unwrap()[0], 0.0));
+
+            // Dragged clearly beyond an extension line: kept there, on the
+            // grid point its drop snaps to.
+            let mut beyond = first.clone();
+            let delta = mul2(d, 40.0);
+            let dropped = snap_move(&first, &seen, &frame, None, delta, origin, 5.0);
+            let to = move_centered(&mut beyond, &seen, &frame, None, delta, origin, 5.0);
+            assert_eq!(to, dropped, "{along:?}");
+            assert!(beyond.text_offset.unwrap()[0].abs() > 30.0, "{beyond:?}");
+        }
     }
 
     #[test]

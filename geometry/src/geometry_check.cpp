@@ -41,7 +41,14 @@
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
+#include <Geom2d_Curve.hxx>
 #include <GeomAbs_SurfaceType.hxx>
+#include <Geom_Curve.hxx>
+#include <Geom_Surface.hxx>
+#include <IntTools_Curve.hxx>
+#include <IntTools_FaceFace.hxx>
+#include <IntTools_PntOn2Faces.hxx>
+#include <IntTools_PntOnFace.hxx>
 #include <Message_ProgressRange.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
@@ -65,7 +72,9 @@
 #include <gp_XYZ.hxx>
 
 #include "free_loops.hpp"
+#include "mitcad/analysis/common.hpp"
 #include "mitcad/geometry/cancel.hpp"
+#include "mitcad/geometry/query.hpp"
 #include "util.hpp"
 
 namespace mitcad::geometry {
@@ -76,8 +85,6 @@ using Ancestors = NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<Topo
 // Points along the shorter edge of a gap at which its distance to the other
 // is measured for the largest, besides its start.
 constexpr int kGapSamples = 16;
-// How often the pairs of free edges ask for a cancel request.
-constexpr int kPairsBetweenCancelChecks = 64;
 // A face's surface is looked at for folds on a grid of this many points
 // each way over its parameter range (mitcad#3307).
 constexpr int kFoldGrid = 24;
@@ -89,8 +96,10 @@ constexpr int kFoldSteps = 30;
 // cosine below this (about 154 degrees). A crease of a smaller angle is
 // no fold.
 constexpr double kFoldCosine = -0.9;
-// How often the faces looked at for folds ask for a cancel request.
-constexpr int kFacesBetweenCancelChecks = 16;
+// Two places of a face's surface are one where the surface between them stays
+// this near (mm), looked at along so many points of a line of crossing.
+constexpr double kSamePlace = 1.0e-4;
+constexpr int kCrossingSamples = 8;
 
 // Indices without negatives, each once, in order.
 std::vector<int> sorted_indices(std::vector<int> indices) {
@@ -212,6 +221,7 @@ struct GapPair {
 std::vector<GapPair> gap_pairs(std::vector<GapEdge>& edges, double limit, bool across) {
   std::vector<GapEdge> measured;
   for (GapEdge& item : edges) {
+    throw_if_cancelled();
     try {
       BRepBndLib::Add(item.shape, item.box, false);
     } catch (const Standard_Failure&) {
@@ -238,7 +248,6 @@ std::vector<GapPair> gap_pairs(std::vector<GapEdge>& edges, double limit, bool a
     return false;
   };
   std::vector<GapPair> pairs;
-  int measures = 0;
   for (std::size_t i = 0; i < edges.size(); ++i) {
     const double end = edges[i].box.CornerMax().X();
     for (std::size_t j = i + 1; j < edges.size() && edges[j].box.CornerMin().X() <= end; ++j) {
@@ -246,9 +255,9 @@ std::vector<GapPair> gap_pairs(std::vector<GapEdge>& edges, double limit, bool a
           shares_vertex(edges[i], edges[j])) {
         continue;
       }
-      if (++measures % kPairsBetweenCancelChecks == 0) {
-        throw_if_cancelled();
-      }
+      // Before each pair: the distance of two long splines alone takes far
+      // longer than the question (mitcad#7139).
+      throw_if_cancelled();
       GapPair pair;
       pair.a = i;
       pair.b = j;
@@ -378,6 +387,101 @@ std::optional<gp_Pnt2d> fold_between(const BRepAdaptor_Surface& surface, gp_Pnt2
     return std::nullopt;
   }
   return gp_Pnt2d((a.XY() + b.XY()) / 2.0);
+}
+
+// Whether the surface stays at the place `a` (parameters) all the way straight
+// to the place `b` (kSamePlace).
+bool stays_at(const occ::handle<Geom_Surface>& surface, const gp_Pnt2d& a, const gp_Pnt2d& b) {
+  const gp_Pnt at = surface->Value(a.X(), a.Y());
+  for (const double share : {0.25, 0.5, 0.75, 1.0}) {
+    const gp_Pnt2d between(a.XY() + (b.XY() - a.XY()) * share);
+    if (at.Distance(surface->Value(between.X(), between.Y())) > kSamePlace) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Whether two places of the surface are one place: it stays at the first all
+// the way to the second, straight or across the line where the surface
+// closes on itself.
+bool same_place(const occ::handle<Geom_Surface>& surface, const gp_Pnt2d& a, const gp_Pnt2d& b) {
+  if (stays_at(surface, a, b)) {
+    return true;
+  }
+  if (surface->Value(a.X(), a.Y()).Distance(surface->Value(b.X(), b.Y())) > kSamePlace) {
+    return false;
+  }
+  double u0 = 0.0;
+  double u1 = 0.0;
+  double v0 = 0.0;
+  double v1 = 0.0;
+  surface->Bounds(u0, u1, v0, v1);
+  if (surface->IsUClosed() && std::isfinite(u0) && std::isfinite(u1)) {
+    for (const auto& [here, there] : {std::pair<double, double>(u0, u1), std::pair<double, double>(u1, u0)}) {
+      if (stays_at(surface, a, gp_Pnt2d(here, a.Y())) && stays_at(surface, b, gp_Pnt2d(there, b.Y()))) {
+        return true;
+      }
+    }
+  }
+  if (surface->IsVClosed() && std::isfinite(v0) && std::isfinite(v1)) {
+    for (const auto& [here, there] : {std::pair<double, double>(v0, v1), std::pair<double, double>(v1, v0)}) {
+      if (stays_at(surface, a, gp_Pnt2d(a.X(), here)) && stays_at(surface, b, gp_Pnt2d(b.X(), there))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// Whether OCCT's crossing of the face with itself is none: every line and
+// point it finds is one place of the surface taken twice. It looks for two
+// places of the surface with one point; where two facets of its rough
+// picture of the surface meet, it starts there and may end at one place taken
+// as both, which every point of every surface is (mitcad#7198: a surface
+// drafted from the parting line round a flat oval). False where it finds
+// nothing now, or a line without its places on the surface.
+bool crosses_itself_nowhere(const TopoDS_Face& face) {
+  try {
+    IntTools_FaceFace crossing; // as the check itself makes it
+    crossing.Perform(face, face, true);
+    if (!crossing.IsDone() || (crossing.Lines().IsEmpty() && crossing.Points().IsEmpty())) {
+      return false;
+    }
+    const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face);
+    for (const IntTools_Curve& line : crossing.Lines()) {
+      const occ::handle<Geom2d_Curve>& one = line.FirstCurve2d();
+      const occ::handle<Geom2d_Curve>& other = line.SecondCurve2d();
+      if (line.Curve().IsNull() || one.IsNull() || other.IsNull()) {
+        return false;
+      }
+      const double first = line.Curve()->FirstParameter();
+      const double last = line.Curve()->LastParameter();
+      if (!std::isfinite(first) || !std::isfinite(last)) {
+        return false;
+      }
+      for (int k = 0; k <= kCrossingSamples; ++k) {
+        const double t = first + (last - first) * k / kCrossingSamples;
+        if (!same_place(surface, one->Value(t), other->Value(t))) {
+          return false;
+        }
+      }
+    }
+    for (const IntTools_PntOn2Faces& point : crossing.Points()) {
+      double ua = 0.0;
+      double va = 0.0;
+      double ub = 0.0;
+      double vb = 0.0;
+      point.P1().Parameters(ua, va);
+      point.P2().Parameters(ub, vb);
+      if (!same_place(surface, gp_Pnt2d(ua, va), gp_Pnt2d(ub, vb))) {
+        return false;
+      }
+    }
+    return true;
+  } catch (const Standard_Failure&) {
+    return false;
+  }
 }
 
 // A point inside the face where its surface folds over itself, if any
@@ -542,6 +646,7 @@ public:
     }
     m_lengths.assign(static_cast<std::size_t>(m_body.edge_count()), -1.0);
     for (int e = 0; e < m_body.edge_count(); ++e) {
+      throw_if_cancelled();
       if (BRep_Tool::Degenerated(m_body.edge(e))) {
         m_lengths[static_cast<std::size_t>(e)] = 0.0;
       } else if (const std::optional<double> length = length_of(m_body.edge(e))) {
@@ -564,6 +669,7 @@ public:
     small_geometry();
     throw_if_cancelled();
     orientation();
+    throw_if_cancelled();
     inside_out();
     throw_if_cancelled();
     checker();
@@ -696,6 +802,7 @@ private:
     }
     m_result.openings = opening_names(m_body, m_loops);
     for (std::size_t i = 0; i < m_loops.size(); ++i) {
+      throw_if_cancelled();
       const std::vector<int>& loop = m_loops[i];
       CheckFinding finding;
       finding.kind = CheckKind::Opening;
@@ -792,6 +899,7 @@ private:
       }
     }
     for (int v = 0; v < m_body.vertex_count(); ++v) {
+      throw_if_cancelled();
       const TopoDS_Vertex& vertex = m_body.vertex(v);
       if (!m_vertexFaces.Contains(vertex)) {
         continue;
@@ -854,6 +962,35 @@ private:
     }
   }
 
+  // Each face's area (mm²), -1 where it cannot be measured: those the body
+  // keeps, measured on all cores (face_infos, mitcad#7461: the integrals of
+  // a body of 178 spline faces, one after another, took seconds). Where one
+  // of them fails, face by face.
+  std::vector<double> face_areas() const {
+    std::vector<double> areas;
+    try {
+      for (const FaceInfo& face : face_infos(m_body)) {
+        areas.push_back(std::abs(face.area));
+      }
+      return areas;
+    } catch (const Cancelled&) {
+      throw;
+    } catch (const std::runtime_error&) {
+      areas.assign(static_cast<std::size_t>(m_body.face_count()), -1.0);
+    }
+    for (int f = 0; f < m_body.face_count(); ++f) {
+      throw_if_cancelled();
+      try {
+        areas[static_cast<std::size_t>(f)] = std::abs(analysis::surface_properties(m_body.face(f)).Mass());
+      } catch (const Standard_Failure&) {
+        continue;
+      } catch (const analysis::Error&) {
+        continue;
+      }
+    }
+    return areas;
+  }
+
   // Edges no longer than their tolerance (collapsed) or shorter than the
   // limit (small); faces no wider than their tolerance or narrower than the
   // limit, a face's width being twice its area over its perimeter.
@@ -878,14 +1015,12 @@ private:
       }
       add(std::move(finding));
     }
+    const std::vector<double> areas = face_areas();
     for (int f = 0; f < m_body.face_count(); ++f) {
+      throw_if_cancelled();
       const TopoDS_Face& face = m_body.face(f);
-      double area = 0.0;
-      try {
-        GProp_GProps props;
-        BRepGProp::SurfaceProperties(face, props);
-        area = std::abs(props.Mass());
-      } catch (const Standard_Failure&) {
+      const double area = areas[static_cast<std::size_t>(f)];
+      if (area < 0.0) {
         continue;
       }
       double perimeter = 0.0;
@@ -1010,6 +1145,7 @@ private:
       return; // the orientation findings say what is turned
     }
     for (TopExp_Explorer solid(m_body.occt(), TopAbs_SOLID); solid.More(); solid.Next()) {
+      throw_if_cancelled();
       std::vector<int> faces;
       bool open = false;
       for (TopExp_Explorer face(solid.Current(), TopAbs_FACE); face.More(); face.Next()) {
@@ -1023,12 +1159,20 @@ private:
       if (open || faces.empty()) {
         continue;
       }
+      // (On all cores, mitcad#7461; a mesh's faces have no surface to
+      // integrate, and OCCT's own call leaves them out.)
       double volume = 0.0;
       try {
-        GProp_GProps props;
-        BRepGProp::VolumeProperties(solid.Current(), props);
-        volume = props.Mass();
+        if (detail::has_mesh_faces(solid.Current())) {
+          GProp_GProps props;
+          BRepGProp::VolumeProperties(solid.Current(), props);
+          volume = props.Mass();
+        } else {
+          volume = analysis::volume_properties(solid.Current()).Mass();
+        }
       } catch (const Standard_Failure&) {
+        continue;
+      } catch (const analysis::Error&) {
         continue;
       }
       if (volume < 0.0) {
@@ -1175,10 +1319,13 @@ private:
   }
 
   // What OCCT's checker finds, each sub-shape's statuses on it and in the
-  // context of the shapes it is in.
+  // context of the shapes it is in. The analyzer itself has no progress
+  // range: a cancel while it runs is the caller's, which gives the call up
+  // (core/ffi-kernel/src/kernel/abandon.rs, mitcad#7139).
   void checker() {
     const TopoDS_Shape& shape = m_body.occt();
     const BRepCheck_Analyzer analyzer(shape, true, true);
+    throw_if_cancelled();
     m_result.valid = analyzer.IsValid();
     if (m_result.valid) {
       return;
@@ -1188,6 +1335,7 @@ private:
       ShapeMap map;
       TopExp::MapShapes(shape, type, map);
       for (int i = 1; i <= map.Extent(); ++i) {
+        throw_if_cancelled();
         try {
           const occ::handle<BRepCheck_Result>& result = analyzer.Result(map(i));
           if (result.IsNull()) {
@@ -1209,9 +1357,7 @@ private:
   // itself, joined with a crossing of its boundary the checker found.
   void folds() {
     for (int f = 0; f < m_body.face_count(); ++f) {
-      if (f % kFacesBetweenCancelChecks == 0) {
-        throw_if_cancelled();
-      }
+      throw_if_cancelled();
       const std::optional<gp_Pnt> fold = fold_of(m_body.face(f));
       if (!fold) {
         continue;
@@ -1286,6 +1432,7 @@ private:
       m_result.intersections_failed = true;
     }
     for (const BOPAlgo_CheckResult& result : analyzer.GetCheckResult()) {
+      throw_if_cancelled();
       const BOPAlgo_CheckStatus status = result.GetCheckStatus();
       if (status != BOPAlgo_SelfIntersect) {
         m_result.intersections_failed = m_result.intersections_failed || status == BOPAlgo_OperationAborted ||
@@ -1312,6 +1459,11 @@ private:
         }
       }
       if (sorted_indices(finding.faces).empty() || only_touching(result.GetFaultyShapes1())) {
+        continue;
+      }
+      // One face alone: said to cross itself.
+      if (result.GetFaultyShapes1().Size() == 1 && result.GetFaultyShapes1().First().ShapeType() == TopAbs_FACE &&
+          crosses_itself_nowhere(TopoDS::Face(result.GetFaultyShapes1().First()))) {
         continue;
       }
       merge(std::move(finding));
@@ -1436,6 +1588,7 @@ BodyGaps check_gaps_between(const std::vector<ShapePtr>& bodies, const std::vect
       result.openings.push_back(opening_names(body, loops));
       for (std::size_t l = 0; l < loops.size(); ++l) {
         for (const int e : loops[l]) {
+          throw_if_cancelled();
           loop_of[b][e] = static_cast<int>(l);
           GapEdge item;
           item.body = static_cast<int>(b);

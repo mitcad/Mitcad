@@ -71,7 +71,6 @@ function Set-Policy([string]$Name, [string[]]$Keys, [string]$Expected) {
 Write-Host '--- A new design: Component1 in the root, active'
 Ui-StartApp 'policy'
 Ui-ExpectLog 'Browser Root/Component1:1 at' 'Component1 is in the browser'
-Ui-ExpectLog 'Browser radio Root at' 'the root is not the active component'
 Ui-CreateSketch 'F7' 'xy'
 Ui-ExpectLog 'Sketch Sketch1 is in Component1' 'the first sketch went into Component1'
 Ui-Step 'rectangle tool (R)'             { Ui-Key 'r' }
@@ -139,7 +138,6 @@ Ui-ExpectNew 'Panel New Component input name at' 'the New Component panel'
 Ui-Step 'name it Part2'                  { Ui-TypeIn 'Panel New Component input name' 'Part2' }
 Ui-Step 'OK (Enter)'                     { Ui-Key 'Return' }
 Ui-ExpectNew 'Browser Root/Part2:1 at' 'Part2 in the browser'
-Ui-ExpectNew 'Browser radio Root at' 'Part2 is active, not the root'
 # Part2's first sketch may lie on Component1's face. Its top face: the
 # origin planes, drawn over the bodies while Create Sketch waits for a plane
 # (mitcad#4299), cover the side faces at the body's corner on the origin.

@@ -8,8 +8,8 @@
 # across seams, and there the cells (67.91 and 67.46 mm³) were cut from the
 # body but took only 0.08 mm³ of it.
 #
-# The case of geometry.offset_face_across_seams_state_case is made here
-# from the design, as the test's own probe says
+# The case of offset_face_across_seams_state_case, which has no ctest but
+# this one, is made here from the design, as the test's own probe says
 # (geometry/tests/test_offset_face_across_seams_state_case.cpp):
 #
 # 1. mitcad-cli import-f3d writes the stored bodies of the state before

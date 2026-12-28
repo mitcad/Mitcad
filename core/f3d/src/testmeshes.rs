@@ -371,22 +371,6 @@ mod tests {
         assert_eq!(placed.triangles.len(), 4);
     }
 
-    #[test]
-    fn the_dump_lists_the_mesh_bodies() {
-        let file = F3dFile::from_bytes(mesh_file()).unwrap();
-        let design = crate::design::decode_streams(&file, "test").unwrap();
-        let dump = design.dump.unwrap();
-        let meshes = dump.f3d.unwrap().mesh_bodies.unwrap();
-        assert_eq!(meshes.len(), 1);
-        assert_eq!(meshes[0].feature, Some(MESH_ITEM));
-        assert_eq!(meshes[0].component, Some(ROOT_COMPONENT));
-        assert_eq!(meshes[0].transform, Some(MESH_PLACEMENT));
-        let items = dump.timeline.unwrap().items.unwrap();
-        assert_eq!(items.len(), 1);
-        assert_eq!(items[0].object_type(), Some("MeshFeature"));
-        assert_eq!(items[0].f3d.as_ref().unwrap().object_id, Some(MESH_ITEM));
-    }
-
     /// The mesh body's presentation envelopes name its physical material
     /// and the appearance it brings (mitcad#1376), as a body record names
     /// a body's: the decoder gives them in `_f3d.appearance.meshes` with

@@ -39,6 +39,7 @@ browser_size() {
 near() { [ $(($1 - $2)) -le 2 ] && [ $(($2 - $1)) -le 2 ]; }
 
 for chrome in floating docked; do
+  ui_layout_pass "$chrome" || continue
   ui_start_app --ui=qt --no-mcp --chrome="$chrome" --open "$work/home.mitcad"
   for _ in $(seq 1 600); do
     kill -0 "$UI_RUNNER" 2> /dev/null || break

@@ -48,19 +48,18 @@ if [ -z "$design" ] && [ -n "$(find "$reported" -maxdepth 1 -type f \( -name '*.
   ui_fail "the test files' folder of the report holds neither the archive db6db57c nor the design 2bfc5eea"
 fi
 if [ -z "$design" ]; then
-  echo "skip the reported design of the private test files (MITCAD_MITCAD_REPORTED/cloud-1802)"
-  echo "PASS: Sweep's Path of curves from different sources on the reported design (skipped)"
-  exit 0
+  echo "skipped: the reported design of the private test files is not here (MITCAD_MITCAD_REPORTED/cloud-1802)"
+  exit 77
 fi
-# A copy to open: the test files stay as they are.
-cp "$design" "$work/spring.mitcad"
 
 export MITCAD_TEST_WORK=$work MITCAD_LOG_PICKS=1
 export MITCAD_TEST_INPUT=$here/ui-scripts/sweep-mixed-path-reported.mitcad-ui
 ui_start_display
 
+# Each layout opens a copy: the test files stay as they are.
 message='Curves of different sketches, bodies or curve features are not one path: join them with Composite Curve'
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   cp -f "$design" "$work/spring.mitcad"
   ui_start_app --ui=qt --no-mcp --chrome=$layout --open "$work/spring.mitcad"
   for _ in $(seq 1 3000); do
@@ -74,6 +73,5 @@ for layout in floating docked; do
   ui_expect_log 'Added composite curve of 3 pick(s)' "the arc, the blend and the helix joined ($layout)"
   ui_expect_log 'Added sweep (' "the spring swept along the one curve ($layout)"
   ui_expect_log 'TestDriver: done' "Sweep's Path of different sources ($layout)"
-  cp -f "$UI_LOG" "$work/$layout.log"
 done
 ui_finish "UI Sweep's Path of curves from different sources on the reported design"

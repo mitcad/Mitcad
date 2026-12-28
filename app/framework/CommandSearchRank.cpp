@@ -189,12 +189,12 @@ QStringList recentCommands() {
   return QSettings().value(QLatin1String(kRecentCommandsKey)).toStringList();
 }
 
-void rememberRecentCommand(const QString& id) {
-  const QStringList before = recentCommands();
+void rememberRecentCommand(const QString& id, QSettings& settings) {
+  const QStringList before = settings.value(QLatin1String(kRecentCommandsKey)).toStringList();
   const QStringList after = withRecentCommand(before, id);
   // Not written again for the command already first (Undo pressed again).
   if (after != before) {
-    QSettings().setValue(QLatin1String(kRecentCommandsKey), after);
+    settings.setValue(QLatin1String(kRecentCommandsKey), after);
   }
 }
 
@@ -225,6 +225,7 @@ const std::vector<std::pair<QString, QStringList>>& otherNames() {
         row("solid.form", {"create form", "sculpt"}),
         row("surface.stitch", {"knit", "sew"}),
         row("sheet.flat_pattern", {"flat blank", "unfold"}),
+        row("sheet.folding", {"bend sequence", "bend simulation"}),
         // Assemble
         row("assemble.joint", {"mate", "assembly constraint"}),
         row("assemble.as_built_joint", {"joint in place"}),
@@ -241,6 +242,8 @@ const std::vector<std::pair<QString, QStringList>>& otherNames() {
                                             "point and normal", "plane normal to edge", "plane normal to axis"}),
         row("inspect.section", {"section analysis", "section view"}),
         row("inspect.interference", {"interference check", "clash detection"}),
+        row("inspect.tolerance_stack", {"tolerance stackup", "tolerance analysis", "tolerance chain"}),
+        row("inspect.manufacturing_check", {"design for manufacturing", "dfm", "manufacturability"}),
         row("inspect.properties", {"mass properties", "physical properties"}),
         row("insert.image_reference", {"canvas", "attached canvas", "underlay", "background image"}),
         row("insert.mesh", {"stl", "obj"}),
@@ -258,6 +261,27 @@ const std::vector<std::pair<QString, QStringList>>& otherNames() {
         row("tools.preferences", {"options", "settings"}),
         // Decals (mitcad#2244)
         row("insert.decal", {"sticker", "label", "logo", "image on face", "texture on face"}),
+        // Vibration studies by the field's names of their two kinds (mitcad#6852);
+        // New Study's row is with the study types below.
+        row("simulate.vibration_shaking", {"harmonic response", "random vibration"}),
+        row("simulate.vibration_damping", {"harmonic response", "random vibration"}),
+        row("simulate.vibration_results", {"harmonic response", "random vibration"}),
+        // The Simulate workspace's study types by their names, their former
+        // names and the field's terms (mitcad#7166): New Study by every one,
+        // a study's own commands by its own.
+        row("simulate.new_study", {"aircraft", "aerodynamics", "drop test", "impact", "topology optimization",
+                                   "harmonic response", "random vibration"}),
+        row("simulate.aircraft_surfaces", {"aircraft", "aerodynamics"}),
+        row("simulate.aircraft_controls", {"aircraft", "aerodynamics"}),
+        row("simulate.aircraft_balance", {"aircraft", "aerodynamics"}),
+        row("simulate.aircraft_conditions", {"aircraft", "aerodynamics"}),
+        row("simulate.aerodynamics_results", {"aircraft", "aerodynamics"}),
+        row("simulate.flight_modes", {"aircraft", "aerodynamics"}),
+        row("simulate.test_flight", {"aircraft", "aerodynamics"}),
+        row("simulate.topology_settings", {"topology optimization"}),
+        row("simulate.topology_history", {"topology optimization"}),
+        row("simulate.topology_shape", {"topology optimization"}),
+        row("simulate.topology_body", {"topology optimization"}),
     };
   }();
   return names;
@@ -378,10 +402,10 @@ bool recordedCommand(const QString& id) {
   return !id.isEmpty() && id != QLatin1String("tools.search") && id != QLatin1String("tools.recent");
 }
 
-QStringList storedList(const QString& key) {
+QStringList storedList(const QString& key, const QSettings& settings) {
   // As written by rememberIn; a list edited by hand is read with each
   // command once and at most the limit.
-  QStringList used = QSettings().value(key).toStringList();
+  QStringList used = settings.value(key).toStringList();
   used.removeAll(QString());
   used.removeDuplicates();
   while (used.size() > kRecentCommandList) {
@@ -390,11 +414,11 @@ QStringList storedList(const QString& key) {
   return used;
 }
 
-void rememberIn(const QString& key, const QString& id) {
-  const QStringList before = storedList(key);
+void rememberIn(const QString& key, const QString& id, QSettings& settings) {
+  const QStringList before = storedList(key, settings);
   const QStringList after = withRecentCommand(before, id, kRecentCommandList);
   if (after != before) {
-    QSettings().setValue(key, after);
+    settings.setValue(key, after);
   }
 }
 
@@ -405,11 +429,11 @@ bool recordsRecentStart(const QString& id, bool sketchEditing) {
 }
 
 QStringList recentCommandList() {
-  return storedList(recentCommandListKey());
+  return storedList(recentCommandListKey(), QSettings());
 }
 
-void rememberRecentListCommand(const QString& id) {
-  rememberIn(recentCommandListKey(), id);
+void rememberRecentListCommand(const QString& id, QSettings& settings) {
+  rememberIn(recentCommandListKey(), id, settings);
 }
 
 bool recordsRecentSketchStart(const QString& id, bool sketchEditing) {
@@ -419,11 +443,11 @@ bool recordsRecentSketchStart(const QString& id, bool sketchEditing) {
 }
 
 QStringList recentSketchCommandList() {
-  return storedList(recentSketchCommandListKey());
+  return storedList(recentSketchCommandListKey(), QSettings());
 }
 
-void rememberRecentSketchCommand(const QString& id) {
-  rememberIn(recentSketchCommandListKey(), id);
+void rememberRecentSketchCommand(const QString& id, QSettings& settings) {
+  rememberIn(recentSketchCommandListKey(), id, settings);
 }
 
 Listing listRecent(const std::vector<Candidate>& candidates, const QString& text, const QStringList& used,

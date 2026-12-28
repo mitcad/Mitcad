@@ -88,7 +88,8 @@ bool repeatRemembers(const QString& id) {
     }
   }
   for (const QLatin1String own : {QLatin1String("edit.undo"), QLatin1String("edit.redo"), QLatin1String("edit.repeat"),
-                                  QLatin1String("drawing.snap_grid"), QLatin1String("drawing.include_view_warnings")}) {
+                                  QLatin1String("drawing.snap_grid"), QLatin1String("drawing.include_view_warnings"),
+                                  QLatin1String("drawing.fillable_fields")}) {
     if (id == own) {
       return false;
     }

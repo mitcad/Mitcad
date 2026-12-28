@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: MIT
+# The setup sheet of a metric design without properties (mitcad#7224), the
+# second input script of tools/ui-cam-setup-sheet-test.sh on
+# tools/ui-scripts/cam-setup-sheet-metric.json: Setup Sheet (All Setups)…
+# on the CAM folder saves metric.html.
+expect-ever 'View area'
+wait-idle
+wait-log '^Browser opened (folded|expanded): ' 30
+wait-idle
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+context-menu-logged '^Browser Root/CAM at ' 'Setup Sheet (All Setups)…'
+focus-dialog '^Save Setup Sheet$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/metric.html"
+key Return
+wait-log '^CAM setup sheet written: .*/metric[.]html$' 30
+expect-file "${MITCAD_TEST_WORK}/metric.html"
+expect-never 'TestDriver: FAIL'
+quit

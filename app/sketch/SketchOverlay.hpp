@@ -33,6 +33,7 @@
 
 #include "../framework/LengthUnits.hpp"
 #include "DimensionHaloCurves.hpp"
+#include "DimensionLabelLook.hpp"
 #include "OverlayLayouts.hpp"
 #include "PointMarkers.hpp"
 #include "SketchLengthText.hpp"
@@ -165,8 +166,8 @@ public:
   // Where the last frame drew a running tool's preview dimension's value
   // (the box's centre, view pixels); none when it drew none (mitcad#4792).
   std::optional<QPointF> previewValuePainted() const { return m_previewValue; }
-  // The text a dimension shows: its value, "fx:" for an expression,
-  // parentheses when driven.
+  // The text a dimension shows: its value, "fx:" for an expression or a
+  // parameter's name alone (mitcad#7410), parentheses when driven.
   QString dimensionText(const DimensionData& dimension) const;
   // A dimension's tooltip: its name, its expression, its value in the
   // document's unit and its comment ("d3 = d1 / 2 → 20 mm (Sketch1
@@ -222,10 +223,10 @@ public:
   // view's rectangle (view pixels). Returns how many reached a curve.
   static int paintDimensionHalos(QPainter& painter, const std::vector<HaloItem>& halos, const QColor& halo,
                                  const std::vector<CurveStroke>& curves, const QRectF& view);
-  // `color`: the value's text; `lines`: the dimension and extension lines
-  // and arrows, light on a dark background.
+  // `look`: the value's text, box and frame (mitcad#6956); `lines`: the
+  // dimension and extension lines and arrows, light on a dark background.
   static void paintDimension(QPainter& painter, const DimensionShape& shape, const QRectF& textRect,
-                             const QColor& color, const QColor& lines, bool driven, bool inactive = false);
+                             const DimensionLabelLook& look, const QColor& lines, bool inactive = false);
   // Its lines and arrows alone, without its value: a drawing tool's value
   // field moved off its dimension (mitcad#4283).
   static void paintDimensionLines(QPainter& painter, const DimensionShape& shape, const QColor& lines,
@@ -545,7 +546,9 @@ private:
   // constraint symbol(s) dimmed" when it changes (for the UI tests).
   void logThrough(int dimensions, int glyphs);
   // logDimensionHalos with the dimensions the paint laid out (`count`), not
-  // laid out once more for the line (mitcad#2997).
+  // laid out once more for the line (mitcad#2997). And the labels' own
+  // tone, "Sketch dimension labels: 2 dark, #e6e8ec on #1f2024", as a plain
+  // one is drawn (mitcad#6956).
   void logDimensionHaloCount(std::size_t count);
   // Logs "Sketch dimension halos off curves: <clipped> of <count>,
   // projected curves <w> px" when it changes, for the UI tests
@@ -602,6 +605,7 @@ private:
   QString m_loggedThrough;
   // The last "Sketch dimension halos:" line logged (for UI tests).
   QString m_loggedDimensionHalos;
+  QString m_loggedDimensionLabels;
   // The last "Sketch dimension halos off curves:" line logged (mitcad#4948).
   QString m_loggedHalosOffCurves;
   // The last "Sketch dimensions on its face:" line logged (mitcad#1853).

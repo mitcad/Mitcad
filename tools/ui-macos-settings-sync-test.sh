@@ -23,7 +23,7 @@ work=$UI_OUT/files
 mkdir -p "$work/shots"
 address=$work/address-$$
 server=""
-trap '[ -n "$server" ] && kill "$server" 2> /dev/null' EXIT
+trap '[ -n "$server" ] && kill "$server" 2> /dev/null; ui_cleanup' EXIT
 "$cli" cloud test-server --address-file "$address" --scenario sync > "$work/server.log" 2>&1 &
 server=$!
 for _ in $(seq 1 100); do

@@ -35,6 +35,7 @@ export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-body-reference-holds.mitcad-ui
 ui_start_display
 
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   echo "=== Body references as construction: snaps, holds and reuse, $layout"
   "$cli" run "$here/ui-scripts/sketch-body-reference-holds.json" --save "$work/$layout.mitcad" || exit 1
   ui_start_app --ui=qt --no-mcp "--chrome=$layout" --open "$work/$layout.mitcad"

@@ -1,26 +1,27 @@
 # SPDX-License-Identifier: MIT
 # An operation's target bodies in a row of their own (mitcad#3545, GitHub
-# mitcad/Mitcad#1196) on target-scope.json: Body1 (F1.b0) and Body2
-# (F2.b0), two blocks under the XY plane in the root component, and
-# Sketch1 (F3), a rectangle on XY across both tops.
-#   1. Extrude, 10 mm typed: the preview chooses Join and puts the bodies
-#      it joins in Local Bodies, whose chip counts them. Cancelled.
-#   2. Extrude, Join chosen by hand before any distance: Local Bodies holds
+# mitcad/Mitcad#1196) on target-scope.json: base (F1.b0) and rib (F2.b0),
+# two blocks under the XY plane in the root component, and Sketch1 (F3), a
+# rectangle on XY across both tops. The bodies' names are lower-case: each
+# row says them as the Browser does (mitcad#3823).
+#   1. Extrude, Join chosen by hand before any distance: Local Bodies holds
 #      no body and its chip says "All eligible bodies".
-#   3. Its ▸ opens the list under Local Bodies only, the automatic scope in
+#   2. Its ▸ opens the list under Local Bodies only, the automatic scope in
 #      it, which the pointer does not highlight; the Profiles list stays
 #      closed.
-#   4. Body1 and Body2 picked in the view: the chip counts them, the list
-#      names them; the first row's ✕ takes Body1 out; the chip's ✕ clears
-#      the rest and the automatic scope is back. Body1 picked again, 10 mm
-#      typed and OK: a Join with Body1.
-#   5. Extrude1 edited: Local Bodies "1 selected", its list closed again
+#   3. rib, then base picked in the view: the chip counts them, the list
+#      names them in the picks' order; the second row highlights base; the
+#      first row's ✕ takes rib out; the chip's ✕ clears the rest and the
+#      automatic scope is back. base picked again, 10 mm typed and OK: a
+#      Join with base.
+#   4. Extrude1 edited: Local Bodies "1 selected", its list closed again
 #      (each panel opens with its lists closed, mitcad#4783); its ▸ shows
-#      Body1; cleared to the automatic scope; cancelled.
-#   6. Revolve with Join and Hole show the same automatic scope in their
+#      base, its ▾ closes the list; opened again, cleared to the automatic
+#      scope; cancelled.
+#   5. Revolve with Join and Hole show the same automatic scope in their
 #      own target rows (Local Bodies, Objects to Cut), Revolve's list
-#      closed until its own ▸ opens it.
-#   7. A new Extrude: its list closed; opened and closed by its ▸.
+#      closed although Extrude's was open, until its own ▸ opens it.
+# The bodies a preview chooses by itself: target-names.mitcad-ui.
 # Run by tools/ui-target-scope-test.sh (Linux, Floating and Docked) and
 # tools/ui-macos-target-scope-test.sh (macOS).
 expect-ever 'View area'
@@ -32,24 +33,7 @@ command view.fit
 expect-model-bodies 2 64000
 wait-idle
 
-# 1. The preview's own targets.
-mark
-command solid.extrude
-expect-log '^Command Extrude started'
-wait-log '^Extrude Profiles: 1 profile \[profile r\{.*\} of F3\]' 30
-type-in '^Panel Extrude input distance at ' '10 mm'
-wait-log '^Extrude: automatic Operation = Join' 30
-wait-log '^Extrude Local Bodies: [12] bod(y|ies) \[body F[12][.]b0' 30
-wait-log '^Panel Extrude objects: [12] selected$' 30
-wait-log '^Preview Extrude: ok' 30
-wait-idle 30
-mark
-focus-main
-key Escape
-wait-log '^Command Extrude cancelled'
-wait-idle
-
-# 2. Join by hand, no body picked: the automatic scope.
+# 1. Join by hand, no body picked: the automatic scope.
 mark
 command solid.extrude
 expect-log '^Command Extrude started'
@@ -63,7 +47,7 @@ expect-widget-property picks_objects text '▸'
 expect-no-log '^Extrude Local Bodies: [0-9]'
 expect-no-log '^Panel Extrude picks (objects|profiles) shown'
 
-# 3. The ▸ of Local Bodies: its own list, the Profiles list as it was.
+# 2. The ▸ of Local Bodies: its own list, the Profiles list as it was.
 mark
 button '^▸$' picks_objects
 wait-log '^Panel Extrude picks objects list opened$' 30
@@ -79,29 +63,40 @@ expect-no-log '^Panel Extrude pick objects hovered'
 leave-widget order_objects
 wait-idle 30
 
-# 4. Bodies picked in the view, one removed, the rest cleared.
+# 3. Bodies picked in the view, one highlighted, one removed, the rest
+# cleared.
 mark
 button '^All eligible bodies$' select_objects
 wait-log '^Pick places:' 30
 wait-idle 30
 mark
-click-pick 'body F1[.]b0/ at '
-wait-log '^Extrude Local Bodies: 1 body \[body F1[.]b0\]$' 20
+click-pick 'body F2[.]b0/ at '
+wait-log '^Extrude Local Bodies: 1 body \[body F2[.]b0\]$' 20
 wait-log '^Panel Extrude objects: 1 selected$' 30
-wait-log '^Panel Extrude picks objects shown: 1[.] Body1$' 30
+wait-log '^Panel Extrude picks objects shown: 1[.] rib$' 30
 wait-idle 30
 mark
-click-pick 'body F2[.]b0/ at '
-wait-log '^Extrude Local Bodies: 2 bodies \[body F1[.]b0; body F2[.]b0\]$' 20
+click-pick 'body F1[.]b0/ at '
+wait-log '^Extrude Local Bodies: 2 bodies \[body F2[.]b0; body F1[.]b0\]$' 20
 wait-log '^Panel Extrude objects: 2 selected$' 30
-wait-log '^Panel Extrude picks objects shown: 1[.] Body1; 2[.] Body2$' 30
+wait-log '^Panel Extrude picks objects shown: 1[.] rib; 2[.] base$' 30
 wait-idle 30
 screenshot '${MITCAD_TEST_WORK}/target-scope-picks.png'
 mark
+hover-row order_objects 1
+wait-log '^Panel Extrude pick objects hovered: 2[.] base$' 30
+wait-log '^Extrude pick highlighted: body F1[.]b0' 30
+wait-idle 30
+expect-no-log '^Extrude pick highlighted: body F2[.]b0'
+mark
+leave-widget order_objects
+wait-log '^Panel Extrude pick objects left$' 30
+wait-idle 30
+mark
 click-row order_objects 0
 button '^✕$' remove_pick_objects
-wait-log '^Extrude Local Bodies: 1 body \[body F2[.]b0\]$' 30
-wait-log '^Panel Extrude picks objects shown: 1[.] Body2$' 30
+wait-log '^Extrude Local Bodies: 1 body \[body F1[.]b0\]$' 30
+wait-log '^Panel Extrude picks objects shown: 1[.] base$' 30
 wait-idle 30
 # Local Bodies takes the picks (its button was clicked): the button says
 # Selecting… with its count, its own text in the log (mitcad#3541).
@@ -117,7 +112,7 @@ expect-no-log '^Panel Extrude picks profiles'
 mark
 click-pick 'body F1[.]b0/ at '
 wait-log '^Extrude Local Bodies: 1 body \[body F1[.]b0\]$' 20
-wait-log '^Panel Extrude picks objects shown: 1[.] Body1$' 30
+wait-log '^Panel Extrude picks objects shown: 1[.] base$' 30
 type-in '^Panel Extrude input distance at ' '10 mm'
 wait-log '^Preview Extrude: ok' 30
 wait-idle 30
@@ -129,9 +124,9 @@ wait-log '^Added extrude [(]Join[)]' 30
 wait-idle 30
 expect-model-bodies 2 72000
 
-# 5. The saved Join edited: its list closed again although the previous
-# panel's was open (mitcad#4783); its ▸ shows its one body, then the
-# automatic scope again.
+# 4. The saved Join edited: its list closed again although the previous
+# panel's was open (mitcad#4783); its ▸ shows its one body, its ▾ closes
+# the list; opened again, then the automatic scope again.
 mark
 dblclick-logged '^Timeline Extrude1 at '
 expect-log 'Editing F4 with Extrude'
@@ -143,9 +138,18 @@ expect-no-log '^Panel Extrude picks objects shown'
 mark
 button '^▸$' picks_objects
 wait-log '^Panel Extrude picks objects list opened$' 30
-wait-log '^Panel Extrude picks objects shown: 1[.] Body1$' 30
+wait-log '^Panel Extrude picks objects shown: 1[.] base$' 30
 wait-idle 30
 expect-widget-property picks_objects text '▾'
+mark
+button '^▾$' picks_objects
+wait-log '^Panel Extrude picks objects list closed$' 30
+wait-log '^Panel Extrude picks objects hidden$' 30
+wait-idle 30
+mark
+button '^▸$' picks_objects
+wait-log '^Panel Extrude picks objects list opened$' 30
+wait-idle 30
 mark
 button '^✕$' clear_objects
 wait-log '^Extrude Local Bodies: nothing$' 30
@@ -162,7 +166,8 @@ key Escape
 wait-log '^Command Extrude cancelled'
 wait-idle
 
-# 6. Revolve's Local Bodies and Hole's Objects to Cut.
+# 5. Revolve's Local Bodies and Hole's Objects to Cut; Revolve's list
+# closed although the edit's was open.
 mark
 command solid.revolve
 wait-log '^Command Revolve started' 30
@@ -194,29 +199,4 @@ key Escape
 wait-log '^Command Hole cancelled'
 wait-idle
 
-# 7. A new panel: its list closed although Revolve's was open; its ▸
-# opens and closes it.
-mark
-command solid.extrude
-wait-log '^Command Extrude started' 30
-wait-idle 30
-qt-choice input_operation 'Join'
-wait-log '^Extrude: Operation = Join$' 30
-wait-idle 30
-expect-widget-property picks_objects text '▸'
-expect-no-log '^Panel Extrude picks objects shown'
-mark
-button '^▸$' picks_objects
-wait-log '^Panel Extrude picks objects list opened$' 30
-wait-log '^Panel Extrude picks objects shown: All eligible bodies$' 30
-wait-idle 30
-mark
-button '^▾$' picks_objects
-wait-log '^Panel Extrude picks objects list closed$' 30
-wait-log '^Panel Extrude picks objects hidden$' 30
-mark
-focus-main
-key Escape
-wait-log '^Command Extrude cancelled'
-wait-idle
 expect-never 'TestDriver: FAIL|OCCT view event failed|Recompute failed'

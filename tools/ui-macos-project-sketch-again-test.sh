@@ -40,7 +40,7 @@ run() {
     ui_fail "mitcad-cli: the design ($name)"
     return
   }
-  MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=70 MITCAD_TEST_CHROME=$1 \
+  MITCAD_TEST_STEP_MS=70 \
     MITCAD_TEST_INPUT=$here/ui-scripts/project-sketch-again.mitcad-ui \
     ui_run_app "project-sketch-again-$1" --ui=qt --no-recovery --no-mcp --chrome="$1" \
     --open "$work/project-sketch-again.mitcad"

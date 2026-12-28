@@ -172,6 +172,10 @@ pub struct LibrarySourceDef {
     /// Sketch Profile): the sketch and the region its design is made of
     /// and follows (`sketch_section.rs`); None for a library's part.
     pub section: Option<super::SketchSection>,
+    /// The manifest's `piping` block at that version (mitcad#7161): what
+    /// the Piping tool reads of a placed part without its library. None for
+    /// a part that is no piping component.
+    pub piping: Option<Value>,
 }
 
 /// The standards and suppliers' articles of a library component's rows
@@ -268,6 +272,8 @@ impl LibrarySourceDef {
             rows: row_blocks(source),
             // A library's part, not a sketch's section (mitcad#5762).
             section: None,
+            // Given where the library is asked for it (mitcad#7161).
+            piping: None,
         })
     }
 
@@ -302,13 +308,13 @@ impl LibrarySourceDef {
         )
     }
 
-    /// The parameter its `build` block cuts it to length by, if any.
+    /// The parameter it is cut to length by, if any: its `build` block's, or
+    /// a pipe's `piping` block's (mitcad#7161).
     pub fn length_parameter(&self) -> Option<&str> {
-        self.build
-            .as_ref()?
-            .get("length")?
-            .get("parameter")?
-            .as_str()
+        [&self.build, &self.piping]
+            .into_iter()
+            .flatten()
+            .find_map(|block| block.get("length")?.get("parameter")?.as_str())
             .filter(|name| !name.is_empty())
     }
 
@@ -372,6 +378,10 @@ impl LibrarySources {
                 let articles = |row: &LibraryRow| !row.supplier_parts.is_empty();
                 if !source.rows.is_empty() && !kept.rows.values().any(articles) {
                     kept.rows.clone_from(&source.rows);
+                }
+                // One placed before it was a piping component's (mitcad#7161).
+                if source.piping.is_some() {
+                    kept.piping.clone_from(&source.piping);
                 }
             }
             None => self.0.push(source.clone()),
@@ -486,6 +496,9 @@ pub(crate) struct SourceOut<'a> {
     /// A sketch's section (mitcad#5762).
     #[serde(skip_serializing_if = "Option::is_none")]
     section: Option<&'a super::SketchSection>,
+    /// A piping component's block (mitcad#7161).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    piping: Option<&'a Value>,
 }
 
 #[derive(Serialize)]
@@ -512,6 +525,7 @@ impl<'a> SourceOut<'a> {
             supplier_url: &source.supplier_url,
             rows: &source.rows,
             section: source.section.as_ref(),
+            piping: source.piping.as_ref(),
         }
     }
 }
@@ -538,6 +552,8 @@ pub(crate) struct SourceIn {
     rows: BTreeMap<String, LibraryRow>,
     #[serde(default)]
     section: Option<super::SketchSection>,
+    #[serde(default)]
+    piping: Option<Value>,
 }
 
 /// A design's text, or its SHA-256 alone (a reference into a project's
@@ -593,6 +609,7 @@ impl SourceIn {
             supplier_url: self.supplier_url,
             rows: self.rows,
             section: self.section,
+            piping: self.piping,
         })
     }
 }

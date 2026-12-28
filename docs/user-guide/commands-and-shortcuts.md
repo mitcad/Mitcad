@@ -3,7 +3,8 @@ This is a chapter of the [MitCad user guide](../user-guide.md#contents).
 ## Commands and shortcuts
 
 The shortcuts in this chapter are the defaults. You can change them in
-Tools › Keyboard Shortcuts. Click a command's Shortcut cell (or select
+Tools › Keyboard Shortcuts, in a shortcut set of your own (see *Shortcut
+sets* below). Click a command's Shortcut cell (or select
 its row and press Enter) and press the new key; Delete clears a
 shortcut, and the row's right-click menu also has Reset to Default. A
 shortcut can also be a sequence of up to three keys pressed one after
@@ -14,11 +15,20 @@ and keeps the old key. In the 3D view G then does nothing until L
 follows. The
 search field filters by command or shortcut (Down goes to the first row
 found), and the context list shows the keys of one context: 3D View
-(outside sketches), Sketch, or Command Panel (while a command's panel is
-open), each command as one row whose key works in that context only. The
+(outside sketches and drawings), Sketch, Command Panel (while a command's
+panel is open), 3D Sketch Tool (while a 3D sketch's drawing tool is active)
+or Drawing (while a drawing is open), each command as one row whose key works
+in that context only. The window opens at the context you are in: 3D View,
+or Sketch while a sketch is open. Choose **All Contexts** to give a command
+of several contexts one key everywhere. The
 selected command stays selected when you change the context. With all
 contexts shown, the Context column says where each key works; commands of different contexts
-can share a key, a sketch command and a model command for one. A command
+can share a key: a sketch command and a model command for one, or a
+drawing's command and one of the 3D view. D, for example, can start Dimension
+both in a drawing and in the 3D view. A drawing's command that has the name of
+another command says where it belongs: Dimension (Drawing), Line (Drafting).
+A command that works in an open drawing too, such as Undo or Fit, needs a key
+that neither uses. A command
 that works in several contexts, such as Command Search, Undo or Extrude,
 has a row with its contexts (All, or for example 3D View, Sketch) and
 expands into a row per context. A key given on the command's row is its
@@ -36,12 +46,61 @@ of them." Saved keys that clash this way are disabled until you change
 them, as other clashes are. A sequence just one key longer does not clash
 (see *Shortcuts that start alike* below).
 
+**Finding commands in Keyboard Shortcuts.** Three controls arrange the
+list, and MitCad remembers them for the next time you open the window:
+
+- **Command** (the column's header) sorts the commands: click it for A to
+  Z, again for Z to A, and once more for the original order. From the
+  keyboard, press Tab until the header has a frame around it (it comes
+  after **Group by toolbar**), then press Space for each next order.
+- **Group by toolbar** lists the commands under the toolbar's tabs and
+  groups, such as *Sketch › Create*, and the commands on no tab under
+  **General**. The headings fold and unfold; the tab you are on is open
+  when the window opens. A sorted list sorts the headings too.
+- The list beside the contexts shows **All Commands**, only those **With
+  Shortcuts** (what you can press now), or only those **Without
+  Shortcuts** (what you can still give a key).
+
+The search, the context, this list and Only conflicting shortcuts work
+together: a command is listed when it matches all of them. To open the
+window with one click, pin it to the navigation bar: press S, type
+*keyboard*, right-click **Keyboard Shortcuts…** and choose **Pin to
+Navigation Bar**.
+
+**Shortcut sets.** Keep several sets of shortcuts and switch between them,
+for example one for a full keyboard and one for a laptop. **Shortcut set**
+at the top of Keyboard Shortcuts lists them. Choose one and the rows show
+its keys; OK puts it to use at once in the shortcuts, the menus, the
+tooltips and the Keyboard and Mouse Overview, and MitCad starts with it
+from then on. **MitCad Default** has the built-in shortcuts and never
+changes. To make a set of your own, choose the set to start from, choose
+**Save As…** beside the list and type a name that no other set has. The
+new set has the keys shown, the changes you have not saved yet included.
+If you change a key in MitCad Default, MitCad asks for the name of a new
+set first; Cancel leaves the key as it was.
+
+You can go from set to set and change keys in each before you click OK,
+which saves them all. When a changed set has a conflict, OK shows that set
+with the row to change and saves nothing until you have put it right.
+Cancel leaves every set and the keys in use as they were. Restore Defaults
+gives the set shown the built-in keys; the other sets keep theirs. If you
+had changed shortcuts before MitCad had sets, they still work and are the
+set **Custom**.
+
+The sets stay on this computer. Preferences › Export Settings… and
+[settings sync](preferences-and-diagnostics.md#settings-sync) carry the keys
+in use, not the sets or their names. Keys that you import, or that come
+from your other computers, show as a set of their own, **Imported** or
+**Synced**, which you can change as any other, unless you have a set with
+just those keys. None of your sets is replaced. A shortcut that your
+organization has locked reads (locked) and is the same with every set.
+
 **Finding and fixing conflicting shortcuts.** When saved keys clash (a
 key you gave a command before a newer default took the same key, for
 example), the key you saved is disabled until you change one of them;
 when both are keys you saved, both are disabled. The command still works
 from its menus. Keyboard Shortcuts lists the conflicts above the
-commands, and **Only conflicting shortcuts** beside the search shows
+commands, and **Only conflicting shortcuts** under the search shows
 just the rows whose key clashes. Each such row shows its key in red with
 an error icon, and its tooltip (also read by screen readers) says what
 clashes: "A is used by both Hide/Show Constraints and Dimensions and
@@ -66,9 +125,10 @@ Dimension once. G, R waits for the third key in the same way. The pause
 applies only where the longer command can run now: when the longer
 sequence belongs to a command of another context (G, R in the 3D view,
 G, R, R in a sketch), or no command has one, the shorter shortcut runs at
-once. Outside sketches D is the Dimension of drawings: you can give D, F
-to Fillet, D, C to Chamfer and D, S to Shell beside it, and D in an open
-drawing still starts Dimension at once. Every other key and sequence runs at once when you
+once. In a drawing D is Dimension: you can give D, F to Fillet, D, C to
+Chamfer and D, S to Shell beside it, also with D for the Dimension of the 3D
+view, and D in an open drawing still starts the drawing's Dimension at once.
+Every other key and sequence runs at once when you
 complete it, as before. Keys you have started are given up
 when you leave the sketch, open or close a command's panel, click into a
 text field, or go to another window or design.
@@ -96,7 +156,8 @@ A single key that starts
 a three-key sequence (E and E, X, C) and the same keys twice still
 clash, as do keys that start with a reserved key. The keys that cannot be changed are listed
 in gray and marked (reserved): Ctrl+F under Search Timeline, and Enter
-for OK, Esc for Cancel and the others after the commands. A command
+for OK, Esc for Cancel, Alt+Enter for OK and Share with AI and the
+others after the commands. A command
 cannot take them ("Ctrl+F is reserved for Search Timeline"). Ctrl+F, F2
 (Rename) and Delete work while the Browser or the timeline has the
 keyboard focus. Ctrl+C, Ctrl+X and Ctrl+V are reserved in the design and
@@ -114,7 +175,7 @@ in the two columns Keys or mouse and Does, on A4 or Letter in portrait
 (the paper File › Print… last used when it is one of them, otherwise the
 one of your region). **Print…** prints the same pages. Commands without a
 shortcut are in command search (S) and in the menus of the groups.
-Preferences › Export Settings… carries your keys, sequences included.
+Preferences › Export Settings… carries the keys in use, sequences included.
 
 **Command search.** Type a few letters of a command's name, of its English
 name in another language, or of a keyword; Enter runs the selected command.
@@ -245,7 +306,8 @@ the command stays in the group's menu, where its row's menu then offers
 also while its command is unavailable (Revolve in an empty design).
 Right-click a group's name for its own menu:
 **Show on Toolbar ▸** lists the buttons you removed from that
-group (on macOS this is the way back, as the group menus there have no
+group, or, when there is only one, the menu itself has for example **Show
+Revolve on Toolbar** (on macOS this is the way back, as the group menus there have no
 row menus), and **Move Group Left** and **Move Group Right** move the
 group among the tab's groups: to have Inspect right after Modify on the
 Solid tab, right-click Inspect's name and choose Move Group Left until it
@@ -308,13 +370,15 @@ as they are. **Reset Toolbar** still resets the whole tab.
 | Sync | Ctrl+Alt+Y | In File › Project. A Git project: get the newer versions of the remote and send your versions. A MitCad Cloud project: get the newer versions and upload the saves that wait. Off in a Local project |
 | Print | Ctrl+P | Print the open drawing, the open sketch at 1:1 or fitted to a page, or the Cut List or Bill of Materials window ([Printing](outputs.md#printing)) |
 | Undo, Redo | Ctrl+Z, Ctrl+Y | Undo or redo. This includes a dimension change and a drag of the timeline marker |
-| Fit | F6 | Fit the design to the view. If something is selected, Fit shows the selection. If some bodies are isolated, Fit shows only the isolated bodies |
+| Fit | F6 | Fit the design to the view. If something is selected, Fit shows the selection. If some bodies are isolated, Fit shows only the isolated bodies. Components placed so far away that the rest would be too small to see are left out; select one and use Fit to see it |
 | Zoom to Scale… | | In the View menu: show the design at a typed scale on the screen, 1:1 at real size, from the screen's calibration or the size the system reports. No key until you give it one in Tools › Keyboard Shortcuts ([Zoom to scale](the-window.md#zoom-to-scale)) |
 | Full Screen | F11 | In the View menu: show the window over the whole screen without its frame and the desktop's bars, and back as it was. On a Mac the system's ⌃⌘F instead. If another command has F11 as a key you gave it, it keeps it and Full Screen has none ([The window](the-window.md#the-window)) |
 | Quick Snapshot | Ctrl+Alt+E (Cmd+Option+E on macOS) | In the View menu: save the view as it is, at its own size, as the next numbered image in the folder of the design (`Bracket_001.png`, `Bracket_002.png`, …), without a dialog, in every workspace; with a drawing open, its sheet as shown. On Windows AltGr+E is the same key: while you type in a text field it types its character (€ on many keyboards) and saves no picture. Preferences › Files and Saving › Quick Snapshot format chooses PNG or JPEG ([Inspect: Measure, Annotations and Section Analysis](modify-features.md#inspect-measure-annotations-and-section-analysis)) |
 | OK, Cancel | Enter, Esc | Accept or cancel a command. Esc also clears the selection |
+| OK and Share with AI | Alt+Enter (Option+Return on macOS) | In the Add Comment panel: add the comment and let the AI assistants on this computer read it, with its images ([Instructions for AI assistants and what they may read](work-with-an-agent-through-comments.md#instructions-for-ai-assistants-and-what-they-may-read)) |
 | Repeat | Enter | With no command running and outside sketches, start the last command again, as Repeat in the context menu does. Its panel starts with the settings of that command's last OK (the appearance, operation, distance and so on); only the selections are empty. Not while you type in a field, rename a row or work in a list: there Enter keeps its own meaning. Repeat also has a row of its own in Tools › Keyboard Shortcuts, with no key (search for "last command" to find it): give it another key there, Space for example, in the 3D View and Sketch contexts. That key repeats the last command of what you are working in: in the 3D view the last model command you started (Extrude, Create Sketch and so on; not view, file, selection commands, Undo or Redo); in a sketch the last sketch tool or sketch command with a panel, once its tool has ended; in an open drawing the last drawing tool you started, such as Dimension, never a model command, so the drawing stays open. A field, a list, a check box or a button with the focus still gets the key as before. Enter repeats only in the 3D view |
 | Hide/Show | V | Outside sketches: hide the selected bodies, components, sketches and construction geometry, in the view or in the Browser. When the first of them is hidden, show them all. One Undo step undoes it ([Browser](browser-timeline-and-parameters.md#browser)) |
+| Transparent | Ctrl+T (Cmd+T on macOS) | Outside sketches: make the selected bodies and components transparent, in the view or in the Browser. When all of them are transparent, make them opaque. One Undo step undoes it. If another command has this key as a key you gave it, it keeps it and Transparent has none ([Browser](browser-timeline-and-parameters.md#browser)) |
 | Isolate, Unisolate | | Outside sketches: show only the selected bodies and components, or everything again. No key until you give them one in Tools › Keyboard Shortcuts ([Browser](browser-timeline-and-parameters.md#browser)) |
 | Open Linked Design | | Outside sketches: open the linked design of the selected component, or of a body of it, in a tab of its own. No key until you give it one in Tools › Keyboard Shortcuts ([Components and assemblies](components-and-assemblies.md#components-and-assemblies)) |
 | Invert Visibility | | Outside sketches: show the hidden bodies and components of the active component and hide the shown ones. Use it again to get back exactly what was shown before. No key until you give it one in Tools › Keyboard Shortcuts ([Browser](browser-timeline-and-parameters.md#browser)) |
@@ -412,6 +476,7 @@ submenus.
   - Curve Through Points ([Curve Through Points](create-features.md#curve-through-points))
   - Curve on Face ([Curve on Face](create-features.md#curve-on-face))
   - Offset Curve ([Offset Curve](create-features.md#offset-curve))
+  - Silhouette Curve ([Silhouette Curve](create-features.md#silhouette-curve))
 - Other features:
   - Plastic Feature ([Plastic part features](more-features.md#plastic-part-features))
   - Envelope ([Envelope](more-features.md#envelope))
@@ -463,6 +528,7 @@ The other long menus have sections with lines between them too.
 - Bend Board ([Bend Board](modify-features.md#bend-board))
 - Flatten Board, Bend Again ([Flatten Board and Bend
   Again](modify-features.md#flatten-board-and-bend-again))
+- Living Hinge ([Living Hinge](modify-features.md#living-hinge))
 - Joinery ›
   - Dogbone ([Dogbone](modify-features.md#dogbone))
   - Mortise and Tenon ([Mortise and Tenon](more-features.md#mortise-and-tenon))
@@ -711,7 +777,7 @@ edges. Loose edges and points of a body are not kept.
 
 **Assemble:** everything that builds an assembly ([Joints and
 constraints](components-and-assemblies.md#joints-and-constraints), [Pocket Insert](components-and-assemblies.md#pocket-insert),
-[Motion studies and contact sets](components-and-assemblies.md#motion-studies-and-contact-sets), [Motion links](components-and-assemblies.md#motion-links)):
+[Contact sets](components-and-assemblies.md#motion-studies-and-contact-sets), [Motion links](components-and-assemblies.md#motion-links)):
 
 - New Component
 - Joints:
@@ -729,7 +795,6 @@ constraints](components-and-assemblies.md#joints-and-constraints), [Pocket Inser
   - Pose Component
   - Let It Hang
   - Animate Joint
-  - Motion Study
 
 The toolbar has buttons for New Component, Joint and Assembly
 Constraint.
@@ -1032,7 +1097,13 @@ at its size in millimeters again, as it was. MitCad saves the choice with
 each plane or axis, and Undo takes it back. The corner squares are not
 shown while it is on.
 
-**Inspect:** Measure, Interference, Section Analysis ([Inspect: Measure,
+**Inspect:** Measure, Interference, Motion Study ([Motion studies and
+contact
+sets](components-and-assemblies.md#motion-studies-and-contact-sets)),
+Tolerance Stack ([Tolerance
+Stack](modify-features.md#tolerance-stack)), Manufacturing Check
+([Manufacturing Check](modify-features.md#manufacturing-check)), Section
+Analysis ([Inspect: Measure,
 Annotations and Section
 Analysis](modify-features.md#inspect-measure-annotations-and-section-analysis)), Print
 Analysis ([Print Analysis](outputs.md#print-analysis), also on the 3D Print tab),
@@ -1049,8 +1120,13 @@ Curvature Comb ([Curvature Comb](modify-features.md#curvature-comb)), Check Geom
 ([Check Geometry](modify-features.md#check-geometry)),
 Physical Properties, Center of Mass ([Physical Properties and Center of
 Mass](modify-features.md#physical-properties-and-center-of-mass)), Add Comment. The Make
-tabs show the same group, and Measure is in the Inspect group of the
-Sketch tab too. To flip or hide a section you made, right-click its row
+tabs show the same group without Motion Study, and Measure is in the
+Inspect group of the Sketch tab too. The Assembly tab has an Inspect
+group of its own with the commands that check an assembly: Measure and
+Motion Study have buttons; Interference, Minimum Distance, Tolerance
+Stack, Manufacturing Check, Section Analysis, Physical Properties, Center
+of Mass and Add Comment are in its menu. To flip or hide a section you
+made, right-click its row
 under *Analysis* in the Browser: **Flip Section Analysis**, or **Hide**.
 
 The results of these commands are in the design's length unit
@@ -1092,19 +1168,21 @@ choose what to select without going back to Solid.
   Create Sketch, Surface Extrude and Patch.
 - **Modify:** Trim, Untrim, Extend; Stitch, Unstitch, Flatten, Reverse
   Normal;
-  Match Surface, Fair Surface; Thicken, Boundary Fill. Buttons: Trim and
-  Thicken.
+  Match Surface, Fair Surface, Rebuild Surface; Thicken, Boundary Fill.
+  Buttons: Trim and Thicken.
 - **Curves:** the curves that go with surfaces: Curve on Face,
   Isoparametric Curve; Blend Curve (a bridge between the ends of curves or
   edges), Intersection Curve (a curve from two sketches at an angle, where
-  surfaces or bodies meet, or a plane's section), Projected Curve (a
-  sketch's curves projected onto faces); Offset Curve; Helix Curve, 3D
+  surfaces or bodies meet, or a plane's section), Silhouette Curve (where
+  faces turn away from a direction), Projected Curve
+  (curves projected onto faces); Offset Curve; Helix Curve, 3D
   Equation Curve, Composite Curve and Curve Through Points. Buttons:
   Curve on Face, Blend Curve, Intersection Curve and Offset Curve. Both
   Curves menus, this group and the Solid tab's Create › Curves, list the
   same curve commands; each command is the same command in both, with its
   one shortcut.
-  See [Curve on Face](create-features.md#curve-on-face) and [Offset Curve](create-features.md#offset-curve).
+  See [Curve on Face](create-features.md#curve-on-face), [Offset Curve](create-features.md#offset-curve)
+  and [Silhouette Curve](create-features.md#silhouette-curve).
 
 **Sheet Parts** ([Sheet metal](more-features.md#sheet-metal), [Sheet parts by material
 and process](make.md#sheet-parts-by-material-and-process)): the parts made of
@@ -1115,7 +1193,7 @@ Metal; the commands keep their names.
 
 - **Create:** Create Sketch; Face, Flange, Contour Flange, Hem, Convert to
   Sheet Metal, Lofted Flange, Contour Roll, Swept Flange; Bend, Fold,
-  Bump Bending.
+  Jog, Bump Bending.
   Buttons: Create Sketch, Face, Flange and Bend.
 - **Modify:** Sheet Cut, Perforate, Bead, Extend, Punch; Corner Relief, Corner Round, Corner
   Chamfer, Corner Seam, Rip; Unfold, Refold, Flat Pattern, Show Flat Pattern, Bend Order;
@@ -1124,6 +1202,7 @@ Metal; the commands keep their names.
   Buttons: Unfold and Flat Pattern.
 - **Rules:** Sheet Rules (a button) and Edit Sheet Rules, also on the
   Manage tab.
+- **Inspect:** Folding (a button).
 
 ### The Manage tab
 
@@ -1139,7 +1218,7 @@ rather than to its shapes:
 | **Share** | **Publish Design to MitCad Cloud…** (a copy of the open design as a MitCad Cloud project of its own, [MitCad Cloud projects](files-and-projects.md#mitcad-cloud-projects)), **Web Viewer…** and **Update Web Viewer** (the project's web pages, [A project's viewer](outputs.md#a-projects-viewer)) |
 | **Output** | **Bill of Materials…**, **Cut List…** and **Welds…**, the same lists as the Build tab's Output group |
 | **Rules** | **Sheet Rules**, **Edit Sheet Rules** ([Sheet metal](more-features.md#sheet-metal)), **Plastic Rules** (Plastic Feature on its Plastic Rule type) |
-| **Design** | **Recompute All** (every feature computed again), **Units…** (the design's length unit, its Sketch length decimal places, trailing zeros and angle decimal places, and how lengths are shown, [Units](browser-timeline-and-parameters.md#units)), **Design Properties…** ([Properties](components-and-assemblies.md#properties)), **Optimize Design…** (what the design keeps that nothing uses, removed in one step, [Optimize Design](files-and-projects.md#optimize-design)) |
+| **Design** | **Recompute All** (every feature computed again), **Units…** (the design's length unit, its Sketch length decimal places, trailing zeros and angle decimal places, and how lengths are shown, [Units](browser-timeline-and-parameters.md#units)), **Export on Save…** (the STEP, STL and 3MF files each save of the design writes, [Export on Save](files-and-projects.md#export-on-save)), **Design Properties…** ([Properties](components-and-assemblies.md#properties)), **Optimize Design…** (what the design keeps that nothing uses, removed in one step, [Optimize Design](files-and-projects.md#optimize-design)) |
 
 Every command of the tab has a button of its own (Edit Sheet Rules, which
 opens the same panel as Sheet Rules on the selected sheet's rules, is in
@@ -1173,12 +1252,14 @@ The right mouse button opens the context menu. The menu holds the
 commands that fit the selection, Edit (of a feature) and Repeat (the
 last command, its panel with the settings of its last OK; the selections
 are what you selected before, or empty). The commands are in submenus by kind: **Solid**, **Build**
-(on Build components) and **Construct**.
+(on Build components) and **Construct**. When only one command of a kind
+fits, the menu itself shows it, with no submenu.
 
 In a submenu, the first commands are the ones that the selection alone
 completes. On a face these are Press Pull, Fillet, Chamfer, Shell,
 Offset Face and Delete Face. Then **More** holds the commands that need
-more selections: Draft, Hole, Joint and Loft. **More** also holds Box,
+more selections: Draft, Hole, Joint and Loft. When there is only one of
+these, or none before them, they are in the submenu itself. **More** also holds Box,
 Cylinder and the other creation commands that would only stand on the
 face. Commands for surface bodies (Untrim, Unstitch, Flatten, Reverse Normal and
 others) show on surface bodies only.

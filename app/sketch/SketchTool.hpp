@@ -107,6 +107,17 @@ public:
   virtual bool cancel() { return false; }
   // A typed value changed.
   virtual void fieldsEdited() {}
+  // The tool's own panel (SketchController::openToolPanel, mitcad#6990: the
+  // Text tool's settings): it opened; one of its inputs changed (its text as
+  // typed and, for a value, what it gives, in mm or radians); it ended, with
+  // OK (`committed`: its commands are the last undo step) or without.
+  virtual void panelOpened() {}
+  virtual void panelEdited(const QString& input, const QString& text, double value) {
+    (void)input;
+    (void)text;
+    (void)value;
+  }
+  virtual void panelEnded(bool committed) { (void)committed; }
   virtual void paint(ToolPreview& preview) const { (void)preview; }
   // How many points of the shape in progress the tool holds (mitcad#5755):
   // a click it takes adds one or commits an action, a click it refuses

@@ -71,8 +71,8 @@ impl<K: Kernel> Document<K> {
     /// (`FeatureDef::makes_curve`: Intersection Curve, mitcad#1405, Helix
     /// Curve, mitcad#1777, Isoparametric Curve, Blend Curve, Reference
     /// Edges, 3D Equation Curve, Curve on Face, Offset Curve, Composite
-    /// Curve, Curve Through Points, a cosmetic weld's runs and a Move of
-    /// curves), in timeline order, with their names.
+    /// Curve, Curve Through Points, Silhouette Curve, a cosmetic weld's
+    /// runs and a Move of curves), in timeline order, with their names.
     /// A curve a Move before the marker moved without a copy (mitcad#3223)
     /// is not listed: it is drawn where the Move put it, as the Move's own.
     pub fn feature_curves(&self) -> Vec<FeatureCurveView> {
@@ -267,6 +267,13 @@ impl<K: Kernel> Document<K> {
     ) -> Result<crate::datum::PathPoint, String> {
         geom_ref::resolve_path(&mut self.resolver(), path, at)
     }
+
+    /// The length of a path at the marker (mm), as
+    /// [`Document::resolve_path_point`] measures along it (mitcad#7141: an
+    /// import spreads a pattern's copies over it).
+    pub fn resolve_path_length(&self, path: &crate::features::PathRef) -> Result<f64, String> {
+        geom_ref::resolve_path_length(&mut self.resolver(), path)
+    }
 }
 
 /// Where a datum is drawn: at the stored size about the middle of its
@@ -312,6 +319,12 @@ impl<K: Kernel> Resolver for DocResolver<'_, K> {
                 Some(_) => format!("{name} has no result at the timeline marker"),
             }
         })
+    }
+
+    fn joint_origin(&self, uid: FeatureUid) -> bool {
+        self.document
+            .feature(uid)
+            .is_some_and(|f| matches!(f.def, crate::features::FeatureDef::JointOrigin(_)))
     }
 
     fn shape(&mut self, body: BodyUid) -> Result<K::Shape, String> {

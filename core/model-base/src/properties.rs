@@ -54,6 +54,10 @@ pub const BOM_SET: &str = "Bill of Materials";
 /// The key of a component's BOM Structure in [`BOM_SET`].
 pub const BOM_STRUCTURE_KEY: &str = "BOM Structure";
 
+/// The key of a component's Manufacturing Method in [`BOM_SET`]
+/// (mitcad#7292): the user's choice; Automatic, worked out, is not stored.
+pub const MANUFACTURING_METHOD_KEY: &str = "Manufacturing Method";
+
 /// What a property belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum PropertyOwner {

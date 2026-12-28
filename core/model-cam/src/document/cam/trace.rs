@@ -347,7 +347,7 @@ impl<K: Kernel> CamTraceOps<K> for Document<K> {
                 }
                 out.add_level(outline::chains(segs), NOT_LEVEL_CURVES)?;
             }
-            CamInput::Point { .. } | CamInput::Body { .. } => {}
+            CamInput::Point { .. } | CamInput::Body { .. } | CamInput::Avoid { .. } => {}
         }
         Ok(())
     }

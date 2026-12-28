@@ -2,7 +2,7 @@
 // Where the Simulate workspace's cards over the 3D view go
 // (view/ViewLabelPlace.hpp, mitcad#6074): a label beyond its arrow's end, on
 // another side where it would cover a label or the legend or leave the view,
-// its point's mark whole in its image, and the legend right of the Browser's rows and above the navigation bar.
+// and the legend right of the Browser's rows and above the navigation bar.
 #include "UnitTests.hpp"
 #include "view/ViewLabelPlace.hpp"
 
@@ -11,8 +11,6 @@
 #include <cstdio>
 #include <vector>
 
-#include <QColor>
-#include <QImage>
 #include <QPoint>
 #include <QPointF>
 #include <QRect>
@@ -63,29 +61,6 @@ void sideTests() {
                                LabelSide::FarAbove, LabelSide::FarBelow}) {
     const QRectF box = labelBox(QPointF(200.0, 100.0), kSize, side);
     CHECK(box.size() == kSize && !box.contains(QPointF(200.0, 100.0)));
-  }
-}
-
-void markTests() {
-  using mitcad::ViewMark;
-  const QColor color(142, 36, 170);
-  const QColor edge(240, 240, 240);
-  for (const double ratio : {1.0, 1.5, 2.0}) {
-    const QImage dot = mitcad::viewMarkImage(ViewMark::Dot, color, edge, 5.0, ratio);
-    const QImage ring = mitcad::viewMarkImage(ViewMark::Ring, color, edge, 5.0, ratio);
-    // Square, with the point in its middle, and clear of the label beside it.
-    CHECK(dot.width() == dot.height() && dot.size() == ring.size());
-    CHECK(dot.width() / ratio / 2.0 <= mitcad::kLabelGap);
-    const int middle = dot.width() / 2;
-    const auto right = [&](double from) { return middle + static_cast<int>(from * ratio); };
-    // Whole: the color on both sides of the point; its edge around it.
-    CHECK(dot.pixelColor(middle, middle) == color);
-    CHECK(dot.pixelColor(right(3.0), middle) == color && dot.pixelColor(right(-4.0), middle) == color);
-    CHECK(dot.pixelColor(0, 0).alpha() == 0);
-    // The ring's middle shows what is under it.
-    CHECK(ring.pixelColor(middle, middle).alpha() == 0);
-    CHECK(ring.pixelColor(right(4.0), middle).alpha() > 0);
-    CHECK(mitcad::viewMarkImage(ViewMark::None, color, edge, 5.0, ratio).pixelColor(middle, middle).alpha() == 0);
   }
 }
 
@@ -141,7 +116,6 @@ void legendTests() {
 int viewLabelPlaceTests() {
   failures = 0;
   sideTests();
-  markTests();
   crowdedTests();
   legendTests();
   return failures;

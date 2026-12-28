@@ -24,3 +24,4 @@ inferred: #4
 time limit: 220
 volume tolerance: 1e-6
 check time: 47
+file size: 253108

@@ -23,8 +23,8 @@ design attached to it helps the most.
 The **Simulate** workspace (in the workspace selector, right after
 Design) has a tab for each study type: **Static**, **Modal**,
 **Buckling**, **Thermal**, **Thermal Stress**, **Nonlinear**,
-**Fatigue**, **Topology** and **Print Strength**, and for the flow studies
-**Aerodynamics**, **Propeller**, **Pump** and **Airflow**. Each tab holds
+**Fatigue**, **Drop Test**, **Vibration**, **Topology** and **Print Strength**, and for the flow
+studies **Aircraft**, **Propeller**, **Pump** and **External Flow**. Each tab holds
 everything its type
 needs from start to end: **New Study** (a study of the tab's type), the
 bodies' materials, the
@@ -54,7 +54,8 @@ Browser (a double-click on its row, which first shows its type's tab). A
 group of
 one command has its name without the ˅: there is no menu to open. A
 button is available only when its command can work: before a study most
-are unavailable, and the results' buttons until the study is solved. The
+are unavailable, and the results' buttons until the study is solved
+(Convergence already while it is being solved). The
 tooltip of an unavailable button says what is missing, "Results: solve
 the study first". With a selection, the card offers the tab's commands that
 take it, in its **Add to study** row: for a face on the Thermal tab
@@ -66,13 +67,20 @@ The Fatigue tab has only **Study** (with **Load Cycles** and **Fatigue
 Settings**), **Solve** and **Results**: the rest is the static study's
 ([Fatigue studies](#fatigue-studies-how-long-a-part-lasts)).
 
+The Drop Test tab has **Drop Test** beside New Study, which sets the fall or the
+knock, and no loads ([Drop Test](#drop-test-what-a-fall-or-a-knock-does)).
+
+The Vibration tab has **Shaking** and **Damping** beside New Study, and the loads
+that can swing ([Vibration
+studies](#vibration-studies-how-strongly-a-part-shakes)).
+
 A flow study's tab has fewer groups: it needs no materials, supports,
 loads, contacts or mesh. Its settings are beside New Study (**Propeller
-Operating Point**, **Pump Operating Point**, **Wind** on Airflow), and it
+Operating Point**, **Pump Operating Point**, **Incoming Flow** on External Flow), and it
 has commands to change the design and compare the results: see [Propeller
 studies](#propeller-studies-thrust-torque-and-power), [Pump
 studies](#pump-studies-flow-head-and-power-of-an-impeller),
-[Airflow](#airflow-the-drag-and-the-flow-around-a-part) and [Change the
+[External Flow](#external-flow-the-drag-and-the-flow-around-a-part) and [Change the
 design from a flow
 study](#change-the-design-from-a-flow-study-and-compare-results).
 
@@ -135,7 +143,8 @@ yielding](#nonlinear-studies-large-displacements-and-yielding).
    - **Pressure**: megapascals (N/mm²) on faces, positive pushing into
      the body.
    - **Gravity**: the bodies' weight from their materials' densities, in
-     a direction; 9806.65 mm/s² is the standard gravity.
+     a direction; 9806.65 mm/s² is the standard gravity. One that a command
+     gave along no axis shows the direction **Custom**, which keeps it.
    - **Moment**: a moment in N·mm about an axis, spread over faces.
    - **Remote Load**: a force and a moment acting at a point you type,
      for example a lever's end, carried onto the faces.
@@ -238,7 +247,7 @@ placement.
 
 A few settings belong to the body itself, and so apply to it in every
 placement the study has it in: its study material, a plastic body of a
-nonlinear study, a beam or shell idealisation, and a heat generation. A
+nonlinear study, a beam or shell idealization, and a heat generation. A
 face, edge or vertex has the same name in every placement, so a support,
 a load or a thermal condition that names one of them applies to it in each
 placement, and a force or moment is shared among them; **Check** says so in
@@ -254,7 +263,10 @@ To change a support or load, double-click its row in the Browser, or use
 **Edit** in its menu. **Delete** in its menu removes it; Undo brings it
 back. **Edit Study** (Study group's menu, or a double-click on the
 study's row) changes the study's name and bodies; its type stays (another
-type is a new study, made on that type's tab). **Copy Study** (a button
+type is a new study, made on that type's tab). A body you take off the
+study takes its own settings with it, such as its study material, its mesh
+size, its plasticity or its bolt: the panel lists them under Bodies before you
+press OK, and Undo brings the body and its settings back. **Copy Study** (a button
 on Static and Thermal Stress, else in the Study group's menu) adds a
 study with the current one's type, settings, materials, supports, loads, contacts and probes, named "… Copy", without
 its mesh and results: change what you want to compare and solve it.
@@ -348,7 +360,7 @@ faces.
 
 Where they can be used:
 
-| | Solid bodies | Beams and shells | Topology studies and Optimize Infill |
+| | Solid bodies | Beams and shells | Topology Optimization and Optimize Infill |
 |---|---|---|---|
 | Elastic Support | yes | no | no |
 | Point Mass | yes | yes | no |
@@ -417,7 +429,9 @@ into contact; small overlaps are pushed apart.
   Faces**, and give the bolt's **Diameter**; it acts as a bar between them.
   The head and the nut then press on a ring around the hole's outer ends, one
   and a half diameters across, and the bolt is as long as the parts are thick
-  there. A blind hole takes the force on its wall, as a thread does. You can
+  there. In a countersink the head presses on the countersink. A blind hole
+  takes the force on its wall, as a thread does. The mesh is made finer round
+  the hole's open ends, unless you give the wall a local size. You can
   pick faces instead, such as a ring split off under a washer: they are
   pressed evenly all over. A plate's whole side is far too large: the bolt
   then acts in the side's middle and hardly feels the loads, so Check says so
@@ -439,7 +453,9 @@ clamps; a nut or a threaded part counts as one of them) and it is either
 
 - a fastener inserted from a library whose size gives its diameter and
   length (an ISO 4762 M5x20 screw: M5x20), or
-- a body with a modeled thread (a cosmetic thread is not enough).
+- a body with a modeled thread (a cosmetic thread is not enough). The
+  thread may have been made before its body was joined to another, as a
+  threaded shank to its head, or before the body was copied.
 
 Each found bolt becomes a **Bolt body** named Bolt1, Bolt2 and so on, cut
 across its shank in the middle of the part under its head, with a proposed
@@ -516,9 +532,11 @@ elements give more accurate results and take longer. **Mesh Settings**
 Solve makes the mesh: each body on its own, curved faces followed by the
 elements' curved edges. Elements are also made smaller along curved faces
 and short edges, and next to them; a flat thin wall gets no smaller ones, often a
-single element through its thickness. That is enough for its bending, not
-for a [temperature that curves](#thermal-and-thermal-stress-studies)
-through it. A body whose surface cannot be meshed (it is not
+single element through its thickness. That is enough for its bending where
+the elements are at most about 8 times as long as the wall is thick; longer
+ones bend too stiffly, so use a smaller Element Size for thin sheet. It is not
+enough for a [temperature that curves](#thermal-and-thermal-stress-studies)
+through the wall. A body whose surface cannot be meshed (it is not
 closed, or crosses itself) is named with the reason, and the study cannot
 be solved until the body is repaired or left out of the study; the other
 bodies are meshed all the same. The results' brief (in
@@ -565,19 +583,46 @@ body's numbers: its elements, the angles between their faces, its volume
 against the body's, how long it took to mesh and any face the mesh left out. A few poor elements in
 a corner are harmless; many, or poor elements where the stress is high,
 call for a smaller element size there (a local size). OK keeps the mesh in
-the view; **Hide Results** takes it off.
+the view. While it is shown, the command is **Hide Mesh** and takes it off
+again.
 
 ### Solve and read the results
 
 **Solve** (Solve group) meshes the bodies and solves the study. You can
 go on modeling while it runs: the status line shows how far it is
 (the body being meshed, then the solver's stages; the step and the
-iteration where a study is solved in steps), and **Cancel Solve** stops it. When you change the design meanwhile, the
+iteration where a study is solved in steps), and **Cancel Solve** stops it.
+While a nonlinear study solves you can also open **Convergence** (Results
+group): it lists what the solve has done so far
+([Nonlinear studies](#nonlinear-studies-large-displacements-and-yielding)).
+When you change the design meanwhile, the
 results that arrive are marked out of date. The results are kept in the project's cache (`.mitcad/cache/simulation`), or
 in your user cache folder for a design outside a project, not in the
 design file. A study solved before with the same design, materials and
-setup is shown again from the cache without solving. When you change the
+setup is shown again from the cache when you open the design again. A new
+study, or a copy of one, has no results until you choose Solve, also when it has
+the name of a study you deleted; Solve then takes them from the cache if the
+same setup was solved before. Undo brings a deleted study back with its results. When you change the
 design, the study or a material, the results are marked out of date.
+
+A new name does not change what is solved: a renamed study keeps its
+results, and Solve on a copy that you have not changed takes them from the
+cache. After an update of MitCad, the results of a study can be out of date
+once; choose Solve to calculate them again.
+
+**Stopping a solve.** While a study is solved or meshed, its **Solve**
+button is **Cancel**, in the same place: it stops the solve (while a
+parameter range is solved, the range); on another study's tab Solve is off, and its
+tooltip names the study being solved. You can also stop it from any
+workspace with **Cancel** beside the progress, or with **Cancel Solve** in
+the study's menu in the Browser, whose row marks the study while it is
+solved. The status line then says *Canceling …* at once, and the solve
+stops within about two seconds; a direct solver's factorisation first
+runs to its end, which the text says. When it has stopped, it says what is
+kept: an external flow, a topology optimization, a thermal study over time and an
+infill optimization keep what they have solved so far; any other study
+keeps nothing of the stopped solve, and its earlier results stay. Closing
+the design or MitCad while a study is solved stops the solve too.
 
 The solver picks its method by the memory it has: the direct solver (a
 sparse factorisation that solves every load case at once) when its
@@ -587,9 +632,9 @@ model too large for both is refused, with the memory it would need:
 a larger **Element Size** in Mesh Settings needs less. The solver may
 use half of the memory your computer has free, so closing other programs
 helps too.
-Modal and buckling studies always use the direct solver. Cancel Solve
-stops the direct solver when its
-factorisation ends, which on a very large model may take a moment.
+Modal and buckling studies always use the direct solver. It calculates a
+large model on up to eight processor cores. Cancel Solve stops it within its
+factorisation, which on a very large model may take a moment.
 
 On a computer with a GPU, the iterative solver runs a large model (from
 about 200 000 unknowns) on the GPU, with the same accuracy as on the CPU:
@@ -599,7 +644,10 @@ models, the direct solver and the meshing run on the CPU. To keep
 simulation off the GPU, turn off **Use the GPU for large simulations**
 in Preferences › Graphics. If the GPU stops while solving, the
 solve stops with that message; turning the preference off solves the
-model on the CPU. Which one solved a study is in **Show Mesh**'s note
+model on the CPU. A model that does not fit in the GPU's free memory is
+solved on the CPU instead, which takes longer: the message after the
+solve, **Results** and **Show Mesh** say so.
+Which one solved a study is in **Show Mesh**'s note
 (*Solved on CPU by the direct solver, 52 317 unknowns*, or the GPU's
 name with its graphics interface, such as *… (Vulkan)*, *… (Metal)* or
 *… (DX12)*) and in the report's mesh paragraph.
@@ -613,8 +661,17 @@ sharp edges drawn; a legend card in the view's lower left corner (right of
 the Browser's rows when they reach that far down) and the panel say which
 values those are. **Color Scale** chooses other colors: **Green to Red**
 (green, yellow, orange, red), or **Thermal**, dark to bright as a thermal
-camera shows heat. The colors say only how high a value is on the scale: red is
-the highest value shown, not a warning. The legend and the report's pictures
+camera shows heat. With Green to Red, red marks where to look: the highest
+stress, but the lowest safety factor. A displacement along an axis (X, Y or
+Z), a stress component or a principal stress has a sign, which tells only the
+direction, or tension from compression. For these, Green to Red goes by the
+magnitude, the value without its sign: green is zero and red the
+largest value either way, so that a face pressed down by 0.75 mm is red and one
+that hardly moves is green. The legend's title then says *(magnitude)*;
+**Min and Max**, the probes and the report's value table keep the signs, and so
+do the values you type in **Iso-Surfaces**. The other two scales always run from
+the lowest value to the highest. Red is only the end of the values shown,
+not a warning that the part fails. The legend and the report's pictures
 use the same scale. **Deformation** shows the
 bodies moved by the displacement: exaggerated so that the shape is easy
 to see (the panel says by how much), at its actual size, **Times N** (N
@@ -653,7 +710,9 @@ its von Mises stress, shown up to 100) where the study has them. **Range**
 is Automatic (the shown values' lowest to highest) or Fixed (the
 **Lowest** and **Highest** you type, in the legend's unit: values beyond
 them take the end colors), so that two results can be compared on the
-same colors; **Bands** turns the smooth colors into that many flat bands
+same colors. Where Green to Red goes by the magnitude, a Fixed range is
+the magnitudes between the two: -50 to 20 MPa colors 0 to 50 MPa, and -50 to
+-10 MPa colors 10 to 50 MPa; **Bands** turns the smooth colors into that many flat bands
 (0: smooth). **Iso-Surfaces** draws surfaces inside the bodies where the
 shown result has the values you type, separated by semicolons (at most
 eight), each in its value's color. **Beside** shows another load case of
@@ -737,7 +796,9 @@ ParaView and other scientific viewers open.
 web page (`.html`) or a PDF: the analysis and its units; the set-up (each
 body's material with its values and where they came from, the supports
 and loads with what they are applied to and their values, the load
-cases, the contacts, the mesh and solver settings); the mesh (its nodes
+cases, the contacts with their friction, bolts, beams and shells,
+temperatures, plastic bodies, print settings, the mesh and solver
+settings); the mesh (its nodes
 and elements, and per body its element size, its volume against the
 body's and its elements' shapes); the results (per load case the largest
 displacement and von Mises stress with where they are, the lowest safety
@@ -800,7 +861,9 @@ keep those frequencies away from the excitation's.
   Poisson's ratio. Supports are optional: held as they will be in use,
   the bodies vibrate about their supports; with none they are **free**,
   and their first six modes are rigid motions at about 0 Hz, marked
-  *rigid*: moving and turning without bending. Loads are not needed.
+  *rigid*: moving and turning without bending. A stiff part on an elastic
+  support bounces and rocks without bending too, but at real frequencies,
+  which are not marked. Loads are not needed.
 - **Study Settings** (Study group) sets how many of the lowest modes it
   computes (8 by default), or a **frequency range** (Highest and Lowest
   Frequency, in Hz) to compute every mode in it instead. A **Load Case**
@@ -808,6 +871,11 @@ keep those frequencies away from the excitation's.
   the stressed state of that load case. A pulled string or a stretched
   plate vibrates faster, a pushed column slower. A prestressed study needs
   supports and loads; one pushed as hard as it buckles is refused.
+  With a **Rotation** in the load case the frequencies are those of the
+  turning part, as felt on it: a blade gets stiffer as it is pulled outward,
+  less in the plane of rotation than out of it. The Coriolis force is left
+  out, so do not read a shaft's whirling from them: they only show that it
+  turns below its critical speed, as a faster one is refused.
 
 A **buckling** study computes the **load multipliers** at which the loads
 of a load case make the bodies buckle: a multiplier of 2.5 means that the
@@ -837,6 +905,11 @@ What the values mean and their limits:
 - The frequencies are those of small vibrations without damping, in Hz.
   The model's stiffness matters as much as its mass: supports that hold
   more firmly than the real ones give higher frequencies.
+- Frequencies and load multipliers of a coarse mesh read **too high**, which
+  for buckling is the unsafe side: solve again with a smaller Element Size and
+  see how much they fall. A 1 mm steel sheet on 14 mm elements read 5 to 6 %
+  too high, a 0.5 mm one 11 to 13 %. Results warns when the elements are more
+  than 8 times as long as a wall is thick.
 - The **effective mass** of each mode (in `simulation_results`, along and
   about each axis) says how much of the bodies' mass moves with that mode
   when the supports shake. Modes with a large effective mass matter most
@@ -851,8 +924,9 @@ What the values mean and their limits:
 - A buckling multiplier is the ideal, linear one: real parts with
   imperfections and plastic flow buckle earlier, often much earlier: a
   thin cylinder pushed along its axis often at a third of it, a short
-  column when it yields. Treat it as an upper bound, keep a margin and
-  compare the stresses of a static study with the yield strength.
+  column when it yields. Treat it as an upper bound and keep a margin. The
+  Results panel says when a body yields first, and at how many times the
+  loads, if its material gives a yield strength.
 - Bodies bonded by contacts vibrate and buckle as one, on their joints'
   full stiffness: glue, screws and welds that give a little lower the real
   values. Contacts that open and slide are refused in these studies.
@@ -983,7 +1057,7 @@ fast it cools. Choose **Thermal Settings** (Study group) and set
   temperatures change quickly and longer ones later, so that the error of
   each step stays small. Type a time to use steps of one length. A typed
   step longer than the body's own time to follow a change makes the
-  temperatures wrong; Results warns when it is far too long.
+  temperatures wrong; Results warns from about one and a half times it on.
 - **Starts From**: **One temperature** for every body, typed in
   **Starting Temperature**, or the result of a steady thermal study.
 
@@ -1090,7 +1164,8 @@ Solve it as a static study. While it runs, the status line says where it
 is: `step 2 of 100, 1.5% of the load, iteration 7 of 50`, and `halved 3
 times` when the step is being tried in smaller parts. The share of the load
 grows each time a part converges; a solve that is halved often and gains
-little load is slow, not stuck. You need not wait for the end to look: each
+little load is slow, not stuck. The parts grow back to whole load steps once
+they converge easily. You need not wait for the end to look: each
 load step can be seen as soon as it is done. Turn on the study's eye, or
 open **Results**, and the view shows the last step so far, with its share of
 the load under the legend (`load 30 % of the full load, still solving`). The
@@ -1100,7 +1175,9 @@ their place at the end; when you cancel the solve, its steps go. In
 to see the bodies at a share of the load: the step nearest it is shown
 (the full load at first), and **Equivalent plastic strain** shows where and how much the
 material has flowed (0 where it is still elastic). **Animate Steps** plays
-the steps one after another. **Load–Displacement** (Results group) draws
+the steps one after another, all on one range of colors: from the lowest to
+the highest value over every step, or the **Fixed** range you set, with your
+**Bands**. **Load–Displacement** (Results group) draws
 how far a point moved at each step as a chart, the displacement along and
 the share of the load up, from the unloaded start, and lists the values
 under it: a curve that bends over shows the part softening as it yields
@@ -1108,24 +1185,41 @@ or turns. **Convergence** lists, for every step tried, how the
 out-of-balance force fell with each iteration; a step whose values stop
 falling is one that was halved.
 
+You can open **Convergence** while the study solves. Its first line is the
+step being solved, as in the status line, and the list below grows as steps
+end: the part of the load each one went through, its iterations and how the
+out-of-balance force fell. A step that did not converge also says why, and
+whether it was halved and tried again or the solve stopped there. The panel
+can stay open until the solve ends; it then shows the results' list. After
+**Cancel Solve**, or when the solve fails, it keeps the steps that ended until
+you close it.
+
 When the bodies' materials give a **tensile strength**, Results says under
 its legend how the largest von Mises stress of the step or load case
 shown compares with the tensile strength of the body it is in (`Largest
 von Mises stress 264.7 MPa: 66.2 % of the tensile strength there (400
 MPa)`) and gives the lowest tensile strength over the stress anywhere. A
-static study's results show it too. The tensile strength is the stress at
-which the material breaks in a tensile test; the yield strength stays the
-measure of when it starts to flow.
+static study's results show it too. The tensile strength is the largest pull
+of a tensile test over the bar's section as it was at the start; the yield
+strength stays the measure of when it starts to flow. With **Large
+Displacements** the stress shown is over the section as it has become, so it
+passes 100 % before the material reaches its largest pull: at about 105 % for
+a hard aluminum, 120 % for a mild steel and 155 % for an annealed stainless
+steel. The comparison is then on the careful side.
 
 What the values mean and their limits:
 
 - The **safety factor** of a plastic body is the stress its law starts to
   yield at (the study's own yield strength or its curve's first point) over
   the von Mises stress. At 1 or below the body yields. It does not say how
-  much more load the part carries: a perfectly plastic body stays at 1 up to
+  much more load the part carries: a perfectly plastic body stays near 1 up to
   its collapse. For that, raise the load until the study stops, and compare
   the load it stopped at with yours.
-
+- The stress on the surface of a part that has yielded is carried there from
+  inside the elements, and can read up to 18 % above what the material can
+  have, as in a bar bent far past yield. The safety factor then shows as little
+  as 0.85 instead of 1. The error is on the careful side, and a finer mesh does
+  not take it away. The forces and the shape are not touched by it.
 - The stresses shown are true (Cauchy) stresses in the deformed part; the
   strains are Green–Lagrange strains with large displacements. Plasticity
   is that of metals (von Mises, hardening the same in tension and
@@ -1141,8 +1235,9 @@ What the values mean and their limits:
   one stretches more than its material's **elongation at break**, or past
   the last point of its stress–strain curve (the stress stays at that
   point's value from there on), the Results panel and the report say so.
-  Without an elongation and a curve nothing can be said: compare the
-  equivalent plastic strain with what the material stands.
+  Without an elongation and a curve they say from a stretch of 2 % on that
+  nobody can tell: compare the equivalent plastic strain with what the
+  material stands.
 - The material springs back by its Young's modulus on unloading, but a
   study only loads: its steps rise from nothing to the full load.
 - A sharp corner or a point load concentrates plastic strain in a few
@@ -1212,13 +1307,16 @@ Its limits, in plain words:
 
 - **A linear study** (Static and the others) of a rubber part takes the
   stiffness at a small stretch. It holds only where the rubber stretches by
-  a few percent; Check says so.
+  a few percent; Check says so. Read its von Mises stress and its
+  displacements: the principal stresses come out many times too high, as
+  rubber hardly changes its volume. A nonlinear study does not have this
+  fault.
 - **Printed TPU** is calculated as solid: the infill, the walls and the
   layers are not in this study. A part with 20 % infill is much softer than
   its result.
 - Not in the study: rubber that goes on giving way under a steady load
   (creep), that loses its squeeze over months, that is softer after its first
-  stretches than before them, heat, ageing and swelling, and the pressure
+  stretches than before them, heat, aging and swelling, and the pressure
   behind a seal pushing it into its gap.
 - Rubber needs **large displacements** on and the solver on Automatic or
   Direct, and it cannot be plastic too. Bolts stay a static study's.
@@ -1238,7 +1336,9 @@ It repeats a static study's loads, so it has no bodies, supports, loads or mesh
 of its own. Make the static study first.
 
 1. On the **Fatigue** tab of the Simulate workspace, choose **New Study** and
-   the **Static Study** whose loads repeat.
+   the **Static Study** whose loads repeat. A [vibration
+   study](#vibration-studies-how-strongly-a-part-shakes) can be chosen too: its
+   stress is then the one that repeats.
 2. **Load Cycles**: what the part has to stand. Each row is one kind of load and
    the number of times it comes; **Add Load Cycles** adds another. The damage of
    all of them adds up, counted as if the rows took turns (see below).
@@ -1283,18 +1383,27 @@ handbook has them.
 
 A steel without a curve gets one **estimated** from its tensile strength. The
 panel, the results and the report then say so: the life of a real steel can be
-much shorter or longer. Other metals differ too much to be estimated. **Check** tells
-which material needs a curve, and so do the panel and Solve.
+much shorter or longer. An austenitic stainless steel such as 304 stands about
+10 % less than the estimate, and the results say so. Other metals differ too
+much to be estimated. **Check** tells which material needs a curve, and so do
+the panel and Solve.
 
 **What makes the part weaker than the curve.** A curve is measured on small,
 polished bars. Fatigue Settings has what differs in your part, and shows what
 each does to the endurance limit, with both curves in a chart:
 
 - **Surface Finish**: a crack starts sooner on a rough surface.
-- **Section Diameter**: a thick section is weaker than a thin one. Left empty,
-  the size is not counted.
-- **Kind of Loading**: bending, pulling and pushing, or twisting.
-- **Reliability**: at 99 %, ninety-nine parts of a hundred live at least as long.
+- **Section Diameter**: a thick section is weaker than a thin one in bending and
+  twisting. Left empty, the size is not counted; for Pull and Push it never is.
+- **Kind of Loading**: bending, pulling and pushing, or twisting. **Pull and
+  Push** lowers the limit to 85 %. That is the careful choice for a thin part
+  only: a section over about 34 mm thick loses more by its size when it is bent,
+  so choose **Bending** and give its diameter.
+- **Reliability**: at 99 %, ninety-nine parts of a hundred stand the endurance
+  limit. It counts less for shorter lives, as the other factors do: about 95 of
+  a hundred live as long as told at 100 000 cycles, 80 at 10 000 and half of
+  them at 1000. It counts from the mean curve of a test. Choose 50 % for a
+  supplier's design curve that already has a margin.
 - **Notch Factor**: for a groove or a thread that is not in the model. Leave it at
   1 when the notch is modeled, since the static study then has its stress.
 
@@ -1320,7 +1429,8 @@ before the 100 000 asked for". **Quantity** chooses the bodies' colors:
 - **Equivalent alternating stress**: the fully reversed stress that does the same
   as the cycle with its mean stress.
 
-**Color Scale** chooses the colors, as in the other studies' Results.
+**Color Scale** chooses the colors, as in the other studies' Results. With
+Green to Red the shortest life is red.
 
 Under them are the numbers, the S-N curve with a ring for each row of Load
 Cycles, and what each row does where the part cracks first: the row with the
@@ -1346,8 +1456,8 @@ Limits (the results and the report say what the life leaves out, too):
   told.
 - Loads that turn the stress to another direction out of step with each other can
   do more harm than this shows.
-- Cycles under the endurance limit count as harmless. After larger ones they can
-  harm the part.
+- Cycles under the endurance limit count as harmless only while every cycle is
+  under it. Beside larger ones their harm is an estimate (Haibach's rule).
 - A sharp inner corner in the model gives a stress that grows with a finer mesh.
   Model its radius before you trust the life there.
 - Static studies with bolts, with contacts that open or slide, or with beams or
@@ -1362,30 +1472,40 @@ A modal study tells at which frequencies a part vibrates. A **vibration** study
 tells how much it moves and how large its stress gets when something shakes it: a
 motor, a fan, a road.
 
-It has no tab in the Simulate workspace yet. Ask an assistant connected to MitCad
-to make and solve it ([Connect an AI
-assistant](connect-an-ai-assistant.md)), or solve one
-that a design holds with `mitcad-cli simulate`. The study is then in the Browser
-like the others, and the eye on its row shows the largest stress on the bodies.
-Its **report** has the numbers below.
+The study does what the field calls a **harmonic response** analysis, for a steady
+swing at each frequency of a range, and a **random vibration** analysis, for a
+shaking given by a spectrum. Command search finds New Study and the study's own
+commands by these names too.
 
-What shakes the part is one of these:
+1. On the **Vibration** tab of the Simulate workspace, choose **New Study**. Give
+   the bodies a **Material** with a density, and hold them with **Fixed** or another
+   support, as in a static study.
+2. **Shaking**: what shakes the part (below). For a part that a motor shakes, add
+   the motor's force with **Force** first.
+3. **Damping** opens **Frequencies and Damping**: the range of frequencies, and how
+   soon a swing dies out by itself (below).
+4. **Check** says what is missing. **Solve**, then **Results**. **Cancel Solve**
+   stops a solve that takes too long.
 
-- **Its loads.** Each force, pressure and moment swings between its size and its
-  opposite, all at the same frequency. A load can be ahead of the others by an
-  angle, as two forces of one turning shaft are.
-- **Its supports**, all together in one direction, with an acceleration (g), a
+**Shaken By** in Shaking is one of these:
+
+- **Loads.** Each force, pressure and moment swings between its size and its
+  opposite, all at the same frequency. With **Add Phase** a load is ahead of the
+  others by an angle, as two forces of one turning shaft are: 90°.
+- **Supports**, all together in one direction, with an acceleration (g), a
   displacement or a speed: a part on a shaker, or in a machine that vibrates.
-- **Its supports at random**, by a power spectrum (g²/Hz): transport, a rocket.
-  Standards for tests give such a spectrum.
+- **Supports at Random** (random vibration), by a power spectrum (g²/Hz): transport,
+  a rocket.
+  Standards for tests give such a spectrum; type its points under **Spectrum**.
 
-The study goes through a range of frequencies, 10 to 1000 Hz unless you say
-otherwise, and looks more closely around each natural frequency by itself.
+The study goes through a range of frequencies, 10 to 1000 Hz unless you change it,
+and looks more closely around each natural frequency by itself.
 
 **Damping** decides how large the peaks are: at a natural frequency half the
 damping doubles the movement and the stress. It is given as a share of the damping
-at which the part no longer swings at all (critical damping), 2 % when you say
-nothing, or for each mode by itself. Usual values:
+at which the part no longer swings at all (critical damping), 2 % at first. When
+you have measured a mode, give it its own under **Own Damping** with **Add Mode**.
+The panel shows what is usual:
 
 | Part | Damping |
 |---|---|
@@ -1395,22 +1515,41 @@ nothing, or for each mode by itself. Usual values:
 
 Take the low end when you do not know it, or measure it.
 
-The results say it in words first, such as "The stress is the largest at 209 Hz, a
-natural frequency (mode 1): 34 % of the yield strength". They give:
+After the solve the bodies show the largest stress that each place gets anywhere in
+the range, with the highest marked. **Vibration Results** says it in words first,
+such as "The stress is the largest at 209 Hz, a natural frequency (mode 1): 34 % of
+the yield strength". In it:
 
-- the largest stress, displacement and acceleration, at which frequency and
-  where;
-- each peak with the mode that makes it;
-- for a picked point its displacement and acceleration over the frequencies;
-- under random shaking the **RMS** of each, its size on the average, and three
-  times it. The part stays within three times the RMS for 99.7 % of the time.
+- **Quantity** chooses the bodies' colors: the largest stress, displacement or
+  acceleration of the range, the frequency at which each place has its largest
+  stress, or the values at one frequency. **Color Scale** chooses the colors, as in
+  the other studies' Results.
+- **Shape At** is the frequency whose shape is drawn: that of the largest stress, a
+  peak by its mode, or **Another Frequency**. **Animate** plays the swing slowed
+  down, each place with its own phase. The movement is drawn larger than it is;
+  **Deformation** at **Actual** draws it as it is.
+- **Largest values** has the largest stress, displacement and acceleration, at which
+  frequency and in which mode.
+- **The curve** shows the stress over the frequencies, with a ring and the mode's
+  name at each peak. Click a point on the bodies to see how that place moves:
+  **Chart** changes between its displacement and its acceleration, and **Curve Of**
+  goes back to all bodies. OK keeps the points with the study as probes.
+- Under random shaking the bodies show **three times the RMS** stress. The RMS is a
+  value's size on the average, and the part stays within three times it for 99.7 %
+  of the time. There is no single shape to play then; the curve of a picked point
+  shows at which frequencies it moves the most.
+
+The **report** has these numbers too.
 
 The displacement is against the supports. The acceleration is the place's own.
 Every value is from the middle to the end of the swing, not from end to end.
 
-A [fatigue study](#fatigue-studies-how-long-a-part-lasts) can take the stress of a
-vibration study in the place of a static one's, as a load that is fully reversed:
-100 Hz for an hour is 360 000 cycles.
+How long does the part last? On the **Fatigue** tab, choose the vibration study in
+**New Study**, and under **Frequency** the frequency the part shakes at, or leave it
+empty for that of the largest stress. The stress goes one way and as much the other,
+so **Load Cycles** asks only how many times: 100 Hz for an hour is 360 000 cycles.
+See [Fatigue studies](#fatigue-studies-how-long-a-part-lasts). A random shaking
+cannot be counted this way.
 
 Limits:
 
@@ -1425,37 +1564,87 @@ Limits:
 - A sharp inner corner and the edge of a support give a stress that grows with a
   finer mesh and is not real.
 
-### Drop studies: what a fall or a knock does
+### Drop Test: what a fall or a knock does
 
-A **drop** study lets bodies fall on a hard floor, or strikes them with a hard
+A **drop test** lets bodies fall on a hard floor, or strikes them with a hard
 ball, and follows what happens in thousandths of a second: where the stress is
 highest and when, what stays bent, how hard the floor is hit and how fast each
 body is slowed down.
 
-**The Simulate workspace has no tab for it yet.** A drop study is made and read
-with the AI assistant or with a script
-([Command line](command-line.md#command-line)); it is kept in the design like
-the other studies, and `mitcad-cli simulate` solves it and writes its report.
+1. On the **Drop Test** tab of the Simulate workspace, choose **New Study** and the
+   bodies that fall.
+2. **Study Material**: each body needs a density. A material with a
+   stress–strain curve yields and stays bent. One without it is calculated as
+   elastic, and the results then say where its strength was passed. A body
+   breaks only when its material gives its elongation at break.
+3. **Drop Test**: how it falls, or what knocks it (see below).
+4. **Mesh Settings**, and **Contact** when several bodies touch.
+5. **Check** says what is missing, or how long the solve takes. The OK of Drop
+   Test does the same.
+6. **Solve**. The status line says how far it is and how long is left.
+   **Cancel**, in Solve's place on the tab and beside the progress, stops it at
+   any time. Nothing of a stopped solve is kept.
 
-What you give:
+**A fall** (**Impact**: Fall in Drop Test):
 
-- **How it falls**: the height, or the speed at the impact, and the face, edge
-  or corner that hits the floor first, or a direction.
-- **Or a knock**: the mass and the speed of a ball and the place it hits. The
-  bodies can be held, or stand on the floor.
-- **Materials** with a density. A material with a stress–strain curve yields and
-  stays bent. One without it is calculated as elastic, and the results then say
-  where its strength was passed. A body breaks only when its material gives its
-  elongation at break.
+- **Given As**: the **Height** it falls from, or its **Speed** at the impact. For
+  a height the panel shows the speed it hits with.
+- **Way Down**: **What Hits First** takes the face, edge or corner you pick. A
+  face lands flat; over an edge or a corner the center of mass is straight above
+  it. **Direction** instead says which way is down in the design.
+- **Friction** on the floor and between bodies that have no contact. Left empty
+  it is 0.3.
 
-MitCad finds the time to solve by itself and tells how long the solve takes
-before it starts. Small elements make it slow: half the size takes about
-sixteen times as long.
+**A knock** (**Impact**: Knock): a hard ball hits the bodies.
+
+- **Mass**, and **Diameter**: left empty it is that of a steel ball of that mass.
+- **Hits**: the face, edge or corner it hits, in its middle. **Flies** is the way
+  it comes: square into the surface, or a direction.
+- **Floor under the Bodies** lets them stand on the floor. Without it only the
+  study's supports hold them. The supports are for a knock; bodies that fall are
+  not held.
+
+**The time that is solved** is found by MitCad: until the bodies have come off the
+floor. Give **Time** yourself to see less or more of it. **Moments Kept** is how many
+pictures the motion has.
+
+Small elements make the solve slow: half the size takes about sixteen times as
+long. **Mass Scaling** makes a solve with a few tiny elements quicker, by making
+them heavier. It is off unless you turn it on, and the panel and the results then
+say how much mass it added. More than a few percent changes the answer.
+
+After Solve the view shows the **highest stress of the whole time**: each place has
+the largest stress it had at any moment, and the largest place is marked. The
+status line says it in words, such as "The highest stress is 41.3 MPa in Body1,
+after 0.42 ms. Body1 has yielded by 0.21 ms."
+
+**Play** under the view plays the motion, much slowed down, and the slider beside it
+shows any moment. The keyboard does the same once it is there: **Space** plays or
+pauses, **Left** and **Right** go to the moment before and after.
+
+**Drop Test Results** has the numbers. **Quantity** chooses the bodies' colors:
+
+- **Highest stress of the whole time**, as after Solve.
+- **Permanent deformation**: how far each place stays from where it was, when a
+  body yields.
+- **Stress**, **Displacement** or **Plastic strain at the moment** of the slider.
+
+The colors mean the same at every moment, from 0 to the largest value of the
+whole time. Under them are the largest values with their moments, each body's
+stress beside its strengths, when it had yielded, and its deceleration. The first
+chart is the force on the floor over the time, the second how hard each body is
+slowed down, in g: 100 g presses a part inside the case with a hundred times its
+weight. **Energies**, at the end, opens with a click.
+
+A drop test can also be made and read with the AI assistant or with a script
+([Command line](command-line.md#command-line)); `mitcad-cli simulate` solves it and
+writes its report.
 
 Read the results with care:
 
-- **Look at the energies first.** They show whether the solve can be trusted.
-  The results warn when more than 5 % of the energy is missing.
+- **Look at the energies.** They show whether the solve can be trusted. The
+  line of **Energies** says how much is missing at most, and the results warn
+  when it is more than 5 %.
 - **The floor and the ball do not give.** On wood or a carpet the blow is
   softer than calculated.
 - **Most plastics and metals are stronger, and some plastics more brittle, when
@@ -1473,9 +1662,9 @@ Read the results with care:
 Use the result to compare designs and to find the weak place, and drop a real
 part before people depend on it.
 
-### Topology studies: the stiffest shape for less material
+### Topology Optimization: the stiffest shape for less material
 
-A **topology** study (New Study on the Topology tab) finds where material
+A **topology optimization** (New Study on the **Topology** tab) finds where material
 is needed: of its bodies, the design space, it keeps the share that
 carries the supports and loads most stiffly and removes the material that
 carries little load. Set it up as a static study (Study Material, the
@@ -1483,8 +1672,10 @@ supports, the loads and load cases), then **Topology Settings** (Study
 group):
 
 - **Target:** the **Volume (%)** of the design space to keep (30 % by
-  default), or a **Mass** in kg (from the material's density, which must
-  be the same for every body).
+  default), a **Mass** in kg (from the material's density, which must
+  be the same for every body), or **Lightest**: the least material that
+  carries the loads
+  ([The lightest shape](#the-lightest-shape-that-carries-the-loads)).
 - **Voxel Size:** the optimization works on a grid of small cubes over the
   design space; empty divides it into about 60 000, with a whole number of
   them across its thinnest side. Smaller voxels show
@@ -1492,16 +1683,22 @@ group):
   many voxels. With a size of your own, choose one that divides the
   thinnest side evenly: a 5 mm plate on 2 mm voxels is 6 mm thick for the
   optimization, and 73 % stiffer in bending. MitCad warns when the voxels
-  hold more than 2 % more or less than the bodies.
-- **Smallest Member:** members come out at least about twice this
-  (empty: one and a half voxels).
+  hold more than 2 % more or less than the bodies, and names the wall whose
+  thickness they change the most when that is more than 5 % off. Only flat
+  walls square to X, Y or Z are measured.
+- **Smallest Member:** a guide, not a limit (empty: one and a half
+  voxels): the thinnest members come out about as thick as this, some down to
+  half of it. For a cutter's diameter or the thinnest wall a printer makes,
+  give twice that, and measure the thin places of the shape.
 - **Kept regions:** the material around the faces with supports and loads
   stays (the voxels the faces pass through, and **Keep Around Loads**
   further in, nothing more by default), so that the result
   still has those faces. A **Frictionless** support keeps nothing: it is
   most often a symmetry plane. **Keep Faces** and **Keep Bodies** keep more;
   **Obstacles** are other bodies of the design whose space must stay empty
-  (a shaft, a cable's way, a neighbouring part). Pick them where they are
+  (a shaft, a cable's way, a neighboring part): every voxel one passes
+  through is left empty. A hole or a gap of the bodies thinner than a voxel is
+  filled, and the results say so: smaller voxels keep it. Pick them where they are
   in the assembly: a component placed twice can be the design space in one
   place and an obstacle in the other.
 - **Manufacturing:** **Symmetric across X**, **Y** or **Z** (about a plane
@@ -1514,7 +1711,14 @@ group):
   build plate, 45° by default, in the **Build Direction**; as the print
   analysis judges overhangs). Each direction is along an axis or
   **Custom**: give its X, Y and Z components, for a tool or a build
-  direction at a slant.
+  direction at a slant. On voxels only some overhang angles can be held:
+  built along an axis, 36° to 45° holds 45°, and anything over 45° makes
+  only vertical walls, which costs weight; the end of the solve and
+  **Optimization History** say when the angle held is not the one you gave.
+  Kept regions stay as they are, so they may overhang. Settings that undo
+  each other are refused: a symmetry across the direction the tool moves in
+  (unless it comes from both sides) or the part is built in, and milling in
+  another direction than the build direction.
 - **Iterations** (200 by default), the **Minimum Safety Factor** (empty:
   stresses not limited; when the loads need more material than the
   volume fraction to stay under the limit, the design takes more) and the
@@ -1532,7 +1736,9 @@ meshed and solved as a static study with the same supports and loads, so
 **Results** shows its stresses and displacements, and the message band
 says how far its compliance is from the voxels'. **Optimization History**
 (Results group) lists the compliance and volume of every iteration and
-how the optimization ended; **Show Shape** shows the shape again.
+how the optimization ended; **Show Shape** shows the shape again. When the
+iterations end before the design has settled, the message says so: more
+**Iterations** may find a better shape.
 
 **Make Body** (Results group) adds the shape to the design: a mesh body
 of its surface, converted into a solid body (Convert Mesh's Faceted
@@ -1552,16 +1758,20 @@ What the values mean and their limits:
   it reaches the factor.
 - The shape can reach up to half a voxel outside the design space, or stop
   as much short of it, where a side is not a whole number of voxels. Check
-  the clearance to neighbouring components after **Make Body**.
+  the clearance to neighboring components after **Make Body**.
 - The check of the shape puts each support and load on the part of the
-  shape that was made from its face. A pressure keeps its original force,
-  and a **Frictionless** face stays free to slide along itself.
+  shape that was made from its face. A force and a pressure keep their
+  original force and act through the middle of the original face, and a
+  **Frictionless** face stays free to slide along itself.
 - The shape follows the voxels: members thinner than about two voxels
   are not resolved, and the surface is smoothed, so the checked body's
   compliance differs from the voxels' (of the same shape, the design cut at
   the threshold) by some percent, more on a coarse grid. Give members a few
   voxels across: a smaller Voxel Size or a larger Smallest Member.
-- A topology study takes no gravity (the weight would change with the
+- Bodies with a bonded contact count as one piece. Bodies apart by less than a
+  voxel, or in contact without being bonded, would too, so Solve refuses them:
+  take a smaller Voxel Size, or bond the contact.
+- A topology optimization takes no gravity (the weight would change with the
   shape) and no support that moves.
 - The method and its verification (the MBB beam of the topology
   optimization papers within 1 % of its published compliance on the same
@@ -1585,9 +1795,12 @@ Pick the bodies (in the view or the Browser) and choose **Beam or Shell**
   library profile, a tube, a channel). The body must be slender: at least
   twice as long as it is wide. **Elements** divides it (10 by default);
   **Pinned Ends** lets its ends turn freely where it meets other members,
-  as in a truss. A flat truss whose members all have pinned ends is refused
-  as not held enough, even when it is held across its plane. Leave Pinned Ends
-  off for one member at each such joint; its bending is then counted too.
+  as in a truss. A flat truss whose members all have pinned ends needs a
+  support across its plane at every joint, and its members' lines must end in
+  one point at each joint. Where they stop short of it, as bodies cut to fit
+  do, the joint can turn between them and the truss is refused as not held
+  enough: leave Pinned Ends off for one member there; its bending is then
+  counted too.
 - **Shell**: the body becomes a shell on its mid-surface, of the
   **Thickness** given: its two faces the thickness apart (flat faces, or
   the inner and outer faces of a bend) are found and the surface half way
@@ -1683,6 +1896,80 @@ What the values mean and their limits:
   In the view, a study's beams are drawn as lines and its shells as their
   mid-surface outlines, with its supports and loads.
 
+#### The lightest shape that carries the loads
+
+With the **Target** **Lightest** you do not choose how much material to
+keep. You say how safe the part has to be, and MitCad looks for the shape
+that holds it with the least material:
+
+- **Minimum Safety Factor**, right under Target, 2 at first: the loads are
+  carried this many times before the material yields, in every load case.
+- **Largest Displacement**: how far the loaded faces may move. Empty: not
+  limited.
+
+Everything else in Topology Settings works as with the other targets. **Check
+the Shape** stays on, since the check decides: after each optimization the
+shape is meshed and analyzed as a body. When it misses the factor, the
+optimization goes on with a stricter limit, and when it has much to spare, with
+a looser one, five rounds at the most. In each round the shape also grows
+where its body is stressed too much and shrinks where it is stressed too
+little, until it holds the factor with at most 5 % to spare. A shape of thin
+members can end with a little more to spare: they give way all at once, so a
+shape hardly lighter may already not hold. The lightest shape that held is the
+result.
+
+**Example: a wall bracket.** A bracket carries 5000 N down, 60 mm from the
+wall, in structural steel with a yield strength of 235 MPa.
+
+1. Model the space the bracket may fill: a plate 60 mm deep, 130 mm high and
+   10 mm thick, and draw a small area for the load in the middle of its outer
+   face (Split Face), so that the force has its own face.
+2. **New Study** on the Topology tab, with the steel as **Study Material**,
+   the wall side **Fixed** and the force of 5000 N on the small face.
+3. **Topology Settings**: **Target** **Lightest**, **Minimum Safety Factor**
+   2, **Voxel Size** 2 mm so that the plate is five voxels thick.
+4. **Solve**. The status line tells the round, the iteration, the mass so far
+   and the safety factor.
+5. **Results** lists the mass and its share of the design space, the lowest
+   safety factor beside the wanted one, the displacement and the buckling
+   multiplier.
+
+You can judge the answer by hand. The steel may be stressed to 235 / 2 =
+117.5 MPa. The lightest structure for a force beside a wall is two bars at
+45°, and they take 2 × 5000 N × 60 mm / 117.5 MPa = 5100 mm³, 40 g of steel.
+The shape MitCad finds weighs more than that: its members have a width, they
+bend a little where they meet, and the material around the wall and the
+force is kept.
+
+How to read the result:
+
+- **The safety factor** is the lowest outside the kept regions. The lowest
+  inside them, beside the supports and loads, is given on a line of its own:
+  the optimization cannot change that material.
+- **It does not hold:** when even the full design space does not carry the
+  loads, the study stops and says which factor it reaches. Make the design
+  space larger, take a stronger material or lower the factor. A shape that
+  still misses the factor after the rounds, or a search you canceled, is kept
+  and you can use it, but the message says that it does not hold.
+- **Buckling:** a thin member pressed from its ends can give way sideways
+  long before the material yields. MitCad checks the finished shape for it.
+  When the multiplier is below your safety factor, a warning says so and
+  marks the place while you point at it; a larger **Smallest Member** makes
+  thicker members. The optimization itself does not limit buckling.
+- **The voxels:** the end of the solve and **Optimization History** warn, as
+  with the other targets, when the voxels make a wall thicker or thinner, fill
+  a thin hole or a gap, or hold another overhang than the angle you gave.
+- **Optimization History** lists the volume and the highest stress of each
+  iteration, and what the check found after each round.
+
+Limits: MitCad finds a light structure, not a proven lightest one: other
+voxels or members can give another shape of nearly the same mass. The analysis
+is linear. The result is only as good as the loads and the factor you give:
+add a load case for every way the part is loaded. The solve takes several times
+as long as with a volume to keep. To print the shape, use **Make Body** and
+give the new body a **Print Strength** study: a print is weaker than solid
+material.
+
 ### Print Strength: a 3D printed part as it is printed
 
 A part printed by fused filament is not solid plastic: it has walls along
@@ -1722,7 +2009,7 @@ factor** show each one, beside the stresses and displacements of a static
 study. The material's is the tensile strength over the von Mises stress;
 the layer adhesion's combines the tension across the layers with the
 shear along them. Both are scaled down where the part is infill rather
-than shell, and both are at most 10. The **Safety factor** of a static
+than shell, and both are at most 10: the legend writes "10 or more". The **Safety factor** of a static
 study and the comparison with the tensile strength are not shown: they
 are the solid plastic's, which infill does not reach. A note in the Results panel gives
 the lowest of each, the mass of the part as printed and the filament the
@@ -1745,6 +2032,12 @@ Limits:
 - It is a linear, advisory estimate after the filaSim theory manual's
   method: no residual stresses, warping, voids, seams, overhang sag or
   other print defects, and no failure beyond the first.
+- The strengths across the layers that come with the materials are of one
+  maker's good prints, ABS and ASA printed in a chamber of 90 °C. Another PLA's
+  data sheet gives half as much, and so can your printer: break a printed test
+  piece before you rely on the layers. The **Layer Shear Strength** the study
+  takes when you give none, 0.6 times the strength across the layers, is an
+  estimate that no measurement stands behind.
 - The values are those of a short load at room temperature. Under a load
   that stays on, a shelf bracket's or a hook's, plastic keeps giving: after
   1000 hours ASA has about half its stiffness left, so the part bends about
@@ -1752,8 +2045,9 @@ Limits:
   it: PLA from about 55 °C, as in a car in the sun, ABS from about 95 °C.
   Keep the part below its material's highest service temperature.
 - The walls and the top and bottom layers are found by their distance
-  from the faces (a face within 45° of the build direction is a top or
-  bottom face), not from the slicer's paths; elements partly in them
+  from the faces (on a sloped face the shell is the thicker of the walls and
+  the top or bottom layers as they lie there, and wall lines overlap a
+  little), not from the slicer's paths; elements partly in them
   take a blend. The automatic mesh size is usually several times the walls'
   thickness: the blend then puts the walls too far inside, and a thin part
   can show about a third too much deflection. The Results panel and the
@@ -1785,12 +2079,16 @@ Limits:
 
 **Optimize Infill** (Print Strength tab, the Study group's menu) finds
 how many wall loops to print and where the infill should be dense, so
-that the part is as stiff as it can be without using more plastic than it does now.
+that the part is as stiff as it can be without using more plastic than it does now,
+or, with the target Lightest, so that it carries its loads with as little
+plastic as possible.
 
 1. Set up the Print Strength study as above: material, supports, loads
    and mesh size.
 2. Choose **Optimize Infill** in the Study group's menu. Every field
    shows the value it takes when you leave it empty:
+   - **Target**: **Stiffest**, or **Lightest**
+     ([The lightest print](#the-lightest-print-that-carries-the-loads)).
    - **Mean Infill (%)**: with the study's wall loops it sets the mass the
      result may have. Empty: the study's own infill.
    - **Levels**: how many infill densities are printed, 2 to 5.
@@ -1827,15 +2125,60 @@ Limits:
   optimize.
 - The wall loops are one number for the whole part.
 
-### Aerodynamics: how a model aircraft flies
+#### The lightest print that carries the loads
 
-An **aerodynamics** study tells how a fixed-wing model aircraft you have
+With the **Target** **Lightest** in Optimize Infill you say how safe the
+printed part has to be instead of how much plastic it may take. **Minimum
+Safety Factor** (2 at first) and **Largest Displacement** (empty: not limited)
+stand where Mean Infill was. For every wall loop count from **Wall Loops From**
+to **To**, MitCad looks for the least infill with which both safety factors,
+the material's and the layer adhesion's, reach the one you want in every load
+case, and takes the count whose whole part is the lightest, its walls and skins
+included. Each print is analyzed as it is printed, with its zones, and that
+decides.
+
+**Example: a printed arm.** An arm 60 mm long with a 20 × 20 mm section is
+screwed to a wall at one end and carries 120 N at the other, printed lying in
+PETG with two walls.
+
+1. Give the body its print settings and make a **Print Strength** study: the
+   end at the wall **Fixed**, 120 N down on the other end.
+2. **Optimize Infill**: **Target** **Lightest**, **Minimum Safety Factor** 2,
+   **Wall Loops From** 2 **To** 4.
+3. **Solve**, then open **Results**. It lists the wall loops, the zones, the
+   mass and the filament, both safety factors beside the wanted one, and how
+   much less plastic the print takes than your own print settings and than the
+   lightest uniform infill that holds. Under them stands every wall loop count
+   with its mass and whether it holds.
+4. **Use in Print Settings** puts the zones and the wall loops into the design.
+
+Expect the dense infill beside the wall, where the arm bends the most, and the
+lowest infill towards its free end.
+
+- **Nothing holds:** when the part breaks its limit even with the highest
+  infill and the most walls you allow, the study stops with the factor it
+  reaches. Allow more wall loops or a higher **Highest Infill (%)**, or make
+  the part thicker.
+- **The least already holds:** when the lowest infill with the fewest walls
+  carries the loads, your settings and not the loads decide how light the
+  print is. Allow less infill or fewer walls for a lighter one.
+- **Test it:** the strength of infill is an estimate from published tests that
+  differ a good deal from each other. Print a part that matters and load it
+  before you rely on it, and take a higher factor for a load that stays on.
+- Like the lightest shape it is a light print, not a proven lightest one, from
+  a linear analysis.
+
+### Aircraft: how a model aircraft flies
+
+An **aircraft** study tells how a fixed-wing model aircraft you have
 modeled flies: how slowly it can fly and where the wing stalls first, how far
 it glides, whether it is stable, and which weight to move to make it so. You
-can then fly it with the keyboard before you build it. The study needs no
-support, load or mesh, and it solves in a moment.
+can then fly it with the keyboard or a gamepad before you build it. The study needs no
+support, load or mesh, and it solves in a moment. The air resistance of a car, a case
+or any other shape is not for this study:
+[External Flow](#external-flow-the-drag-and-the-flow-around-a-part) gives it.
 
-1. Open the **Simulate** workspace and its **Aerodynamics** tab, and press
+1. Open the **Simulate** workspace and its **Aircraft** tab, and press
    **New Study** with the aircraft's bodies selected. Count everything that
    flies: a battery or a motor you have modeled adds its weight.
 2. **Surfaces** tells which bodies are the wing, the tailplane, the fin and
@@ -1860,7 +2203,9 @@ support, load or mesh, and it solves in a moment.
 
 **The picture.** The wing, the tail and the fin are colored by how much lift
 each part has left before it stalls. The part nearest to its stall is where
-the wing lets go first; near the root is safer than near the tip. The center
+the wing lets go first; near the root is safer than near the tip. **Color
+Scale** chooses the colors, as in the other studies' Results; with Green to Red
+the part nearest to its stall is red. The center
 of gravity and the neutral point are marked. The aircraft is stable when the
 center of gravity is in front of the neutral point. **Lift Band** draws the
 lift along the span as lines standing on the wing.
@@ -1900,10 +2245,18 @@ Limits:
   MitCad says so in the results. Leave elevator travel to spare.
 - Very small or slow aircraft are uncertain, and below a certain size the
   study gives no result and says so.
+- The control surfaces count as sealed at the hinge. An open gap of 1 % of the
+  chord (1 mm on a tail of 100 mm) leaves about 76 % of their effect, so they
+  need about 30 % more deflection than told, and reach their largest one
+  sooner. Tape over the gap closes it.
+- The fuselage's drag is that of a smooth skin. Where its end is cut off, the
+  suction behind it is counted too. Wing joints, hatches and a rough skin can
+  make its friction up to 2.5 times as large; **Rough Surface** counts the
+  whole aircraft's skin as rough.
 - Left out: the propeller's stream over the wing, the ground's effect, the
   flow where the wing meets the fuselage, and flutter.
 
-#### Test Flight: fly the design with the keyboard
+#### Test Flight: fly the design with the keyboard or a gamepad
 
 **Test Flight** flies the study's aircraft in the 3D view, over a ground of
 lines with a horizon. It needs no solve. A panel opens under the view, and the
@@ -1936,6 +2289,21 @@ gradually and go back to the middle when you let go; the throttle stays. The
 keys work while the 3D view has the keyboard. The flight pauses when you click
 into a field or another window.
 
+You can fly with a **gamepad** instead. Plug it in before or during the flight;
+its name then appears in the panel, and the keys go on working.
+
+| Gamepad | What it does |
+|---|---|
+| Right stick back, forward | Nose up, nose down |
+| Right stick to the left, to the right | Roll to the left, to the right |
+| Left stick to the left, to the right | Rudder to the left, to the right |
+| Left stick forward, back | More throttle, less throttle (with a propeller) |
+| Start | Play or pause |
+
+The aircraft follows the sticks at once. **Up Arrow Raises the Nose** changes
+the arrows only. On Linux gamepads need the SDL 3 library of your distribution
+(for example the package libsdl3-0). On Windows and macOS you need nothing else.
+
 The flight ends when the aircraft touches the ground, and the panel says how
 fast it was. **Reset** starts again. A flight never changes the design.
 
@@ -1946,24 +2314,33 @@ with the ailerons. The air is as dense at every height as the study's: at
 1000 m real speeds are about 5 % higher, at 120 m under 1 %. There is no
 take-off, landing or rolling, and no gusts or rising air.
 
-### Airflow: the drag and the flow around a part
+### External Flow: the drag and the flow around a part
 
-An **airflow** study puts the bodies in a steady wind and gives the drag, the
-lift and the flow around them, like a small wind tunnel. It needs no
-material, support, load or mesh.
+An **external flow** study puts the bodies in a steady flow of air, water or
+another fluid and gives the drag, the lift and the flow around them, like a
+small wind tunnel or water tunnel. It needs no material, support, load or mesh.
 
-1. On the **Airflow** tab of the Simulate workspace, choose **New Study**
+It solves the flow *around* bodies. It does not solve the flow *inside* a pipe,
+a valve or a manifold, as it has no inlet or outlet, nor a water surface with its
+waves, as around a boat's hull.
+
+The study was called Airflow, and its settings Wind, before. A design with an
+Airflow1 study opens as it was, and Command Search still finds the commands by
+those names.
+
+1. On the **External Flow** tab of the Simulate workspace, choose **New Study**
    with the bodies selected.
-2. **Wind**: where it blows to (along an axis of the design, onto a face you
-   pick, along a picked axis or edge, or **Custom**), its speed, the fluid
+2. **Incoming Flow**: where it goes to (along an axis of the design, onto a face
+   you pick, along a picked axis or edge, or **Custom**), its speed, the fluid
    (air at a temperature and a height, water, or a fluid by its density and
-   viscosity), and a **Ground** that moves with the wind, a gap below the
-   bodies, as under a car. An arrow in the view shows the wind.
-   The temperature is the one at the height you give, and stays at 15 °C until
+   viscosity), and a **Ground** that moves with the flow, a gap below the
+   bodies, as under a car. An arrow in the view shows the fluid and
+   its speed, such as "Water 2 m/s".
+   In air the temperature is the one at the height you give, and stays at 15 °C until
    you change it. High up it is colder, about −4.5 °C at 3000 m: at 15 °C the
    air there, and with it the drag, comes out 7 % too low.
 3. **Detail** in the same panel: **Quick**, **Normal** or **Fine**. The lines
-   under it say how many cells the air is divided into, the memory they need
+   under it say how many cells the fluid is divided into, the memory they need
    and, after your first solve, the longest time a solve takes.
 4. **Solve**. It takes minutes on a graphics card and much longer on the
    processor. The view shows the flow as it develops, and the status line says
@@ -1972,27 +2349,28 @@ material, support, load or mesh.
 
 **Results** gives the drag, lift and side force with their coefficients, and
 how often vortices leave the bodies. These forces are means over time. Behind
-many bodies the force across the wind swings from side to side, and its mean
+many bodies the force across the flow swings from side to side, and its mean
 can be zero while the swing is a quarter of the drag. For strength or vibration
-use the **Largest force across the wind**, which the panel shows beside them. When the force across the wind swings
-too slowly to tell how often, a warning says so: the bodies can still
+use the **Largest force across the flow**, which the panel shows beside them. When
+the force across the flow swings too slowly to tell how often, a warning says so: the bodies can still
 vibrate. You choose the picture:
 
-- **Pressure** colors the bodies, and the streamlines are plain. **Air speed**
+- **Pressure** colors the bodies, and the streamlines are plain. **Flow speed**
   colors the streamlines, and the bodies are plain. The legend is always that
   of the colors you see.
 - **Lines** sets how many streamlines there are. **Animate** moves dots along
-  them, faster where the air is faster.
-- **Vortices** draws surfaces around the places where the air turns. A lower
+  them, faster where the flow is faster.
+- **Vortices** draws surfaces around the places where the flow turns. A lower
   **Strength** shows weaker ones; the panel says so when no vortex is as strong
   as the Strength asks.
-- **Section** colors a plane through the air beside the bodies.
-- **Probes**: click a body, and a probe reads the air's speed and pressure a
+- **Section** colors a plane through the flow beside the bodies.
+- **Probes**: click a body, and a probe reads the flow's speed and pressure a
   little off its surface (**Probe Distance**). OK keeps the probes with the
   study.
-- **Range** and **Bands** set the legend's colors.
+- **Range** and **Bands** set the legend's colors, and **Color Scale** chooses
+  them, as in the other studies' Results.
 
-When you change the wind or the design, the results stay as they were, marked
+When you change the flow or the design, the results stay as they were, marked
 out of date, until you press Solve.
 
 **What the drag is worth.** The drag is compared with published values only
@@ -2000,7 +2378,7 @@ for very small or slow bodies: a ball and round bars at Reynolds numbers from
 20 to 100, where it is within about 10 %. In air that is a ball of 1 mm at
 1 m/s. A result outside that range says "Not checked at this speed and size.
 The real drag can be very different." That is the case for nearly everything,
-a car or a bicycle too: use it to see where the air goes, not as the real
+a car or a bicycle too: use it to see where the flow goes, not as the real
 number. Nothing shows yet that it tells rightly which of two shapes has the
 smaller drag.
 
@@ -2010,13 +2388,17 @@ says "Not checked" with the name of the first such body.
 
 Limits:
 
-- The air has one density. Speeds above 0.3 times the speed of sound (about
+- The fluid has one density. Speeds above 0.3 times the speed of sound (about
   100 m/s in air) are refused.
-- The bodies stand still and stiff in a steady wind: nothing turns, bends or
+- The bodies stand still and stiff in a steady flow: nothing turns, bends or
   flutters.
-- The surfaces are smooth and the wind comes in without turbulence.
+- The surfaces are smooth and the flow comes in without turbulence.
 - Walls and gaps thinner than two or three cells are not seen as they are.
 - The lift and the stall of a wing at flying speeds are not for this study.
+- The flow inside a pipe, a valve or a manifold is not solved: the study has no
+  inlet or outlet.
+- A water surface and its waves are not solved: a boat's hull gets the drag of a
+  body deep under water.
 
 ### Cooling: how warm parts get in air
 
@@ -2094,7 +2476,8 @@ bodies need no material.
 5. Choose **Solve**. It takes a few seconds.
 
 **Propeller Results** colors the blades by the thrust along the radius or
-by the angle of attack, with a legend, and an arrow shows the thrust. The
+by the angle of attack, with a legend, in the colors **Color Scale** chooses,
+and an arrow shows the thrust. The
 panel has the numbers, one curve at a time (a ring marks your operating
 point), what makes the numbers less sure, and what the estimate leaves out.
 Standing still the propeller has a **figure of merit** in place of an
@@ -2164,9 +2547,10 @@ What the numbers mean:
 Limits:
 
 - It is an estimate for one radial impeller at steady speed. On ten
-  measured pumps the head at the best flow came out between 11 % too low
-  and 21 % too high, and the efficiency between 13 points too low and 9
-  points too high. In a casing with a very small throat whose area is not
+  measured impellers with a shroud the head at the best flow came out
+  between 3 % too low and 21 % too high, and the efficiency between 13
+  points too low and 9 points too high. The method was adjusted once with
+  these measurements known, so another pump can lie farther off. In a casing with a very small throat whose area is not
   given, the efficiency came out 26 points too high.
 - The shaft power at the best flow came out between a third too low and a
   quarter too high, and it still grows at larger flows. Choose a motor with
@@ -2174,7 +2558,8 @@ Limits:
 - The best flow is the least sure number: in ordinary casings it came out
   between half and 1.3 times the measured one.
 - An impeller without a shroud loses liquid over its blades. That is not
-  counted, so its efficiency comes out far too high.
+  counted, so its efficiency comes out far too high: 30 points on the one
+  measured, its head 11 % too low.
 - The curves end at half and at 1.25 times the best flow. Toward half the
   best flow the measured head was up to 20 % lower than the curve on three
   of the pumps.
@@ -2189,7 +2574,7 @@ Limits:
 
 ### Change the design from a flow study, and compare results
 
-A propeller, pump, airflow or aerodynamics study can list the parameters
+A propeller, pump, external flow or aircraft study can list the parameters
 of your design that matter for it, such as a propeller's pitch. You can then
 change them from the study, keep each result, and let MitCad try a range
 of values. The commands are on each flow study's tab.
@@ -2198,7 +2583,7 @@ of values. The commands are on each flow study's tab.
   the same name at the end of the Results panel, choose **Add Parameter**,
   then the parameter, and type its value. This changes the design itself, as in
   the Parameters window, and can be undone. A study you have solved once is
-  then solved again at once, except an airflow, which waits for **Solve**. A
+  then solved again at once, except an external flow, which waits for **Solve**. A
   parameter that follows an expression
   cannot be changed here; MitCad tells you which one to change instead.
 - **Keep Result** stores the present result under a name: its numbers,
@@ -2222,7 +2607,7 @@ of values. The commands are on each flow study's tab.
   you, and MitCad shows the step where it is highest or lowest; Use These
   Values takes that step into the design.
 
-An airflow takes minutes for each step, and the steps are solved one at a
+An external flow takes minutes for each step, and the steps are solved one at a
 time. Try a range with few steps first. The last range of a study is kept
 until you close the design; keep the results you need.
 
@@ -2231,12 +2616,12 @@ until you close the design; keep the results you need.
 `mitcad-cli simulate <design> <study>` solves a study without the window
 and prints the results in brief; `--cache <folder>` keeps them in a
 results folder, `--vtk <file.vtu>` writes a load case's results (an
-airflow or a cooling study's air: `--vtk <file.vtm>`),
+external flow's fluid or a cooling study's air: `--vtk <file.vtm>`),
 `--report <file.html>` the study's report in millimeters, newtons and
 megapascals (see [Command line](command-line.md#command-line)).
 `--time <seconds>` chooses the time of the VTK file of a thermal study over
-time (without it the file has the end) or the moment of a drop study (without
+time (without it the file has the end) or the moment of a drop test (without
 it the highest stress of the whole time).
-`--range "Pitch=120 mm:180 mm:5"` solves a propeller, pump, airflow or
-aerodynamics study for five values of a parameter it lists, and prints the
+`--range "Pitch=120 mm:180 mm:5"` solves a propeller, pump, external flow or
+aircraft study for five values of a parameter it lists, and prints the
 numbers of each.

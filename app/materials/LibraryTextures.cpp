@@ -13,6 +13,7 @@
 #include <QTimer>
 #include <QtLogging>
 
+#include "../mcp/LogNames.hpp"
 #include "TextureUse.hpp"
 
 namespace mitcad {
@@ -334,7 +335,7 @@ void LibraryTextures::arrived(const LibraryTextureSet& set, const TextureFiles& 
     for (const Waiting& w : waiting) {
       m_failures.insert(w.set.look, why);
     }
-    qWarning().noquote() << QStringLiteral("Library texture: %1 not fetched: %2").arg(set.key(), why);
+    qWarning().noquote() << QStringLiteral("Library texture: %1 not fetched: %2").arg(set.key(), logname::text(why));
     if (m_host.status) {
       m_host.status(tr("The texture of %1 was not fetched: %2").arg(set.lookName, why));
     }
@@ -365,7 +366,7 @@ void LibraryTextures::embed(const LibraryTextureSet& set, const TextureFiles& fi
   }
   if (!error.isEmpty()) {
     m_failures.insert(set.look, error);
-    qWarning().noquote() << QStringLiteral("Library texture: %1 not embedded: %2").arg(set.look, error);
+    qWarning().noquote() << QStringLiteral("Library texture: %1 not embedded: %2").arg(set.look, logname::text(error));
     if (m_host.status) {
       m_host.status(tr("The texture of %1 could not be added to the design: %2").arg(set.lookName, error));
     }

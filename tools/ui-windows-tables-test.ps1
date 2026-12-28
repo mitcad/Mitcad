@@ -103,7 +103,6 @@ Ui-Mark
 Ui-Step 'the Model Parameters tab (Alt+M)' { Ui-Key 'alt+m' }
 Ui-ExpectNew 'Parameters tab shown: Model Parameters' 'the Model Parameters tab (d3 is the model''s)'
 Ui-Step 'go to d3 (type its name)'        { Ui-Type 'd3' }
-Start-Sleep -Milliseconds 800
 Ui-Mark
 Ui-Step 'Edit Formula (Alt+E)'            { Ui-Key 'alt+e' }
 Ui-FocusDialog '^Formula Editor$'
@@ -136,7 +135,7 @@ Write-Host '--- 5. Import CSV...'
 Ui-Mark
 Ui-Step 'Import CSV... (Alt+I)'           { Ui-Key 'alt+i' }
 Ui-FocusDialog '^Import Table from CSV$'
-Ui-Step 'type the path (Enter)'           { Ui-Key 'ctrl+a'; Ui-Type $csv; Start-Sleep -Milliseconds 300; Ui-Key 'Return' }
+Ui-Step 'type the path (Enter)'           { Ui-TypePath $csv }
 Ui-FocusDialog '^Import Table$'
 Ui-ExpectNew 'Table import preview of Screws.csv as Screws: ' 'the preview, for the table of the file''s name'
 Ui-ExpectNew 'Table import column Value [mm]' 'the file''s columns'

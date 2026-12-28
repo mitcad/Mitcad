@@ -53,19 +53,26 @@ bool parse_arguments(const std::vector<std::string>& args, const std::vector<std
 
 // One stage of a command, timed (mitcad#6112): with MITCAD_LOG_TIMING on
 // (not `0`), a line on standard error when it ends, "Timing run <stage>:
-// 48.12 ms", beside the model's "Timing evaluate" lines, which the stages
-// that evaluate features hold. An open's stages are `read`, `links`,
-// `recompute` and `connectors`; `run` has `script`, `query <file>` for each
-// query, `save` and `report` besides.
+// 48.12 ms, processor 61.30 ms", beside the model's "Timing evaluate"
+// lines, which the stages that evaluate features hold. An open's stages are
+// `read`, `links`, `recompute` and `connectors`; `run` has `script`,
+// `query <file>` for each query and `save` besides, and `info` and `run`
+// have `report`. The processor time is that of all the
+// process's threads during the stage ("processor none" on a system without
+// that clock), so that a timing test tells the stage's work from its waits
+// for a processor (mitcad#7559).
 class RunStage {
 public:
-  explicit RunStage(std::string name) : m_name(std::move(name)), m_start(std::chrono::steady_clock::now()) {}
+  explicit RunStage(std::string name);
   ~RunStage();
   RunStage(const RunStage&) = delete;
   RunStage& operator=(const RunStage&) = delete;
 
 private:
   std::string m_name;
+  // The process's processor time (ms) as the stage began; negative without
+  // the clock or when no line is asked for.
+  double m_processor;
   std::chrono::steady_clock::time_point m_start;
 };
 

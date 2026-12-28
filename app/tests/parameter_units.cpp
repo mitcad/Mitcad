@@ -4,6 +4,9 @@
 // the empty unit selects it; the parameters table's Unit column shows
 // Number for a parameter without a unit, is edited in the same list, and
 // writes back the model's unit (empty for Number), nothing when unchanged.
+// A text parameter's expression (mitcad#7368): the example its empty field
+// shows holds a text in quotes, and only a text typed without them gets the
+// words on how it is written after the model's own.
 // On Qt's offscreen platform.
 #include "UnitTests.hpp"
 #include "framework/ParameterUnits.hpp"
@@ -11,6 +14,7 @@
 #include <QAbstractItemModel>
 #include <QComboBox>
 #include <QModelIndex>
+#include <QRegularExpression>
 #include <QString>
 #include <QStringList>
 #include <QStyleOptionViewItem>
@@ -107,6 +111,23 @@ int parameterUnitsTests() {
     check(changes == 2 && row->text(1).isEmpty(), "Number chosen: the empty unit is sent");
   }
   delete editor;
+
+  // A text parameter's expression.
+  check(isTextUnit(QStringLiteral("Text")) && isTextUnit(QStringLiteral(" text ")) && !isTextUnit(QString()) &&
+            !isTextUnit(QStringLiteral("mm")),
+        "Text is the text parameters' unit");
+  static const QRegularExpression quoted(QStringLiteral("\"[^\"]+\""));
+  check(textExpressionExample().contains(quoted), "the example of a text is in quotes");
+  const QString problem = QStringLiteral("This is not a parameter");
+  const QString textUnit = QStringLiteral("Text");
+  check(expressionProblemText(problem, textUnit, QStringLiteral("This")).startsWith(problem) &&
+            expressionProblemText(problem, textUnit, QStringLiteral("This")).contains(quoted),
+        "a text without quotes: how it is written, after what is wrong");
+  check(expressionProblemText(problem, textUnit, QStringLiteral("\"A\" & This")) == problem &&
+            expressionProblemText(problem, textUnit, QStringLiteral("'A' & This")) == problem &&
+            expressionProblemText(problem, QStringLiteral("mm"), QStringLiteral("This")) == problem &&
+            expressionProblemText(QString(), textUnit, QStringLiteral("MyText")).isEmpty(),
+        "a quoted text, another unit and no problem: nothing added");
 
   // A refused entry left in the cell starts the editor at it.
   row->setText(1, QStringLiteral("kg"));

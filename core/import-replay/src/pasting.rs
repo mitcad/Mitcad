@@ -37,12 +37,19 @@
 //! blob keeps it under a record of its own, mitcad#5104), no body record
 //! names it in the item's state: of each pair of equal bodies the item adds
 //! whose solid the stored design keeps, the first is taken as the body cut.
+//!
+//! A cut into another component of the design leaves the body in the
+//! history of the component it was cut from as well, though the design has
+//! it in the destination alone. That stored body leaves the states from the
+//! item's on too (mitcad#6282, `Importer::retire_moved_cut`): the items
+//! after the move are checked against states that hold each body once, as
+//! the replay does.
 
 use mitcad_dump::TimelineItem;
 use mitcad_model::BodyUid;
-use mitcad_model::{Document, Kernel};
+use mitcad_model::{ComponentUid, Document, Kernel};
 
-use crate::history::bodies_distance;
+use crate::history::{Sig, bodies_distance};
 
 /// A run of one of the model's JSON commands on a document: the command's
 /// result as JSON, or why it failed.
@@ -138,6 +145,13 @@ impl<K: crate::ImportKernel> crate::Importer<'_, K> {
                 .filter_map(|b| b.as_str()?.parse().ok())
                 .collect();
             let into = self.component;
+            // The bodies where they are cut from, as they are measured now.
+            let cut: Vec<(ComponentUid, Sig)> = self
+                .current_bodies()
+                .into_iter()
+                .filter(|(uid, _)| moved.contains(uid))
+                .filter_map(|(uid, sig)| Some((self.doc.body_component(uid)?, sig)))
+                .collect();
             // Nothing to move: the bodies are the destination's already.
             if command["cmd"] == "none" {
                 if moved
@@ -198,6 +212,7 @@ impl<K: crate::ImportKernel> crate::Importer<'_, K> {
                     )
                 });
                 self.accepted(at, index, &[uid], &accepted, None);
+                self.retire_moved_cut(index, &name, &cut);
                 return true;
             }
             // The model's commands as the caller gave them (mitcad#778).
@@ -247,9 +262,85 @@ impl<K: crate::ImportKernel> crate::Importer<'_, K> {
             let mut accepted = candidate.clone();
             accepted.note = Some(note);
             self.accepted(at, index, &[], &accepted, None);
+            self.retire_moved_cut(index, &name, &cut);
             return true;
         }
         not(&last)
+    }
+
+    /// The bodies a cut and paste moved into the item's component (`cut`:
+    /// each with the component it was cut from and its measures there) leave
+    /// the history's states from the item's on where they were cut from
+    /// (mitcad#6282): the file's history keeps such a body in both
+    /// components, its design in the destination alone. Without it every
+    /// later state held a body more than the replay for each, and the next
+    /// item with a state of its own had no definition that gave it. Nothing
+    /// where any of it does not hold: the item has a state, the state holds
+    /// each body where it was cut from and the same solid in the
+    /// destination (placed as its component is, so without its centre), and
+    /// the stored design does not keep the first.
+    fn retire_moved_cut(&mut self, index: i64, name: &str, cut: &[(ComponentUid, Sig)]) {
+        if !self.oracle.enabled || cut.is_empty() {
+            return;
+        }
+        let into = self.component;
+        let Some(state) = self.oracle.item_state(index) else {
+            return;
+        };
+        let kernel = self.doc.kernel();
+        let Ok(stored) = self.oracle.state(kernel, state).map(<[_]>::to_vec) else {
+            return;
+        };
+        let mut ids: Vec<u64> = Vec::new();
+        let mut records: Vec<&str> = Vec::new();
+        for (from, sig) in cut {
+            if *from == into {
+                return;
+            }
+            let Some((body, kept, id)) = stored
+                .iter()
+                .filter(|(b, _)| self.components.of_body(b.component) == *from)
+                .filter_map(|(b, s)| Some((b, s, b.id?)))
+                .filter(|(_, s, id)| s.matches(sig) && !ids.contains(id))
+                .min_by(|a, b| sig.distance(a.1).total_cmp(&sig.distance(b.1)))
+            else {
+                return;
+            };
+            let pasted = stored.iter().any(|(b, s)| {
+                self.components.of_body(b.component) == into
+                    && Sig {
+                        center: kept.center,
+                        ..*s
+                    }
+                    .same(kept)
+            });
+            if !pasted {
+                return;
+            }
+            ids.push(id);
+            records.push(crate::stored_record(&body.source));
+        }
+        // The stored design's bodies are built only where the body records
+        // do not say that the bodies are out of it.
+        let out = self.out_of_design();
+        if !records.iter().all(|r| out.contains(*r)) {
+            let Ok(finals) = self.oracle.final_bodies() else {
+                return;
+            };
+            if finals.iter().any(|b| {
+                let record = crate::stored_record(&b.source);
+                records.contains(&record) && !out.contains(record)
+            }) {
+                return;
+            }
+        }
+        if crate::tracing() {
+            eprintln!(
+                "import: {name}: the bodies cut are in the destination alone; {records:?} left \
+                 out from state {state}"
+            );
+        }
+        self.oracle.retire(state, &ids);
     }
 
     /// The bodies' signatures with their centres where the design places

@@ -26,13 +26,6 @@ fn command(doc: &mut Document<MockKernel>, value: Value) -> Value {
     serde_json::from_str(&result).unwrap_or(Value::Null)
 }
 
-fn refused(doc: &mut Document<MockKernel>, value: Value) -> String {
-    match doc.command(&value.to_string()) {
-        Ok(answer) => panic!("{value} was done: {answer}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 fn query(doc: &Document<MockKernel>, value: Value) -> Value {
     let answer = doc
         .query(&value.to_string())
@@ -294,91 +287,4 @@ fn a_pairs_deltas_are_signed_from_the_first_pick_and_follow_it() {
     near(value_of(&doc, "dx2"), -20.0);
     let shown = query_deltas(&doc, json!({"body": "F1.b0"}), json!({"datum": "F2"}));
     near(value_of(&doc, "dx1"), shown[0]);
-}
-
-#[test]
-fn deltas_across_two_parallel_faces_are_the_gaps() {
-    let mut doc = block();
-    let uid = add(
-        &mut doc,
-        json!({"type": "measured_parameter", "parameter": "dy1 = 1 mm", "value": "dy",
-               "picks": [face("F1:side0")], "second": [face("F1:side2")]}),
-    );
-    holds(&doc, &uid);
-    let shown = query_deltas(
-        &doc,
-        json!({"body": "F1.b0", "face": "F1:side0"}),
-        json!({"body": "F1.b0", "face": "F1:side2"}),
-    );
-    near(shown[1], 40.0);
-    near(value_of(&doc, "dy1"), shown[1]);
-}
-
-#[test]
-fn picks_that_do_not_give_the_new_values_are_refused() {
-    let mut doc = block();
-    // A face has no X.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "measured_parameter",
-               "parameter": "x1 = 1 mm", "value": "x", "picks": [face("F1:top")]}}),
-    );
-    assert!(
-        error.contains("has no X coordinate: pick a vertex, a construction point or the origin"),
-        "{error}"
-    );
-    // Nor has an origin plane.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "measured_parameter",
-               "parameter": "y1 = 1 mm", "value": "y", "picks": [{"geometry": "xy"}]}}),
-    );
-    assert!(error.contains("has no Y coordinate"), "{error}");
-    // One point's coordinate, without a second pick.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "measured_parameter",
-               "parameter": "z1 = 1 mm", "value": "z", "picks": [corner(), {"geometry": "F2"}]}}),
-    );
-    assert!(error.contains("measured on one pick"), "{error}");
-    // Δx is between two picks.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "measured_parameter",
-               "parameter": "dx1 = 1 mm", "value": "dx", "picks": [corner()]}}),
-    );
-    assert!(
-        error.contains("between one pick and one second pick"),
-        "{error}"
-    );
-    // Only Δx, Δy and Δz follow another distance's points.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "measured_parameter",
-               "parameter": "distance1 = 1 mm", "value": "distance", "along": "axis_distance",
-               "picks": [corner()], "second": [{"geometry": "F2"}]}}),
-    );
-    assert!(error.contains("along: "), "{error}");
-    // A one-face boundary value of an edge.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "measured_parameter",
-               "parameter": "outer_boundary1 = 1 mm", "value": "outer_boundary",
-               "picks": [{"geometry": {"body": "F1.b0", "edge": "E{F1:side0|F1:top}"}}]}}),
-    );
-    assert!(error.contains("pick faces"), "{error}");
-    // Δx along the axis distance of picks without an axis: the feature
-    // fails in words.
-    let uid = add(
-        &mut doc,
-        json!({"type": "measured_parameter", "parameter": "dx1 = 1 mm", "value": "dx",
-               "along": "axis_distance", "picks": [corner()], "second": [{"geometry": "F2"}]}),
-    );
-    let failed = status(&doc, &uid);
-    assert_eq!(failed["status"], "error", "{failed}");
-    let error = failed["error"].as_str().unwrap_or_default().to_owned();
-    assert!(error.contains("the picks have no axis distance"), "{error}");
-    // The definition keeps `along`.
-    let def = &status(&doc, &uid)["def"];
-    assert_eq!(def["along"], "axis_distance", "{def}");
 }

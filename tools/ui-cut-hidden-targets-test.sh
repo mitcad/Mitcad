@@ -104,7 +104,11 @@ fi
 ui_expect_log "Extrude: hidden targets start unchecked: " "the hidden targets were taken out"
 ui_expect_log "Cut target C2@O2: eligible, unchecked, intersects, hidden" "Part B starts unchecked, marked hidden"
 ui_expect_log "Cut target C1@O1: eligible, partial, intersects" "Part A partial: its hidden block unchecked"
+# A Command card ends above the window's lower edge and scrolls its list
+# even here (mitcad#5991): the row scrolled into its view first.
+ui_panel_reveal "Cut target row C2@O2"
 ui_expect_log "Cut target row C2@O2 at " "Part B's row laid out"
+row_place=$(grep "Cut target row C2@O2 at " "$UI_LOG" | tail -1 | sed 's/.* at //')
 
 echo "--- Part B can be checked"
 ui_mark
@@ -122,11 +126,15 @@ ui_expect_new "Preview Extrude: ok" "previewed without it"
 
 echo "--- Committed"
 ui_mark
-# The list keeps the keys (Enter): the OK button, where the panel showed it
-# (a window high enough that it did not scroll for the list).
-[ "$(grep "Cut target row C2@O2 at " "$UI_LOG" | head -1 | sed 's/.* at //')" = \
-  "$(grep "Cut target row C2@O2 at " "$UI_LOG" | tail -1 | sed 's/.* at //')" ] ||
-  ui_fail "the panel scrolled: its logged places are stale"
+# The list keeps the keys (Enter): the OK button, where the panel showed it.
+# The Command card scrolls its list as the rows change (mitcad#5991: it
+# ends above the window's lower edge); the places the panel logged after
+# its last scroll are current: the row's among them.
+last_view=$(grep -n "^Panel Extrude view y " "$UI_LOG" | tail -1 | cut -d: -f1)
+if [ "$(grep "Cut target row C2@O2 at " "$UI_LOG" | tail -1 | sed 's/.* at //')" != "$row_place" ]; then
+  tail -n +"${last_view:-1}" "$UI_LOG" | grep -q "^Cut target row C2@O2 at " ||
+    ui_fail "the panel scrolled: its logged places are stale"
+fi
 ui_step "OK"                             ui_click_logged "Panel Extrude OK"
 ui_expect_new "Added extrude (Cut)" "the cut added" 30
 # The strip over the shown block, 16 x 4 x 10 mm, went; the others stay.

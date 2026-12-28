@@ -1,0 +1,416 @@
+# SPDX-License-Identifier: MIT
+# A selected face of a body a section cuts (mitcad#6956, GitHub
+# mitcad/Mitcad#1991), on section-selected-face.json: a disc with a round
+# groove (a torus) in its top, cut at y = -20, the half before it gone. The
+# selected groove was filled whole, over the half cut away, and on the kept
+# half in patches: the fill had the whole face's triangles, the view draws
+# those of its cut piece.
+#   1. to 4. In Shaded with Visible Edges Only and in Shaded, light and
+#      dark: the groove selected by a click on its kept half. Its fill is
+#      the cut face's pieces ("View selection fills cut by the section");
+#      round three points of it no step of brightness that the same view
+#      without the selection lacks (expect-view-face-unstepped); where the
+#      half cut away was, the view's background as without the selection.
+#      Then the feature that made the groove hovered in the timeline
+#      (mitcad#6985), light in the first style and dark in Shaded: the same
+#      of its faces, which were drawn whole; and a fillet with its picked
+#      edge, a rim at the bottom.
+#   5. The section flipped with the groove selected: the fill goes with
+#      the cut, onto the other half; the hover too. An edge selected there,
+#      the groove's outer circle, then the section flipped back: its line
+#      only on the half kept (mitcad#6985; it ran on over the other one).
+#      It is picked on the half without the circle's seam, where the cut
+#      leaves the circle in one piece. On the half with the seam either of
+#      its two arcs picks the same edge, for a fillet too (mitcad#6991); a
+#      vertex selected there shows nothing once a flip cuts it away.
+#   6. The section hidden: the whole face filled, no cut piece.
+#   7. The hover, the edge and the vertex without a section: on both halves.
+# The points are at the groove's lowest circle (radius 95, z = 25), clear of
+# its edges and of its seam at +X, and on its outer circle (radius 141.637,
+# z = 40); the pointer waits before the disc, on the background, or with the
+# half there shown on the small disc inside the groove.
+# Run by tools/ui-section-selected-face-test.sh (Linux) and
+# tools/ui-windows-section-selected-face-test.ps1 (Windows).
+wait-idle 60
+expect-ever '^Section caps: [1-9][0-9]* face' 60
+command view.home
+command view.fit
+wait-idle
+
+# 1. Shaded with Visible Edges Only, light.
+mark
+color-scheme light
+command view.style.visible_edges
+wait-idle
+expect-view-background light
+move-view-point 40,-110,0
+wait-idle
+capture-view-image '${MITCAD_TEST_WORK}/bare-edges-light.png'
+capture-view-point-pixel bare1 0,-95,25
+capture-view-point-pixel bareRim1 100.152,-100.152,40
+mark
+click-view-point 0,95,25
+wait-log '^Selected: 1 face \[face F4:' 30
+wait-log '^View selection fills cut by the section: [1-9] pieces$'
+wait-idle
+move-view-point 40,-110,0
+wait-idle
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-edges-light.png' 0,95,25 15 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-edges-light.png' 67.175,67.175,25 15 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-edges-light.png' -67.175,67.175,25 15 0.5
+capture-view-point-pixel cut1 0,-95,25
+expect-colors-near ${cut1} ${bare1} 12
+mark
+key Escape
+wait-log '^Selected: nothing'
+wait-log '^View selection fills cut by the section: 0 pieces$'
+wait-idle
+
+# The same for Revolve1 hovered in the timeline (mitcad#6985).
+mark
+hover-logged '^Timeline Revolve1 at '
+wait-log '^Timeline hover highlighted: F4 [1-9][0-9]*$' 20
+wait-log '^View hover faces cut by the section: [1-9] pieces$'
+wait-idle
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-edges-light.png' 0,95,25 15 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-edges-light.png' 67.175,67.175,25 15 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-edges-light.png' -67.175,67.175,25 15 0.5
+capture-view-point-pixel hoverCut1 0,-95,25
+expect-colors-near ${hoverCut1} ${bare1} 12
+capture-view-point-pixel hoverRim1 100.152,-100.152,40
+expect-colors-near ${hoverRim1} ${bareRim1} 12
+mark
+timeline-leave
+wait-log '^Timeline hover highlighted: none$' 20
+wait-log '^View hover faces cut by the section: 0 pieces$'
+wait-idle
+
+# 2. Shaded, light.
+mark
+command view.style.shaded
+wait-idle
+expect-view-background light
+move-view-point 40,-110,0
+wait-idle
+capture-view-image '${MITCAD_TEST_WORK}/bare-shaded-light.png'
+capture-view-point-pixel bare2 0,-95,25
+mark
+click-view-point 0,95,25
+wait-log '^Selected: 1 face \[face F4:' 30
+wait-log '^View selection fills cut by the section: [1-9] pieces$'
+wait-idle
+move-view-point 40,-110,0
+wait-idle
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-shaded-light.png' 0,95,25 15 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-shaded-light.png' 67.175,67.175,25 15 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-shaded-light.png' -67.175,67.175,25 15 0.5
+capture-view-point-pixel cut2 0,-95,25
+expect-colors-near ${cut2} ${bare2} 12
+mark
+key Escape
+wait-log '^Selected: nothing'
+wait-log '^View selection fills cut by the section: 0 pieces$'
+wait-idle
+
+# 3. Shaded, dark.
+mark
+color-scheme dark
+wait-idle
+expect-view-background dark
+move-view-point 40,-110,0
+wait-idle
+capture-view-image '${MITCAD_TEST_WORK}/bare-shaded-dark.png'
+capture-view-point-pixel bare3 0,-95,25
+capture-view-point-pixel bareRim3 100.152,-100.152,40
+capture-view-point-pixel bareEdge3 106.066,-106.066,0
+mark
+click-view-point 0,95,25
+wait-log '^Selected: 1 face \[face F4:' 30
+wait-log '^View selection fills cut by the section: [1-9] pieces$'
+wait-idle
+move-view-point 40,-110,0
+wait-idle
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-shaded-dark.png' 0,95,25 15 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-shaded-dark.png' 67.175,67.175,25 15 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-shaded-dark.png' -67.175,67.175,25 15 0.5
+capture-view-point-pixel cut3 0,-95,25
+expect-colors-near ${cut3} ${bare3} 12
+mark
+key Escape
+wait-log '^Selected: nothing'
+wait-log '^View selection fills cut by the section: 0 pieces$'
+wait-idle
+
+# The same for Revolve1 hovered in the timeline (mitcad#6985).
+mark
+hover-logged '^Timeline Revolve1 at '
+wait-log '^Timeline hover highlighted: F4 [1-9][0-9]*$' 20
+wait-log '^View hover faces cut by the section: [1-9] pieces$'
+wait-idle
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-shaded-dark.png' 0,95,25 15 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-shaded-dark.png' 67.175,67.175,25 15 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-shaded-dark.png' -67.175,67.175,25 15 0.5
+capture-view-point-pixel hoverCut3 0,-95,25
+expect-colors-near ${hoverCut3} ${bare3} 12
+capture-view-point-pixel hoverRim3 100.152,-100.152,40
+expect-colors-near ${hoverRim3} ${bareRim3} 12
+mark
+timeline-leave
+wait-log '^Timeline hover highlighted: none$' 20
+wait-log '^View hover faces cut by the section: 0 pieces$'
+wait-idle
+
+# Fillet1 hovered: neither its face nor its picked edge (the bottom rim) on
+# the half cut away.
+mark
+hover-logged '^Timeline Fillet1 at '
+wait-log '^Timeline hover highlighted: F5 [1-9][0-9]* [(]edges 1[)]$' 20
+wait-log '^View hover faces cut by the section: [1-9] pieces$'
+wait-idle
+capture-view-point-pixel hoverEdge3 106.066,-106.066,0
+expect-colors-near ${hoverEdge3} ${bareEdge3} 12
+mark
+timeline-leave
+wait-log '^Timeline hover highlighted: none$' 20
+wait-log '^View hover faces cut by the section: 0 pieces$'
+wait-idle
+
+# 4. Shaded with Visible Edges Only, dark.
+mark
+command view.style.visible_edges
+wait-idle
+expect-view-background dark
+move-view-point 40,-110,0
+wait-idle
+capture-view-image '${MITCAD_TEST_WORK}/bare-edges-dark.png'
+capture-view-point-pixel bare4 0,-95,25
+capture-view-point-pixel bareRim4 100.152,-100.152,40
+capture-view-point-pixel bareKept4 100.152,100.152,40
+mark
+click-view-point 0,95,25
+wait-log '^Selected: 1 face \[face F4:' 30
+wait-log '^View selection fills cut by the section: [1-9] pieces$'
+wait-idle
+move-view-point 40,-110,0
+wait-idle
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-edges-dark.png' 0,95,25 15 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-edges-dark.png' 67.175,67.175,25 15 0.5
+expect-view-face-unstepped '${MITCAD_TEST_WORK}/bare-edges-dark.png' -67.175,67.175,25 15 0.5
+capture-view-point-pixel cut4 0,-95,25
+expect-colors-near ${cut4} ${bare4} 12
+
+# 5. The other half kept, the groove still selected.
+mark
+command inspect.flip_section
+wait-log '^Section view ready at ' 60
+wait-idle
+expect-view-point-pixel 0,-95,25 nearer '#5f86d8' '#9aa0a8'
+expect-no-log '^View selection fills cut by the section: 0 pieces$'
+mark
+key Escape
+wait-log '^Selected: nothing'
+wait-idle
+move-view-point 10,-32,40
+wait-idle
+capture-view-point-pixel flippedFront 0,-95,25
+capture-view-point-pixel flippedBack 0,95,25
+capture-view-point-pixel flippedRim 100.152,-100.152,40
+mark
+hover-logged '^Timeline Revolve1 at '
+wait-log '^View hover faces cut by the section: [1-9] pieces$' 20
+wait-idle
+expect-view-point-pixel 0,-95,25 nearer Hover ${flippedFront}
+capture-view-point-pixel flippedHover 0,95,25
+expect-colors-near ${flippedHover} ${flippedBack} 12
+mark
+timeline-leave
+wait-log '^Timeline hover highlighted: none$' 20
+wait-log '^View hover faces cut by the section: 0 pieces$'
+wait-idle
+mark
+click-view-point 100.152,-100.152,40
+wait-log '^Selected: 1 edge ' 30
+wait-idle
+move-view-point 10,-32,40
+wait-idle
+expect-view-point-pixel 100.152,-100.152,40 nearer Select ${flippedRim}
+mark
+command inspect.flip_section
+wait-log '^Section view ready at ' 60
+# Its line from the two arcs the body is drawn with here (mitcad#7648): with
+# the whole circle's points the body's own line showed through it in places,
+# which places depending on the renderer.
+wait-log '^View highlight lines cut by the section: 2 pieces$'
+wait-idle
+move-view-point 40,-110,0
+wait-idle
+expect-view-point-pixel 100.152,100.152,40 nearer Select ${bareKept4}
+capture-view-point-pixel cutRim 100.152,-100.152,40
+expect-colors-near ${cutRim} ${bareRim4} 12
+mark
+command inspect.flip_section
+wait-log '^Section view ready at ' 60
+wait-idle
+expect-view-point-pixel 100.152,-100.152,40 nearer Select ${flippedRim}
+
+# The half with the circles' seam kept again (mitcad#6991): the cut leaves
+# the groove's outer circle in two arcs, a short one from the cut to its own
+# vertex at +X and the rest. A click on either is a click on the circle: the
+# same edge, its line on both arcs. They were two edges of numbers the body
+# does not have.
+mark
+command inspect.flip_section
+wait-log '^Section view ready at ' 60
+wait-idle
+mark
+key Escape
+wait-log '^Selected: nothing'
+move-view-point 40,-110,0
+wait-idle
+capture-view-point-pixel bareNear 141.128,-12,40
+capture-view-point-pixel bareKept 100.152,100.152,40
+capture-view-point-pixel bareFar -100.152,100.152,40
+expect-view-color-absent Select 135.637,-6,40 147.637,-6,40 147.637,6,40 135.637,6,40
+mark
+click-view-point 141.128,-12,40
+wait-log '^Selected: 1 edge ' 30
+capture circle '^Selected: 1 edge \[(edge .*)\]$'
+move-view-point 40,-110,0
+wait-idle
+expect-view-point-pixel 141.128,-12,40 nearer Select ${bareNear}
+expect-view-point-pixel 100.152,100.152,40 nearer Select ${bareKept}
+expect-view-point-pixel -100.152,100.152,40 nearer Select ${bareFar}
+mark
+key Escape
+wait-log '^Selected: nothing'
+wait-idle
+mark
+click-view-point 141.128,12,40
+wait-log '^Selected: 1 edge \[${circle:re}\]$' 30
+move-view-point 40,-110,0
+wait-idle
+expect-view-point-pixel 141.128,-12,40 nearer Select ${bareNear}
+expect-view-point-pixel 100.152,100.152,40 nearer Select ${bareKept}
+expect-view-point-pixel -100.152,100.152,40 nearer Select ${bareFar}
+
+# A fillet started on either arc takes the circle.
+mark
+command solid.fillet
+wait-log '^Command Fillet started' 30
+wait-log '^Fillet Edges: 1 edge \[${circle:re}\]' 20
+wait-log '^Preview Fillet: ok' 60
+wait-idle
+mark
+key Escape
+wait-log '^Command Fillet cancelled' 30
+wait-idle
+mark
+click-view-point 0,95,25
+wait-log '^Selected: 1 face \[face F4:' 30
+wait-idle
+mark
+click-view-point 141.128,-12,40
+wait-log '^Selected: 1 edge \[${circle:re}\]$' 30
+wait-idle
+mark
+command solid.fillet
+wait-log '^Command Fillet started' 30
+wait-log '^Fillet Edges: 1 edge \[${circle:re}\]' 20
+wait-log '^Preview Fillet: ok' 60
+wait-idle
+mark
+key Escape
+wait-log '^Command Fillet cancelled' 30
+wait-idle
+
+# The circle's own vertex selected, then the section flipped: nothing of it
+# where the body is gone. Its ball is drawn as rings, with only the faint
+# copy through the bodies between them, so it is looked for by the
+# selection's color on a patch 12 mm wide round the vertex; the copy, by the
+# pixel in the middle, as the same view without a selection has it.
+mark
+click-view-point 141.637,0,40
+wait-log '^Selected: 1 vertex ' 30
+capture seam '^Selected: 1 vertex \[(vertex .*)\]$'
+move-view-point 40,-110,0
+wait-idle
+expect-view-color-present Select 135.637,-6,40 147.637,-6,40 147.637,6,40 135.637,6,40
+mark
+command inspect.flip_section
+wait-log '^Section view ready at ' 60
+wait-idle
+move-view-point 10,-32,40
+wait-idle
+expect-no-log '^Selected: '
+expect-view-color-absent Select 135.637,-6,40 147.637,-6,40 147.637,6,40 135.637,6,40
+capture-view-point-pixel cutSeam 141.637,0,40
+mark
+key Escape
+wait-log '^Selected: nothing'
+wait-idle
+capture-view-point-pixel flippedSeam 141.637,0,40
+expect-colors-near ${cutSeam} ${flippedSeam} 12
+# The circle in one piece on this half is the same edge.
+mark
+click-view-point 100.152,-100.152,40
+wait-log '^Selected: 1 edge \[${circle:re}\]$' 30
+wait-idle
+mark
+click-view-point 0,-95,25
+wait-log '^Selected: 1 face \[face F4:' 30
+wait-log '^View selection fills cut by the section: [1-9] pieces$'
+wait-idle
+move-view-point 10,-32,40
+wait-idle
+
+# 6. The section hidden.
+mark
+command inspect.remove_section
+wait-log '^Section analysis off$' 30
+wait-log '^View selection fills cut by the section: 0 pieces$' 30
+wait-idle
+expect-view-point-pixel 0,-95,25 nearer '#5f86d8' '#9aa0a8'
+expect-view-point-pixel 0,95,25 nearer '#5f86d8' '#9aa0a8'
+
+# 7. The hover, the edge and the vertex without a section.
+mark
+key Escape
+wait-log '^Selected: nothing'
+wait-idle
+move-view-point 10,-32,40
+wait-idle
+capture-view-point-pixel wholeFront 0,-95,25
+capture-view-point-pixel wholeBack 0,95,25
+capture-view-point-pixel wholeRimFront 100.152,-100.152,40
+capture-view-point-pixel wholeRimBack 100.152,100.152,40
+expect-view-color-absent Select 135.637,-6,40 147.637,-6,40 147.637,6,40 135.637,6,40
+mark
+hover-logged '^Timeline Revolve1 at '
+wait-log '^Timeline hover highlighted: F4 [1-9][0-9]*$' 20
+wait-idle
+expect-view-point-pixel 0,-95,25 nearer Hover ${wholeFront}
+expect-view-point-pixel 0,95,25 nearer Hover ${wholeBack}
+expect-no-log '^View hover faces cut by the section: '
+mark
+timeline-leave
+wait-log '^Timeline hover highlighted: none$' 20
+wait-idle
+mark
+click-view-point 100.152,-100.152,40
+wait-log '^Selected: 1 edge ' 30
+wait-idle
+move-view-point 10,-32,40
+wait-idle
+expect-view-point-pixel 100.152,-100.152,40 nearer Select ${wholeRimFront}
+expect-view-point-pixel 100.152,100.152,40 nearer Select ${wholeRimBack}
+mark
+click-view-point 141.637,0,40
+wait-log '^Selected: 1 vertex \[${seam:re}\]$' 30
+wait-idle
+move-view-point 10,-32,40
+wait-idle
+expect-view-color-present Select 135.637,-6,40 147.637,-6,40 147.637,6,40 135.637,6,40
+color-scheme light
+wait-idle
+expect-never '^Section: .* shown whole'
+expect-never 'TestDriver: FAIL'

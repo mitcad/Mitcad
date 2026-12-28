@@ -4,7 +4,8 @@
 # tools/ui-scripts/panelize.mitcad-ui (also run by tools/ui-panelize-test.sh
 # and tools/ui-windows-panelize-test.ps1) on the design mitcad-cli makes
 # (tools/ui-scripts/panelize.json): a box made a cabinet of 18 mm panels in
-# three steps, the last with Remove Remainder.
+# three steps, the last with Remove Remainder; then a cabinet drawn as one
+# body (panelize-loose.json, mitcad#7514), whose uprights become bodies.
 # Usage: bash tools/ui-macos-panelize-test.sh <app> <mitcad-cli> [out directory]
 set -u
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -21,6 +22,11 @@ export MITCAD_NO_UPDATE_CHECK=1
 mkdir -p "$MITCAD_TEST_WORK"
 design=$MITCAD_TEST_WORK/panelize.mitcad
 "$2" run "$here/ui-scripts/panelize.json" --save "$design" > "$UI_OUT/setup.log" 2>&1 || {
+  cat "$UI_OUT/setup.log" >&2
+  exit 1
+}
+"$2" run "$here/ui-scripts/panelize-loose.json" --save "$MITCAD_TEST_WORK/panelize-loose.mitcad" \
+  >> "$UI_OUT/setup.log" 2>&1 || {
   cat "$UI_OUT/setup.log" >&2
   exit 1
 }

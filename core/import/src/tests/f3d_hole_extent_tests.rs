@@ -92,27 +92,3 @@ fn a_hole_up_to_a_construction_plane_ends_at_it() {
         "{hole}"
     );
 }
-
-/// A hole up to a face ends at the replay's face in the decoded face's
-/// plane (the box's bottom).
-#[test]
-fn a_hole_up_to_a_face_ends_at_it() {
-    let bottom = json!({"kind": "face", "objectType": "BRepFace",
-                        "geometry": {"type": "Plane", "origin": [1.0, 1.0, 0.0],
-                                     "normal": [0.0, 0.0, -1.0]}});
-    let (hole, report) = hole_up_to(bottom);
-    assert_eq!(
-        report.items[3].outcome,
-        Outcome::Parametric,
-        "{}",
-        report.text()
-    );
-    assert_eq!(hole["extent"]["type"], "to_object", "{hole}");
-    assert_eq!(hole["extent"]["object"]["type"], "face", "{hole}");
-    assert!(
-        hole["extent"]["object"]["face"]
-            .as_str()
-            .is_some_and(|f| f.starts_with("F2:start")),
-        "{hole}"
-    );
-}

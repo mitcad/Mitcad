@@ -51,6 +51,8 @@ fn cause_key(cause: &'static str) -> &'static str {
         "no one region" => "listed choices not read: loops bound no one region",
         "no loop" => "listed choices not read: curves make no loop",
         "outside of the sketch" => "listed choices not read: round the outside",
+        "face under the sketch" => "listed choices not read as loops: an edge of the face",
+        "side of a closed curve" => "listed choices not read as loops: a closed curve's side",
         _ => "listed choices not read: another cause",
     }
 }
@@ -132,6 +134,9 @@ fn the_corpus_histories_read() {
                     count("listed regions and contours read, not taken", 1)
                 }
                 Some("boxes") => count("listed region boxes read, not taken", 1),
+                Some("points_and_boxes") => {
+                    count("listed regions by points and boxes read, not taken", 1)
+                }
                 _ => {}
             }
             // What goes to the replay to be taken where the stored bodies
@@ -144,6 +149,9 @@ fn the_corpus_histories_read() {
                 }
                 Some("points") => count("listed regions by points the replay checks", 1),
                 Some("boxes") => count("listed region boxes the replay checks", 1),
+                Some("points_and_boxes") => {
+                    count("listed regions by points and boxes the replay checks", 1)
+                }
                 _ => {}
             }
             if detail["_profile_among_all"] == true {
@@ -167,6 +175,8 @@ fn the_corpus_histories_read() {
                 "no one region",
                 "no loop",
                 "outside of the sketch",
+                "face under the sketch",
+                "side of a closed curve",
             ]
             .into_iter()
             .find(|c| note.contains(c))

@@ -70,6 +70,13 @@ struct ShellSpec {
 // twice the wall from every face whose wall it has is no shell, and the
 // kernel's failure stands.
 //
+// A wall built any way whose faces cross each other away from their edges is
+// not kept, although the kernel's checker passes it (mitcad#6761,
+// wall_crossing.hpp): the kernel's own wall gives way to the cavity, and
+// where that is no sound wall either the shell is refused, the faces whose
+// walls they are painted. A wall with faces that cannot be drawn (no
+// triangles can be made of them) is kept with a note on those faces.
+//
 // Faces with a thickness of their own (mitcad#2443) are offset by it in the
 // geometry kernel's own offset (a thickness for each face). The kernel
 // offsets faces that meet smoothly as one, and in a rounded shell also the

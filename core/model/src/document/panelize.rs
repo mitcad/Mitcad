@@ -5,7 +5,9 @@
 //! - **Materials.** A panel takes the body's material and appearance when
 //!   the Panelize is added or edited (each panel that has none of its own
 //!   yet); with Result Components also the default material of the body's
-//!   component, which the panel's own component would not give it.
+//!   component, which the panel's own component would not give it. A body
+//!   that is a loose piece of another (mitcad#7514) has the looks of the
+//!   body it was split from until it gets its own, and so have its panels.
 //! - **Components.** With Result Components each panel gets a
 //!   `component_from_bodies` feature right after the Panelize, which moves
 //!   it into a component of its own; an edit adds those of new faces and
@@ -30,7 +32,7 @@ use std::sync::Arc;
 
 use super::bodies::BodyAttributes;
 use super::{DocState, Document, ModelError, invalid};
-use crate::features::panelize::{panel_body, panel_name};
+use crate::features::panelize::{PIECE_BASE, panel_body, panel_name};
 use crate::features::sheet::{Allowance, Relief, ReliefKind};
 use crate::features::{
     ComponentFromBodiesDef, FeatureDef, FeatureEntry, PanelResult, SheetRulesDef, ValueInput,
@@ -110,8 +112,10 @@ impl DocState {
         let components = def.result == PanelResult::Components;
         let source = def.body;
         let component = entry.component;
-        // Bodies of faces no longer there lose their names and looks.
-        let gone = |b: &BodyUid| b.feature == uid && b.index as usize >= count;
+        // Bodies of faces no longer there lose their names and looks; the
+        // loose pieces left of the body keep theirs (mitcad#7514).
+        let gone =
+            |b: &BodyUid| b.feature == uid && b.index < PIECE_BASE && b.index as usize >= count;
         self.body_names.retain(|b, _| !gone(b));
         self.body_attributes.retain(|b, _| !gone(b));
         self.take_source_looks(uid, count, source, component, components);
@@ -329,6 +333,8 @@ impl DocState {
             flute: None,
             standard_box: None,
             flange_corner_relief: None,
+            origin: None,
+            manufacturing: None,
         });
         let marker = self.marker;
         self.marker = position;
@@ -338,6 +344,27 @@ impl DocState {
             _ => marker,
         };
         Ok(added?.uid)
+    }
+
+    /// The body and the bodies it is a piece of, nearest first, as the
+    /// features that split them remember it (mitcad#408): a piece without
+    /// looks of its own has those of the body it was split from.
+    fn split_chain(&self, body: BodyUid) -> Vec<BodyUid> {
+        let mut chain = vec![body];
+        let mut at = body;
+        while let Some(from) = self
+            .split_pieces
+            .get(&at.feature)
+            .into_iter()
+            .flat_map(|groups| groups.iter())
+            .find(|g| g.body != at && g.pieces.iter().any(|p| p.body == at))
+            .map(|g| g.body)
+            .filter(|from| !chain.contains(from))
+        {
+            chain.push(from);
+            at = from;
+        }
+        chain
     }
 
     /// The body's material and appearance given to each panel that has no
@@ -351,9 +378,10 @@ impl DocState {
         component: ComponentUid,
         components: bool,
     ) {
-        let own = self.body_attributes.get(&source);
-        let mut material = own.and_then(|a| a.material.clone());
-        let appearance = own.and_then(|a| a.appearance.clone());
+        let chain = self.split_chain(source);
+        let looks = || chain.iter().filter_map(|b| self.body_attributes.get(b));
+        let mut material = looks().find_map(|a| a.material.clone());
+        let appearance = looks().find_map(|a| a.appearance.clone());
         if material.is_none() && components {
             material = self.component_materials.get(&component).cloned();
         }

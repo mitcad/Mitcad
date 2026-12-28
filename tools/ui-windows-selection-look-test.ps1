@@ -47,7 +47,7 @@ foreach ($scale in @(1, 1.25)) {
   & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/selection-look.json') --save $design
   if ($LASTEXITCODE -ne 0) { Ui-Fail 'the design was not made' }
   $env:MITCAD_TEST_WORK = $work
-  $env:MITCAD_TEST_STEP_MS = '50'
+  $env:MITCAD_TEST_STEP_MS = '30'
   $stepsFile = Join-Path $PSScriptRoot 'ui-scripts/selection-look.mitcad-ui'
   if ($scale -ne 1) {
     $steps = (Get-Content -Raw $stepsFile) -replace "`r`n", "`n"

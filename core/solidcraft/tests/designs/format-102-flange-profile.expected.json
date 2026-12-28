@@ -1,0 +1,10 @@
+{
+  "comment": "Worked out by hand (mitcad#7335): a 100 x 50 sheet 2 thick, bend radius 2 inside, with a 90 degree flange on the edge y = 0, the bend inside the edge, whose outline is drawn on its outer face y = 0: up from the outer sharp z = 0 over x 20..80, its right side square up to z = 10 and slanting from there to x = 60 at the top, z = 30, with a hole of radius 5. The bend runs under the outline's bottom line and ends at z = 4: 3 pi x 60; the wall above it has 60 x 30 - 200 - 60 x 4 = 1360 mm2 less the hole's 25 pi, 2 thick; the panel 4 back behind the bend with a relief 2 wide, 1 deeper, at both ends (260 mm2 less). A block across the wall at z 25..28 from x = 55, kept to what it has in common with the sheet, shows the slant and its side: up to x = 90 - z, 25.5 mm2.",
+  "volume_tolerance": 1e-06,
+  "body_count": 2,
+  "total": {"volume_mm3": 12659.407045},
+  "bodies": [{"name": "Tray", "volume_mm3": 12608.407045, "bbox": {"min": [0, 0, 0], "max": [100, 50, 30]}}, {"name": "Gauge", "volume_mm3": 51, "bbox": {"min": [55, 0, 25], "max": [65, 2, 28]}}],
+  "valid": true,
+  "parametric": 6,
+  "timeline": [{"name": "Outline"}, {"name": "Tray base"}, {"name": "Wall outline"}, {"name": "Wall"}, {"name": "Gauge"}, {"name": "Gauged"}]
+}

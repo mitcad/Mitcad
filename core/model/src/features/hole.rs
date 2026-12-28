@@ -31,9 +31,10 @@ use super::hole_sizes::ClearanceFit;
 use super::place_at::PlaceAt;
 use super::reference::{Across, ExtentObject, insertion_slot_to_plane, normalized};
 use super::thread::{
-    CustomSize, ThreadEnd, ThreadEnds, ThreadFade, ThreadSize, check_clearance, check_custom,
-    check_fade_length, check_fade_room, check_starts, clearance_value, fitted_clearance,
-    flank_from_fit, part_span, size_of, starts_value, thread_clearance, thread_part, thread_starts,
+    CustomSize, ThreadEnd, ThreadEnds, ThreadFade, ThreadScale, ThreadSize, check_clearance,
+    check_custom, check_fade_length, check_fade_room, check_starts, clearance_value,
+    fitted_clearance, flank_from_fit, part_span, size_of, starts_value, thread_clearance,
+    thread_part, thread_starts,
 };
 // Thread undercuts (mitcad#3137).
 use super::thread::check_undercut_values;
@@ -71,7 +72,13 @@ pub const DEFAULT_TIP_ANGLE: f64 = 118.0 * std::f64::consts::PI / 180.0;
 /// splits it. Also a wall with a cosmetic tapering taper pipe thread
 /// (mitcad#5137), whose cone takes the wall along the thread's part. The
 /// hole makes the wall and threads it in one step, so no body before the
-/// hole has it; the threads query measures the thread on this.
+/// hole has it; the threads query measures the thread on this. So do a
+/// pattern and a mirror that repeat a cosmetic tapering thread feature: the
+/// copies of its faces, which they make and thread in one step
+/// (mitcad#6736), and those of a modelled one or one with an undercut on
+/// holes, which CAM finds the holes by
+/// ([`crate::Document::threaded_bores`], mitcad#7247). A Thread feature
+/// that takes all or a part of a hole's wall keeps it for that too.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ThreadedWall {
     pub body: BodyUid,
@@ -79,9 +86,18 @@ pub struct ThreadedWall {
     pub cylinder: Cylinder,
     /// The hole's start is the high end of the cylinder's axis (the axis
     /// points out of the material), where the thread's part is measured
-    /// from and a taper pipe thread starts (mitcad#5137).
+    /// from and a taper pipe thread starts (mitcad#5137). A thread
+    /// feature's copy: its `location` is the high end.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub start_high: bool,
+    /// The Thread feature that the pattern or mirror which keeps the wall
+    /// repeated on it (mitcad#7247); None for a hole's own wall and a Thread
+    /// feature's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread: Option<FeatureUid>,
+    /// What that thread was scaled by there.
+    #[serde(default, skip_serializing_if = "ThreadScale::is_none")]
+    pub scale: ThreadScale,
 }
 
 /// Where the holes are.
@@ -253,6 +269,10 @@ pub enum HoleExtent<P = ParamId> {
     Distance { depth: P },
     /// Through every participant body, with a flat end.
     ThroughAll,
+    /// Through the first material along each hole's axis, with a flat end
+    /// in the space behind it: a bore across the hole, the space between
+    /// two flanges, or past the bodies (mitcad#6526).
+    ToNext,
     /// The cylindrical part ends where each hole's axis first meets the
     /// object (moved by `offset`); the drill point is beyond it. With
     /// `follow` (mitcad#2834) the hole ends on the object instead, a plane
@@ -899,6 +919,7 @@ impl<P> HoleDef<P> {
                 depth: f("extent.depth", depth)?,
             },
             HoleExtent::ThroughAll => HoleExtent::ThroughAll,
+            HoleExtent::ToNext => HoleExtent::ToNext,
             HoleExtent::ToObject {
                 object,
                 offset,
@@ -1519,7 +1540,7 @@ impl FeatureInfo for HoleDef {
                 .as_ref()
                 .is_some_and(|t| t.modeled || t.tapers())
             {
-                return Err("holes with a cut_scope cut no modelled or taper thread; make the thread cosmetic".to_owned());
+                return Err("holes with a cut_scope cut no modeled or taper thread; make the thread cosmetic".to_owned());
             }
             scope.check()?;
         }
@@ -2338,6 +2359,7 @@ impl HoleDef {
         let end = match &self.extent {
             HoleExtent::Distance { depth } => HoleEnd::Distance(ctx.positive(*depth)?),
             HoleExtent::ThroughAll => HoleEnd::ThroughAll,
+            HoleExtent::ToNext => HoleEnd::ToNext,
             HoleExtent::ToObject {
                 object,
                 offset,
@@ -2375,7 +2397,7 @@ impl HoleDef {
             }
             HoleEnd::Distance(d) => Some(Some(*d)),
             HoleEnd::ThroughAll => Some(None),
-            HoleEnd::Target(_) | HoleEnd::OnTarget(_) => None,
+            HoleEnd::ToNext | HoleEnd::Target(_) | HoleEnd::OnTarget(_) => None,
         };
         let spec = HoleSpec {
             feature,
@@ -2729,6 +2751,8 @@ impl<K: Kernel> Evaluate<K> for HoleDef {
                         wall: wall.clone(),
                         cylinder,
                         start_high,
+                        thread: None,
+                        scale: ThreadScale::NONE,
                     });
                 }
             }
@@ -2861,6 +2885,17 @@ mod tests {
             hole_face(FeatureUid(5), 2, "wall").to_string(),
             "F5:hole2.wall"
         );
+    }
+
+    #[test]
+    fn a_hole_to_next_keeps_its_extent() {
+        // mitcad#6526.
+        let json = serde_json::json!({
+            "placement": {"type": "sketch_points", "sketch": "F3", "points": [[10.0, 10.0]]},
+            "diameter": "d4", "extent": {"type": "to_next"}});
+        let def: HoleDef<String> = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(def.extent, HoleExtent::ToNext);
+        assert_eq!(serde_json::to_value(&def).unwrap(), json);
     }
 
     #[test]

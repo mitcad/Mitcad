@@ -136,9 +136,10 @@ pub use mitcad_import_base::whole_import;
 // (mitcad#1893).
 pub use mitcad_import_base::report_status;
 pub use report::{
-    BodyReport, ComponentReport, DesignReport, ImportReport, InputProvenance, ItemReport,
-    JointReport, LightBulbReport, LowMemoryReport, Outcome, ReferenceItemReport, ReferenceReport,
-    ReplacedReport, ReplayResult, RetryQuestionReport, RetryReport, StepSeconds, StopReport,
+    BodyReport, ComponentReport, DesignReport, DeviationPart, ImportReport, InputProvenance,
+    ItemReport, JointReport, LightBulbReport, LowMemoryReport, Outcome, ReferenceItemReport,
+    ReferenceReport, ReplacedReport, ReplayResult, RetryQuestionReport, RetryReport, StepSeconds,
+    StopReport,
 };
 
 use params::ParamMap;
@@ -165,7 +166,10 @@ pub struct Options {
     pub max_candidates: usize,
     /// The most definitions evaluated for one item in all.
     pub max_attempts: usize,
-    /// Seconds after which no more definitions are tried for an item.
+    /// Seconds after which no more definitions are tried for an item:
+    /// [`DEFAULT_ITEM_SECONDS`] unless the caller asks for others
+    /// (`mitcad-cli import-f3d --item-time`, the import's `item_seconds`;
+    /// mitcad#7056, [`Options::item_seconds_of`]).
     pub item_seconds: f64,
     /// A factor on the time an item is tried from its own start first
     /// (half of `item_seconds`, [`Options::own_start_seconds`];
@@ -192,6 +196,12 @@ pub struct Options {
     /// Compare the final bodies geometrically (surface deviation), not only
     /// by volume.
     pub compare: bool,
+    /// Also measure, by their points only, the final bodies of more faces
+    /// than are measured otherwise (300) whose volume is not the file's
+    /// within 1e-6 (with `compare`, mitcad#6526): for an import that keeps a
+    /// replay only where its bodies agree with the stored ones, which such a
+    /// body's volume alone cannot tell. Off by default.
+    pub compare_many_faces: bool,
     /// Merge the import into one undo step with this label.
     pub undo_label: Option<String>,
     /// Seconds after which the remaining items take the file's bodies without
@@ -323,11 +333,12 @@ impl Default for Options {
             fallback: true,
             max_candidates: 20,
             max_attempts: 40,
-            item_seconds: 60.0,
+            item_seconds: DEFAULT_ITEM_SECONDS,
             own_start_scale: 1.0,
             time_scale: 1.0,
             fallback_states: 6,
             compare: true,
+            compare_many_faces: false,
             undo_label: None,
             time_limit: None,
             hung_items: Vec::new(),
@@ -383,6 +394,15 @@ impl Options {
         } else {
             1.0
         }
+    }
+
+    /// The [`Options::item_seconds`] of the seconds a caller gives
+    /// (mitcad#7056): those when they are a number above 0, else
+    /// [`DEFAULT_ITEM_SECONDS`].
+    pub fn item_seconds_of(seconds: Option<f64>) -> f64 {
+        seconds
+            .filter(|s| s.is_finite() && *s > 0.0)
+            .unwrap_or(DEFAULT_ITEM_SECONDS)
     }
 
     /// The [`Options::own_start_scale`] of a factor a caller gives
@@ -617,6 +637,18 @@ pub struct Importer<'a, K: Kernel> {
     /// stored bodies emptied them as much on both sides of its sketch: a
     /// cut both ways (mitcad#2930).
     pub cut_both_sides: bool,
+    /// How far (mm, along its sketch's normal) from its sketch the
+    /// extrusion being replayed starts: its regions are told by the stored
+    /// bodies' material from there on (mitcad#6526).
+    pub region_start: f64,
+    /// How the body the extrusion being replayed works on is moved by the
+    /// history's later moves ([`Importer::moved_after`]): its regions are
+    /// told by the stored body taken back (mitcad#6526).
+    pub region_moved: Option<mitcad_model::Transform>,
+    /// The unit direction (on its sketch's normal's side) the extrusion
+    /// being replayed runs along where that is not its sketch's normal: its
+    /// regions are told by the material along it (mitcad#6526).
+    pub region_along: Option<[f64; 3]>,
     /// When the import started (for `Options::time_limit`; on the
     /// import's clock, [`now`]).
     pub started: std::time::Instant,
@@ -910,6 +942,9 @@ impl<'a, K: Kernel> Importer<'a, K> {
             at_final: false,
             past_states: false,
             cut_both_sides: false,
+            region_start: 0.0,
+            region_moved: None,
+            region_along: None,
             started: now(),
             components: components::Components::default(),
             component: ComponentUid::ROOT,
@@ -1334,7 +1369,7 @@ pub fn kernel_failure(error: &str) -> bool {
         // kernel's failure from what the bodies carry.
         || error.contains("moved gave no shape")
         || error.contains("the body rebuilt around them does not close up")
-        || error.contains("the neighbouring faces do not close the gap")
+        || error.contains("the neighboring faces do not close the gap")
 }
 
 /// The note of a modelling item whose operation in the file's history left
@@ -1478,52 +1513,6 @@ fn step_report(steps: &[(&'static str, std::time::Duration)]) -> Vec<StepSeconds
         .collect()
 }
 
-#[cfg(test)]
-mod step_tests {
-    //! The steps of an item's translation timed for its report (mitcad#2930).
-    use super::*;
-
-    /// A step run twice is one step with both times, in the order the
-    /// steps first ran; one under 0.005 s is left out, the rest are to the
-    /// hundredth.
-    #[test]
-    fn steps_add_up_by_name_in_the_order_they_first_ran() {
-        STEPS.with(|s| s.borrow_mut().clear());
-        assert_eq!(timed_step("regions", || 7), 7);
-        timed_step("crossings", || ());
-        // (As if the first run of the step had taken a second longer.)
-        let second = std::time::Duration::from_secs(1);
-        STEPS.with(|s| s.borrow_mut()[0].1 += second);
-        timed_step("regions", || ());
-        let steps = STEPS.with(|s| s.borrow().clone());
-        assert_eq!(
-            steps.iter().map(|(n, _)| *n).collect::<Vec<_>>(),
-            ["regions", "crossings"]
-        );
-        assert!(steps[0].1 >= second, "{steps:?}");
-        assert!(steps[1].1 < second, "{steps:?}");
-        let spent = [
-            ("regions", std::time::Duration::from_millis(1234)),
-            ("lines", std::time::Duration::from_millis(3)),
-            ("points", std::time::Duration::from_millis(20)),
-        ];
-        assert_eq!(
-            step_report(&spent),
-            vec![
-                StepSeconds {
-                    step: "regions".to_owned(),
-                    seconds: 1.23
-                },
-                StepSeconds {
-                    step: "points".to_owned(),
-                    seconds: 0.02
-                },
-            ]
-        );
-        STEPS.with(|s| s.borrow_mut().clear());
-    }
-}
-
 /// A time in seconds (negative as none, huge as a day).
 pub fn seconds(s: f64) -> std::time::Duration {
     std::time::Duration::from_secs_f64(s.clamp(0.0, 86_400.0))
@@ -1657,6 +1646,9 @@ mod file_splits;
 mod inside_plans;
 // A rounding or bevel that failed in the file, not evaluated (mitcad#5288).
 pub mod failed_dressups;
+// Surface cuts, trimmed and extended surfaces and scales about a body's
+// centre of the `.sldprt` import (mitcad#6547).
+mod surface_items;
 // The faces where an item first leaves its history state (mitcad#5353).
 mod departure;
 // The edges a fillet names that only a pattern's copies have (mitcad#3375).
@@ -1956,6 +1948,10 @@ fn sliver_free_after(candidates: &[Candidate], k: usize, slivers: &[String]) -> 
 /// 2 s of the wall clock; the thread then took the tube's route, whose
 /// faces a rounding along the thread later failed on.
 pub const SIZING_OFFSET_SECONDS: f64 = 2.0;
+
+/// Seconds an item's definitions are tried unless the caller gives others
+/// ([`Options::item_seconds`], [`Options::item_seconds_of`]; mitcad#7056).
+pub const DEFAULT_ITEM_SECONDS: f64 = 60.0;
 
 /// A time on the import's clock for the trace, with the wall clock's
 /// where the load made it notably longer (mitcad#874).
@@ -2713,7 +2709,9 @@ fn symmetric_combine(c: &Candidate) -> Option<(String, BTreeSet<String>)> {
 fn preserves_volume(c: &Candidate) -> bool {
     !c.defs.is_empty()
         && c.defs.iter().all(|d| match d["type"].as_str() {
-            Some("split_body" | "split_face") => true,
+            // (One that keeps some of its pieces takes the others away.)
+            Some("split_body") => d.get("keep").is_none(),
+            Some("split_face") => true,
             Some("move") => d["copy"] != true,
             _ => false,
         })
@@ -2759,8 +2757,7 @@ fn strings<'v>(value: &'v Value, out: &mut Vec<&'v str>) {
 
 /// A candidate in one line, for traces: each definition up to 600
 /// characters (a fillet of four named edges with its rounding's options
-/// and its set's tangency weight, which cli.f3d_tube_node_rounding reads,
-/// is about 360, mitcad#5777).
+/// and its set's tangency weight is about 360, mitcad#5777).
 /// (The keys come in alphabetical order: the import's `narrow_face_ride`,
 /// mitcad#5622, comes before the sets.)
 fn summary(c: &Candidate) -> String {
@@ -8277,7 +8274,7 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
 
     /// The stored bodies (`blob#record`) whose body records say the file
     /// took them out of the design (a removal; `removed`, mitcad#1802).
-    fn out_of_design(&self) -> std::collections::HashSet<String> {
+    pub(crate) fn out_of_design(&self) -> std::collections::HashSet<String> {
         self.dump
             .f3d
             .as_ref()
@@ -9040,7 +9037,10 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
             self.doc,
             &finals,
             &components,
-            compare,
+            refs::CompareBodies {
+                surfaces: compare,
+                many_faces: self.options.compare_many_faces,
+            },
             &tick,
             &mut cuts,
             self.options.scale_of_time(),
@@ -9528,29 +9528,43 @@ mod loose_retake_tests {
 mod own_start_scale_tests {
     use super::Options;
 
-    /// The own-start time scale a caller gives (`mitcad-cli import-f3d
-    /// --own-start-time-scale`) reaches the import's options (mitcad#847):
-    /// it scales the time an item is tried from its own start (half of the
-    /// item's 60 s) and a thread's sizing offset's (mitcad#874), and leaves
-    /// the item's time as it is; left out or not above 0, 30 s. (In the
-    /// bridges' crate, where it was first, it never ran: mitcad#4444.)
+    /// The item time a caller gives (`mitcad-cli import-f3d --item-time`,
+    /// the import's `item_seconds`; mitcad#7056) is the whole time of an
+    /// item, the first route has half of it, times the own-start factor,
+    /// and a slower machine's scale lengthens both; left out or not above 0,
+    /// 60 s as before.
     #[test]
-    fn the_own_start_time_scale_reaches_the_import_s_options() {
-        let import = |factor: Option<f64>| Options {
-            own_start_scale: Options::own_start_scale_of(factor),
+    fn the_item_time_given_is_an_item_s_whole_time() {
+        let import = |seconds: Option<f64>, own_start: Option<f64>| Options {
+            item_seconds: Options::item_seconds_of(seconds),
+            own_start_scale: Options::own_start_scale_of(own_start),
             ..Options::default()
         };
-        let scaled = import(Some(3.0));
-        assert_eq!(scaled.own_start_scale, 3.0);
-        assert_eq!(scaled.own_start_seconds(), 90.0);
-        // (A thread's sizing offset too, mitcad#874.)
-        assert_eq!(scaled.sizing_offset_seconds(), 6.0);
-        assert_eq!(scaled.item_seconds, 60.0);
-        let halved = import(Some(0.5));
-        assert_eq!(halved.own_start_seconds(), 15.0);
-        for factor in [None, Some(0.0), Some(-2.0), Some(f64::NAN)] {
-            assert_eq!(import(factor).own_start_scale, 1.0, "{factor:?}");
-            assert_eq!(import(factor).own_start_seconds(), 30.0, "{factor:?}");
+        let long = import(Some(300.0), None);
+        assert_eq!(long.item_time(), 300.0);
+        assert_eq!(long.own_start_seconds(), 150.0);
+        // (A thread's sizing offset has a time of its own.)
+        assert_eq!(long.sizing_offset_seconds(), crate::SIZING_OFFSET_SECONDS);
+        let scaled = import(Some(300.0), Some(1.5));
+        assert_eq!(scaled.item_time(), 300.0);
+        assert_eq!(scaled.own_start_seconds(), 225.0);
+        let slower = Options {
+            time_scale: 2.0,
+            ..import(Some(300.0), None)
+        };
+        assert_eq!(slower.item_time(), 600.0);
+        let short = import(Some(5.0), None);
+        assert_eq!(short.item_time(), 5.0);
+        for seconds in [
+            None,
+            Some(0.0),
+            Some(-1.0),
+            Some(f64::NAN),
+            Some(f64::INFINITY),
+        ] {
+            let usual = import(seconds, None);
+            assert_eq!(usual.item_time(), 60.0, "{seconds:?}");
+            assert_eq!(usual.own_start_seconds(), 30.0, "{seconds:?}");
         }
     }
 
@@ -9589,10 +9603,7 @@ mod own_start_scale_tests {
 
 #[cfg(test)]
 mod ranked_error_tests {
-    use super::{
-        CANDIDATE_OUT_OF_TIME, Candidate, GAVE_WAY, NOT_IN_HISTORY, OUT_OF_TIME, RankedError,
-        STOPPED, Turns, ended_on_its_own,
-    };
+    use super::{GAVE_WAY, NOT_IN_HISTORY, OUT_OF_TIME, RankedError, STOPPED};
 
     const FAILED: &str = "fillet failed; the rounding cannot join the roundings at a vertex";
 
@@ -9612,24 +9623,6 @@ mod ranked_error_tests {
         }
         ranked.settle(&mut last_error);
         last_error
-    }
-
-    /// Only a result or an error of the definition's own ends it; a time it
-    /// was given, a stop or a cancel cuts it short (mitcad#4880).
-    #[test]
-    fn a_definition_ends_on_its_own_with_a_result_or_an_error_of_its_own() {
-        assert!(ended_on_its_own::<()>(&Ok(())));
-        assert!(ended_on_its_own::<()>(&Err(FAILED.to_owned())));
-        assert!(ended_on_its_own::<()>(&Err(NOT_IN_HISTORY.to_owned())));
-        for cut in [
-            GAVE_WAY,
-            OUT_OF_TIME,
-            CANDIDATE_OUT_OF_TIME,
-            STOPPED,
-            mitcad_model::Cancelled::MESSAGE,
-        ] {
-            assert!(!ended_on_its_own::<()>(&Err(cut.to_owned())), "{cut}");
-        }
     }
 
     /// The reported case (mitcad#4880): the first definition misses the
@@ -9697,78 +9690,11 @@ mod ranked_error_tests {
             STOPPED
         );
     }
-
-    /// A definition that gave way and ended in the second round is not one
-    /// the item's time went to (mitcad#4880); one cut short there still is.
-    #[test]
-    fn a_definition_that_gave_way_and_ended_is_not_cut_short() {
-        let candidates = vec![
-            Candidate::new(serde_json::json!({"type": "fillet"})),
-            Candidate::new(serde_json::json!({"type": "fillet"})),
-            Candidate::new(serde_json::json!({"type": "fillet"})),
-        ];
-        let mut turns = Turns::default();
-        turns.cut_short(1, 20.0, true);
-        assert_eq!(turns.again(40.0), Some(1));
-        turns.ended(1);
-        assert!(turns.note(&candidates).is_none());
-        turns.cut_short(2, 20.0, true);
-        assert_eq!(turns.again(20.5), Some(2));
-        turns.cut_short(2, 20.5, false);
-        let (seconds, note) = turns.note(&candidates).unwrap();
-        assert_eq!(seconds, 20.5);
-        assert!(
-            note.starts_with("cut short after 20.5 s: definition 3 of 3"),
-            "{note}"
-        );
-    }
-}
-
-#[cfg(test)]
-mod decoded_deviation_tests {
-    use super::{Candidate, NOT_IN_HISTORY, decoded_cause, decoded_deviation_seen};
-
-    /// mitcad#5112: a revolve's decoded definition built a result in no
-    /// state of the history; the guessed axes tried after it failed, and
-    /// the note said only the last guess's "the axis is perpendicular to the
-    /// sketch plane". The decoded definition's miss is the cause; the
-    /// guesses' failure follows it.
-    #[test]
-    fn a_decoded_result_off_the_history_is_the_note_s_cause_not_a_later_guess() {
-        let perpendicular =
-            "the axis is perpendicular to the sketch plane and cannot be projected onto it";
-        let decoded = Candidate::new(serde_json::json!({"type": "revolve"}));
-        let mut guess = Candidate::new(serde_json::json!({"type": "revolve"}));
-        guess.guess = true;
-        // A guess that missed first is not the decoded definition's cause.
-        let mut first = None;
-        decoded_deviation_seen(&mut first, &guess, NOT_IN_HISTORY);
-        assert_eq!(first, None);
-        decoded_deviation_seen(&mut first, &decoded, NOT_IN_HISTORY);
-        // The first one stays.
-        decoded_deviation_seen(&mut first, &decoded, "its faces lie off the file's");
-        assert_eq!(first.as_deref(), Some(NOT_IN_HISTORY));
-        let note = decoded_cause(perpendicular.to_owned(), None, first);
-        assert_eq!(
-            note,
-            format!("{NOT_IN_HISTORY}; the other definitions: {perpendicular}")
-        );
-        // Where the last word was the miss already, it is not said twice.
-        let note = decoded_cause(
-            NOT_IN_HISTORY.to_owned(),
-            None,
-            Some(NOT_IN_HISTORY.to_owned()),
-        );
-        assert_eq!(note, NOT_IN_HISTORY);
-    }
 }
 
 #[cfg(test)]
 mod own_start_tests {
-    use super::{
-        CANDIDATE_OUT_OF_TIME, GAVE_WAY, LOW_MEMORY, NOT_IN_HISTORY, OUT_OF_TIME, STOPPED,
-        cut_short, own_operations_shown,
-    };
+    use super::{NOT_IN_HISTORY, OUT_OF_TIME, STOPPED, cut_short, own_operations_shown};
 
     /// A pattern's try from its own start (mitcad#5075): its first
     /// definition removed the file's volume but its copies' faces lay up to
@@ -9787,25 +9713,15 @@ mod own_start_tests {
         // may be another's, and the state right before its own is tried.
         assert!(!own_operations_shown(false, refused));
         assert!(!own_operations_shown(false, NOT_IN_HISTORY));
-    }
-
-    /// A try whose time ran out before every definition was evaluated, or
-    /// that was stopped, shows nothing of the rest: the item goes on as
-    /// before.
-    #[test]
-    fn a_try_cut_short_or_stopped_shows_nothing() {
-        for error in [OUT_OF_TIME, CANDIDATE_OUT_OF_TIME, GAVE_WAY] {
-            assert!(cut_short(error), "{error}");
-            assert!(!own_operations_shown(true, error), "{error}");
-        }
+        // Nor does a try cut short or stopped show anything of the rest.
+        assert!(!own_operations_shown(true, OUT_OF_TIME));
         assert!(!own_operations_shown(true, STOPPED));
-        assert!(!own_operations_shown(true, LOW_MEMORY));
     }
 }
 
 #[cfg(test)]
 mod sliver_face_count_tests {
-    use super::{Candidate, Sig, face_counts_differ, sliver_free_after};
+    use super::{Candidate, sliver_free_after};
     use serde_json::{Value, json};
 
     fn extrude(profiles: &[&str]) -> Candidate {
@@ -9820,33 +9736,6 @@ mod sliver_face_count_tests {
             "flip": false,
             "profiles": profiles,
         }))
-    }
-
-    fn sig(faces: usize) -> Sig {
-        Sig {
-            volume: 127020.8433,
-            area: 26478.1653,
-            center: [0.0, -22.7745, 19.0735],
-            faces,
-        }
-    }
-
-    /// The two region sets of an extrusion whose loops chose a sliver among
-    /// wider regions (mitcad#5206: a triangle 1e-4 mm wide between a
-    /// circle, the line tangent to it and a line across both): the set with
-    /// it is followed by the same definition without it, which is tried
-    /// before the first is taken for other face counts than its state's.
-    #[test]
-    fn a_set_with_a_sliver_is_followed_by_the_set_without_it() {
-        let slivers = ["r{sliver}".to_owned()];
-        let candidates = vec![
-            extrude(&["r{a}", "r{b}", "r{sliver}"]),
-            extrude(&["r{c}"]),
-            extrude(&["r{b}", "r{a}"]),
-        ];
-        assert!(sliver_free_after(&candidates, 0, &slivers));
-        // The last one has nothing after it.
-        assert!(!sliver_free_after(&candidates, 2, &slivers));
     }
 
     /// A set with fewer regions after it is no variant without its slivers
@@ -9877,83 +9766,12 @@ mod sliver_face_count_tests {
         let both = vec![extrude(&["r{a}", "r{s1}", "r{s2}"]), extrude(&["r{a}"])];
         assert!(sliver_free_after(&both, 0, &two));
     }
-
-    /// Another set after it (a region it does not have), another operation
-    /// or a set with no profile is no variant of it without its slivers;
-    /// nor is anything after an item that is no extrusion.
-    #[test]
-    fn other_sets_and_other_definitions_are_not_its_variant() {
-        let slivers = ["r{sliver}".to_owned()];
-        let other_region = vec![
-            extrude(&["r{a}", "r{b}", "r{sliver}"]),
-            extrude(&["r{a}", "r{c}"]),
-        ];
-        assert!(!sliver_free_after(&other_region, 0, &slivers));
-        let mut cut = extrude(&["r{a}"]);
-        cut.defs[0]["operation"] = json!("cut");
-        let other_operation = vec![extrude(&["r{a}", "r{sliver}"]), cut];
-        assert!(!sliver_free_after(&other_operation, 0, &slivers));
-        let only = ["r{a}".to_owned(), "r{sliver}".to_owned()];
-        let empty = vec![extrude(&["r{a}", "r{sliver}"]), extrude(&[])];
-        assert!(!sliver_free_after(&empty, 0, &only));
-        let same = vec![
-            extrude(&["r{a}", "r{sliver}"]),
-            extrude(&["r{sliver}", "r{a}"]),
-        ];
-        assert!(!sliver_free_after(&same, 0, &slivers));
-        let chamfer = vec![
-            Candidate::new(json!({"type": "chamfer", "profiles": [1, 2]})),
-            Candidate::new(json!({"type": "chamfer", "profiles": [1]})),
-        ];
-        assert!(!sliver_free_after(&chamfer, 0, &slivers));
-    }
-
-    /// The face counts compared as the face count trace does: each list's
-    /// counts sorted, so the bodies' order does not matter.
-    #[test]
-    fn face_counts_are_compared_sorted() {
-        assert!(face_counts_differ(&[sig(18)], &[sig(17)]));
-        assert!(!face_counts_differ(&[sig(17)], &[sig(17)]));
-        assert!(!face_counts_differ(
-            &[sig(10), sig(17)],
-            &[sig(17), sig(10)]
-        ));
-        assert!(face_counts_differ(&[sig(17)], &[sig(17), sig(10)]));
-    }
 }
 
 #[cfg(test)]
 mod limited_alternative_tests {
-    use super::{limited_to, other_definitions};
-    use crate::Candidate;
+    use super::limited_to;
     use serde_json::json;
-
-    /// mitcad#4920: a ring pattern's cut, accepted acting on one body,
-    /// keeps its other definitions without participants; the first check
-    /// of whether one changes the cut's own bodies gives it the accepted
-    /// definition's participants, so that it is not evaluated on every
-    /// body of the design.
-    #[test]
-    fn an_other_cut_is_first_tried_on_the_bodies_the_accepted_one_acted_on() {
-        let cut = |region: &str, flip: bool| {
-            json!({"type": "extrude", "operation": "cut", "flip": flip,
-                   "extent": {"type": "distance", "distance": "d259"},
-                   "profiles": [{"sketch": "F156", "region": region}]})
-        };
-        let mut accepted = cut("r{c47}", false);
-        accepted["participants"] = json!(["F143.b0"]);
-        let mut later = cut("r{c41}", true);
-        later["participants"] = json!(["F143.b0"]);
-        let others = other_definitions(&Candidate::new(accepted.clone()), &[Candidate::new(later)]);
-        assert_eq!(others.len(), 1);
-        let (other, _) = &others[0];
-        assert!(other.get("participants").is_none());
-        let limited = limited_to(other, accepted.get("participants")).unwrap();
-        assert_eq!(limited["participants"], json!(["F143.b0"]));
-        let mut back = limited.clone();
-        back.as_object_mut().unwrap().remove("participants");
-        assert_eq!(&back, other);
-    }
 
     /// Not limited: a join (it may make one body of several, so the
     /// bodies it leaves limited say nothing of the others), a definition

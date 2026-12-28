@@ -3,7 +3,7 @@
 # pointer-warnings.json (Sketch1, Extrude1 and its body Body1):
 #   1. Fillet's panel open (a sketch shows its item list in the Floating
 #      timeline's place, so the timeline's case is a command's): Rename from
-#      Extrude1's timeline item with Preferences › Display › Warnings at
+#      Extrude1's timeline item with Preferences › Appearance › Warnings at
 #      cursor off (the default) is refused in the message band and the
 #      status line as before, no notice at the pointer and no Show Warning
 #      History in the menu; on (Auto, 1500 ms) the reason shows beside the

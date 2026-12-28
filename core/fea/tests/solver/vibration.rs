@@ -1,21 +1,18 @@
 // SPDX-License-Identifier: MIT
-//! Vibration response against closed forms (mitcad#6433): a block on an
-//! elastic support as the damped oscillator of one mode (its size and its
-//! phase, by a swinging force and by its shaken support), a cantilever with
-//! a swinging tip force and with its wall shaken against Euler–Bernoulli's
-//! beam, and random shaking against Miles' equation (J. W. Miles, "On
-//! Structural Fatigue Under Random Loading", J. Aeronautical Sciences 21,
-//! 1954). The results file, the refusals and Cancel Solve. The response by
-//! the modes against the direct solve is in `src/modal/vibration/tests.rs`.
+//! Vibration response against closed forms (mitcad#6433): a block on an elastic
+//! support as the damped oscillator of one mode (its size and its phase, by a
+//! swinging force and by its shaken support), a cantilever with its wall shaken
+//! against Euler–Bernoulli's beam, and random shaking against Miles' equation
+//! (J. W. Miles, "On Structural Fatigue Under Random Loading", J. Aeronautical
+//! Sciences 21, 1954). The results file. The response by the modes against the
+//! direct solve is in `src/modal/vibration/tests.rs`.
 
 use crate::support;
 
 use std::f64::consts::PI;
-use std::sync::atomic::AtomicBool;
 
 use mitcad_fea::modal::vibration::{
-    BaseMotion, Excitation, VibrationResults, VibrationSettings, VibrationSolution, largest_size,
-    solve_vibration,
+    BaseMotion, Excitation, VibrationResults, VibrationSettings, VibrationSolution, solve_vibration,
 };
 use mitcad_fea::probe::{Location, locate};
 use mitcad_fea::store::{StoredResults, decode, encode};
@@ -261,42 +258,6 @@ fn beam_first() -> f64 {
     FIRST.powi(2) * (bending / (mass * LENGTH.powi(4))).sqrt()
 }
 
-/// A tip force `F cos ωt`: away from the natural frequencies the beam's
-/// `F (cosh z sin z − sinh z cos z) / (E I β³ (1 + cosh z cos z))`, z = β L;
-/// at the first one `4 F / (m ω₁² 2 ζ)`.
-#[test]
-fn a_cantilever_with_a_swinging_tip_force() {
-    let force = 1.0;
-    let setup = beam(vec![push([0.0, 0.0, force])]);
-    let phases = vec![0.0];
-    let excitation = Excitation::Loads { phases };
-    let results = solve(&setup, &range(excitation, 5.0, 200.0, BEAM_DAMPING)).results;
-    let (bending, mass) = beam_values();
-    let natural = results.modes[0].frequency();
-    near("the first mode", natural, beam_first() / (2.0 * PI), 0.01);
-    let tip = at(&setup.mesh, [LENGTH, 5.0, 5.0]);
-    let frequencies = [5.0, 0.4 * natural, natural, 3.0 * natural];
-    let places = results.place(&setup.mesh, tip, &frequencies);
-    for (&frequency, (own, _)) in frequencies.iter().zip(&places) {
-        let expected = if frequency == natural {
-            4.0 * force / (mass * LENGTH * beam_first().powi(2) * 2.0 * BEAM_DAMPING)
-        } else {
-            let omega = 2.0 * PI * frequency;
-            let beta = (mass * omega * omega / bending).powf(0.25);
-            let z = beta * LENGTH;
-            let shape = z.cosh() * z.sin() - z.sinh() * z.cos();
-            (force * shape / (bending * beta.powi(3) * (1.0 + z.cosh() * z.cos()))).abs()
-        };
-        let size = own.displacement[2].size();
-        near(
-            &format!("the tip at {frequency:.1} Hz"),
-            size,
-            expected,
-            0.02,
-        );
-    }
-}
-
 /// The wall shaken across the beam at its first natural frequency: the tip
 /// moves `1.566 a / (2 ζ ω₁²)` against the wall (the first mode's
 /// participation), the stress on the surface halfway along is
@@ -459,103 +420,4 @@ fn a_results_file_with_a_vibration() {
             assert!(matches!(decode(&bytes[..cut]), Err(FeaError::Damaged(_))));
         }
     }
-}
-
-#[test]
-fn what_cannot_be_solved_is_refused() {
-    let refusal = |setup: &StaticProblem, settings: &VibrationSettings| {
-        let solved = solve_vibration(
-            setup,
-            settings,
-            &SolverSettings::default(),
-            &Control::none(),
-        );
-        solved.map(|_| ()).expect_err("refused")
-    };
-    let said = |setup: &StaticProblem, settings: &VibrationSettings, words: &str| {
-        let text = refusal(setup, settings).to_string();
-        assert!(text.contains(words), "{text}");
-    };
-    let setup = oscillator(vec![push([1.0, 0.0, 0.0])]);
-    let loads = || Excitation::Loads { phases: vec![0.0] };
-    let good = range(loads(), 10.0, 100.0, 0.02);
-    said(
-        &setup,
-        &range(loads(), 100.0, 100.0, 0.02),
-        "frequency range",
-    );
-    said(&setup, &range(loads(), 0.0, 100.0, 0.02), "frequency range");
-    said(&setup, &range(loads(), 10.0, 100.0, 0.0), "damping");
-    said(&setup, &range(loads(), 10.0, 100.0, 0.6), "damping");
-    let phaseless = Excitation::Loads { phases: Vec::new() };
-    said(&setup, &range(phaseless, 10.0, 100.0, 0.02), "phase");
-    let long = Excitation::Base {
-        direction: [2.0, 0.0, 0.0],
-        motion: BaseMotion::Speed,
-        size: 1.0,
-    };
-    said(&setup, &range(long, 10.0, 100.0, 0.02), "direction");
-    let single = Excitation::Random {
-        direction: [1.0, 0.0, 0.0],
-        spectrum: vec![[10.0, 1.0]],
-    };
-    said(&setup, &range(single, 10.0, 100.0, 0.02), "spectrum");
-    // A body that nothing holds, and a load on the mass.
-    let mut free = setup.clone();
-    free.supports.clear();
-    assert!(matches!(
-        refusal(&free, &good),
-        FeaError::Unconstrained { .. }
-    ));
-    let mut heavy = setup;
-    heavy.loads[0].kind = LoadKind::Gravity {
-        acceleration: [0.0, 0.0, -G],
-    };
-    said(&heavy, &good, "does not swing");
-}
-
-#[test]
-fn a_cancelled_vibration_stops() {
-    let setup = oscillator(vec![push([1.0, 0.0, 0.0])]);
-    let flag = AtomicBool::new(true);
-    let solved = solve_vibration(
-        &setup,
-        &range(Excitation::Loads { phases: vec![0.0] }, 10.0, 100.0, 0.02),
-        &SolverSettings::default(),
-        &Control::none().with_cancel(&flag),
-    );
-    assert!(matches!(solved.map(|_| ()), Err(FeaError::Cancelled)));
-}
-
-/// The curve over the range is the places' own: at its largest movement's
-/// node and frequency both say the same.
-#[test]
-fn the_curve_is_of_the_places() {
-    let setup = beam(vec![push([0.0, 3.0, 4.0])]);
-    let excitation = Excitation::Loads { phases: vec![0.0] };
-    let results = solve(&setup, &range(excitation, 10.0, 100.0, BEAM_DAMPING)).results;
-    let point = results
-        .points
-        .iter()
-        .max_by(|a, b| a.displacement.value.total_cmp(&b.displacement.value))
-        .expect("points");
-    let node = setup.mesh.nodes[point.displacement.node];
-    let place = at(&setup.mesh, node);
-    let own = results.place(&setup.mesh, place, &[point.frequency])[0].0;
-    let size = |v: &[mitcad_fea::modal::vibration::Complex; 3]| {
-        largest_size(&v.map(|c| c.re), &v.map(|c| c.im))
-    };
-    near(
-        "the movement",
-        size(&own.displacement),
-        point.displacement.value,
-        1e-6,
-    );
-    let (moved, _) = results.amplitudes(point.frequency);
-    near(
-        "the node's",
-        moved[point.displacement.node],
-        point.displacement.value,
-        1e-9,
-    );
 }

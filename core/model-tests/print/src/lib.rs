@@ -80,3 +80,19 @@ mod nozzle_assignments_6676_tests;
 // A user preset's system preset and own keys in the written project
 // (mitcad#6767).
 mod user_preset_parent_6767_tests;
+// Print Appearance's Threads where a pattern repeats a cosmetic Thread
+// feature alone (mitcad#6744).
+mod print_placed_threads_6744_tests;
+// Print Appearance's Threads where a pattern or mirror repeats a Thread
+// feature, modelled or cosmetic, with the feature of its face
+// (mitcad#6746).
+mod print_repeated_threads_6746_tests;
+// Print Appearance's Fillets and Chamfers where a pattern or mirror repeats
+// a Fillet or Chamfer feature (mitcad#6749).
+mod print_repeated_roundings_6749_tests;
+// Print Appearance's Exclude on a face that a feature's own face lies flush
+// with (mitcad#6871).
+mod print_flush_faces_6871_tests;
+// What a design's copy changes from its library item, and its reset to the
+// library's values (mitcad#7111).
+mod library_changes_7111_tests;

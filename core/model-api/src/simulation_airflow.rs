@@ -8,6 +8,7 @@
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -246,24 +247,30 @@ pub(super) fn results_json<K: Kernel>(
     answer["solved"] = json!(true);
     answer["current"] = json!(doc.simulation_key(study)? == found.key);
     if let Some(point) = query.at() {
-        let results = &found.results;
-        answer["probe"] = match results.at(point, When::Mean) {
-            Some(at) => json!({
-                "at": point,
-                "velocity": at.velocity.map(|v| v * results.speed),
-                "air_speed": at.speed() * results.speed,
-                "pressure": at.pressure * results.dynamic_pressure(),
-                "pressure_coefficient": at.pressure,
-            }),
-            None => json!({"at": point, "outside": true}),
-        };
+        answer["probe"] = probe_json(&found.results, point);
     }
     Ok(answer)
 }
 
+/// The mean flow at a point.
+pub(super) fn probe_json(results: &Results, point: [f64; 3]) -> Value {
+    match results.at(point, When::Mean) {
+        Some(at) => json!({
+            "at": point,
+            "velocity": at.velocity.map(|v| v * results.speed),
+            "air_speed": at.speed() * results.speed,
+            "pressure": at.pressure * results.dynamic_pressure(),
+            "pressure_coefficient": at.pressure,
+        }),
+        None => json!({"at": point, "outside": true}),
+    }
+}
+
 fn no_load_case(study: &str, load_case: Option<&str>) -> Result<(), ApiError> {
     if load_case.is_some() {
-        return Err(ApiError(format!("{study}: an airflow has no load cases")));
+        return Err(ApiError(format!(
+            "{study}: an external flow has no load cases"
+        )));
     }
     Ok(())
 }
@@ -283,7 +290,7 @@ impl Quantity {
             "pressure_coefficient" => Ok(Self::Coefficient),
             "air_speed" => Ok(Self::Speed),
             _ => Err(ApiError(format!(
-                "an airflow has no quantity “{name}” (pressure, pressure_coefficient or air_speed)"
+                "an external flow has no quantity “{name}” (pressure, pressure_coefficient or air_speed)"
             ))),
         }
     }
@@ -317,7 +324,8 @@ pub(super) fn field_json<K: Kernel>(
     no_load_case(&query.study, query.load_case.as_deref())?;
     if !query.iso.is_empty() {
         return Err(ApiError(
-            "an airflow has no iso-surfaces: simulation_vortices draws its vortices".to_owned(),
+            "an external flow has no iso-surfaces: simulation_vortices draws its vortices"
+                .to_owned(),
         ));
     }
     let name = query.quantity.as_deref().unwrap_or("pressure");
@@ -570,7 +578,7 @@ fn flow_of<K: Kernel>(
 ) -> Result<Option<(AirflowResults, bool)>, ApiError> {
     let kind = doc.simulation_study(study)?.kind;
     if kind != StudyKind::Airflow {
-        return Err(ApiError(format!("{study} is not an airflow study")));
+        return Err(ApiError(format!("{study} is not an external flow study")));
     }
     let key = doc.simulation_key(study)?;
     Ok(doc.airflow_results(study).map(|found| {
@@ -644,9 +652,9 @@ impl PreparedFlow {
     }
 
     /// Solves, or takes the current results, and answers as
-    /// `solve_simulation_study` does; `vtk` names the `.vtm` file, its
-    /// boxes beside it.
-    pub(super) fn run(&self, vtk: Option<&str>) -> Result<Value, ApiError> {
+    /// `solve_simulation_study` does, with the results; `vtk` names the
+    /// `.vtm` file, its boxes beside it.
+    pub(super) fn run(&self, vtk: Option<&str>) -> Result<(Value, Arc<Results>), ApiError> {
         let report = match &self.solve {
             PreparedAirflow::Current(report) => report.clone(),
             PreparedAirflow::Job(job) => job.run().map_err(ApiError)?,
@@ -669,7 +677,7 @@ impl PreparedFlow {
             answer["vtk"] = json!(path);
             answer["vtk_files"] = json!(written);
         }
-        Ok(answer)
+        Ok((answer, Arc::clone(results)))
     }
 }
 
@@ -733,13 +741,13 @@ pub(super) fn setup_html(out: &mut String, wind: &StudyAirflow, bodies: &[String
     let row = |name: &str, value: String| vec![escape(name), escape(&value)];
     let mut rows = vec![
         row("Bodies", bodies.join(", ")),
-        row("Wind", format!("{} m/s", number(wind.speed))),
+        row("Incoming flow", format!("{} m/s", number(wind.speed))),
         row("Direction", vector(&wind.direction)),
         row("Fluid", fluid),
         row(
             "Ground",
             wind.ground.map_or("None".to_owned(), |gap| {
-                format!("{} mm under the bodies, moving with the wind", number(gap))
+                format!("{} mm under the bodies, moving with the flow", number(gap))
             }),
         ),
     ];
@@ -779,7 +787,7 @@ pub(super) fn results_html(out: &mut String, results: &Value) {
         row("Mean lift", format!("{} N", number(value("lift")))),
         row("Mean side force", format!("{} N", number(value("side")))),
         row(
-            "Largest force across the wind",
+            "Largest force across the flow",
             format!("{} N", number(value("largest_across"))),
         ),
         row("Drag coefficient", number(value("drag_coefficient"))),
@@ -842,7 +850,7 @@ pub(super) fn probes_html(out: &mut String, probes: &[Value]) {
             ]
         })
         .collect();
-    table(out, &["Probe", "Air speed", "Pressure"], &rows);
+    table(out, &["Probe", "Flow speed", "Pressure"], &rows);
 }
 
 #[cfg(test)]

@@ -23,6 +23,8 @@ use crate::toolpath::PathBuilder;
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, VecDeque};
 
+mod even_line;
+
 /// Whether the walk clears pockets (always, but where a test says not).
 pub(super) fn enabled() -> bool {
     FORCE.with(|f| f.get()).unwrap_or(true)
@@ -660,6 +662,28 @@ impl Coarse {
         changed
     }
 
+    /// The cell nearest `p`, no more than two cells off, where the ways may
+    /// go: inside the area, `free` from the material.
+    fn open_beside(&self, p: [f64; 2], free: f64) -> Option<usize> {
+        let c = self.cell(p)?;
+        let (ci, cj) = ((c % self.nx) as i64, (c / self.nx) as i64);
+        let mut best: Option<(f64, usize)> = None;
+        for dj in -2..=2i64 {
+            for di in -2..=2i64 {
+                let (i, j) = (ci + di, cj + dj);
+                if i < 0 || j < 0 || i as usize >= self.nx || j as usize >= self.ny {
+                    continue;
+                }
+                let m = j as usize * self.nx + i as usize;
+                let far = dist2(p, self.pos(m));
+                if self.ok[m] && self.d[m] >= free && best.is_none_or(|b| far < b.0) {
+                    best = Some((far, m));
+                }
+            }
+        }
+        best.map(|b| b.1)
+    }
+
     /// Whether [`ways_from`] from `from` reaches the cell `to` (the same
     /// answer, without the search): `to` one of the cells it starts from,
     /// or a cell the ways may cross in a piece next to one of them.
@@ -1150,6 +1174,53 @@ pub(super) fn live() -> bool {
     *L.get_or_init(|| setting("MITCAD_ADAPTIVE_LIVE").is_ok_and(|v| v != "0" && !v.is_empty()))
 }
 
+/// `MITCAD_ADAPTIVE_EVEN` (of r; 0 = off, the default): the live line turns
+/// round the material no tighter than this and lies where the edge is, not
+/// where its cells are ([`even_line`]); a pass then keeps to it: it steers
+/// for where it is half a step on, comes back onto it in half the way, and
+/// sees its own cut in it only [`EVEN_LAG`] renewals later. A little over
+/// the tightest a pass turns (`MITCAD_ADAPTIVE_MINR`, 0.5).
+fn even() -> f64 {
+    static N: Once<f64> = Once::new();
+    *N.get_or_init(|| {
+        setting("MITCAD_ADAPTIVE_EVEN")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .filter(|v: &f64| v.is_finite() && *v >= 0.0)
+            .unwrap_or(0.0)
+    })
+}
+
+/// How many times the field is kept up with the cut (every 2 r) before a
+/// pass on an even line follows it as it was the first of them: nearer the
+/// tool the corner it has just come round was already the next lap's.
+const EVEN_LAG: usize = 3;
+
+/// How much less than the most a step may take (of the load and its
+/// allowance) an even line's depth is: a pass that keeps to it is not turned
+/// away from the material now and then for a cell more.
+const EVEN_SPARE: f64 = 0.02;
+
+/// The even line at `level` ([`even`]).
+fn line_at(level: f64, r: f64) -> even_line::Line {
+    even_line::Line {
+        level,
+        radius: even() * r,
+        r,
+    }
+}
+
+/// The live field of what stands on `sim`.
+fn field_of(co: &Coarse, sim: &Sim, wall: &[f64], level: f64) -> Wave {
+    if even() > 0.0 {
+        Wave {
+            gd: even_line::whole(co, sim, line_at(level, sim.radius)),
+        }
+    } else {
+        live_field(co, wall, level)
+    }
+}
+
 /// Dev knob `MITCAD_ADAPTIVE_LIVESMOOTH`: passes of a 3 x 3 average
 /// over the live field; 6 by default.
 fn live_smoothing() -> usize {
@@ -1374,13 +1445,16 @@ fn start_on_wall(
 }
 
 /// The way on at `p` (`WALLLINE`): along the front's level line (`front`:
-/// the live field there and its slope), along the area's edge, or blended
-/// where they meet; the edge alone where there is no front (the clean-up).
+/// the live field at a place and its slope), along the area's edge, or
+/// blended where they meet; the edge alone where there is no front (the
+/// clean-up). In the open, away from a wall, it is the way at the place
+/// `ahead` of `p`: a step along the way at its middle keeps to a bend.
 fn wall_heading(
     space: &Space,
     p: [f64; 2],
+    ahead: [f64; 2],
     s: f64,
-    front: Option<(f64, [f64; 2])>,
+    front: impl Fn([f64; 2]) -> Option<(f64, [f64; 2])>,
     sign: f64,
     r: f64,
 ) -> Option<[f64; 2]> {
@@ -1391,11 +1465,20 @@ fn wall_heading(
     let along = |m: [f64; 2]| [-sign * m[1], sign * m[0]];
     let of_front = |(here, m): (f64, [f64; 2])| {
         let t = along(m);
-        let k = (-here / r).clamp(-1.0, 1.0);
+        let back = if even() > 0.0 { 2.0 } else { 1.0 };
+        let k = (-back * here / r).clamp(-1.0, 1.0);
         [t[0] + k * m[0], t[1] + k * m[1]]
     };
+    let on = [p[0] + ahead[0], p[1] + ahead[1]];
     let Some((w, q, n)) = space.area.nearest_edge(p) else {
-        return front.and_then(|f| unit(of_front(f)));
+        return front(on).and_then(|f| unit(of_front(f)));
+    };
+    // As far from the wall there, where the wall is no matter for the step.
+    let there = w + ahead[0] * n[0] + ahead[1] * n[1];
+    let (w, front) = if w.min(there) > 0.3 * r {
+        (there, front(on))
+    } else {
+        (w, front(p))
     };
     let blend = wall_line() * r;
     let off = w - WALL_IN;
@@ -1727,10 +1810,16 @@ fn live_cap() -> bool {
 }
 
 /// The live line's depth: the step's, never deeper than 0.97 of
-/// the load and its allowance (`MITCAD_ADAPTIVE_LIVECAP`).
+/// the load and its allowance (`MITCAD_ADAPTIVE_LIVECAP`), nor on an even
+/// line than a little less than a step may take.
 fn live_depth(space: &Space) -> f64 {
     if live_cap() {
-        space.e.min(0.97 * space.most)
+        let share = if even() > 0.0 {
+            live_cap_share() - EVEN_SPARE
+        } else {
+            0.97
+        };
+        space.e.min(share * space.most)
     } else {
         space.e
     }
@@ -2947,7 +3036,12 @@ pub(super) fn walk_part(
     };
     let mut wave_f = (wave_on > 0.0).then(|| {
         if live() {
-            return live_field(&co, &live_wall, r - live_depth(space) + live_bias() * co.g);
+            return field_of(
+                &co,
+                sim,
+                &live_wall,
+                r - live_depth(space) + live_bias() * co.g,
+            );
         }
         let mut seeds: Vec<usize> = (0..nx * ny)
             .filter(|&n| co.ok[n] && co.d[n] >= free)
@@ -3640,8 +3734,9 @@ pub(super) fn walk_part(
         let prefer = |co: &Coarse, wave_f: &Option<Wave>, p: [f64; 2]| {
             let (w, l) = (wave_f.as_ref()?, level?);
             if wall_line() > 0.0 && live() {
-                let front = if cleanup { None } else { w.at(co, p) };
-                return Some((wall_heading(space, p, r / 8.0, front, sign, r)?, low, min_r));
+                let front = |p| if cleanup { None } else { w.at(co, p) };
+                let h = wall_heading(space, p, [0.0; 2], r / 8.0, front, sign, r)?;
+                return Some((h, low, min_r));
             }
             Some((w.heading(co, p, l, sign, r)?, low, min_r))
         };
@@ -4047,6 +4142,10 @@ pub(super) fn walk_part(
         // at the last time, not in the field yet.
         let mut round = 0.0f64;
         let mut trailing: Vec<u32> = Vec::new();
+        // On an even line: the field as renewed on the way, not in it yet,
+        // and whether any of it is.
+        let mut renewals: VecDeque<even_line::Renewed> = VecDeque::new();
+        let mut renewed = false;
         let mut closed = false;
         // Less than this (a few cells of the grid) is cutting nothing.
         let crumb = 3.0 * sim.hm * sim.hm;
@@ -4085,11 +4184,15 @@ pub(super) fn walk_part(
                     );
                 }
                 let h = if wall_line() > 0.0 {
-                    let front = wave_f
-                        .as_ref()
-                        .filter(|_| !cleanup)
-                        .and_then(|w| w.at(&co, p));
-                    wall_heading(space, p, s, front, sign, r)
+                    let front = |p| {
+                        wave_f
+                            .as_ref()
+                            .filter(|_| !cleanup)
+                            .and_then(|w| w.at(&co, p))
+                    };
+                    let half = if even() > 0.0 { 0.5 * s } else { 0.0 };
+                    let ahead = [half * dir[0], half * dir[1]];
+                    wall_heading(space, p, ahead, s, front, sign, r)
                 } else {
                     wave_f
                         .as_ref()
@@ -4249,7 +4352,7 @@ pub(super) fn walk_part(
                 } * r;
                 before_laps.get_or_insert_with(|| co.d.clone());
                 // What the last time saw (the distances are still as then).
-                if !trailing.is_empty() {
+                if even() == 0.0 && !trailing.is_empty() {
                     let done = match wave_f.as_mut() {
                         Some(w) if local_field() => {
                             live_field_update(&co, &live_wall, level, &trailing, w)
@@ -4262,9 +4365,25 @@ pub(super) fn walk_part(
                     trailing.clear();
                 }
                 co.refresh(sim, lap_lo, lap_hi);
+                trailing = co.distances();
+                if even() > 0.0 {
+                    renewals.push_back(even_line::renewed(
+                        &co,
+                        sim,
+                        line_at(level, r),
+                        lap_lo,
+                        lap_hi,
+                        &trailing,
+                    ));
+                    if renewals.len() > EVEN_LAG
+                        && let (Some(then), Some(w)) = (renewals.pop_front(), wave_f.as_mut())
+                    {
+                        then.put(&mut w.gd, nx);
+                        renewed = true;
+                    }
+                }
                 lap_lo = [p[0] - r, p[1] - r];
                 lap_hi = [p[0] + r, p[1] + r];
-                trailing = co.distances();
                 lap_changed.extend(trailing.iter().copied());
             }
             if spiral_on()
@@ -4284,13 +4403,14 @@ pub(super) fn walk_part(
                 if !now.is_empty() {
                     let level = r - live_depth(space) + live_bias() * co.g;
                     let done = match wave_f.as_mut() {
-                        Some(w) if local_field() => {
+                        Some(w) if local_field() && even() == 0.0 => {
                             live_field_update(&co, &live_wall, level, &now, w)
                         }
                         _ => false,
                     };
                     if !done {
-                        wave_f = Some(live_field(&co, &live_wall, level));
+                        renewed = true;
+                        wave_f = Some(field_of(&co, sim, &live_wall, level));
                     }
                     lap_changed.extend(now);
                 }
@@ -4305,7 +4425,7 @@ pub(super) fn walk_part(
         // takes that back too.
         macro_rules! undo_laps {
             () => {
-                if !lap_changed.is_empty() {
+                if !lap_changed.is_empty() || renewed {
                     co.refresh(sim, lo, hi);
                     let mut now = co.distances();
                     now.append(&mut lap_changed);
@@ -4324,7 +4444,7 @@ pub(super) fn walk_part(
                         room_cache.fill([f64::NAN; 4]);
                     }
                     let level = r - live_depth(space) + live_bias() * co.g;
-                    wave_f = Some(live_field(&co, &live_wall, level));
+                    wave_f = Some(field_of(&co, sim, &live_wall, level));
                 }
             };
         }
@@ -4581,14 +4701,21 @@ pub(super) fn walk_part(
             }
         }
         let mut changed = co.distances();
+        let mut touched: Vec<u32> = Vec::new();
         if !lap_changed.is_empty() {
             changed.append(&mut lap_changed);
             changed.sort_unstable();
             changed.dedup();
+            // (The even line's field may have been renewed there.)
+            if even() > 0.0 {
+                touched.clone_from(&changed);
+            }
             // (What the steps left out at its end changed is as it was.)
             if let Some(d) = &before_laps {
                 changed.retain(|&n| d[n as usize].to_bits() != co.d[n as usize].to_bits());
             }
+        } else if even() > 0.0 {
+            touched.clone_from(&changed);
         }
         if live_on && changed.is_empty() {
             // Nothing the starts are found by has changed: the same pass
@@ -4601,6 +4728,10 @@ pub(super) fn walk_part(
             win = pass_win;
             co.refresh(sim, lo, hi);
             co.distances();
+            if renewed {
+                let level = r - live_depth(space) + live_bias() * co.g;
+                wave_f = Some(field_of(&co, sim, &live_wall, level));
+            }
             let left = if skip_lumps { &mut lumped } else { &mut spent };
             for dj in -2..=2i64 {
                 for di in -2..=2i64 {
@@ -4652,6 +4783,11 @@ pub(super) fn walk_part(
         if live() && wave_f.is_some() && !cleanup {
             let level = r - live_depth(space) + live_bias() * co.g;
             let done = match wave_f.as_mut() {
+                Some(w) if even() > 0.0 => {
+                    even_line::renewed(&co, sim, line_at(level, r), lo, hi, &touched)
+                        .put(&mut w.gd, nx);
+                    true
+                }
                 Some(w) if local_field() => live_field_update(&co, &live_wall, level, &changed, w),
                 _ => false,
             };
@@ -5855,6 +5991,17 @@ fn ordered(d: f64) -> u64 {
     d.max(0.0).to_bits()
 }
 
+/// Dev knob `MITCAD_ADAPTIVE_NEARWAY`: a way to a start nearer to the
+/// material than the ways may go ends beside it, and goes straight in from
+/// there ([`Coarse::open_beside`]). Without, there was no way to such a
+/// start: the pass along all of a front was left, and the next one begun a
+/// tool's width further on, again and again, until short cuts across the
+/// front took the place of the long ones along it. Off unless set.
+fn near_way() -> bool {
+    static L: Once<bool> = Once::new();
+    *L.get_or_init(|| setting("MITCAD_ADAPTIVE_NEARWAY").is_ok_and(|v| v != "0"))
+}
+
 /// The way at the floor from `from` to `to` through cleared ground inside
 /// the walls: the cells' shortest way, straightened where the straight
 /// line keeps clear. `None` where there is none.
@@ -5866,7 +6013,14 @@ fn way_down(
     free: f64,
     kept: Option<&mut KeptWays>,
 ) -> Option<Path> {
-    let target = co.cell(to)?;
+    let mut target = co.cell(to)?;
+    // A start where the tool just touches the material is nearer to it than
+    // the ways may go: to the open cell beside it, and straight in from there.
+    let mut beside = false;
+    if near_way() && co.d[target] < free && !(comps_on() && co.way_exists(from, target, free)) {
+        target = co.open_beside(to, free)?;
+        beside = true;
+    }
     if comps_on() && !co.way_exists(from, target, free) {
         return None;
     }
@@ -5889,6 +6043,9 @@ fn way_down(
     }
     // Back from the end down the distances.
     let mut cells = vec![to];
+    if beside {
+        cells.push(co.pos(n));
+    }
     for _ in 0..co.nx * co.ny {
         let (i, j) = ((n % co.nx) as i64, (n / co.nx) as i64);
         let mut next = None;
@@ -6084,6 +6241,54 @@ mod way_tests {
             changes: 0,
             open: Default::default(),
         }
+    }
+
+    /// A pass that starts with the tool just touching the material, nearer
+    /// to it than the ways may go, has a way to its start: without one the
+    /// long pass was left, and short ones across took its place.
+    #[test]
+    fn a_start_against_the_material_has_a_way() {
+        let (nx, ny, g) = (90, 60, 0.5);
+        let mat: Vec<bool> = (0..nx * ny).map(|n| n % nx >= 60).collect();
+        let mut co = map(&mut numbers());
+        // (A wall in between, so that the way there is not a straight one.)
+        co.ok = (0..nx * ny)
+            .map(|n| !(20..24).contains(&(n % nx)) || n / nx > 40)
+            .collect();
+        co.d = distance_to(&mat, nx, ny, g);
+        co.mat = mat;
+        let region = Region::new(Contour::rectangle([-20.0, -20.0], [80.0, 80.0]), Vec::new());
+        let (area, edges) = (Area::of_region(&region), Edges::of(&region));
+        let grid = Grid::new(&area, 0.5).expect("a grid");
+        let rooms = Rooms::new(&area, 0.6);
+        let space = Space {
+            area: &area,
+            edges: &edges,
+            wall: 0.02,
+            round: None,
+            grid: &grid,
+            part: 0,
+            climb: true,
+            e: 1.0,
+            most: 1.1,
+            air: None,
+            leave: 0.0,
+            ease: &[],
+            rooms: &rooms,
+            whole: None,
+        };
+        // The material's edge is at x 27; the tool's radius 5, the ways' 5.5.
+        let (from, to) = ([3.0, 12.0], [22.0, 30.0]);
+        let way = |on| {
+            let _settled = super::super::settled::On::set(on);
+            way_down(&co, &space, from, to, 5.5, None)
+        };
+        assert!(way(false).is_none(), "the case is not what it was");
+        let way = way(true).expect("a way to the start");
+        // Round the wall's end, and from there straight in.
+        let end = way.end().unwrap();
+        assert!(end[1] > 27.0, "{end:?}");
+        assert!(co.line_open(end, to, 4.5, 0.25), "{end:?}");
     }
 
     /// A line looked at in as few points as the distances allow gets the

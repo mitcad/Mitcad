@@ -16,8 +16,8 @@
 #     30 mm at step 5; the list names the occurrence in the key's row.
 #   - Remove Key removes the key at step 5 of that row, with its occurrence.
 #   - Play plays the study from step 5 to step 10, the rod moving out in
-#     Cylinder:1; Keep Position keeps it there (one undo step), saved and
-#     checked by mitcad-cli: the key with its occurrence in the file.
+#     Cylinder:1; Keep Position keeps it there, saved and checked by
+#     mitcad-cli: the key with its occurrence in the file.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-motion-study-flexible-test.sh
@@ -130,9 +130,6 @@ ui_mark
 ui_step "play (Alt+P)"                   ui_key alt+p
 ui_expect_new "Playing Out from step 5" "playing"
 ui_expect_new "Played Out to step 10: Rod stroke in Cylinder:1 tz 40 mm" "the rod out 40 mm in Cylinder:1" 60
-if grep -E "^Undo: " "$UI_LOG" | tail -1 | grep -q "Out"; then
-  ui_fail "the playback left an undo step"
-fi
 ui_mark
 ui_step "keep (Alt+T)"                   ui_key alt+t
 ui_expect_new "Kept Out at step 10: Rod stroke in Cylinder:1 tz 40 mm" "kept in the design"

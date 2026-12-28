@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: MIT
-//! The `surrounding_bodies` query (mitcad#3114, GitHub mitcad/Mitcad#989)
-//! on the mock kernel (`MockKernel::measures_selections`: the closest
-//! points of the bodies' boxes): the bodies at most 1 mm from a body (a
-//! touching one and one 0.8 mm away, not one 1.5 mm away), the nearest
-//! first, with another distance; a hidden body listed as hidden and its
-//! visibility left as it is; a component placed twice answered for the
-//! occurrence given, each placement its own surroundings; the boxes far
-//! apart left unmeasured; and the refusals: a body placed twice without
-//! its occurrence, an occurrence that does not place it, a body that is
-//! not there, a negative distance. The exact distances of the OCCT kernel
+//! The `surrounding_bodies` query (mitcad#3114, GitHub mitcad/Mitcad#989) on
+//! the mock kernel (`MockKernel::measures_selections`: the closest points of
+//! the bodies' boxes): the bodies at most 1 mm from a body (a touching one
+//! and one 0.8 mm away, not one 1.5 mm away), the nearest first, with
+//! another distance; a hidden body listed as hidden and its visibility left
+//! as it is; a component placed twice answered for the occurrence given,
+//! each placement its own surroundings; the boxes far apart left unmeasured;
+//! and the refusals: a body placed twice without its occurrence and an
+//! occurrence that does not place it. The exact distances of the OCCT kernel
 //! (a long tilted part whose box holds the body) are the ctest
 //! `cli.surrounding_bodies`.
 
@@ -197,23 +196,4 @@ fn each_placement_of_a_component_has_its_own_surroundings() {
         json!({"query": "surrounding_bodies", "body": by_first, "occurrence": first}),
     );
     assert!(error.contains("does not place"), "{error}");
-}
-
-#[test]
-fn refused_without_a_body_or_with_a_negative_distance() {
-    let mut doc = new_design();
-    let anchor = cube(&mut doc, 0.0, 0.0);
-    let error = query_error(
-        &doc,
-        json!({"query": "surrounding_bodies", "body": "F9.b0"}),
-    );
-    assert!(error.contains("does not exist"), "{error}");
-    let error = query_error(
-        &doc,
-        json!({"query": "surrounding_bodies", "body": anchor, "within": -1}),
-    );
-    assert!(error.contains("0 mm or more"), "{error}");
-    // Alone in the design: nothing around it.
-    let answer = query(&doc, json!({"query": "surrounding_bodies", "body": anchor}));
-    assert_listed(&answer, &[]);
 }

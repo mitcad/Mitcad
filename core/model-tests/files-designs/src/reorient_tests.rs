@@ -431,9 +431,26 @@ fn a_design_turns_with_its_components() {
     let local = boxes_of(&doc, "F2.b0");
     run(
         &mut doc,
+        json!({"cmd": "activate_component", "component": "Root"}),
+    );
+    run(&mut doc, json!({"cmd": "sketch.create"}));
+    run(
+        &mut doc,
+        json!({"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [30, 5], "width": 8, "height": 12}),
+    );
+    run(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "extrude",
+            "profiles": [{"sketch": "F3", "region": RECT}],
+            "extent": {"type": "distance", "distance": 4}, "operation": "new_body"}}),
+    );
+    let root = boxes_of(&doc, "F4.b0");
+    run(
+        &mut doc,
         json!({"cmd": "reorient_design", "axis": "z", "degrees": 90}),
     );
     let turn = Turn::about(TurnAxis::Z, 1);
+    assert!(near(&boxes_of(&doc, "F4.b0"), &turned_box(turn, &root)));
     // In the component's turned coordinates, and placed at (0, 100, 0).
     assert!(near(&boxes_of(&doc, "F2.b0"), &turned_box(turn, &local)));
     assert_eq!(instance(&doc).translation, [0.0, 100.0, 0.0]);
@@ -826,6 +843,31 @@ fn pieces_of_split_faces_are_renamed_as_the_turned_design_numbers_them() {
         features.contains(&"Fillet1") && features.contains(&"Chamfer1"),
         "{reply}"
     );
+}
+
+#[test]
+fn what_follows_a_renumbered_piece_is_built_once() {
+    // Fillet1 and Chamfer1 name the front's piece `#1`, which the turned
+    // design numbers `#0`. The turned design is built up to Fillet1 first
+    // and Fillet1 renamed before it is built, so the kernel makes each of
+    // them once (mitcad#7278); built whole first, both were made on the
+    // wrong piece and then once more on the right one.
+    let mut doc = split_front();
+    doc.set_recompute_workers(1);
+    let before = (doc.kernel().count("fillet"), doc.kernel().count("chamfer"));
+    run(
+        &mut doc,
+        json!({"cmd": "reorient_design", "axis": "z", "degrees": 180}),
+    );
+    let (fillet, chamfer) = piece_edges(0);
+    let file = doc.to_json();
+    assert!(file.contains(&fillet), "{fillet}");
+    assert!(file.contains(&chamfer), "{chamfer}");
+    for f in ["F2", "F4", "F5", "F6"] {
+        assert_eq!(doc.status(uid(f)), Some(&FeatureStatus::Ok), "{f}");
+    }
+    let after = (doc.kernel().count("fillet"), doc.kernel().count("chamfer"));
+    assert_eq!((after.0 - before.0, after.1 - before.1), (1, 1));
 }
 
 /// A part as the .iam import brings one in with its history: its stored

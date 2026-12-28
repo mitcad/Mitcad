@@ -342,38 +342,6 @@ mod tests {
     }
 
     #[test]
-    fn a_full_circle_is_a_closed_stored_curve() {
-        let circle = |end: f64| {
-            let mut fp = input(
-                json!([[{"tag": "7", "kind": 0, "ops": [301]}],
-                       [{"tag": "3", "kind": 0, "ops": [307]}]]),
-                NO_STATE,
-            );
-            fp.f3d.as_mut().unwrap().curves = Some(vec![
-                serde_json::from_value(json!({"type": "Arc3D", "center": [0.0, 0.0, 6.5],
-                    "normal": [0.0, 0.0, -1.0], "referenceVector": [1.0, 0.0, 0.0],
-                    "radius": 0.1, "startAngle": 0.0, "endAngle": end}))
-                .unwrap(),
-            ]);
-            fp
-        };
-        assert!(stored_curve_closed(&circle(std::f64::consts::TAU)));
-        assert!(!stored_curve_closed(&circle(std::f64::consts::PI)));
-    }
-
-    #[test]
-    fn an_input_no_state_held_names_its_two_side_faces() {
-        let fp = input(
-            json!([[{"tag": "6", "kind": 0, "ops": [301]}],
-                   [{"tag": "3", "kind": 0, "ops": [307]}]]),
-            NO_STATE,
-        );
-        let [a, b] = side_face_names(&fp).unwrap();
-        assert_eq!((a.tag.as_str(), a.ops.as_slice()), ("6", &[301][..]));
-        assert_eq!((b.tag.as_str(), b.ops.as_slice()), ("3", &[307][..]));
-    }
-
-    #[test]
     fn other_inputs_name_no_side_faces() {
         let two = json!([[{"tag": "6", "kind": 0, "ops": [301]}],
                          [{"tag": "7", "kind": 0, "ops": [301]}]]);

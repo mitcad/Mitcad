@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 """A drawing's hole callout on a Circular Pattern of a hole, on the real
-kernel (mitcad#6706, GitHub mitcad/Mitcad#1930).
+kernel (mitcad#6706, mitcad#7032, GitHub mitcad/Mitcad#1930).
 
 One `mitcad-cli run` makes the reported plate: 260 x 260 x 10 about the
 origin, a 17 mm hole through it at (95, 0) (F4, at a point of the sketch
@@ -19,7 +19,11 @@ hole. After each change the script asks the `drawing` query. Checked:
 - a copy left out of the pattern is not counted, a copy of another size
   neither; two holes are on no circle: the line is left out and `<pcd>`
   stays as typed;
-- a tapped hole with a modeled thread, its body patterned, is counted too;
+- a tapped hole with a modeled thread, its body patterned five times about
+  Z, is counted and has its pitch circle, without and with a radial
+  clearance (which leaves none of the hole's wall): the count, `@ Ø120 PCD
+  EQSP` and `<pcd>`, also after a move of the body, and with the clearance
+  on a mirror's copy of it (copies of copies);
 - the design saved and opened again draws the same lines, and its SVG, DXF
   and PDF have them, each on a line of its own (the DWG with them:
   core.model drawing hole_callout_export_tests).
@@ -211,9 +215,11 @@ def check_saved(sheets, name):
     expect(sheets, name, "5x M8x1.25 - 6H THRU / @ Ø120 PCD EQSP", annotation=2)
 
 
-def modeled_script():
-    """A modeled M8 through a small block at (60, 0), the block's body
-    patterned five times about Z and joined by a disk under them."""
+def modeled_script(**thread):
+    """A modeled M8 through a small block at (60, 0), its thread with the
+    fields `thread`, the block's body patterned five times about Z and
+    joined by a disk under them; at the end the model's callout and the
+    body's faces."""
     script = Script([
         {"cmd": "sketch.create"},
         {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [45, -15], "width": 30, "height": 30},
@@ -222,7 +228,7 @@ def modeled_script():
         add({"type": "hole", "placement": {"type": "face", "body": BODY, "face": f"F2:end({REGION})",
                                            "points": [[60, 0, 6]]},
              "diameter": 6.6, "extent": {"type": "through_all"},
-             "thread": {"designation": "M8x1.25", "class": "6H", "modeled": True}}),
+             "thread": {"designation": "M8x1.25", "class": "6H", "modeled": True, **thread}}),
         {"expect": {"feature": "F3", "status": "ok"}},
         add({"type": "circular_pattern", "objects": {"type": "bodies", "bodies": [BODY]},
              "axis": "z", "quantity": 5, "angle": math.tau}),
@@ -240,8 +246,63 @@ def modeled_script():
         {"cmd": "add_annotation", "kind": "hole_callout",
          "a": {"body": BODY, "face": "F3:thread(F3:hole0.wall)"}, "at": [63.7, 0, 3]},
     ])
-    script.steps.append({"query": {"query": "annotations"}})
+    script.steps += [{"query": {"query": "annotations"}}, {"query": {"query": "faces", "body": BODY}}]
     return script
+
+
+def round_face(answer, wall_left):
+    """The name of a round face of the original hole (F3), as a click on it
+    gives it: a piece of its wall or of its thread."""
+    faces = json.loads(answer) if isinstance(answer, str) else answer
+    names = [face["names"][0] for face in faces if face["surface"] == "cylinder" and face["names"]]
+    walls = [name for name in names if name.startswith("F3:hole0.wall")]
+    check(bool(walls) == wall_left, f"pieces of the hole's wall: {walls}")
+    threads = [name for name in names if name.startswith("F3:") and "thread(F3:hole0.wall)" in name]
+    check(walls or threads, f"no round face of the hole is left: {sorted(names)}")
+    return (walls or threads)[0]
+
+
+def modeled_drawing_script(face, mirrored):
+    """On the saved design of `modeled_script`: the circle's words on one
+    callout and the template on another, the body then moved (F7), and
+    `mirrored` with a callout on the mirror's copy of it (F8), a body the
+    view shows once it is updated from the model."""
+    script = Script([])
+    script.then("made", {**callout(face, [400, 330]), "pitch_circle": True, "angular_spacing": True},
+                {**callout(face, [400, 100]), "format": {"replace": TEMPLATE}})
+    script.then("moved", add({"type": "move", "bodies": [BODY],
+                              "transform": {"type": "translate_xyz", "x": 12, "y": -7, "z": 4}}),
+                {"expect": {"feature": "F7", "status": "ok"}})
+    if mirrored:
+        copy = callout(f"F8:inst1({face})", [500, 330])
+        copy["picks"][0]["body"] = "F8.b0"
+        script.then("mirrored", add({"type": "mirror", "objects": {"type": "bodies", "bodies": [BODY]},
+                                     "plane": {"origin": [120, 0, 0], "normal": [1, 0, 0]}}),
+                    {"expect": {"feature": "F8", "status": "ok", "body": "F8.b0"}},
+                    {"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "subject": {"type": "design"}},
+                    {**copy, "pitch_circle": True, "angular_spacing": True})
+    return script
+
+
+def check_modeled(cli, folder, name, **thread):
+    """Five holes with a modeled thread on a circle of 120 mm."""
+    clearance = "radial_clearance" in thread
+    *_, annotations, faces = run(cli, folder, name, modeled_script(**thread).steps,
+                                 "--save", f"{name}.mitcad", "--force")
+    check(annotation_labels(annotations) == [["5x M8x1.25 - 6H THRU"]],
+          f"{name}: holes with a modeled thread: {annotations}")
+    print(f"ok   {name}: the model's hole callout counts the copies")
+    script = modeled_drawing_script(round_face(faces, not clearance), clearance)
+    sheets = script.answers(run(cli, folder, f"{name}-drawing", script.steps, "--open", f"{name}.mitcad"))
+    callouts = [(state, 1) for state in sheets] + ([("mirrored", 3)] if clearance else [])
+    for state, annotation in callouts:
+        entry = expect(sheets, state, "5x M8x1.25 - 6H THRU / @ Ø120 PCD EQSP", annotation)
+        circle = entry["hole_circle"]
+        check(abs(circle["diameter"] - 120.0) < 1e-4 and circle["full"] and entry["quantity"] == 5,
+              f"{name}, {state}: the holes' circle: {entry}")
+        entry = expect(sheets, state, "5 Nos × M8x1.25 - 6H THRU / @ Ø120 PCD", annotation=2)
+        check("missing_placeholders" not in entry and "warning" not in entry,
+              f"{name}, {state}: the template: {entry}")
 
 
 def annotation_labels(answer):
@@ -291,11 +352,8 @@ def main():
         check(f"({line})".encode("cp1252") in pdf, f"the PDF has no line {line!r}")
     print("ok   the SVG, the DXF and the PDF have the lines, each on its own")
 
-    modeled = modeled_script()
-    answers = run(cli, folder, "modeled", modeled.steps)
-    check(annotation_labels(answers[-1]) == [["5x M8x1.25 - 6H THRU"]],
-          f"holes with a modeled thread: {answers[-1]}")
-    print("ok   holes with a modeled thread are counted too")
+    check_modeled(cli, folder, "modeled")
+    check_modeled(cli, folder, "modeled-clearance", radial_clearance=0.1)
     print("PASS")
 
 

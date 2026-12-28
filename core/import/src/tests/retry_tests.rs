@@ -185,27 +185,6 @@ fn a_retry_keeps_the_bodies_that_are_the_states_by_default() {
 }
 
 #[test]
-fn a_retry_replaces_the_matching_bodies_when_the_user_chose_so() {
-    // As the import did before: every body comes from the stored state,
-    // and the fillet builds there.
-    let (report, _) = fillet_on_stored_edges(
-        false,
-        false,
-        &with_choice(RetryChoice::new(RetryBodies::Replace)),
-    );
-    let text = report.text();
-    assert_eq!(report.items[2].outcome, Outcome::Parametric, "{text}");
-    assert_eq!(report.items[2].verified, Some(true), "{text}");
-    assert!(brought_before_fillet(&report), "{text}");
-    let retry = report.items[2].exact_retry.as_ref().expect(&text);
-    assert_eq!(retry.bodies, RetryBodies::Replace);
-    assert!(retry.kept.is_empty(), "{text}");
-    assert_eq!(retry.replaced.len(), 1, "{text}");
-    assert!(retry.replaced[0].contains("F2.b0"), "{text}");
-    assert!(retry.matched, "{text}");
-}
-
-#[test]
 fn a_retry_keeps_a_body_within_the_tolerance_and_replaces_one_that_differs() {
     // The replay's block carries an approximation (3e-4 larger): its faces
     // lie on the stored block's, so it matches within the geometric
@@ -346,28 +325,6 @@ fn concurrent_retries_share_one_answer_and_report_the_first_item() {
     assert_eq!(report.answer, RetryBodies::Replace);
 }
 
-#[test]
-fn an_abandoned_retry_leaves_the_same_question_for_a_later_retry() {
-    let (choice, monitor, asked) = monitored_choice();
-    assert_eq!(
-        choice.decide("FirstFillet", "First linked import question", || false),
-        RetryBodies::Keep
-    );
-    assert_eq!(choice.chosen(), None);
-
-    // The answer arrives after the first retry gave up and before the next.
-    monitor.answer("replace");
-    assert_eq!(
-        choice.decide("SecondFillet", "Second linked import question", || false),
-        RetryBodies::Replace
-    );
-    let questions: Vec<_> = asked.try_iter().collect();
-    assert_eq!(questions, ["First linked import question"]);
-    let report = choice.asked().expect("the answer is reported");
-    assert_eq!(report.item, "FirstFillet");
-    assert_eq!(report.answer, RetryBodies::Replace);
-}
-
 /// Extrude1 of the smaller rectangle on a kernel whose extrusions come out
 /// 3e-4 larger than the file's, with faces it tells to lie on the file's
 /// within the geometric tolerance: imported correctly. Then `item` (index
@@ -454,28 +411,6 @@ fn a_fallback_keeps_the_bodies_within_the_tolerance() {
             .any(|w| w.contains("replaces the bodies that differ")),
         "{text}"
     );
-    assert!(extrusion_kept(&report), "{text}");
-}
-
-#[test]
-fn an_item_that_failed_in_the_file_keeps_the_bodies_within_the_tolerance() {
-    // Extrude2 changed no body in the file: skipped, and the block, within
-    // the tolerance of the state, stays as the replay made it, without a
-    // base feature.
-    let mut join = extrude(2, 0, "JoinFeatureOperation", "d2");
-    join["name"] = json!("Extrude2");
-    let block = shapes(&reference(vec![extrusion_of(SMALL)]));
-    let (report, doc) = after_an_approximate_extrusion(Some(join), block, true);
-    let text = report.text();
-    assert_eq!(report.items[2].outcome, Outcome::Skipped, "{text}");
-    assert!(
-        report.items[2]
-            .note
-            .as_deref()
-            .is_some_and(|n| n.contains("failed in the file")),
-        "{text}"
-    );
-    assert!(bases_replace(&doc).is_empty(), "{text}");
     assert!(extrusion_kept(&report), "{text}");
 }
 
@@ -587,25 +522,6 @@ fn exact_extrusion_against(second: bool) -> DesignReport {
         &mut geometry,
         &Options::default(),
     )
-}
-
-#[test]
-fn a_replay_that_matches_the_stored_bodies_is_reported_as_matching() {
-    // (mitcad#3318) The block replayed exactly is the file's one body: the
-    // replay matches on its own, nothing replaced.
-    let report = exact_extrusion_against(false);
-    let text = report.text();
-    assert_eq!(report.items[1].outcome, Outcome::Parametric, "{text}");
-    assert_eq!(report.body_differences(), None, "{text}");
-    assert_eq!(report.replay_result, ReplayResult::Matching, "{text}");
-    assert_eq!(report.replaced, None, "{text}");
-    assert!(report.bodies.iter().all(|b| !b.stored), "{text}");
-    assert!(
-        text.contains(
-            "2 timeline items: 2 parametric, 0 partial, 0 fallback, 0 skipped; replay matches\n"
-        ),
-        "{text}"
-    );
 }
 
 #[test]

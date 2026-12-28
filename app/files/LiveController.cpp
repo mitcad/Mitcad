@@ -50,7 +50,8 @@ QJsonObject projectCommand(const QString& root, const QJsonObject& command) {
     return parseObject(project->command(rustStr(compactJson(command))));
   } catch (const std::exception& e) {
     qWarning().noquote() << QStringLiteral("Live: %1 of %2: %3")
-                                .arg(command.value(QStringLiteral("cmd")).toString(), root, errorText(e));
+                                .arg(command.value(QStringLiteral("cmd")).toString(), logname::file(root),
+                                     logname::text(errorText(e)));
     return {};
   }
 }
@@ -302,7 +303,7 @@ void LiveController::handleEvent(const QJsonObject& event) {
         project.errorClass = error.value(QStringLiteral("class")).toString();
         project.error = mitcad::modelMessage(error.value(QStringLiteral("message")).toString());
         qInfo().noquote() << QStringLiteral("Live: %1 subscription refused (%2: %3)")
-                                 .arg(logname::project(project.name), project.errorClass, project.error);
+                                 .arg(logname::project(project.name), project.errorClass, logname::text(project.error));
       }
       publishState(project);
     } else if (!own) {
@@ -345,7 +346,7 @@ void LiveController::handleEvent(const QJsonObject& event) {
                         event.value(QStringLiteral("state")).toString());
       } else if (type == QLatin1String("dropped")) {
         line = QStringLiteral("dropped %1 (%2 so far)")
-                   .arg(mitcad::modelMessage(event.value(QStringLiteral("reason")).toString()))
+                   .arg(logname::text(mitcad::modelMessage(event.value(QStringLiteral("reason")).toString())))
                    .arg(event.value(QStringLiteral("count")).toInt());
       } else {
         line = type;
@@ -554,7 +555,7 @@ void LiveController::subscribeProject(Project& project) {
   if (answer.value(QStringLiteral("error")).isString()) {
     project.error = mitcad::modelMessage(answer.value(QStringLiteral("error")).toString());
     qWarning().noquote() << QStringLiteral("Live: %1: cannot connect to %2: %3")
-                                .arg(logname::project(project.name), project.broker, project.error);
+                                .arg(logname::project(project.name), project.broker, logname::text(project.error));
     setStep(project, Step::Failed);
     return;
   }
@@ -888,7 +889,7 @@ void LiveController::publish(Project& project, const QJsonObject& message) {
   if (answer.value(QStringLiteral("error")).isString()) {
     qWarning().noquote() << QStringLiteral("Live: %1: publishing %2 failed: %3")
                                 .arg(logname::project(project.name), type,
-                                     mitcad::modelMessage(answer.value(QStringLiteral("error")).toString()));
+                                     logname::text(mitcad::modelMessage(answer.value(QStringLiteral("error")).toString())));
     return;
   }
   qInfo().noquote() << QStringLiteral("Live: %1 published %2 %3")
@@ -1041,7 +1042,7 @@ void LiveController::testBroker(QWidget* parent, const QString& broker, const QS
                                         ? QStringLiteral("ok")
                                         : QStringLiteral("failed (%1: %2)")
                                               .arg(error.value(QStringLiteral("class")).toString(),
-                                                   mitcad::modelMessage(error.value(QStringLiteral("message")).toString())),
+                                                   logname::text(mitcad::modelMessage(error.value(QStringLiteral("message")).toString()))),
                                     steps.join(QStringLiteral(", ")));
       if (shown != nullptr) {
         shown->setText(describeLiveTest(answer));

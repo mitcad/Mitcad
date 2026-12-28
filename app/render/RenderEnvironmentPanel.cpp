@@ -43,6 +43,7 @@
 #include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 
+#include "../mcp/LogNames.hpp"
 #include "../platform/MacDialogs.hpp"
 
 namespace mitcad {
@@ -396,7 +397,8 @@ void RenderEnvironmentPanel::change(const QString& key, const QJsonValue& value)
     emit changed();
   } else {
     m_message->setText(mitcad::modelMessage(m_host.lastError()));
-    qDebug().noquote() << QStringLiteral("Render setting %1 = %2 refused: %3").arg(key, text, m_host.lastError());
+    qDebug().noquote() << QStringLiteral("Render setting %1 = %2 refused: %3")
+                              .arg(key, text, logname::text(m_host.lastError()));
   }
   refresh();
 }
@@ -909,7 +911,8 @@ void RenderEnvironmentPanel::changeLight(const QJsonObject& fields, const QStrin
     emit changed();
   } else {
     m_message->setText(mitcad::modelMessage(m_host.lastError()));
-    qDebug().noquote() << QStringLiteral("Render light %1 %2 refused: %3").arg(m_lightId, what, m_host.lastError());
+    qDebug().noquote() << QStringLiteral("Render light %1 %2 refused: %3")
+                              .arg(m_lightId, what, logname::text(m_host.lastError()));
   }
   refresh();
 }

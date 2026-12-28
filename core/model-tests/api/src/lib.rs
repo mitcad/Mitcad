@@ -645,3 +645,34 @@ mod drafting_table_constraints_6715_tests;
 // A drafting drawing's dimensional constraint that reads a table of the
 // design: renames, edited cells, refused deletes (mitcad#6720).
 mod drafting_constraint_tables_6720_tests;
+
+// Edit in Place of a linked sheet metal design: its body stays, one that
+// cannot be built is named with the reason (mitcad#6946).
+mod edit_in_place_sheet_6946_tests;
+
+// A body of a chosen part, or of a design linked with options, that cannot
+// be built is named with the reason when the link is read (mitcad#7200).
+mod linked_failed_bodies_7200_tests;
+
+// A script's `body` beside `occurrence` where bodies of several components
+// share the name: the one of the occurrence's component (mitcad#6935).
+mod script_shared_body_name_6935_tests;
+
+// Trim, Extend, Break and Offset of a 3D sketch's curves, and the features
+// that use them (mitcad#6979).
+mod sketch3d_cut_6979_tests;
+
+// The name field of a command's panel: default_feature_name, edit_feature's
+// name (mitcad#6699).
+mod panel_names_6699_tests;
+
+// The name field of Sheet Rules started from library rules (mitcad#7174).
+mod library_rules_names_7174_tests;
+
+// 2D drafting: a detail view of a model space view, cut to its circle on the
+// sheet and in files, and the other views refused (mitcad#6960).
+mod drafting_detail_6960_tests;
+
+// Edit in Place of a component that a linked design links in turn from
+// another file (mitcad#7205).
+mod nested_link_edit_7205_tests;

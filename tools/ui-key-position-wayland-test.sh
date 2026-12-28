@@ -170,13 +170,12 @@ run_layout() {
   } > "$driver"
   XDG_RUNTIME_DIR=$work WAYLAND_DISPLAY=wl-$layout MITCAD_WAYLAND=1 MITCAD_TEST_INPUT=$driver \
     env -u DISPLAY -u QT_QPA_PLATFORM -u QT_XCB_GL_INTEGRATION \
-    "$UI_APP" --no-recovery --ui=qt --no-mcp --chrome=docked --open "$work/sequences.mitcad" > "$UI_LOG" 2>&1 &
+    "$UI_APP" --no-recovery --ui=qt --no-mcp --open "$work/sequences.mitcad" > "$UI_LOG" 2>&1 &
   UI_RUNNER=$!
   wait_step "expect-file" 180 "the sketch was edited ($layout)"
   grep -q "^Display platform: wayland" "$UI_LOG" || ui_fail "MitCad did not run on native Wayland ($layout)"
   echo "ok   MitCad edits Sketch1 on native Wayland"
   xdotool mousemove 800 500
-  sleep 0.5
 
   # The keys reach the app: Shift alone runs nothing.
   ui_mark

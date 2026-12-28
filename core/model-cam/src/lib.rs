@@ -17,7 +17,13 @@
 use mitcad_model_tests_support as _;
 
 #[allow(unused_imports)]
-pub(crate) use mitcad_model::Document;
+pub(crate) use mitcad_model::{BodyThreads, Document, FaceThreads, thread_mates, thread_words};
+// The threads this design's features gave its walls, by the walls' names
+// (mitcad#7247, mitcad#7251).
+#[allow(unused_imports)]
+pub(crate) use mitcad_model::{
+    ThreadStart, WallThread as OwnThread, WallThreads, wall_under_thread,
+};
 #[allow(unused_imports)]
 pub(crate) use mitcad_model_base::internal::{fingerprint, sha256};
 #[allow(unused_imports)]
@@ -37,7 +43,7 @@ pub mod document;
 pub(crate) mod exchange {
     #[allow(unused_imports)]
     pub(crate) use mitcad_model_base::exchange::{
-        BodyKind, FaceMeshes, ImportBody, MeshTolerance, ReadOptions,
+        BodyKind, FaceMeshes, ImportBody, MeshTolerance, ReadOptions, TriangleMesh,
     };
 }
 pub(crate) mod features {
@@ -56,7 +62,8 @@ pub(crate) mod features {
     pub(crate) mod thread_table {
         #[allow(unused_imports)]
         pub(crate) use mitcad_model::features::thread_table::{
-            ThreadData, ThreadStandard, check_side, lookup, trapezoidal_crest_clearance,
+            ThreadData, ThreadStandard, check_side, lookup, straight_tap_drill,
+            trapezoidal_crest_clearance,
         };
     }
 }
@@ -76,17 +83,21 @@ pub mod prelude {
     pub use crate::document::cam::auto_values::CamAutoValuesCommands;
     pub use crate::document::cam::chain::CamChainCommands;
     pub use crate::document::cam::contour_sides::CamContourSidesCommands;
+    pub use crate::document::cam::cutters::{CamCuttersCommands, CutterFor};
     pub use crate::document::cam::cutting_calc::CamCuttingCalcCommands;
     pub use crate::document::cam::depths::CamDepthsCommands;
+    pub use crate::document::cam::edge_path::CamEdgePathCommands;
     pub use crate::document::cam::fixture_library::CamFixtureLibraryCommands;
     pub use crate::document::cam::fixtures::CamFixturesCommands;
     pub use crate::document::cam::heights::CamHeightsCommands;
     pub use crate::document::cam::holes::CamHolesCommands;
     pub use crate::document::cam::holes::CamHolesCommands2;
+    pub use crate::document::cam::library_items::{CamLibraryItemsCommands, CopyTo};
     pub use crate::document::cam::my_post::CamMyPostCommands;
     pub use crate::document::cam::nest::CamNestCommands;
+    pub use crate::document::cam::part_check::CamPartCheckCommands;
     pub use crate::document::cam::part_holders::CamPartHoldersCamStateCommands;
-    pub use crate::document::cam::part_holders::CamPartHoldersCommands;
+    pub use crate::document::cam::part_holders::{CamPartHoldersCommands, LibrarySaveTo};
     pub use crate::document::cam::paste::CamPasteCommands;
     pub use crate::document::cam::playback::CamPlaybackCommands;
     pub use crate::document::cam::router::CamRouterCommands;
@@ -110,6 +121,7 @@ pub(crate) mod ops {
     pub(crate) use crate::document::cam::CamOps;
     pub(crate) use crate::document::cam::auto_values::CamAutoValuesOps;
     pub(crate) use crate::document::cam::bore::CamBoreOps;
+    pub(crate) use crate::document::cam::boundary::CamBoundaryOps;
     pub(crate) use crate::document::cam::chain::CamChainOps;
     pub(crate) use crate::document::cam::cleared_top::CamClearedTopOps;
     pub(crate) use crate::document::cam::contour_part::CamContourPartOps;
@@ -117,6 +129,7 @@ pub(crate) mod ops {
     pub(crate) use crate::document::cam::covered_faces::CamCoveredFacesOps;
     pub(crate) use crate::document::cam::cutting_calc::CamCuttingCalcOps;
     pub(crate) use crate::document::cam::deburr::CamDeburrOps;
+    pub(crate) use crate::document::cam::deburr::below::CamDeburrBelowOps;
     pub(crate) use crate::document::cam::depths::CamDepthsOps;
     pub(crate) use crate::document::cam::depths::edges::CamDepthsEdgesOps;
     pub(crate) use crate::document::cam::drill_hops::CamDrillHopsOps;
@@ -128,8 +141,10 @@ pub(crate) mod ops {
     pub(crate) use crate::document::cam::horizontal::CamHorizontalOps;
     pub(crate) use crate::document::cam::live::CamLiveOps;
     pub(crate) use crate::document::cam::live::CamLiveOps2;
+    pub(crate) use crate::document::cam::model_threads::CamModelThreadsOps;
     pub(crate) use crate::document::cam::my_post::CamMyPostOps;
     pub(crate) use crate::document::cam::nest::CamNestOps;
+    pub(crate) use crate::document::cam::not_roughed::CamNotRoughedOps;
     pub(crate) use crate::document::cam::part_holders::CamPartHoldersOps;
     pub(crate) use crate::document::cam::paste::CamPasteOps;
     pub(crate) use crate::document::cam::patterns::CamPatternsOps;
@@ -140,9 +155,11 @@ pub(crate) mod ops {
     pub(crate) use crate::document::cam::router::CamRouterOps;
     pub(crate) use crate::document::cam::setup_sheet::CamSetupSheetOps;
     pub(crate) use crate::document::cam::simulate::CamSimulateOps;
+    pub(crate) use crate::document::cam::slope::CamSlopeOps;
     pub(crate) use crate::document::cam::stock_contours::CamStockContoursOps;
     pub(crate) use crate::document::cam::stock_contours::CamStockContoursOps2;
     pub(crate) use crate::document::cam::stock_contours::CamStockContoursOps3;
+    pub(crate) use crate::document::cam::stock_material::CamStockMaterialOps;
     pub(crate) use crate::document::cam::templates::CamTemplatesOps;
     pub(crate) use crate::document::cam::thread_mill::CamThreadMillOps;
     pub(crate) use crate::document::cam::timeline::CamTimelineOps;

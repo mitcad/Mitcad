@@ -26,7 +26,7 @@ $design = Join-Path $work 'cursor.mitcad'
 & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/construction-cursor.json') --save $design
 if ($LASTEXITCODE -ne 0) { Ui-Fail 'the design was not made' }
 $env:MITCAD_TEST_WORK = $work
-$env:MITCAD_TEST_STEP_MS = '100'
+$env:MITCAD_TEST_STEP_MS = '50'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/construction-cursor.mitcad-ui'
 
 # The shared script in one layout, on a copy of the design of its own.

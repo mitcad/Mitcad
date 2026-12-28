@@ -1,0 +1,168 @@
+# SPDX-License-Identifier: MIT
+# The macOS Settings window over a design in the system's full screen
+# (mitcad#7289, GitHub mitcad/Mitcad#2014: Settings opened from there got a
+# new Space of its own and the system switched to it). On the demo block,
+# with a second design window on the desktop all along:
+#   1. The green button's full screen; MitCad › Settings… of the system's
+#      menu bar: Settings attached above the design in the active Space.
+#      Asked for again from the design it has the keyboard again, and a
+#      settings button changes its page to the setting. Cmd+W closes it
+#      alone. Opened again with Cmd+comma and from the command search.
+#   2. Full screen left with Settings open: both are on the desktop, Settings
+#      an ordinary window again.
+#   3. Settings open already, on another page, as View › Full Screen enters:
+#      asked for there, it comes over the design on its page.
+#   4. Left by the View menu; Settings of the second design opens as an
+#      ordinary window.
+# After each way in no step may make the system switch to another Space
+# (watch-active-space); the switch of the way itself is over by then.
+# Run by tools/ui-macos-settings-full-screen-test.sh in both layouts.
+expect-ever 'View area' 30
+wait-idle
+expect-command-enabled view.full_screen true
+window-state normal
+expect-window-state normal
+capture-document-window first
+mark
+command window.new
+wait-log '^Document window created: ' 30
+wait-idle
+expect-document-windows 2
+capture-document-window second
+focus-document-window first
+expect-document-window-active first
+wait-idle
+watch-active-space
+
+# 1. The green button, then MitCad › Settings….
+mark
+system-full-screen
+wait-log '^Full screen system on$'
+expect-window-state fullscreen
+wait-idle
+sleep 1000
+mark
+system-menu '^Settings'
+wait-log '^Settings: over the full-screen design$'
+focus-dialog '^Settings$'
+expect-settings-placed over
+# From the design, which stays in use, to Settings again.
+focus-main
+expect-document-window-active first
+system-menu '^Settings'
+expect-focus-widget preferencesSearch
+focus-dialog '^Settings$'
+expect-settings-placed over
+# A settings button: the open window on its setting.
+focus-main
+command solid.extrude
+wait-log '^Panel .* settings button: extrude_settings$'
+wait-idle
+button '.' commandHeader_settings
+wait-log '^Preference link extrude_settings opened: extrude at preferencesExtrudeStart$'
+focus-dialog '^Settings$'
+wait-log '^Preferences setting shown: preferencesExtrudeStart on '
+expect-widget-property preferencesExtrudeStart focus true
+expect-settings-placed over
+key ctrl+w
+expect-dialog-gone '^Settings$'
+expect-document-windows 2
+focus-main
+expect-document-window-active first
+# The settings button opens it as well.
+button '.' commandHeader_settings
+focus-dialog '^Settings$'
+expect-widget-property preferencesExtrudeStart focus true
+expect-settings-placed over
+key ctrl+w
+expect-dialog-gone '^Settings$'
+focus-main
+key Escape
+wait-log '^Command .* cancelled$'
+wait-idle
+# Cmd+comma.
+key ctrl+,
+focus-dialog '^Settings$'
+expect-settings-placed over
+key ctrl+w
+expect-dialog-gone '^Settings$'
+focus-main
+# A page found in the command search.
+command tools.search
+focus-widget commandSearchInput
+type temperature
+expect-command-search temperature tools.preferences.design
+key Return
+focus-dialog '^Settings$'
+expect-widget-property preferencesSearch text temperature
+expect-widget-property temperatureUnit preferencesSearchMatch true
+expect-settings-placed over
+expect-window-state fullscreen
+sleep 500
+expect-no-log '^TestDriver: the active Space changed$'
+
+# 2. Out of full screen with Settings open.
+focus-main
+mark
+system-full-screen
+wait-log '^Full screen system off$'
+wait-log '^Settings: an ordinary window again$'
+expect-window-state normal
+sleep 1000
+mark
+focus-dialog '^Settings$'
+expect-settings-placed ordinary
+expect-widget-property preferencesSearch text temperature
+sleep 500
+expect-no-log '^TestDriver: the active Space changed$'
+key ctrl+w
+expect-dialog-gone '^Settings$'
+expect-document-windows 2
+focus-main
+wait-idle
+
+# 3. Settings open before the View menu's full screen.
+command tools.preferences.appearance
+focus-dialog '^Settings$'
+expect-widget-property hoverColor visible true
+expect-settings-placed ordinary
+focus-main
+mark
+menu 'View/Full Screen'
+wait-log '^Full screen system on$'
+expect-window-state fullscreen
+wait-idle
+sleep 1000
+mark
+key ctrl+,
+wait-log '^Settings: over the full-screen design$'
+focus-dialog '^Settings$'
+expect-settings-placed over
+expect-widget-property hoverColor visible true
+key ctrl+w
+expect-dialog-gone '^Settings$'
+expect-document-windows 2
+focus-main
+expect-document-window-active first
+expect-window-state fullscreen
+sleep 500
+expect-no-log '^TestDriver: the active Space changed$'
+
+# 4. The View menu's way out, and the other design's Settings.
+mark
+menu 'View/Full Screen'
+wait-log '^Full screen system off$'
+expect-window-state normal
+sleep 1000
+focus-document-window second
+expect-document-window-active second
+wait-idle
+mark
+key ctrl+,
+focus-dialog '^Settings$'
+expect-settings-placed ordinary
+key ctrl+w
+expect-dialog-gone '^Settings$'
+expect-document-windows 2
+expect-no-log '^Settings: over the full-screen design$'
+expect-never 'TestDriver: FAIL'

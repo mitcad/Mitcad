@@ -49,7 +49,6 @@ wheel 50 50 1 ctrl+shift
 wait-log '^Select Parent: 1 component to 1 component$'
 wait-log '^Selected: 1 component \[component C[0-9]+ in O1\]$'
 wait-log '^Selection card steps: parent off, child on$'
-screenshot '${MITCAD_TEST_WORK}/selection-step-top.png'
 mark
 wheel 50 50 1 ctrl+shift
 wait-log '^Select Parent: at the top \(1 component\)$'
@@ -132,7 +131,6 @@ button 'Select Parent' selectParentButton
 wait-log '^Select Parent: 1 body to 1 component$'
 wait-log '^Selected: 1 component \[component C[0-9]+ in O3\]$'
 wait-log '^Selection card steps: parent off, child on$'
-screenshot '${MITCAD_TEST_WORK}/selection-step-card.png'
 mark
 button 'Select Child' selectChildButton
 wait-log '^Selection card Select Child$'

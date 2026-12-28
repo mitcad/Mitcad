@@ -209,7 +209,7 @@ fn ring_diameter(reading: &ImpellerReading) -> (f64, bool) {
 /// they are, and the code. Not its name nor its bodies' materials: they
 /// change nothing.
 pub fn pump_key(values: &StudyPump, bodies: &[(u128, Transform)]) -> String {
-    key_of("pump-study-v3", values, bodies)
+    key_of("pump-study-v4", values, bodies)
 }
 
 /// The key of the impeller read: of the values only the axis counts.
@@ -218,7 +218,7 @@ pub fn impeller_key(values: &StudyPump, bodies: &[(u128, Transform)]) -> String 
         axis: values.axis,
         ..StudyPump::default()
     };
-    key_of("pump-impeller-v2", &axis, bodies)
+    key_of("pump-impeller-v3", &axis, bodies)
 }
 
 /// An impeller read off a study's bodies, with the axis it turns about.
@@ -530,7 +530,7 @@ impl LightResults for PumpResults {
 /// What the method leaves out and how near it comes, in words: with the
 /// results, in the report and in the user guide.
 pub const LIMITS: &[&str] = &[
-    "This is an estimate for one radial impeller at steady speed. On ten measured pumps the head at the best flow came out between 11 % too low and 21 % too high, and the efficiency between 13 points too low and 9 points too high. In a casing with a very small throat whose area is not given, the efficiency came out 26 points too high.",
+    "This is an estimate for one radial impeller at steady speed. On ten measured impellers with a shroud the head at the best flow came out between 3 % too low and 21 % too high, and the efficiency between 13 points too low and 9 points too high. The method was adjusted once with these measurements known, so another pump can lie farther off. In a casing with a very small throat whose area is not given, the efficiency came out 26 points too high.",
     "The shaft power at the best flow came out between a third too low and a quarter too high, and it still grows at larger flows. Choose a motor with room for both.",
     "The best flow is the least sure number: in ordinary casings it came out between half and 1.3 times the measured one.",
     "The curves end at half and at 1.25 times the best flow; beyond that the method does not hold. Toward half the best flow the measured head was up to 20 % lower than the curve on three of the pumps.",
@@ -556,7 +556,7 @@ fn warnings(values: &StudyPump, impeller: &ImpellerNumbers, solved: &Performance
     }
     if impeller.shroud == Shroud::Open {
         out.push(
-            "The impeller has no shroud. The liquid that slips over the blades is not counted, so the efficiency comes out far too high."
+            "The impeller has no shroud. The liquid that slips over the blades is not counted, so the efficiency comes out far too high: 30 points on the one measured."
                 .to_owned(),
         );
     }

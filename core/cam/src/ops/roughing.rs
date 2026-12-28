@@ -41,10 +41,10 @@ use cavalier_contours::polyline::{PlineSource, Polyline};
 use cavalier_contours::shape_algorithms::Shape;
 use serde::{Deserialize, Serialize};
 
-use super::adaptive::settled::{On, asked, carried};
+use super::adaptive::settled::{On, asked, carried, setting};
 use super::adaptive::{
-    Adaptive, EarlierCut, Hops, Rest, engagement_of_depth, holds, level_from_outside, most_engaged,
-    no_more_left, nothing_left, room_outside, runs_into, wall_laps,
+    Adaptive, EarlierCut, Hops, Rest, Ways, engagement_of_depth, holds, level_from_outside,
+    most_engaged, no_more_left, nothing_left, room_outside, runs_into, wall_laps, where_it_cuts,
 };
 use super::entry::Entry;
 use super::path::{Area, Edges, Path, dist2, seg_distance};
@@ -876,8 +876,46 @@ fn not_under_left(
     Ok(())
 }
 
-/// The most levels a fine stepdown may give.
+/// The most levels a fine stepdown may give, and with them those down floors
+/// with a little fall.
 const MOST_FINE: f64 = 500.0;
+
+/// The floors `wide` with the heights `falling` gives down floors with a
+/// little fall, those at most `apart` one below the other: farther apart,
+/// twice as far each time, where all levels together would be more than
+/// [`MOST_FINE`], and none of them when even a step down apart they are. How
+/// far apart they are then, where that is more than asked. The floors are
+/// raised by `lift` to be levels, and `fine` is the fine stepdown.
+fn with_falling(
+    wide: &[f64],
+    lift: f64,
+    depths: &Depths,
+    fine: f64,
+    apart: f64,
+    falling: &dyn Fn(f64) -> Vec<f64>,
+) -> (Vec<f64>, Option<f64>) {
+    // (Refused later on.)
+    let fine = if fine > 0.0 { fine } else { f64::INFINITY };
+    let mut by = apart;
+    loop {
+        let mut floors = wide.to_vec();
+        for z in falling(by) {
+            if floors.iter().all(|f| (f - z).abs() > 0.3 * by) {
+                floors.push(z);
+            }
+        }
+        let raised: Vec<f64> = floors.iter().map(|f| f + lift).collect();
+        let levels = levels_up(depths.top, depths.bottom, &raised, fine).len();
+        // (No falling floor: nothing to put farther apart.)
+        if levels as f64 <= MOST_FINE || floors.len() == wide.len() {
+            return (floors, (by > apart).then_some(by));
+        }
+        if by >= depths.step_down {
+            return (wide.to_vec(), Some(depths.step_down.max(apart)));
+        }
+        by = (2.0 * by).min(depths.step_down);
+    }
+}
 
 /// A pocket's laps and what comes after them, with what they tell.
 type Early = ((Toolpath, Toolpath), Left);
@@ -972,7 +1010,19 @@ fn left_in(
         tell_times(z, &times);
         return Ok((lapped, Toolpath::default()));
     }
-    let made = match clear(pocket, rest, Some(left)) {
+    let told = Left::default();
+    let first_try = clear(pocket, rest, Some(&told));
+    if let (Ok(path), Some(_)) = (&first_try, rest)
+        && rounds_wanted()
+        && let Some((path, told)) = better_rounds(op, tool, stock, pocket, room, clear, a, path)
+    {
+        left.add_all(&told);
+        took(4);
+        tell_times(z, &times);
+        return Ok((lapped, path));
+    }
+    left.add_all(&told);
+    let made = match first_try {
         // What is left has no way down beside it: the whole of it.
         Err(e) if rest.is_some() => {
             if asked("MITCAD_ADAPTIVE_TIMES") {
@@ -1001,6 +1051,70 @@ fn left_in(
     tell_times(z, &times);
     Ok((lapped, made))
 }
+
+/// Dev knob `MITCAD_ADAPTIVE_ROUNDS` ("1" on).
+fn rounds_wanted() -> bool {
+    setting("MITCAD_ADAPTIVE_ROUNDS").is_ok_and(|v| v != "0")
+}
+
+/// How many times the tool goes down to the floor `z` in `path`.
+fn downs(path: &Toolpath, z: f64) -> usize {
+    let mut at = f64::INFINITY;
+    let mut n = 0;
+    for m in &path.moves {
+        let to = m.to()[2];
+        n += usize::from(to < z + 1e-6 && at > z + 1e-6);
+        at = to;
+    }
+    n
+}
+
+/// A level's pocket planned as if whole, cut only where something stands,
+/// where that is steadier than `made`, planned on what stands alone (which
+/// starts from every side of it, and breaks up where the cuts meet).
+#[allow(clippy::too_many_arguments)]
+fn better_rounds(
+    op: &Roughing3dOp,
+    tool: &Tool,
+    stock: Option<[[f64; 2]; 2]>,
+    pocket: &Pocket,
+    room: Room,
+    clear: &Clear,
+    a: &Adaptive,
+    made: &Toolpath,
+) -> Option<(Toolpath, Left)> {
+    let z = pocket.0.depths.bottom;
+    let was = downs(made, z);
+    if was < 3 {
+        return None;
+    }
+    let told = Left::default();
+    let whole = clear(pocket, None, Some(&told)).ok()?;
+    let ways = Ways {
+        lift: a.lift_height.max(0.2),
+        over: a.no_engagement_feed.unwrap_or(op.cutting.feed),
+        plunge: op.cutting.plunge_feed,
+        retract: op.heights.retract,
+        clearance: op.heights.clearance,
+    };
+    let allowed = most_engaged(a, tool.radius());
+    let path = where_it_cuts(&pocket.0, tool, stock, room, &whole, ways, allowed);
+    let motion = a.motion.unwrap_or(Motion::at_rapid(5000.0));
+    let cost = |p: &Toolpath| 60.0 * p.machine_duration(motion) + DOWN * downs(p, z) as f64;
+    if asked("MITCAD_ADAPTIVE_TIMES") {
+        let is = path.as_ref().map(|p| (downs(p, z), cost(p)));
+        eprintln!(
+            "rounds {z:.2}: {was} downs {:.1}, whole {} downs, as rounds {is:.1?}",
+            cost(made),
+            downs(&whole, z)
+        );
+    }
+    let path = path.filter(|p| cost(p) < cost(made))?;
+    Some((path, told))
+}
+
+/// What a way down to the floor counts for besides its time (s).
+const DOWN: f64 = 1.0;
 
 fn tell_times(z: f64, times: &[f64; 6]) {
     if asked("MITCAD_ADAPTIVE_TIMES") {
@@ -1407,6 +1521,10 @@ pub struct Told {
     /// leave on each (mm), where it is more than a quarter of the step
     /// down, the default fine stepdown.
     pub floors: Vec<([f64; 3], f64)>,
+    /// How far apart (mm) the levels down floors with a little fall are,
+    /// where a twelfth of the tool apart they would be too many: up to that
+    /// much is left on those floors.
+    pub farther: Option<f64>,
 }
 
 /// [`roughing`], with what there is to tell of it: with a fine stepdown an
@@ -1622,11 +1740,20 @@ fn roughing_once(
     // the fine steps leave less than one of on.)
     let small = 0.1 * std::f64::consts::PI * tool.radius().powi(2);
     let mut under_metal = Vec::new();
-    let floors = if op.fine_step_down.is_some() && op.adaptive.is_some() {
-        surface.wide_flats(small)
+    let mut farther = None;
+    let floors = if let (Some(fine), Some(_)) = (op.fine_step_down, &op.adaptive) {
+        // A wide floor with a little fall too: no more than a twelfth of the
+        // tool is left on it, unless that takes too many levels.
+        let falling = |apart: f64| surface.falling_floors(40.0 * small, apart);
+        let wide = surface.wide_flats(small);
+        let apart = tool.diameter / 12.0;
+        let (floors, by) = with_falling(&wide, lift, &op.depths, fine, apart, &falling);
+        farther = by;
+        floors
     } else {
         surface.flats()
     };
+    crate::stop::check()?;
     let flats: Vec<f64> = floors
         .into_iter()
         .map(|flat| flat + lift)
@@ -1878,7 +2005,7 @@ fn roughing_once(
     }
     crate::stop::check()?;
     if path.moves.is_empty() && !resting {
-        return Err(CamError::new(
+        return Err(CamError::nothing(
             "The 3D roughing has nothing to clear between its top and bottom.",
         ));
     }
@@ -1888,6 +2015,7 @@ fn roughing_once(
         over: left.over(),
         radius: left.radius(),
         floors: under_metal,
+        farther,
     };
     Ok((path, told))
 }
@@ -2967,6 +3095,37 @@ mod tests {
         assert!(e > 0.0 && e < most, "{e} degrees on the larger stock");
         // (Several laps, not one: the block is 160 mm round.)
         assert!(larger.cut_length() > bare.cut_length() + 300.0);
+    }
+
+    /// Many gentle floors one below the other, 100 mm down, for a 2 mm tool:
+    /// 600 levels a twelfth of it apart. They are put farther apart until all
+    /// are few enough, and it is told; a 12 mm tool gets what it asks for.
+    #[test]
+    fn levels_down_falling_floors_have_a_bound() {
+        let depths = |step_down: f64| Depths {
+            top: 1.0,
+            bottom: -110.0,
+            step_down,
+        };
+        let falling = |apart: f64| -> Vec<f64> {
+            let n = (100.0 / apart).ceil();
+            (0..=n as usize).map(|k| -100.0 * k as f64 / n).collect()
+        };
+        let apart = 2.0 / 12.0;
+        let wide = [-50.05];
+        let (floors, farther) = with_falling(&wide, 0.5, &depths(6.0), 6.0, apart, &falling);
+        assert!((farther.unwrap() - 2.0 * apart).abs() < 1e-9, "{farther:?}");
+        assert!((250..=500).contains(&floors.len()), "{}", floors.len());
+        assert!(floors.contains(&wide[0]));
+        let (floors, farther) = with_falling(&wide, 0.5, &depths(6.0), 6.0, 1.0, &falling);
+        assert_eq!((floors.len() > 90, farther), (true, None));
+        // The fine steps alone come near the bound: the floors get none.
+        let (floors, farther) = with_falling(&wide, 0.5, &depths(0.3), 0.23, apart, &falling);
+        assert_eq!((floors, farther), (wide.to_vec(), Some(0.3)));
+        // Nothing falls: nothing is told, however many levels there are.
+        let none = |_: f64| Vec::new();
+        let (floors, farther) = with_falling(&wide, 0.5, &depths(6.0), 0.1, apart, &none);
+        assert_eq!((floors, farther), (wide.to_vec(), None));
     }
 
     #[test]

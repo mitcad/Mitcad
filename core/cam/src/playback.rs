@@ -22,6 +22,7 @@ use std::ops::Range;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Weak, mpsc};
 
+use crate::stock::tiles::Tiles;
 use crate::stock::{
     Cutter, Grid, HeightMap, NodeRows, RAPID_TOLERANCE, RapidCut, Removal, Search, cut_move_rows,
     rapid_cut_message, rapid_legs,
@@ -205,24 +206,32 @@ impl<C: Cuts> Keyframes<C> {
     /// The stock after `done` moves (all, when more).
     pub fn seek(&mut self, done: usize) -> &C::Stock {
         let done = done.min(self.moves());
-        if done < self.cursor_done || done - self.cursor_done > self.interval {
-            // The nearest start at or before the place: a keyframe, the
-            // stock before the cut, or the cursor when it is nearer.
-            let frame = self.frames.iter().rev().find(|(d, _)| *d <= done);
-            let best = frame.map_or(0, |(d, _)| *d);
-            if !(self.cursor_done <= done && self.cursor_done >= best) {
-                match frame {
-                    Some((_, f)) => self.cuts.thaw(f, &mut self.cursor),
-                    None => self.cursor = self.initial.clone(),
-                }
-                self.cursor_done = best;
-            }
-        }
+        self.start_for(done);
         while self.cursor_done < done {
             self.cuts.cut(&mut self.cursor, self.cursor_done);
             self.cursor_done += 1;
         }
         &self.cursor
+    }
+
+    /// Puts the cursor at the nearest start at or before the place: a
+    /// keyframe, the stock before the cut, or where it is when that is
+    /// nearer. Whether it was moved.
+    fn start_for(&mut self, done: usize) -> bool {
+        if done >= self.cursor_done && done - self.cursor_done <= self.interval {
+            return false;
+        }
+        let frame = self.frames.iter().rev().find(|(d, _)| *d <= done);
+        let best = frame.map_or(0, |(d, _)| *d);
+        if self.cursor_done <= done && self.cursor_done >= best {
+            return false;
+        }
+        match frame {
+            Some((_, f)) => self.cuts.thaw(f, &mut self.cursor),
+            None => self.cursor = self.initial.clone(),
+        }
+        self.cursor_done = best;
+        true
     }
 
     /// The stock with `done` moves cut and the next one cut over
@@ -998,10 +1007,102 @@ fn count(
     }
 }
 
+/// A stretch of moves this long or longer is cut on the processor's cores.
+const MOVES_ON_THREADS: usize = 8;
+
+/// Bands of a map's rows, every so many of them one thread's.
+struct EveryBand<'a> {
+    nx: usize,
+    first: usize,
+    every: usize,
+    bands: Vec<&'a mut [f64]>,
+}
+
+impl NodeRows for EveryBand<'_> {
+    fn owns(&self, j: usize) -> bool {
+        (j / FRAME_ROWS) % self.every == self.first
+    }
+
+    fn row(&mut self, j: usize) -> &mut [f64] {
+        let r = j % FRAME_ROWS * self.nx;
+        &mut self.bands[j / FRAME_ROWS / self.every][r..r + self.nx]
+    }
+}
+
+impl MillCuts {
+    /// Cuts the moves `moves` in order, marking the tiles they lower: bands
+    /// of rows side by side on threads when they are many. The stock is the
+    /// one [`Cuts::cut`] gives, to the bit, whatever the threads.
+    fn cut_marking(&self, stock: &mut HeightMap, moves: Range<usize>, lowered: &mut Tiles) {
+        let (grid, bottom) = (stock.grid, stock.bottom);
+        let threads = if moves.len() < MOVES_ON_THREADS || grid.nodes() < PARALLEL_NODES {
+            1
+        } else {
+            workers()
+        };
+        let cut = |rows: &mut EveryBand<'_>| {
+            let mut marked = Tiles::none(&grid);
+            for index in moves.clone() {
+                let step = &self.steps[index];
+                let cutter = &self.cutters[step.cutter];
+                let removals = cut_move_rows(
+                    PLAYER_SEARCH,
+                    grid,
+                    bottom,
+                    rows,
+                    cutter,
+                    step.from,
+                    &step.m,
+                );
+                for nodes in removals.iter().filter_map(|r| r.nodes) {
+                    marked.mark_nodes(nodes);
+                }
+            }
+            marked
+        };
+        let nx = grid.nx.max(1);
+        let mut shares: Vec<EveryBand<'_>> = (0..threads)
+            .map(|first| EveryBand {
+                nx,
+                first,
+                every: threads,
+                bands: Vec::new(),
+            })
+            .collect();
+        for (b, band) in stock.z.chunks_mut(FRAME_ROWS * nx).enumerate() {
+            shares[b % threads].bands.push(band);
+        }
+        let Some((mine, others)) = shares.split_first_mut() else {
+            return;
+        };
+        let cut = &cut;
+        std::thread::scope(|scope| {
+            let hands: Vec<_> = others
+                .iter_mut()
+                .map(|rows| scope.spawn(|| cut(rows)))
+                .collect();
+            lowered.mark(&cut(mine));
+            for hand in hands {
+                lowered.mark(&hand.join().expect("a cutting thread"));
+            }
+        });
+    }
+}
+
+/// The stock Simulate shows: the cursor's, with the move in flight cut to
+/// its share.
+#[derive(Clone, Debug)]
+struct Shown {
+    map: HeightMap,
+    /// The tiles that move lowered.
+    in_flight: Tiles,
+}
+
 /// A milling program's stock at any place.
 #[derive(Clone, Debug)]
 pub struct Playback {
     keys: Keyframes<MillCuts>,
+    shown: Option<Shown>,
     /// The program's rapids into the stock and the volume it takes off.
     pub rapid_cuts: Vec<RapidCut>,
     pub removed: f64,
@@ -1067,6 +1168,7 @@ impl Playback {
         let keys = Keyframes::assembled(cuts, stock, frames, interval, budget, end.clone());
         Ok(Playback {
             keys,
+            shown: None,
             rapid_cuts,
             removed,
             gouges,
@@ -1120,13 +1222,71 @@ impl Playback {
 
     /// The stock after `done` moves (all, when more).
     pub fn seek(&mut self, done: usize) -> &HeightMap {
+        self.shown = None;
         self.keys.seek(done)
     }
 
     /// The stock with `done` moves cut and the next one cut over
     /// `fraction` of its way (0 to 1), and where the tool's tip is then.
     pub fn seek_partial(&mut self, done: usize, fraction: f64) -> (HeightMap, P3) {
+        self.shown = None;
         self.keys.seek_partial(done, fraction)
+    }
+
+    /// [`Playback::seek_partial`] on one stock kept from place to place,
+    /// changed where the moves in between touched it: that stock, and the
+    /// tip; the tiles that may have changed since the last call are marked
+    /// in `changed` (all of them at first).
+    pub fn show(&mut self, done: usize, fraction: f64, changed: &mut Tiles) -> (&HeightMap, P3) {
+        let total = self.moves();
+        let done = done.min(total);
+        let grid = self.keys.initial.grid;
+        let shown = self.shown.get_or_insert_with(|| {
+            changed.mark_all();
+            Shown {
+                map: self.keys.cursor.clone(),
+                in_flight: Tiles::none(&grid),
+            }
+        });
+        let mut touched = std::mem::replace(&mut shown.in_flight, Tiles::none(&grid));
+        if self.keys.start_for(done) {
+            touched.mark_all();
+        }
+        let from = self.keys.cursor_done;
+        if from < done {
+            self.keys
+                .cuts
+                .cut_marking(&mut self.keys.cursor, from..done, &mut touched);
+            self.keys.cursor_done = done;
+        }
+        shown.map.take_tiles(&self.keys.cursor, &touched);
+        let fraction = if fraction.is_finite() {
+            fraction.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let tip = if done < total {
+            let step = &self.keys.cuts.steps[done];
+            if let Some(part) = partial_move(step.from, &step.m, fraction) {
+                let cutter = &self.keys.cuts.cutters[step.cutter];
+                for removal in shown
+                    .map
+                    .cut_move_by(PLAYER_SEARCH, cutter, step.from, &part)
+                {
+                    if let Some(nodes) = removal.nodes {
+                        shown.in_flight.mark_nodes(nodes);
+                    }
+                }
+            }
+            self.keys.cuts.tip(done, fraction)
+        } else if total > 0 {
+            self.keys.cuts.tip(total - 1, 1.0)
+        } else {
+            [0.0; 3]
+        };
+        touched.mark(&shown.in_flight);
+        changed.mark(&touched);
+        (&shown.map, tip)
     }
 
     /// Where the tip is `fraction` of the way through the move `index`.

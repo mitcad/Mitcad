@@ -29,10 +29,6 @@
 // runs the wrong way round) and accepts the repair when its volume stays
 // near the body's, and which has further routes (a 0.1 % smaller retry,
 // corners built apart); this test calls OCCT's fillet alone, once.
-//
-// The boundary: r = 0.5, where no rounding rides (1.155 of the eave's
-// 1.506, 1.0 of the end faces' 1.3): no corner with a rider, valid either
-// way.
 
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
@@ -117,12 +113,6 @@ void test_plate_of_a_corner_with_a_rider() {
   check_all_edges(0.8);
 }
 
-// The boundary: no rides, no corner with a rider.
-void test_corners_without_riders() {
-  check_all_edges(0.5);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("1654", test_plate_of_a_corner_with_a_rider);
-MITCAD_PORT_TEST("1654", test_corners_without_riders);

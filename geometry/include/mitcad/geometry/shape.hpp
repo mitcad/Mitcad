@@ -75,6 +75,23 @@ private:
   mutable std::optional<T> m_value;
 };
 
+// A LazyValue of the one object that worked it out: a copy of the object
+// starts without it (what depends on the names, which a copy may have
+// others of).
+template <class T>
+class OwnLazyValue : public LazyValue<T> {
+public:
+  OwnLazyValue() = default;
+  OwnLazyValue(const OwnLazyValue&) : LazyValue<T>() {}
+  OwnLazyValue& operator=(const OwnLazyValue& other) {
+    if (this != &other) {
+      this->set(T());
+    }
+    return *this;
+  }
+  ~OwnLazyValue() = default;
+};
+
 class Shape {
 public:
   struct NamedFace {
@@ -280,6 +297,13 @@ public:
   std::shared_ptr<const FaceBoxes> kept_face_boxes() const { return m_faceBoxes.get().value_or(nullptr); }
   void keep_face_boxes(std::shared_ptr<const FaceBoxes> boxes) const { m_faceBoxes.set(std::move(boxes)); }
 
+  // The last wrap of the shape (wrap_body.cpp): its extent in the wrap's
+  // frame and the wrapped body, so that OK after a preview of the same wrap
+  // does not bend the body again (mitcad#7461). Null until then, and in a
+  // copy of the Shape. The type is wrap_body.cpp's.
+  std::shared_ptr<const void> kept_wrap() const { return m_wrap.get().value_or(nullptr); }
+  void keep_wrap(std::shared_ptr<const void> wrap) const { m_wrap.set(std::move(wrap)); }
+
   // Whether OCCT's checker finds the shape valid, once something asked
   // (transforms check their input once instead of every copy they make).
   std::optional<bool> checked_valid() const { return m_valid.get(); }
@@ -345,6 +369,23 @@ public:
   // On such a copy: that it is one, read only.
   bool section_source() const { return m_sectionSource.get().value_or(false); }
   void set_section_source() const { m_sectionSource.set(true); }
+  // On what a section's plane left of a shape (the bridge's clips): for
+  // each face, the index of the face of the clipped shape it is a piece of,
+  // -1 for a cap (mitcad#6956: the selection's fill is drawn from the
+  // pieces, whose triangles the view draws, not from the whole face's).
+  // Empty on any other shape.
+  const std::vector<int>& clipped_from() const { return m_clippedFrom; }
+  // Construction metadata of a fresh clip only.
+  void set_clipped_from(std::vector<int> faces) { m_clippedFrom = std::move(faces); }
+  // On such a shape: names its edges and vertices (by index, empty for none)
+  // as those of the clipped shape they are pieces of, in place of the names
+  // derived from its own faces, whose numbers ("#k") count the pieces
+  // (mitcad#6991: a pick on the clip refers to the clipped shape). Several
+  // pieces of one edge have its one name; find_edges and find_vertices
+  // resolve the names on the clipped shape, not here. Lists of other lengths
+  // than the shape's edges and vertices change nothing. Construction
+  // metadata of a fresh clip only.
+  void set_clipped_names(std::vector<std::string> edges, std::vector<std::string> vertices);
 
   // Takes what was worked out of `other`, a Shape of the same B-rep (the
   // same TopoDS_Shape, with other face names), that does not depend on
@@ -501,6 +542,7 @@ private:
   LazyValue<std::shared_ptr<const void>> m_edgeMiddles;
   LazyValue<std::shared_ptr<const void>> m_edgeCurves;
   LazyValue<std::shared_ptr<const FaceBoxes>> m_faceBoxes;
+  OwnLazyValue<std::shared_ptr<const void>> m_wrap;
   LazyValue<bool> m_valid;
   LazyValue<bool> m_displayMeshed;
   LazyValue<std::weak_ptr<Shape>> m_displayStandIn;
@@ -508,6 +550,7 @@ private:
   LazyValue<double> m_displaySection;
   LazyValue<std::pair<TopoDS_Shape, std::shared_ptr<Shape>>> m_sectionCopy;
   LazyValue<bool> m_sectionSource;
+  std::vector<int> m_clippedFrom; // clipped_from()
   // A large shape's faces by each reference that matches one of their
   // names (naming.hpp: the name, or the name before a "#k"), made the
   // first time a face is looked for (mitcad#181: finding faces one by one
@@ -549,5 +592,14 @@ std::vector<ShapePtr> solids(const Shape& shape);
 // own sub-shapes may be read or meshed elsewhere (Section Analysis' clips
 // off the UI thread, mitcad#438).
 ShapePtr independent_copy(const Shape& shape);
+
+// Copies of several shapes that share no sub-shape with them, made
+// together: what the shapes share among themselves (a body used twice, a
+// face of two bodies) their copies share alike, so that a file written from
+// the copies has the structure of one written from the shapes. A mesh
+// body's triangles are copied too (it has no surfaces to mesh again), the
+// meshes of faces on surfaces are not. For an export on another thread
+// while the shapes are read and meshed here (Export on Save, mitcad#7241).
+std::vector<ShapePtr> independent_copies(const std::vector<ShapePtr>& shapes);
 
 } // namespace mitcad::geometry

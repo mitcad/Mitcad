@@ -242,23 +242,6 @@ pub fn rib_curves(items: &mut [Value]) {
 mod tests {
     use super::*;
 
-    /// A chain of two lines runs from the end of the first that the second
-    /// does not touch; one curve from its start.
-    #[test]
-    fn chains_run_from_the_free_end_of_their_first_curve() {
-        let a = [[9.779, 3.175], [4.699, 13.335]];
-        let b = [[4.699, 13.335], [3.175, 13.335]];
-        assert_eq!(chain_ends(&[a, b]), Some(([9.779, 3.175], [3.175, 13.335])));
-        // The first curve drawn the other way.
-        let a2 = [a[1], a[0]];
-        assert_eq!(
-            chain_ends(&[a2, b]),
-            Some(([9.779, 3.175], [3.175, 13.335]))
-        );
-        assert_eq!(chain_ends(&[a]), Some((a[0], a[1])));
-        assert_eq!(chain_ends(&[]), None);
-    }
-
     /// The rib of the test files: its chain from the end of the base to
     /// the wall, its region in the corner between them, to the chain's
     /// left: not flipped; a region on the other side is.

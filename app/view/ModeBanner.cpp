@@ -11,6 +11,7 @@
 
 #include "../OcctViewer.hpp"
 #include "../framework/Diagnostics.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -63,7 +64,7 @@ void ModeBanner::setText(const QString& text) {
   show();
   raise();
   update();
-  qDebug().noquote() << QStringLiteral("View banner: %1").arg(text);
+  qDebug().noquote() << QStringLiteral("View banner: %1").arg(logname::text(text));
 }
 
 QRect ModeBanner::cardRect() const {

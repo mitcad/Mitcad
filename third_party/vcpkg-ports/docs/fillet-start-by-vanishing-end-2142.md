@@ -51,8 +51,6 @@ seams were not the cause.
   takes the next (w = 6.27); the walk reaches both vanishing ends.
 
 - `geometry.y_tube_crotch` (`geometry/tests/test_y_tube_crotch.cpp`):
-  `test_crotch_rounded_6` and `test_crotch_rounded_50`, the crotch rounded
-  with 6 and 50: one valid solid without a note or a smaller radius,
+  `test_crotch_rounded_6`, the crotch rounded with 6: one valid solid without a note or a smaller radius,
   ending at both vanishing ends, through the ball's lowest point at the
   crotch's middle.
-- `cli.y_tube_crotch_reported`: the reporter's design at 6 and 50 mm.

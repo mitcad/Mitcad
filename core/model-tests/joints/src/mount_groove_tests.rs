@@ -262,6 +262,13 @@ fn a_ring_takes_its_grooves_size_and_follows_the_shaft() {
     let mut by_diameter = with(&request, "query", "mount_preview");
     by_diameter["mount"]["size"] = json!("by_diameter");
     assert_eq!(query(&doc, by_diameter), preview);
+    // Nor has the end that fits (mitcad#7310): the groove takes its frame.
+    let mut fitting = with(&request, "query", "mount_preview");
+    fitting["mount"]["frame_choice"] = json!("fit");
+    let mut asked = query(&doc, fitting);
+    assert_eq!(asked["frame_choice"], json!({"by": "kind"}), "{asked}");
+    asked.as_object_mut().unwrap().remove("frame_choice");
+    assert_eq!(asked, preview);
     let made = command(&mut doc, with(&request, "cmd", "insert_component"));
     assert_eq!(made["mount"]["groove"]["size"], 25.0, "{made}");
     assert_eq!(

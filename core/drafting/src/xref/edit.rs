@@ -14,9 +14,9 @@
 //!   not found, read-only, its folder not writable, changed on disk since
 //!   the reference was loaded, open in a tab of the app with changes not
 //!   saved, of a format or version MitCad does not write, or a `.dwg`
-//!   holding content the DWG writer leaves out (a multileader, a table:
-//!   [`check_dwg_whole`] writes it as Save would and says what would be
-//!   lost, mitcad#5313), or a `.dxf` holding regions MitCad could not read
+//!   holding 2D content the DWG writer leaves out ([`check_dwg_whole`]
+//!   writes it as Save would and says what would be lost, mitcad#5313), or
+//!   a `.dxf` holding regions MitCad could not read
 //!   and cannot write back (`check_dxf_whole`, mitcad#6171).
 //! - **Locked drawing:** while it is open, every entity of the drawing that
 //!   is not part of the working set is drawn faded and snapped to, but
@@ -37,9 +37,12 @@
 //!   objects, header) as read, its previous content kept beside it as
 //!   `<name>.bak`; then every reference of that file in the drawing is
 //!   loaded again from it. A `.dwg` is made before anything is written:
-//!   when its writer leaves anything out after all (a multileader the edit
-//!   drew), Save is refused in words, nothing written and the edit left
-//!   open. *Discard* writes nothing.
+//!   when its writer leaves anything out after all (a region without a
+//!   shape the edit drew), Save is refused in words, nothing written and the
+//!   edit left open. The 3D bodies of a mixed `.dwg` go back into it as they
+//!   were stored; where one cannot, Save asks before it leaves it out
+//!   ([`close_edit_or_ask`], [`NotSaved::AsksAboutBodies`], mitcad#6601).
+//!   *Discard* writes nothing.
 //!
 //! The file's handles of the working copies are found when the edit opens
 //! ([`XrefEdit::origins`]): the reference's block holds the file's model
@@ -50,6 +53,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use mitcad_dwg::bodies::Bodies;
 use mitcad_geom2d::geometry::P2;
 use mitcad_model_base::Sha256;
 use serde::{Deserialize, Serialize};
@@ -262,10 +266,12 @@ enum Format {
 }
 
 /// A referenced file checked for writing back: its format and the drawing
-/// as read from it (its nested references not loaded).
+/// as read from it (its nested references not loaded), with the 3D
+/// entities of a `.dwg` as it stores them.
 struct Writable {
     format: Format,
     drawing: Drafting,
+    bodies: Bodies,
 }
 
 /// Checks that a reference's file can be written back, refused in words
@@ -318,7 +324,14 @@ fn check_writable(
              with changes not saved. Save or close it there first."
         ));
     }
-    let (drawing, _) = read_drawing(file).map_err(|_| {
+    let read = match format {
+        Format::Dxf => read_drawing(file).map(|(drawing, _)| (drawing, Bodies::default())),
+        Format::Dwg => std::fs::read(file)
+            .map_err(|e| e.to_string())
+            .and_then(|bytes| crate::dwg::read_with_bodies(&bytes))
+            .map(|(read, bodies)| (read.dxf.drafting, bodies)),
+    };
+    let (drawing, bodies) = read.map_err(|_| {
         format!("“{name}” cannot be edited in place: its drawing file {path} cannot be read.")
     })?;
     if format == Format::Dwg {
@@ -331,21 +344,27 @@ fn check_writable(
             ));
         }
     }
-    Ok(Writable { format, drawing })
+    Ok(Writable {
+        format,
+        drawing,
+        bodies,
+    })
 }
 
 /// Checks that the DWG writer writes a `.dwg` reference's drawing whole
 /// (mitcad#5313): the drawing as read is written as Save would write it
 /// (its own version) and refused in words, naming the reference, its path
 /// as stored and what would be lost, when the writer leaves anything out.
+/// A 3D body that cannot go back is no refusal: Save asks about it.
 fn check_dwg_whole(name: &str, path: &str, writable: &Writable) -> Result<(), String> {
     if writable.format != Format::Dwg {
         return Ok(());
     }
-    let written = crate::dwg::write(
+    let written = crate::dwg::write_with_bodies(
         &writable.drawing,
         &crate::dxf::WriteOptions::default(),
         None,
+        &writable.bodies,
     )
     .map_err(|_| {
         format!(
@@ -403,8 +422,9 @@ fn dwg_bytes_whole(
 }
 
 /// What the DWG writer left out, in words: each kind with its count
-/// (`2 multileaders, 1 multileader style`), the kinds not named here
-/// counted together as other items; no type names or handles.
+/// (`2 multileaders, 1 multileader style`), kinds of the same name
+/// together, the kinds not named here counted together as other items; no
+/// type names or handles.
 fn left_out_in_words(left: &std::collections::BTreeMap<String, usize>) -> String {
     let words = |kind: &str| -> Option<(&'static str, &'static str)> {
         Some(match kind {
@@ -425,6 +445,17 @@ fn left_out_in_words(left: &std::collections::BTreeMap<String, usize>) -> String
             "SPATIAL_FILTER" => ("clip boundary", "clip boundaries"),
             "XRECORD" => ("extended data record", "extended data records"),
             "BLOCK" => ("block", "blocks"),
+            "PDFUNDERLAY" => ("PDF underlay", "PDF underlays"),
+            // The 3D entities (mitcad#6601).
+            "3DSOLID" => ("3D solid", "3D solids"),
+            "BODY" => ("3D body", "3D bodies"),
+            "3DFACE" => ("3D face", "3D faces"),
+            "MESH" | mitcad_dwg::bodies::MESH => ("mesh", "meshes"),
+            mitcad_dwg::bodies::UNREADABLE => (
+                "object that could not be read",
+                "objects that could not be read",
+            ),
+            kind if mitcad_dwg::objects::SURFACE_CLASSES.contains(&kind) => ("surface", "surfaces"),
             _ => return None,
         })
     };
@@ -435,14 +466,16 @@ fn left_out_in_words(left: &std::collections::BTreeMap<String, usize>) -> String
             format!("{n} {many}")
         }
     };
-    let mut parts: Vec<(usize, String)> = Vec::new();
+    let mut named: std::collections::BTreeMap<(&str, &str), usize> = Default::default();
     let mut other = 0;
     for (kind, n) in left {
         match words(kind) {
-            Some(w) => parts.push((*n, count(*n, w))),
+            Some(w) => *named.entry(w).or_default() += n,
             None => other += n,
         }
     }
+    let mut parts: Vec<(usize, String)> =
+        named.into_iter().map(|(w, n)| (n, count(n, w))).collect();
     // The most first, then by name; the kinds not named last.
     parts.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
     let mut out: Vec<String> = parts.into_iter().map(|(_, s)| s).collect();
@@ -598,6 +631,40 @@ pub struct Saved {
     pub erased: usize,
     /// References of the file loaded again from it.
     pub reloaded: usize,
+    /// 3D bodies of the file left out of it, as they could not go back
+    /// unchanged and the person said to save without them (mitcad#6601).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub bodies_left_out: usize,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
+}
+
+/// Why Save did not write; the edit stays open and nothing is written.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NotSaved {
+    /// It cannot, in words.
+    Refused(String),
+    /// 3D bodies of the file cannot go back into it unchanged: which, in
+    /// words. Save writes the file without them only when told to
+    /// ([`close_edit_or_ask`]'s `leave_out_bodies`).
+    AsksAboutBodies(String),
+}
+
+impl NotSaved {
+    /// The reason in words.
+    pub fn into_words(self) -> String {
+        match self {
+            NotSaved::Refused(why) | NotSaved::AsksAboutBodies(why) => why,
+        }
+    }
+}
+
+impl From<String> for NotSaved {
+    fn from(why: String) -> NotSaved {
+        NotSaved::Refused(why)
+    }
 }
 
 /// The reference edited in place, refused in words when none is.
@@ -621,12 +688,27 @@ fn xref_edit(d: &Drafting) -> Result<(crate::blocks::BlockEdit, XrefEdit), Strin
 /// reference's file and loads every reference of that file again (files
 /// are written only where `files` is given; refused in words otherwise or
 /// when the file cannot be written, the edit staying open); without, the
-/// edit is discarded and nothing written. Returns what Save wrote.
+/// edit is discarded and nothing written. Returns what Save wrote. A `.dwg`
+/// whose 3D bodies cannot all go back is refused like the rest
+/// ([`close_edit_or_ask`] tells it apart).
 pub fn close_edit(
     d: &mut Drafting,
     save: bool,
     files: Option<&XrefFiles>,
 ) -> Result<Option<Saved>, String> {
+    close_edit_or_ask(d, save, files, false).map_err(NotSaved::into_words)
+}
+
+/// [`close_edit`], which asks before it leaves a 3D body out (mitcad#6601):
+/// the 3D bodies of a `.dwg` go back into it as they were stored; when one
+/// cannot, nothing is written and [`NotSaved::AsksAboutBodies`] says which,
+/// unless `leave_out_bodies` says to save without them.
+pub fn close_edit_or_ask(
+    d: &mut Drafting,
+    save: bool,
+    files: Option<&XrefFiles>,
+    leave_out_bodies: bool,
+) -> Result<Option<Saved>, NotSaved> {
     let (edit, xref) = xref_edit(d)?;
     if !save {
         d.close_edit(false)?;
@@ -645,7 +727,8 @@ pub fn close_edit(
             "The drawing file of {}, {}, changed while it was edited: discard the edit and \
              reload the reference.",
             xref.name, xref.path
-        ));
+        )
+        .into());
     }
     // The file's handles paired now when they were not as it opened.
     let mut xref = xref;
@@ -662,13 +745,26 @@ pub fn close_edit(
     let counts = write_back(d, &edit, &xref, &mut source)?;
     let not_written = || format!("The drawing file {} could not be written.", xref.path);
     // A `.dwg` is made before anything is written: what the writer left
-    // out refuses it, the file and its `.bak` untouched (mitcad#5313).
+    // out refuses it, the file and its `.bak` untouched (mitcad#5313), and
+    // a 3D body that cannot go back is asked about.
+    let mut bodies_left_out = 0;
     let dwg = match writable.format {
         Format::Dxf => None,
         Format::Dwg => {
-            let written = crate::dwg::write(&source, &crate::dxf::WriteOptions::default(), None)
+            let options = crate::dxf::WriteOptions::default();
+            let written = crate::dwg::write_with_bodies(&source, &options, None, &writable.bodies)
                 .map_err(|_| not_written())?;
-            Some(dwg_bytes_whole(&xref.name, &xref.path, written)?)
+            let bodies = left_out_in_words(&written.bodies_left_out);
+            bodies_left_out = written.bodies_left_out.values().sum();
+            let bytes = dwg_bytes_whole(&xref.name, &xref.path, written)?;
+            if bodies_left_out > 0 && !leave_out_bodies {
+                return Err(NotSaved::AsksAboutBodies(format!(
+                    "{} was not saved: its drawing file {} holds 3D content that cannot be put \
+                     back unchanged ({bodies}). Nothing was written.",
+                    xref.name, xref.path
+                )));
+            }
+            Some(bytes)
         }
     };
     let backup = file.with_extension("bak");
@@ -693,6 +789,7 @@ pub fn close_edit(
         added: counts.1,
         erased: counts.2,
         reloaded,
+        bodies_left_out,
     }))
 }
 

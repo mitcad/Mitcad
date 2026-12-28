@@ -18,6 +18,20 @@
 // it) leave their message in the report: an exception's type and its
 // what() (mitcad#773).
 //
+// Windows ends some processes without calling any handler of theirs
+// (mitcad#7060). What is left then:
+// - A fail-fast exit (__fastfail: a /GS failure, Rust's abort; signal
+//   FAST_FAIL) and a heap that finds itself corrupt (HEAP_CORRUPTION): the
+//   crash module mitcad-crash.dll writes the report and the dump from
+//   Windows Error Reporting's process (CrashModule.cpp, CrashMemory.hpp).
+//   It needs Windows 10 2004 and error reporting not switched off.
+// - An invalid argument in a call of the C runtime (INVALID_CRT_PARAMETER)
+//   and a pure virtual call (FATAL_APP_EXIT), which would end in a
+//   fail-fast exit: the runtime's own handlers report them from here first.
+// - A process ended from outside (TerminateProcess, the task manager):
+//   nothing; the next start's log says what Windows knows
+//   (framework/EndRecord.hpp).
+//
 // A report is a text file `crash-<time>-<pid>.crash` in the crash folder
 // (setDirectory; a worker takes it from MITCAD_CRASH_DIR, which the
 // application sets for its children): a header of `key: value` lines, the
@@ -91,5 +105,15 @@ bool testCrashRequested(const char* where);
 // For tests: throws a std::range_error that nothing catches, as an OCCT
 // failure escaping a Qt slot did (mitcad#773).
 [[noreturn]] void throwNow();
+
+// For tests, on Windows (mitcad#7060): the end MITCAD_TEST_CRASH asks of
+// `where` ("app", "import-worker", "render-worker") as `<where>-<end>`:
+// "fast-fail", "heap-corruption", "invalid-parameter", "pure-call",
+// "stack-overflow" or "abort"; nullptr for none, and elsewhere.
+const char* testEndRequested(const char* where);
+
+// For tests: ends the process so, really: by the call or the damage the end
+// is named after.
+[[noreturn]] void endNow(const char* end);
 
 } // namespace mitcad::crash

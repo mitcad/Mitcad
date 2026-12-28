@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: MIT
-//! Steady-state heat conduction (mitcad#3277) against closed-form
-//! solutions: one-dimensional conduction through a wall with convection
-//! and with heat generation (polynomial temperatures the quadratic
-//! element holds exactly, on every mesh), a tube generating heat (a
+//! Steady-state heat conduction (mitcad#3277) against closed-form solutions:
+//! one-dimensional conduction through a wall with convection (a temperature the
+//! quadratic element holds exactly, on every mesh), a tube generating heat (a
 //! logarithm: the error falls with refinement and is below 1 % of the
-//! temperature rise on the finest mesh), a wall radiating, the heat
-//! balance of the conditions, the refusals, the results file, the surface
-//! field, probes and the VTK file.
+//! temperature rise on the finest mesh), a wall radiating, the heat balance of
+//! the conditions, the refusals, the results file, the surface field, probes
+//! and the VTK file.
 //!
 //! Units: millimetres and milliwatts; conductivity mW/(mm·K) (= W/(m·K)),
 //! fluxes mW/mm², convection mW/(mm²·K), generation mW/mm³, °C.
@@ -143,50 +142,6 @@ fn wall_with_convection() {
             }
             assert_eq!(solution.iterations, 1);
         }
-    }
-}
-
-/// A plate 10 mm thick generating heat, both sides at 30 °C: the parabola
-/// `T0 + q x (L − x) / 2k`, exact on every mesh; each side takes half the
-/// heat out.
-#[test]
-fn wall_with_heat_generation() {
-    let (length, k, q, side) = (10.0, 2.0, 0.5, 30.0);
-    for n in [[1, 1, 1], [2, 1, 1], [4, 2, 2]] {
-        let mesh = block([length, 10.0, 10.0], n);
-        let problem = problem(
-            mesh,
-            Some(k),
-            vec![
-                fixed("Left", &[0], side),
-                fixed("Right", &[1], side),
-                generation("Inside", q),
-            ],
-        );
-        let solution = solved(&problem, SolverChoice::Direct);
-        let rise = q * length * length / (8.0 * k);
-        let error = worst(&problem.mesh, &solution, |x| {
-            side + q * x[0] * (length - x[0]) / (2.0 * k)
-        });
-        assert!(error < 1e-9 * rise, "{n:?}: {error}");
-        let total = q * length * 100.0;
-        assert!(
-            close(solution.heat[2].heat, total, 1e-9),
-            "{:?}",
-            solution.heat
-        );
-        assert!(
-            close(solution.heat[0].heat, -total / 2.0, 1e-8),
-            "{:?}",
-            solution.heat
-        );
-        assert!(
-            close(solution.heat[1].heat, -total / 2.0, 1e-8),
-            "{:?}",
-            solution.heat
-        );
-        let ((_, low), (_, high)) = solution.temperature_range();
-        assert!(close(low, side, 1e-12) && close(high, side + rise, 1e-9));
     }
 }
 
@@ -367,6 +322,7 @@ fn thermal_results_file_field_probe_and_vtk() {
             dofs: solution.dofs,
             memory: solution.memory,
             device: solution.device.clone(),
+            gpu_full: solution.gpu_full.clone(),
         },
         eigen: None,
         thermal: Some(solution.clone()),

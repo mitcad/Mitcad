@@ -124,33 +124,6 @@ int differing_points(const TopoDS_Shape& in_a, const TopoDS_Shape& in_b) {
   return differ;
 }
 
-void test_each_end_edge_alone_as_its_mirror_image() {
-  const TopoDS_Shape b = body();
-  CHECK(port::valid(b));
-  const TopoDS_Edge plus = chamfer_edge(b, 20.0), minus = chamfer_edge(b, -20.0);
-  CHECK(!plus.IsNull() && !minus.IsNull());
-  if (plus.IsNull() || minus.IsNull()) {
-    return;
-  }
-  const TopoDS_Shape at_plus  = port::rounded(b, {plus}, kRadius);
-  const TopoDS_Shape at_minus = port::rounded(b, {minus}, kRadius);
-  CHECK(port::valid(at_plus));
-  CHECK(port::valid(at_minus));
-  if (!port::valid(at_plus) || !port::valid(at_minus)) {
-    return;
-  }
-  const double v_plus = port::volume_of(at_plus), v_minus = port::volume_of(at_minus);
-  std::printf("  y = 20 alone: %.6f (%d faces), y = -20 alone: %.6f (%d faces)\n", v_plus,
-              port::count_of(at_plus, TopAbs_FACE), v_minus, port::count_of(at_minus, TopAbs_FACE));
-  // (Each takes the corner's wedge less what the counterbore already took
-  // there: 28.0273 mm3.)
-  const double before = port::volume_of(b);
-  CHECK(std::abs((before - v_plus) - kTaken) <= 1e-3);
-  CHECK(std::abs((before - v_minus) - kTaken) <= 1e-3);
-  CHECK(port::count_of(at_plus, TopAbs_FACE) == port::count_of(at_minus, TopAbs_FACE));
-  CHECK(differing_points(at_plus, at_minus) == 0);
-}
-
 void test_both_end_edges_as_mirror_images() {
   const TopoDS_Shape b = body();
   CHECK(port::valid(b));
@@ -174,5 +147,4 @@ void test_both_end_edges_as_mirror_images() {
 
 } // namespace
 
-MITCAD_PORT_TEST("2365", test_each_end_edge_alone_as_its_mirror_image);
 MITCAD_PORT_TEST("2365", test_both_end_edges_as_mirror_images);

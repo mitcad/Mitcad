@@ -29,12 +29,7 @@
 #include <cstdio>
 #include <sstream>
 #include <string>
-#include <typeinfo>
-#include <vector>
 
-#include <BRepAdaptor_Curve.hxx>
-#include <BRepTools.hxx>
-#include <BRep_Builder.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
@@ -46,25 +41,18 @@
 #include <BRepCheck_Result.hxx>
 #include <Bnd_Box.hxx>
 #include <NCollection_IndexedMap.hxx>
-#include <BRepOffset_Analyse.hxx>
-#include <BRepOffset_Interval.hxx>
-#include <BRepOffset_MakeOffset.hxx>
 #include <BRepOffsetAPI_MakeOffsetShape.hxx>
 #include <BRepOffsetAPI_MakeThickSolid.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <GC_MakeArcOfCircle.hxx>
-#include <ChFiDS_TypeOfConcavity.hxx>
-#include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
-#include <NCollection_Map.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <Standard_ErrorHandler.hxx>
 #include <Standard_Failure.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
-#include <BRep_Tool.hxx>
 #include <TopoDS.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Circ.hxx>
@@ -103,16 +91,15 @@ TopoDS_Edge arc(const gp_Pnt& centre, double r, const gp_Pnt& a, const gp_Pnt& b
   return BRepBuilderAPI_MakeEdge(GC_MakeArcOfCircle(circle, a, b, true).Value()).Edge();
 }
 
-// The plate (corners rounded `corner`) joined with the cylinder (radius
-// `radius` about `axis` in the plane of the plate's top), the faces on one
-// surface merged as MitCad's join merges them (mitcad#1261) unless `merge`
-// is false. With `seam_at_corner` the corner's arc and the cylinder start
-// towards -x, so that the merged face's seam runs up from where the
-// cylinder meets the plate's side x = -37.5 tangentially, as in the
-// reporter's design (its corner's arc starts there); else towards +x.
-TopoDS_Shape plate_with_boss(const gp_Pnt& axis, double radius, double corner = kCorner, bool merge = true,
-                             bool seam_at_corner = false) {
+// The plate joined with the cylinder (radius `radius` about `axis` in the
+// plane of the plate's top), the faces on one surface merged as MitCad's
+// join merges them (mitcad#1261). With `seam_at_corner` the corner's arc and
+// the cylinder start towards -x, so that the merged face's seam runs up from
+// where the cylinder meets the plate's side x = -37.5 tangentially, as in
+// the reporter's design (its corner's arc starts there); else towards +x.
+TopoDS_Shape plate_with_boss(const gp_Pnt& axis, double radius, bool seam_at_corner) {
   const gp_Dir origin = seam_at_corner ? gp_Dir(-1, 0, 0) : kX;
+  const double corner = kCorner;
   const double cx = kHalfX - corner, cy = kHalfY - corner;
   BRepBuilderAPI_MakeWire wire;
   wire.Add(BRepBuilderAPI_MakeEdge(gp_Pnt(-cx, -kHalfY, 0), gp_Pnt(cx, -kHalfY, 0)).Edge());
@@ -130,9 +117,6 @@ TopoDS_Shape plate_with_boss(const gp_Pnt& axis, double radius, double corner = 
       BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(axis.X(), axis.Y(), kPlate), kZ, origin), radius, kBoss).Shape();
   BRepAlgoAPI_Fuse fuse(plate, boss);
   CHECK(fuse.IsDone() && !fuse.HasErrors());
-  if (!merge) {
-    return fuse.Shape();
-  }
   ShapeUpgrade_UnifySameDomain unify(fuse.Shape(), true, true, false);
   unify.Build();
   return unify.Shape();
@@ -261,7 +245,7 @@ TopoDS_Shape closed_offset(const char* name, const TopoDS_Shape& body, double of
 }
 
 void check_body(const char* label, const gp_Pnt& axis, double radius, bool seam_at_corner = false) {
-  const TopoDS_Shape body = plate_with_boss(axis, radius, kCorner, true, seam_at_corner);
+  const TopoDS_Shape body = plate_with_boss(axis, radius, seam_at_corner);
   CHECK(BRepCheck_Analyzer(body).IsValid());
   const double r = kCorner, t = 2.0;
   const double before = volume_of(body);
@@ -289,131 +273,6 @@ void check_body(const char* label, const gp_Pnt& axis, double radius, bool seam_
                inner * (kPlate - 2 * t) + kPi * (r - t) * (r - t) * kBoss, 0);
 }
 
-// The probe (argument "probe", mitcad#2050's diagnosis; no checks): how
-// OCCT's offset analysis sees the body's edges and vertices, and what each
-// offset of the body and of variants of it gives.
-const char* concavity(ChFiDS_TypeOfConcavity type) {
-  switch (type) {
-  case ChFiDS_Concave:
-    return "concave";
-  case ChFiDS_Convex:
-    return "convex";
-  case ChFiDS_Tangential:
-    return "tangential";
-  case ChFiDS_FreeBound:
-    return "free";
-  case ChFiDS_Mixed:
-    return "mixed";
-  default:
-    return "other";
-  }
-}
-
-void print_analysis(const TopoDS_Shape& body) {
-  BRepOffset_Analyse analyse(body, 4.0 * std::asin(1.0e-6));
-  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> edge_faces;
-  TopExp::MapShapesAndAncestors(body, TopAbs_EDGE, TopAbs_FACE, edge_faces);
-  for (int i = 1; i <= edge_faces.Extent(); ++i) {
-    const TopoDS_Edge& edge = TopoDS::Edge(edge_faces.FindKey(i));
-    std::string types;
-    if (!BRep_Tool::Degenerated(edge)) {
-      for (const BRepOffset_Interval& interval : analyse.Type(edge)) {
-        char part[64];
-        std::snprintf(part, sizeof part, " %s[%.4g,%.4g]", concavity(interval.Type()), interval.First(),
-                      interval.Last());
-        types += part;
-      }
-    }
-    const BRepAdaptor_Curve curve(edge);
-    const gp_Pnt a = curve.Value(curve.FirstParameter());
-    const gp_Pnt m = curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter()));
-    const gp_Pnt b = curve.Value(curve.LastParameter());
-    std::printf("  edge %d: curve type %d, %d faces%s, from (%.4f %.4f %.4f) via (%.4f %.4f %.4f) to (%.4f %.4f "
-                "%.4f)%s%s\n",
-                i, (int)curve.GetType(), edge_faces(i).Extent(), BRep_Tool::Degenerated(edge) ? " degenerated" : "",
-                a.X(), a.Y(), a.Z(), m.X(), m.Y(), m.Z(), b.X(), b.Y(), b.Z(),
-                BRep_Tool::IsClosed(edge, TopoDS::Face(edge_faces(i).First())) ? " seam" : "", types.c_str());
-  }
-  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> vertex_edges;
-  TopExp::MapShapesAndAncestors(body, TopAbs_VERTEX, TopAbs_EDGE, vertex_edges);
-  for (int i = 1; i <= vertex_edges.Extent(); ++i) {
-    const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(vertex_edges.FindKey(i)));
-    std::string edges;
-    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> seen;
-    for (const TopoDS_Shape& edge : vertex_edges(i)) {
-      if (seen.Add(edge)) {
-        edges += " " + std::to_string(edge_faces.FindIndex(edge));
-      }
-    }
-    std::printf("  vertex %d at (%.4f %.4f %.4f): %d edges:%s\n", i, p.X(), p.Y(), p.Z(), seen.Extent(),
-                edges.c_str());
-  }
-}
-
-void print_offset(const char* label, const TopoDS_Shape& body, double offset, bool thick, GeomAbs_JoinType join) {
-  TopoDS_Shape result;
-  bool done = false;
-  int error = -1;
-  try {
-    OCC_CATCH_SIGNALS
-    if (thick) {
-      NCollection_List<TopoDS_Shape> open = flat_faces_at(body, 0.0);
-      NCollection_List<TopoDS_Shape> top = flat_faces_at(body, kPlate + kBoss);
-      open.Append(top);
-      BRepOffsetAPI_MakeThickSolid maker;
-      maker.MakeThickSolidByJoin(body, open, offset, 1.0e-6, BRepOffset_Skin, false, false, join, false);
-      done = maker.IsDone();
-      error = (int)maker.MakeOffset().Error();
-      result = done ? maker.Shape() : TopoDS_Shape();
-    } else {
-      BRepOffsetAPI_MakeOffsetShape maker;
-      maker.PerformByJoin(body, offset, 1.0e-6, BRepOffset_Skin, false, false, join, false);
-      done = maker.IsDone();
-      error = (int)maker.MakeOffset().Error();
-      result = done ? maker.Shape() : TopoDS_Shape();
-    }
-  } catch (const Standard_Failure& failure) {
-    std::printf("  %s: raised %s: %s\n", label, typeid(failure).name(), failure.what());
-    return;
-  }
-  if (!done || result.IsNull()) {
-    std::printf("  %s: not done, error %d\n", label, error);
-    return;
-  }
-  std::printf("  %s: done, error %d, valid %d, %d solids, %d faces, volume %.6f\n", label, error,
-              (int)BRepCheck_Analyzer(result).IsValid(), count(result, TopAbs_SOLID), count(result, TopAbs_FACE),
-              volume_of(result));
-  print_invalid(label, result);
-}
-
-void probe_body(const char* label, const TopoDS_Shape& body, bool analysis) {
-  std::printf("%s: valid %d, %d faces, %d edges, volume %.6f\n", label, (int)BRepCheck_Analyzer(body).IsValid(),
-              count(body, TopAbs_FACE), count(body, TopAbs_EDGE), volume_of(body));
-  if (analysis) {
-    print_analysis(body);
-  }
-  print_offset("shell 2 inside", body, -2.0, true, GeomAbs_Intersection);
-  print_offset("shell 1 inside", body, -1.0, true, GeomAbs_Intersection);
-  print_offset("shell 2 outside", body, 2.0, true, GeomAbs_Intersection);
-  print_offset("closed offset 2 inside", body, -2.0, false, GeomAbs_Intersection);
-  print_offset("closed offset 2 outside", body, 2.0, false, GeomAbs_Intersection);
-  print_offset("shell 2 inside, arc join", body, -2.0, true, GeomAbs_Arc);
-  print_offset("closed offset 2 inside, arc join", body, -2.0, false, GeomAbs_Arc);
-}
-
-void probe() {
-  const gp_Pnt axis(-22.5, -10.0, 0.0);
-  probe_body("A: radius 15 on the corner's axis, merged", plate_with_boss(axis, 15.0), true);
-  probe_body("B: radius 15 on the corner's axis, not merged", plate_with_boss(axis, 15.0, kCorner, false), true);
-  probe_body("C: radius 10 on the corner's axis", plate_with_boss(axis, 10.0), false);
-  probe_body("D: radius 15 on the axis of a corner rounded 20", plate_with_boss(gp_Pnt(-17.5, -5.0, 0.0), 15.0, 20.0),
-             false);
-  probe_body("E: radius 15 on the axis of a corner rounded 16 (1 mm apart)",
-             plate_with_boss(gp_Pnt(-21.5, -9.0, 0.0), 15.0, 16.0), false);
-  probe_body("F: radius 15 on the corner's axis, merged, the seam at the corner",
-             plate_with_boss(axis, 15.0, kCorner, true, true), true);
-}
-
 void test_boss_on_a_rounded_corner() {
   check_body("radius 15", gp_Pnt(-22.5, -10.0, 0.0), 15.0);
   check_body("radius as solved", gp_Pnt(-22.500000000000004, -10.000000000000004, 0.0), 14.999999999999996);
@@ -424,26 +283,7 @@ void test_boss_on_a_rounded_corner() {
 } // namespace
 } // namespace test
 
-// With the argument "probe" the diagnosis's printout instead of the checks;
-// with "probe" and a BRep file, the same printout for the body in it (its
-// open faces the flat ones at heights 0 and 20).
-MITCAD_BUNDLED_TEST_ARGS(shell_boss_on_corner) {
-  if (argc > 2 && std::string(argv[1]) == "probe") {
-    const std::string path = argv[2];
-    test::guarded("probe file", [&path] {
-      TopoDS_Shape body;
-      BRep_Builder builder;
-      CHECK(BRepTools::Read(body, path.c_str(), builder));
-      if (!body.IsNull()) {
-        test::probe_body(path.c_str(), body, true);
-      }
-    });
-    return test::failures == 0 ? 0 : 1;
-  }
-  if (argc > 1 && std::string(argv[1]) == "probe") {
-    test::guarded("probe", test::probe);
-    return test::failures == 0 ? 0 : 1;
-  }
+MITCAD_BUNDLED_TEST(shell_boss_on_corner) {
   test::guarded("test_boss_on_a_rounded_corner", test::test_boss_on_a_rounded_corner);
   if (test::failures == 0) {
     std::puts("test_shell_boss_on_corner: all checks passed");

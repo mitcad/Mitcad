@@ -43,6 +43,9 @@ enum class SheetPick {
   Corners,      // two clicks anywhere: a rectangle's opposite corners, its sides along the sheet (mitcad#4685)
   EdgeThenPlace, // a click on a straight edge of a view, then where what it makes goes along the line
                  // square to the edge (an auxiliary view, mitcad#5184)
+  Annotation,     // a click on an annotation of the sheet, whose id is the pick (an inspection balloon, mitcad#6963)
+  InspectionItem, // a click on an inspection balloon, a fiducial or a row of an inspection table, whose item's
+                  // number is the pick (mitcad#6963)
 };
 
 // Whether a tool's clicks draw outside the model, anywhere on the sheet,
@@ -187,6 +190,20 @@ struct DrawingToolDef {
 // override it.
 const QVector<DrawingToolDef>& drawingTools();
 const DrawingToolDef* drawingTool(const QString& id);
+
+// Whether an annotation of this type (the `drawing` query's) takes an
+// inspection balloon (mitcad#6963): not a line, an arc or a hatch, nor an
+// inspection item itself.
+bool takesInspectionBalloon(const QString& type);
+// The edit that types a cell of an inspection item (its balloon's id) in
+// the tables' column of this key; an empty text clears it.
+QJsonObject inspectionCellEdit(const QString& drawing, int balloon, const QString& column, const QString& text);
+// An inspection table's edit: its `own_columns` or its `sign_off`.
+QJsonObject inspectionTableEdit(const QString& drawing, int annotation, const QJsonObject& edit);
+// A table's `columns` in this order, whatever their keys hold.
+QJsonObject tableColumnsEdit(const QString& drawing, int annotation, const QStringList& columns);
+// The names of the columns typed with commas between them, each once.
+QJsonArray inspectionColumnNames(const QString& typed);
 
 // The groups of the bar, in its order, each under its caption
 // (`toolGroupName`, mitcad#725): Create (the views' tools), Geometry
@@ -369,8 +386,14 @@ QString dimensionTangentSide(const QString& type);
 // "auto" (Its Parent's: the parent's, twice it for a detail) first; with
 // `fit`, "fit" (Fit the Sheet, a base view's) in its place; with
 // `imperial` (a sheet in inches or feet, mitcad#5022) the architectural
-// scales after the ratios (architecturalScaleChoices).
-QList<QPair<QString, QString>> scaleChoices(bool fit = false, bool imperial = false);
+// scales after the ratios (architecturalScaleChoices). `sheet`, the sheet's
+// scale as it writes it ("1:2"), adds "sheet" (The Sheet's (1:2),
+// mitcad#6965) second; empty where the view cannot take it.
+QList<QPair<QString, QString>> scaleChoices(bool fit = false, bool imperial = false, const QString& sheet = QString());
+
+// A Scale list's words for a view that follows the sheet's scale
+// (mitcad#6965): "The Sheet's (1:2)"; empty for an empty scale.
+QString sheetScaleLabel(const QString& sheet);
 
 // A ratio a:b of two positive numbers typed into a scale field
 // (mitcad#1169): "2:3", "1:1.5", "1 : 2,5" (a decimal point or comma, as
@@ -442,8 +465,9 @@ QList<QPair<QString, QString>> hatchAngleChoices();
 // else a pattern of patternChoices), "center_reach" (-100 to 100 mm) and
 // "letter_gap" (0 to 100 mm; empty: none), "sections_along_line" and
 // "drag_box" ("true", "false"); its grid (mitcad#4137): "grid" (0.1 to 100
-// mm; empty: none) and "snap_grid" ("true", "false"); its Paper Units
-// (mitcad#4580): "paper_units" (mm, cm, m, in, ft, um, mil; empty: the
+// mm; empty: none) and "snap_grid" ("true", "false"); its Center Dimension
+// Text (mitcad#7441): "center_dimension_text" ("true", "false"); its Paper
+// Units (mitcad#4580): "paper_units" (mm, cm, m, in, ft, um, mil; empty: the
 // sheet's Units); its Length Display and Fraction Precision (mitcad#5022):
 // "length_display" (decimal, fractional_inches, feet_inches) and
 // "fraction_precision" (2, 4, 8, 16, 32, 64; empty: none, 64); its New
@@ -564,6 +588,17 @@ std::optional<LineLook> lineLookOf(const QJsonArray& lines, const QJsonObject& p
 // occurrence and its name (mitcad#5933: an edge Ctrl+clicked again leaves
 // the picked edges).
 bool sameEdgePick(const QJsonObject& a, const QJsonObject& b);
+// Hide Edge in a view's menu and Show Edge… in its panel (mitcad#6952): the
+// edit_drawing_line command that leaves the edges of `picks` (each a
+// `drawing_pick` answer's `pick`, or a hiddenEdges entry's) out of the view,
+// or draws them again (`shown`), nothing else of their lines given; several
+// at once in one undo step, an edge given twice once. Empty for no edge.
+QJsonObject edgesShown(const QString& drawing, int view, const QList<QJsonObject>& picks, bool shown);
+// The edges a view (of the `drawing` query, its `hidden_edges`) leaves out
+// one by one, each named as Show Edge… lists it: what it is, its size when it
+// has one and its body with its component ("Line 40, Body1 (Bracket:1)"),
+// with its body, occurrence and edge as a pick names them.
+QList<QPair<QString, QJsonObject>> hiddenEdges(const QJsonObject& view);
 // The hide_drawing_center_mark command of Hide on an automatic centre mark's
 // menu (mitcad#5933): the mark a `drawing_center_mark` query found
 // (`mark`: its `body`, `occurrence`, `edge` or `face`); empty for none.
@@ -715,8 +750,8 @@ bool bodyEdgesChosen(const QJsonArray& choices, const QString& body, const QStri
 // or none), "decimals" (a dimension), "before" and "after" (a dimension or
 // a hole callout), "terminator" (a datum), "process", "finish_text" and
 // "finish_rotation" (a surface finish), "weld" (a weld symbol's fields),
-// "arrows" (a linear, diameter or angle dimension) and "height" (whatever
-// writes letters). None for a selection of views and annotations.
+// "arrows" (a linear, diameter or angle dimension), "height" (whatever
+// writes letters) and "center_text" (a linear dimension). None for a selection of views and annotations.
 QStringList selectionRows(const QStringList& viewTypes, const QStringList& annotationTypes);
 // Whether an item of `type` (a view's when `view`) takes the row `row`.
 bool selectionRowTakes(const QString& row, const QString& type, bool view);
@@ -764,5 +799,11 @@ const SketchSession& activeSketch();
 void setActiveSketch(const SketchSession& session);
 // Whether a tool is one of the sketch tools that need an open sketch.
 bool isSketchTool(const QString& id);
+
+// What a view of this type can be converted to (mitcad#6966): "base" (a
+// projected view), "projected" (a base view of the model, `ofModel`: not of
+// a Flat Pattern or the model space) or nothing; and the menu entry's text.
+QString viewConversion(const QString& type, bool ofModel);
+QString viewConversionName(const QString& to);
 
 } // namespace mitcad::drawings

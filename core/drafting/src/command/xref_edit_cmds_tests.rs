@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! The command line's Clip External Reference, Clip Frame, Open Reference,
 //! Edit Reference and Close Reference (mitcad#5215), on a synthetic
-//! drawing file in a temporary folder.
+//! drawing file in a temporary folder; Close Reference asking about a 3D
+//! body it cannot put back (mitcad#6601).
 
 use std::path::{Path, PathBuf};
 
@@ -103,6 +104,14 @@ fn clip_external_reference_takes_a_rectangle_then_off_invert_and_delete() {
     assert_eq!(r.ended, Some(crate::command::Ending::Finished), "{r:?}");
     let clip = clip_of(&d, reference).expect("clipped");
     assert!(clip.on && !clip.inverted && clip.is_rectangle());
+    // The corners typed: the reference is at the origin, not scaled.
+    for (corner, typed) in clip.boundary.iter().zip([[10.0, -5.0], [60.0, 30.0]]) {
+        assert!(
+            (corner[0] - typed[0]).abs() < 1e-6 && (corner[1] - typed[1]).abs() < 1e-6,
+            "{:?}",
+            clip.boundary
+        );
+    }
 
     // A new boundary asks whether to delete the old one; inverted, by a
     // polygon closed by Enter.
@@ -237,6 +246,61 @@ fn edit_reference_and_close_reference_save_a_line_into_the_file() {
         3,
         "the reference loaded again"
     );
+}
+
+/// Close Reference of a `.dwg` with a 3D solid whose body is not in the
+/// file (mitcad#6601): Save asks, naming it; No, the default, writes
+/// nothing and leaves the edit open; Yes saves without the solid and says
+/// so.
+#[test]
+fn close_reference_asks_before_it_leaves_a_3d_body_out() {
+    let dir = folder("bodies");
+    let file = dir.join("mixed.dwg");
+    let bytes = mitcad_dwg::sample2d::drawing_with_bodies(mitcad_dwg::Version::R2018, true);
+    std::fs::write(&file, &bytes).unwrap();
+    let mut d = Drafting::new();
+    let read = read_reference(&file).unwrap();
+    let loaded = attach(&mut d, "mixed", "mixed.dwg", &read.drafting, false).unwrap();
+    crate::xref::edit::set_stamp(&mut d, loaded.block, &read.stamp);
+    let common = d.new_common();
+    let at = InsertSpec::at(loaded.block, [0.0, 0.0]);
+    let reference = d.insert_block(&SpaceId::Model, common, &at).unwrap();
+    crate::xref::edit::open_edit(&mut d, &SpaceId::Model, &[reference], &files(&dir)).unwrap();
+
+    let mut line = CommandLine::default();
+    line.set_files(Some(files(&dir)));
+    text(&mut line, &mut d, "refclose");
+    let r = text(&mut line, &mut d, "");
+    assert_eq!(r.ended, None, "{r:?}");
+    assert!(
+        r.message
+            .as_deref()
+            .is_some_and(|m| m.contains("1 3D solid")),
+        "{r:?}"
+    );
+    assert_eq!(r.prompt.unwrap().prompt, "Save without this 3D content");
+    let r = text(&mut line, &mut d, "");
+    assert!(
+        r.message
+            .as_deref()
+            .is_some_and(|m| m.contains("nothing was written")),
+        "{r:?}"
+    );
+    assert_eq!(std::fs::read(&file).unwrap(), bytes);
+    assert!(!dir.join("mixed.bak").exists());
+    assert!(d.block_edit().is_some(), "the edit stays open");
+
+    text(&mut line, &mut d, "refclose");
+    text(&mut line, &mut d, "");
+    let r = give(&mut line, &mut d, Input::Option { id: "yes".into() });
+    assert!(
+        r.message
+            .as_deref()
+            .is_some_and(|m| m.contains("3D items left out") && m.contains("mixed.bak")),
+        "{r:?}"
+    );
+    assert!(d.block_edit().is_none());
+    assert_eq!(std::fs::read(dir.join("mixed.bak")).unwrap(), bytes);
 }
 
 /// While a reference is edited in place, Quick Select and Select Similar

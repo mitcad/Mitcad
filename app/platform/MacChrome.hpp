@@ -110,6 +110,34 @@ void followSystemFullScreen(QWidget* widget, QObject* context, std::function<voi
 // Control+Command+F and the green button turn it (NSWindow
 // toggleFullScreen:), not through Qt's window state.
 bool toggleSystemFullScreen(QWidget* widget, QString& error);
+// The Settings window over a design in the system's full screen
+// (mitcad#7289, framework/SettingsFullScreen). A widget stands for its
+// top-level window; nothing is done before that has a system window.
+bool inSystemFullScreen(QWidget* widget);
+// Both windows are shown in the Space their screen shows now, on one screen.
+bool shownTogether(QWidget* window, QWidget* other);
+// `window` an auxiliary window (NSWindowCollectionBehaviorFullScreenAuxiliary),
+// shown in the Space of a full-screen window and moved to the active one,
+// instead of one with a full screen of its own; off, as it was before.
+void setFullScreenAuxiliary(QWidget* window, bool on);
+// `window` a child window of `parent`'s, above it and in its Space; and an
+// independent one again.
+void attachAbove(QWidget* window, QWidget* parent);
+void detachFromParent(QWidget* window);
+// In-process UI driver only: whether `window` is as Settings has to be with
+// `design`. `over` true: the design in the system's full screen, `window`
+// attached above it, not in a full screen of its own. False: neither in full
+// screen, `window` an ordinary window. Either way both are shown in the
+// active Space. `detail` tells what the system has.
+bool settingsPlaced(QWidget* window, QWidget* design, bool over, QString& detail);
+// In-process UI driver only: `changed` is called each time the system
+// switches to another Space (NSWorkspaceActiveSpaceDidChangeNotification),
+// while `context` lives.
+void followActiveSpace(QObject* context, std::function<void()> changed);
+// In-process UI driver only: the first enabled item of the system's menu bar
+// whose title matches the regular expression `title`, chosen as a click on
+// it chooses it.
+bool chooseSystemMenuItem(const QString& title, QString& error);
 #else
 inline QString urlSchemeHandler(const QString&) { return QString(); }
 inline SchemeHandlerResult setUrlSchemeHandler(const QString&, int) { return SchemeHandlerResult::TooOld; }
@@ -129,6 +157,20 @@ inline bool screenCaptureAllowed() { return true; }
 inline void followSystemFullScreen(QWidget*, QObject*, std::function<void(bool, bool)>) {}
 inline bool toggleSystemFullScreen(QWidget*, QString& error) {
   error = QStringLiteral("the system's own full screen is macOS only");
+  return false;
+}
+inline bool inSystemFullScreen(QWidget*) { return false; }
+inline bool shownTogether(QWidget*, QWidget*) { return true; }
+inline void setFullScreenAuxiliary(QWidget*, bool) {}
+inline void attachAbove(QWidget*, QWidget*) {}
+inline void detachFromParent(QWidget*) {}
+inline bool settingsPlaced(QWidget*, QWidget*, bool, QString& detail) {
+  detail = QStringLiteral("Spaces are macOS only");
+  return false;
+}
+inline void followActiveSpace(QObject*, std::function<void()>) {}
+inline bool chooseSystemMenuItem(const QString&, QString& error) {
+  error = QStringLiteral("the system's menu bar is macOS only");
   return false;
 }
 #endif

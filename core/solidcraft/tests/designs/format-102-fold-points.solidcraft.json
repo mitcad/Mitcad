@@ -1,0 +1,19 @@
+{
+  "format": "solidcraft/102",
+  "name": "Sheets folded between two points",
+  "units": "mm",
+  "params": [{"name": "t", "expr": "2 mm", "unit": "mm"}],
+  "sheet": {
+    "rules": [{"name": "Plate", "thickness": "t", "k_factor": "0.5", "bend_radius": "3 mm"}],
+    "active": "Plate"
+  },
+  "features": [
+    {"id": 1, "name": "Outline", "type": "sketch", "plane": {"type": "origin", "name": "XY"}, "sketch": {"points": [{"id": "origin", "pos": [0.0, 0.0], "fixed": true}, {"id": "p1", "pos": [0.0, 0.0], "fixed": true}, {"id": "p2", "pos": [100.0, 0.0], "fixed": true}, {"id": "p3", "pos": [100.0, 50.0], "fixed": true}, {"id": "p4", "pos": [0.0, 50.0], "fixed": true}], "curves": [{"id": "l1", "type": "line", "a": 1, "b": 2}, {"id": "l2", "type": "line", "a": 2, "b": 3}, {"id": "l3", "type": "line", "a": 3, "b": 4}, {"id": "l4", "type": "line", "a": 4, "b": 1}], "constraints": []}},
+    {"id": 2, "name": "Base", "type": "sheet_base", "body_names": ["Tray"], "sketch": 1, "profiles": {"type": "all"}},
+    {"id": 3, "name": "Fold up", "type": "sheet_fold", "a": [60.0, 0.0, 2.0], "b": [60.0, 50.0, 2.0], "angle": "90 deg", "position": "mould", "stays": "left", "body": "Tray"},
+    {"id": 4, "name": "Outline 2", "type": "sketch", "plane": {"type": "origin", "name": "XY"}, "sketch": {"points": [{"id": "origin", "pos": [0.0, 0.0], "fixed": true}, {"id": "p1", "pos": [200.0, 0.0], "fixed": true}, {"id": "p2", "pos": [300.0, 0.0], "fixed": true}, {"id": "p3", "pos": [300.0, 50.0], "fixed": true}, {"id": "p4", "pos": [200.0, 50.0], "fixed": true}], "curves": [{"id": "l1", "type": "line", "a": 1, "b": 2}, {"id": "l2", "type": "line", "a": 2, "b": 3}, {"id": "l3", "type": "line", "a": 3, "b": 4}, {"id": "l4", "type": "line", "a": 4, "b": 1}], "constraints": []}},
+    {"id": 5, "name": "Base 2", "type": "sheet_base", "body_names": ["Lid"], "sketch": 4, "profiles": {"type": "all"}, "flip": true},
+    {"id": 6, "name": "Fold down", "type": "sheet_fold", "a": [260.0, 0.0, -2.0], "b": [260.0, 50.0, -2.0], "angle": "90 deg", "position": "mould", "stays": "right", "body": "Lid"}
+  ],
+  "next_id": 7
+}

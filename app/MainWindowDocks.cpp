@@ -29,6 +29,7 @@
 #include "framework/PanelLayouts.hpp"
 #include "framework/SettingsTransfer.hpp"
 #include "framework/TestSync.hpp"
+#include "framework/WindowPlace.hpp"
 #include "render/RenderWorkspace.hpp"
 #include "mcp/LogNames.hpp"
 
@@ -54,10 +55,17 @@ QStringList MainWindow::dockArrangementLeftOut() const {
   names << QStringLiteral("camPlayerDock");
   // And Test Flight's panel, for its flight only (mitcad#6077).
   names << QStringLiteral("testFlightDock");
+  // And a drop study's player, with its results only (mitcad#7011).
+  names << QStringLiteral("dropPlayerDock");
   return names;
 }
 
 void MainWindow::captureDefaultDocks() {
+  // The docks all exist: from here on a floating one keeps its place while
+  // it is hidden (mitcad#6947).
+  for (QDockWidget* dock : findChildren<QDockWidget*>(QString(), Qt::FindDirectChildrenOnly)) {
+    rememberPlaceWhileHidden(dock);
+  }
   if (!m_defaultDockState.isEmpty()) {
     return;
   }
@@ -219,6 +227,31 @@ bool MainWindow::applyKeptDocks(const KeptDockState& kept, bool keepFloating, co
     detail += QStringLiteral(", ") + docked;
   }
   qInfo().noquote() << QStringLiteral("%1 restored: %2").arg(label, detail);
+  if (keepFloating && !result.docked.isEmpty()) {
+    // Why they docked (mitcad#6947): the screens as they are now and the
+    // places that were kept.
+    QStringList screens;
+    for (const ScreenArea& area : connectedScreenAreas()) {
+      screens << QStringLiteral("%1 %2,%3 %4x%5")
+                     .arg(area.name)
+                     .arg(area.available.x())
+                     .arg(area.available.y())
+                     .arg(area.available.width())
+                     .arg(area.available.height());
+    }
+    QStringList places;
+    for (auto it = kept.floating.cbegin(); it != kept.floating.cend(); ++it) {
+      places << QStringLiteral("%1 %2,%3 %4x%5 on %6")
+                    .arg(it.key())
+                    .arg(it->frame.x())
+                    .arg(it->frame.y())
+                    .arg(it->frame.width())
+                    .arg(it->frame.height())
+                    .arg(it->screen);
+    }
+    qInfo().noquote() << QStringLiteral("%1: the screens %2; the kept places %3")
+                             .arg(label, screens.join(QStringLiteral(", ")), places.join(QStringLiteral(", ")));
+  }
   return true;
 }
 
@@ -496,6 +529,8 @@ void MainWindow::showDocksAgain(const QStringList& names) {
                                .arg(name, logname::design(designCueName()));
       continue;
     }
+    // At the place it had: the system may have moved it while hidden.
+    placeWhereLastShown(dock);
     dock->show();
   }
   if (keptCovered) {

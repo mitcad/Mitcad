@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#7452, tools/ui-transparent-picks-test.sh: the component Part:1 (O1) at the origin with three boxes. F1 (body F1.b0, 60 x 60 x 40 from (0, 0, 0)) is Transparent and holds the opaque F2 (body F2.b0, 20 x 20 x 20 from (10, 20, 0)); F3 (body F3.b0, 60 x 60 x 40 from (70, 70, 0)) is Transparent too, with nothing in it. In the isometric view, which looks along (-1, 1, -1), the upper part of F1's front vertical edge (x 60, y 0) and its top corner lie over the middle of F2's face x 30, and F1's back edge x 0 at the bottom lies behind the middle of F2's top face. The root is active when the design opens. All geometry is synthetic."},
+  {"cmd": "create_component", "name": "Part", "transform": {"translation": [0, 0, 0]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 60, "width": 60, "height": 40, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [10, 20], "length": 20, "width": 20, "height": 20, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [70, 70], "length": 60, "width": 60, "height": 40, "operation": "new_body"}},
+  {"cmd": "set_body_transparent", "uid": "F1.b0", "transparent": true},
+  {"cmd": "set_body_transparent", "uid": "F3.b0", "transparent": true},
+  {"cmd": "activate_component", "component": "Root"}
+]

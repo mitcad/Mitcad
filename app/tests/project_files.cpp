@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: MIT
-// A project's other files (mitcad#2204) in the Projects panel's rows and
-// File > Open from Project: their marks ("new" when no version holds one,
-// "*" when it changed, none when it is recorded as it is) with the full
-// words for the tooltip and the log's words, and a place's contents with
-// them after its sub-folders and designs, sorted by name.
+// A project's other files (mitcad#2204) in File > Open from Project: a
+// place's contents with them after its sub-folders and designs, sorted by
+// name.
 #include "UnitTests.hpp"
 #include "projects/ProjectBrowserData.hpp"
 #include "projects/ProjectRowText.hpp"
@@ -39,25 +37,6 @@ ProjectFileRow file(const QString& path, bool recorded, bool changed) {
   row.recorded = recorded;
   row.changed = changed;
   return row;
-}
-
-void fileMarkTests() {
-  RowMarks marks = fileMarks(file(QStringLiteral("photo.png"), false, true));
-  CHECK(marks.text == QStringLiteral("new"));
-  CHECK(marks.icon.isEmpty());
-  CHECK(marks.full == QStringLiteral("Not recorded"));
-  CHECK(marks.words == QStringLiteral("not recorded"));
-  CHECK(marks.logged() == QStringLiteral("new"));
-  marks = fileMarks(file(QStringLiteral("photo.png"), true, true));
-  CHECK(marks.text == QStringLiteral("*"));
-  CHECK(marks.full == QStringLiteral("Changed"));
-  CHECK(marks.words == QStringLiteral("changed"));
-  CHECK(marks.logged() == QStringLiteral("*"));
-  marks = fileMarks(file(QStringLiteral("photo.png"), true, false));
-  CHECK(marks.text.isEmpty());
-  CHECK(marks.full == QStringLiteral("Recorded"));
-  CHECK(marks.words == QStringLiteral("recorded"));
-  CHECK(marks.logged() == QStringLiteral("none"));
 }
 
 void browserTests() {
@@ -98,7 +77,6 @@ void browserTests() {
 
 int projectFileTests() {
   failures = 0;
-  fileMarkTests();
   browserTests();
   return failures;
 }

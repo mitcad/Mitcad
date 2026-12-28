@@ -525,6 +525,17 @@ fn a_flat_pattern_view_takes_no_auxiliary_view_and_an_auxiliary_view_takes_the_o
         json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "projected", "parent": id}),
     );
     let place = point(&view(&doc, id)["place"]);
+    let section = command(
+        &mut doc,
+        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "section", "parent": id,
+               "line": [[place[0], place[1] - 40.0], [place[0], place[1] + 40.0]],
+               "at": [300, 220]}),
+    )["view"]
+        .as_u64()
+        .unwrap();
+    let cut = view(&doc, section);
+    assert_eq!(cut["parent"], id, "{cut}");
+    assert!(cut.get("error").is_none(), "{cut}");
     command(
         &mut doc,
         json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "detail", "parent": id,
@@ -543,7 +554,8 @@ fn a_flat_pattern_view_takes_no_auxiliary_view_and_an_auxiliary_view_takes_the_o
         view(&doc, id)["local_sections"].as_array().map(Vec::len),
         Some(1)
     );
-    // The message a Flat Pattern view refuses with names it.
+    // The parent made a Flat Pattern's view: the auxiliary view itself is
+    // refused, not only what is made from it.
     let d: &Drawing = doc.find_drawing("D1").unwrap();
     let mut changed = d.clone();
     changed.sheets[0].views[0].subject = Some(mitcad_model_drawing::def::Subject::FlatPattern {
@@ -554,7 +566,9 @@ fn a_flat_pattern_view_takes_no_auxiliary_view_and_an_auxiliary_view_takes_the_o
     });
     let error = changed.check().unwrap_err();
     assert!(
-        error.contains("no projected, auxiliary or section views"),
+        error.contains(&format!(
+            "view {id}: a Flat Pattern view has no projected, auxiliary or section views"
+        )),
         "{error}"
     );
 }

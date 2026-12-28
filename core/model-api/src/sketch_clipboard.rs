@@ -212,8 +212,7 @@ impl<K: Kernel> SketchClipboardOps<K> for Document<K> {
         let (pasted, report) = self.taken_back_if_failed(|doc| {
             let mut added_blocks = false;
             if !fragment.instances.is_empty() {
-                let (numbers, added) =
-                    super::sketch_blocks::resolve_fragment_blocks(doc, &fragment);
+                let (numbers, added) = doc.bring_sketch_blocks(&fragment.blocks);
                 let known = |b: u32| -> Option<u32> {
                     numbers.get(&b).copied().or_else(|| {
                         doc.sketch_blocks()

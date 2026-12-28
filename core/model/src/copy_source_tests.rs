@@ -7,9 +7,12 @@
 //! (mitcad#6081) or, once those are dropped too, evaluates every feature
 //! again: the same features, names, bodies and versions.
 
+use serde_json::json;
+
 use crate::features::SketchPlane;
 use crate::ids::{BodyUid, ComponentUid, FeatureUid};
-use crate::test_support::{block, extrude, num, top_edge};
+use crate::properties::{PropertyOwner, Source};
+use crate::test_support::{block, def, extrude, num, top_edge};
 use crate::testing::MockKernel;
 use crate::transform::Transform;
 use crate::{ComponentCopy, Document};
@@ -85,6 +88,14 @@ fn copied_with(
 ) -> (Document<MockKernel>, ComponentCopy) {
     let mut doc = Document::new(MockKernel::default());
     doc.set_join_tolerance(tolerance).unwrap();
+    copied_into(source, doc)
+}
+
+/// [`copied_with`], into `doc`.
+fn copied_into(
+    source: &Document<MockKernel>,
+    mut doc: Document<MockKernel>,
+) -> (Document<MockKernel>, ComponentCopy) {
     for _ in 0..8 {
         doc.add_sketch(SketchPlane::Xy).unwrap();
     }
@@ -160,27 +171,76 @@ fn a_copy_takes_the_results_of_the_design_it_copies() {
 
 #[test]
 fn a_feature_whose_inputs_differ_is_evaluated_and_those_after_it_too() {
-    // The join reads the document's join tolerance, which the design it is
-    // copied into has at another value: the block is taken, the join and
-    // the cut after it are evaluated, and what differs is said.
+    // The print-bridged hole reads the design's layer height, which the
+    // design it is copied into has at another value: the block and the boss
+    // are taken, the hole and the cut after it are evaluated, and what
+    // differs is said.
     let mut b = block();
     let (_, _, join) = b.join_boss();
+    let hole = def(json!({"type": "hole",
+        "placement": {"type": "plane", "plane": {"origin": [0, 0, 0], "normal": [0, 0, -1]},
+                      "points": [[30, 20, 0]]},
+        "diameter": 3.4, "kind": {"type": "counterbore", "diameter": 6.5, "depth": 3.4},
+        "extent": {"type": "through_all"}, "print_bridging": "sacrificial"}));
+    let hole = b.doc.add_feature(&hole, None).unwrap().uid;
+    assert!(b.status(hole).is_ok(), "{:?}", b.status(hole));
     let cut = b.circle_extrude("cut", &[b.body]);
-    let (doc, copy) = copied_with(&b.doc, Some(0.05));
-    assert_eq!(copy.results.taken, 1, "{:?}", copy.results);
+    let mut other = Document::new(MockKernel::default());
+    other
+        .set_property(
+            PropertyOwner::Component(ComponentUid::ROOT),
+            "Print Process",
+            "layer_height",
+            None,
+            Some(&json!(0.12)),
+            None,
+            Source::User,
+            None,
+        )
+        .unwrap();
+    let (doc, copy) = copied_into(&b.doc, other);
+    assert_eq!(copy.results.taken, 2, "{:?}", copy.results);
     assert_eq!(
         copy.results.apart,
         [(
-            copy.features[&join],
-            "the join tolerance differs".to_owned()
+            copy.features[&hole],
+            "a setting of the design differs".to_owned()
         )]
     );
     let evaluated = doc.stats().evaluated;
-    for uid in [join, cut] {
+    for uid in [hole, cut] {
         assert!(evaluated.contains(&copy.features[&uid]), "{evaluated:?}");
     }
-    assert!(!evaluated.contains(&copy.features[&b.extrude]));
+    for uid in [b.extrude, join] {
+        assert!(!evaluated.contains(&copy.features[&uid]), "{evaluated:?}");
+    }
     assert!(doc.stats().error.is_none(), "{:?}", doc.stats().error);
+}
+
+#[test]
+fn a_copy_takes_the_results_made_with_another_join_tolerance() {
+    // The copy keeps the join tolerance of its source (mitcad#7119), here
+    // none, where the design it is copied into has one, and the other way
+    // round: no input differs, and nothing is joined again.
+    for (from, to) in [(None, Some(0.05)), (Some(0.01), None)] {
+        let mut b = block();
+        b.doc.set_join_tolerance(from).unwrap();
+        b.join_boss();
+        b.circle_extrude("cut", &[b.body]);
+        let (doc, copy) = copied_with(&b.doc, to);
+        assert_eq!(copy.results.taken, 3, "{:?}", copy.results);
+        assert!(copy.results.apart.is_empty(), "{:?}", copy.results);
+        let holder = doc.feature(copy.features[&b.extrude]).unwrap().component;
+        assert_eq!(doc.component_join_tolerance(holder), from);
+        assert_eq!(doc.join_tolerance(), to);
+        assert_eq!(doc.kernel().count("join_within"), 0);
+
+        // The same as an evaluation of the copy gives.
+        b.doc.keep_for_copies(false);
+        let (evaluating, again) = copied_with(&b.doc, to);
+        assert_eq!(again.results.taken, 0);
+        assert_eq!(versions(&doc), versions(&evaluating));
+    }
 }
 
 #[test]

@@ -8,9 +8,8 @@
 # off the plates, and Body1 hidden leaves the plate (back when an item,
 # off again when taken off, back when shown). Then Plate 2, Body2
 # picked (its Browser row, the Add Bodies row taking it) goes on Plate 2,
-# Spiral Vase is set for Plate 2, and the plate is drawn beside the design
-# (the picture for the ticket, ${MITCAD_TEST_COLOR_SCHEME}); Close keeps it
-# all; Send to Slicer then sends the design's plates in one 3MF for the
+# Spiral Vase is set for Plate 2, and the plate is drawn beside the
+# design; Close keeps it all; Send to Slicer then sends the design's plates in one 3MF for the
 # Bambu family (the fixture slicer has no dialect: the design's, Bambu
 # Studio's), Plate 1 with Body1 (on no plate) and Plate 2 with Body2. The
 # wrappers read the 3MF written.
@@ -74,9 +73,7 @@ mark
 click-logged '^Panel Plates.* input vase at '
 wait-log 'Plates: Spiral vase of Plate 2 on'
 wait-log 'Plates: Plate 2 chosen: Body2'
-key F6
 wait-idle
-screenshot '${MITCAD_TEST_WORK}/print-plates-${MITCAD_TEST_COLOR_SCHEME}.png'
 
 # Close keeps the plates; the plate leaves the view.
 mark

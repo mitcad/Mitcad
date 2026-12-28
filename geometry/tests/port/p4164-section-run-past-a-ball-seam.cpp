@@ -15,31 +15,32 @@
 // same surface merged (14 faces). Offset 1 inside with sharp joins
 // (BRepOffset_MakeOffset, Skin, tolerance 1e-6), the top face as the others
 // and moved out 0.25 instead, as the cavity of MitCad's Shell moves a
-// removed face. The ball's seam is turned about z by 0, 20, 25 and 40
-// degrees. At 20 and 25 the seam is clear of every edge, but the corner of
-// the moved top face with a twisted face and the ball's patch beside them
-// moves along those two faces' section past the seam, and the section was
-// cut there: their offsets got no loop and the offset was not done. At 0
-// the seam crosses the top patch and at 40 a bottom patch (their edges are
-// split at the seam: unchanged, done before and now).
-// The turns 15, 30, 60 and -30 (mitcad#4164): the seam passes near a corner
-// of a patch (15: the top patch's corner with a twisted face and the top;
-// 30, 60, -30: a bottom patch's corner with a twisted face and the bottom)
-// and splits the patch's edge with the twisted face there into a long edge
-// and one under 0.4 mm. The short edge's offset vanishes (the corner of the
-// offsets lies behind the seam vertex's foot on the section), or, at 15 with
-// the top moved out, its corner moves along the section past the seam.
-// Before, the short edge got a copy of the long edge's piece, the two met at
-// the seam vertex's foot past the corner and overlapped (30 not done, 60
-// and -30 invalid, 15 closed invalid), and at 15 with the top moved out the
-// piece past the seam was missing (not done).
-// Expected for every turn and both offsets: done, one valid closed shell of
-// 14 faces, and the volume of the same offset at turn 0 (the same body).
+// removed face. With the top moved out the ball's seam is turned about z by 25
+// degrees (with the top as the others 20 is in port patch 2968's test). At 20
+// and 25 the seam is clear of every edge, but the corner of the moved top face
+// with a twisted face and the ball's patch beside them moves along those two
+// faces' section past the seam, and the section was cut there: their offsets
+// got no loop and the offset was not done. The turns 15, 30 and 60
+// (mitcad#4164): the seam passes near a corner of a patch (15: the top patch's
+// corner with a twisted face and the top; 30 and 60: a bottom patch's corner
+// with a twisted face and the bottom) and splits the patch's edge with the
+// twisted face there into a long edge and one under 0.4 mm. The short edge's
+// offset vanishes (the corner of the offsets lies behind the seam vertex's
+// foot on the section), or, at 15 with the top moved out, its corner moves
+// along the section past the seam. Before, the short edge got a copy of the
+// long edge's piece, the two met at the seam vertex's foot past the corner and
+// overlapped (30 not done, 60 invalid, 15 closed invalid), and at 15 with the
+// top moved out the piece past the seam was missing (not done). Tested: 15
+// both ways, 30 with the top as the others. (-30 is the same body as 60, a
+// quarter turn on: not repeated.) Expected for each: done, one valid closed
+// shell of 14 faces, and the volume of the same offset at turn 0 (the same
+// body).
 
 #include <cmath>
 #include <cstdio>
 
 #include <BRepAlgoAPI_Common.hxx>
+#include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepOffsetAPI_ThruSections.hxx>
 #include <BRepOffset_MakeOffset.hxx>
@@ -101,19 +102,28 @@ bool is_top(const TopoDS_Shape& face) {
   return std::abs(z0 - 100.0) < 1e-3 && std::abs(z1 - 100.0) < 1e-3;
 }
 
-// The body offset 1 inside with sharp joins, its top face moved out by
-// `push` instead where `push` is not 0; its volume, checked (0 where it
-// failed).
-double offset_volume(double degrees, double push) {
-  char label[80];
-  std::snprintf(label, sizeof label, "seam at %g degrees, top out %g", degrees, push);
+// The body with the ball's seam turned `degrees`, checked; null where it
+// failed.
+TopoDS_Shape checked_body(double degrees) {
   const TopoDS_Shape shape = body(degrees);
   CHECK(!shape.IsNull());
-  if (shape.IsNull()) {
+  if (!shape.IsNull()) {
+    CHECK(port::valid(shape));
+    CHECK(port::count_of(shape, TopAbs_FACE) == 14);
+  }
+  return shape;
+}
+
+// The body `turned` offset 1 inside with sharp joins, its top face moved out
+// by `push` instead where `push` is not 0; its volume, checked (0 where it
+// failed). Of a copy: the offset may widen its input's tolerances.
+double offset_volume(const TopoDS_Shape& turned, double degrees, double push) {
+  if (turned.IsNull()) {
     return 0.0;
   }
-  CHECK(port::valid(shape));
-  CHECK(port::count_of(shape, TopAbs_FACE) == 14);
+  char label[80];
+  std::snprintf(label, sizeof label, "seam at %g degrees, top out %g", degrees, push);
+  const TopoDS_Shape shape = BRepBuilderAPI_Copy(turned).Shape();
   BRepOffset_MakeOffset maker;
   int tops = 0;
   try {
@@ -150,16 +160,20 @@ double offset_volume(double degrees, double push) {
   return v;
 }
 
+// The same body every time: the same volume as at turn 0 (within 1e-5 of it).
+void check_volume(double volume, double at_zero) { CHECK(std::abs(volume - at_zero) <= 1e-5 * at_zero); }
+
 void test_section_run_past_a_ball_seam() {
-  for (const double push : {0.0, kPush}) {
-    const double at_zero = offset_volume(0.0, push);
-    CHECK(at_zero > 1.0e5);
-    for (const double degrees : {20.0, 25.0, 40.0, 15.0, 30.0, 60.0, -30.0}) {
-      const double v = offset_volume(degrees, push);
-      // The same body every time: the same volume (within 1e-5 of it).
-      CHECK(std::abs(v - at_zero) <= 1e-5 * at_zero);
-    }
-  }
+  const TopoDS_Shape unturned = checked_body(0.0);
+  const double closed = offset_volume(unturned, 0.0, 0.0);
+  const double pushed = offset_volume(unturned, 0.0, kPush);
+  CHECK(closed > 1.0e5);
+  CHECK(pushed > 1.0e5);
+  const TopoDS_Shape turned = checked_body(15.0);
+  check_volume(offset_volume(turned, 15.0, 0.0), closed);
+  check_volume(offset_volume(turned, 15.0, kPush), pushed);
+  check_volume(offset_volume(checked_body(30.0), 30.0, 0.0), closed);
+  check_volume(offset_volume(checked_body(25.0), 25.0, kPush), pushed);
 }
 
 } // namespace

@@ -688,7 +688,7 @@ impl<K: Kernel> Document<K> {
                             self.create_appearance(&gltf_appearance(gltf, m, uv, &mut taken))?;
                         ids.insert(m, id.clone());
                         if unheld_maps(gltf, m) {
-                            let words = "images of a material without a base colour image are not \
+                            let words = "images of a material without a base color image are not \
                                          read: the material keeps its values";
                             if !warnings.iter().any(|w| w == words) {
                                 warnings.push(words.to_owned());

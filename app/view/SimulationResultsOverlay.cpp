@@ -4,7 +4,7 @@
 // chosen scale, a surface coloured by the shown quantity from the
 // lowest value (SimulationLow, blue) through SimulationMid (teal) to the
 // highest (SimulationHigh, violet), or in another of Results' color scales
-// (mitcad#6728, scaleStops below), the elements' edges and a grid over them
+// (mitcad#6728, ResultsMesh::scaleColors), the elements' edges and a grid over them
 // when asked for, and its legend: a card in the view's
 // lower left corner (view/ViewCard.hpp, as Print Analysis' legend) with
 // the title, the colour bar between the lowest and the highest value, and
@@ -39,6 +39,7 @@
 
 #include <QColor>
 #include <QString>
+#include <QStringList>
 #include <QtLogging>
 
 #include <AIS_InteractiveContext.hxx>
@@ -74,25 +75,6 @@ Quantity_Color resultsColor(const QColor& color) {
   return Quantity_Color(color.redF(), color.greenF(), color.blueF(), Quantity_TOC_sRGB);
 }
 
-// The colors of a scale from the lowest value to the highest, evenly spaced
-// (mitcad#6728).
-std::vector<QColor> scaleStops(simulate::ColorScale scale, bool dark) {
-  std::vector<ColorRole> roles = {ColorRole::SimulationLow, ColorRole::SimulationMid, ColorRole::SimulationHigh};
-  if (scale == simulate::ColorScale::GreenToRed) {
-    roles = {ColorRole::SimulationGreen, ColorRole::SimulationYellow, ColorRole::SimulationOrange,
-             ColorRole::SimulationRed};
-  } else if (scale == simulate::ColorScale::Thermal) {
-    roles = {ColorRole::SimulationThermal0, ColorRole::SimulationThermal1, ColorRole::SimulationThermal2,
-             ColorRole::SimulationThermal3, ColorRole::SimulationThermal4};
-  }
-  std::vector<QColor> stops;
-  stops.reserve(roles.size());
-  for (const ColorRole role : roles) {
-    stops.push_back(viewColor(role, dark));
-  }
-  return stops;
-}
-
 class SimulationResultsObject : public AIS_InteractiveObject {
 public:
   SimulationResultsObject(const simulate::ResultsMesh& mesh, bool dark) : m_mesh(mesh), m_dark(dark) {}
@@ -105,7 +87,7 @@ protected:
     if (mode != 0 || m_mesh.triangles.empty()) {
       return; // a flow study's arrows alone are FlowSceneOverlay.cpp's
     }
-    const std::vector<QColor> stops = scaleStops(m_mesh.colorScale, m_dark);
+    const std::vector<QColor> stops = m_mesh.scaleColors(m_dark);
     // What has no color of the scale is lit as a body: an airflow's bodies
     // while the lines have the colors (mitcad#6076), a topology study's shape.
     const int vertices = m_mesh.vertices();
@@ -187,17 +169,17 @@ private:
     lines->AddPrimitiveArray(segments);
   }
 
-  // The triangles whose vertices are `first` up to `end`, as the array counts
-  // them: from 1 at `first`.
-  std::vector<int> trianglesOf(int first, int end) const {
+  // The triangles of the first `count` vertices, as the array counts them:
+  // from 1.
+  std::vector<int> trianglesOf(int count) const {
     std::vector<int> found;
-    const auto within = [first, end](int vertex) { return vertex >= first && vertex < end; };
+    const auto within = [count](int vertex) { return vertex < count; };
     for (std::size_t t = 0; t + 2 < m_mesh.triangles.size(); t += 3) {
       const int a = m_mesh.triangles[t];
       const int b = m_mesh.triangles[t + 1];
       const int c = m_mesh.triangles[t + 2];
       if (within(a) && within(b) && within(c)) {
-        found.insert(found.end(), {a - first + 1, b - first + 1, c - first + 1});
+        found.insert(found.end(), {a + 1, b + 1, c + 1});
       }
     }
     return found;
@@ -205,7 +187,7 @@ private:
 
   // The first `count` vertices' surface in one color, lit.
   void addPlain(const occ::handle<Prs3d_Presentation>& presentation, int count, const QColor& color) const {
-    const std::vector<int> corners = trianglesOf(0, count);
+    const std::vector<int> corners = trianglesOf(count);
     if (corners.empty()) {
       return;
     }
@@ -239,12 +221,14 @@ private:
   void addColored(const occ::handle<Prs3d_Presentation>& presentation, int first,
                   const std::vector<QColor>& stops) const {
     const int vertices = m_mesh.vertices();
-    const std::vector<int> corners = trianglesOf(first, vertices);
+    const simulate::ColoredSurface surface = m_mesh.coloredSurface(first);
+    const std::vector<int>& corners = surface.triangles;
     if (corners.empty()) {
       return;
     }
     occ::handle<Graphic3d_ArrayOfTriangles> triangles = new Graphic3d_ArrayOfTriangles(
-        vertices - first, static_cast<int>(corners.size()), Graphic3d_ArrayFlags_VertexColor);
+        vertices - first + static_cast<int>(surface.zeros.size()), static_cast<int>(corners.size()),
+        Graphic3d_ArrayFlags_VertexColor);
     const QColor unknown = viewColor(ColorRole::Body, m_dark);
     for (int v = first; v < vertices; ++v) {
       const double value = static_cast<double>(m_mesh.values[static_cast<std::size_t>(v)]);
@@ -252,8 +236,15 @@ private:
                                                         ? unknown
                                                         : simulate::scaleColor(m_mesh.colorAt(value), stops)));
     }
+    // Where the value passes zero inside a triangle (mitcad#7529).
+    const Quantity_Color zeroColor = resultsColor(simulate::scaleColor(m_mesh.colorAt(0.0), stops));
+    for (const simulate::ColoredSurface::Zero& zero : surface.zeros) {
+      const gp_XYZ from = pointAt(zero.from).XYZ();
+      triangles->AddVertex(gp_Pnt(from + (pointAt(zero.to).XYZ() - from) * zero.share), zeroColor);
+    }
+    // The array counts from 1 at `first`.
     for (std::size_t t = 0; t < corners.size(); t += 3) {
-      triangles->AddEdges(corners[t], corners[t + 1], corners[t + 2]);
+      triangles->AddEdges(corners[t] - first + 1, corners[t + 1] - first + 1, corners[t + 2] - first + 1);
     }
     const occ::handle<Graphic3d_Group> group = presentation->NewGroup();
     group->SetGroupPrimitivesAspect(flatFill(resultsColor(stops.front())));
@@ -265,9 +256,9 @@ private:
 };
 
 // The markers and the study's probes (mitcad#3881) with their labels: a dot at
-// the lowest value's place in the low color, at the highest's and the worst
-// elements' in the high color; a ring at a probe in the bodies' edge color, its
-// label with its name and the shown quantity's value there.
+// a marker in its color of the scale (ResultsMesh::markerColor); a ring at a
+// probe in the bodies' edge color, its label with its name and the shown
+// quantity's value there.
 std::vector<ViewLabel> resultsLabels(const simulate::ResultsMesh& mesh, bool dark) {
   std::vector<ViewLabel> labels;
   if (mesh.triangles.empty()) {
@@ -282,12 +273,8 @@ std::vector<ViewLabel> resultsLabels(const simulate::ResultsMesh& mesh, bool dar
     labels.push_back(label);
   };
   if (mesh.showMarkers) {
-    const std::vector<QColor> stops = scaleStops(mesh.colorScale, dark);
     for (const simulate::ResultsMarker& marker : mesh.markers) {
-      const bool lowest = marker.kind == simulate::ResultsMarker::Kind::Lowest ||
-                          marker.kind == simulate::ResultsMarker::Kind::HiddenLowest;
-      add(mesh.markerLabel(marker), marker.x, marker.y, marker.z, ViewMark::Dot,
-          lowest ? stops.front() : stops.back());
+      add(mesh.markerLabel(marker), marker.x, marker.y, marker.z, ViewMark::Dot, mesh.markerColor(marker, dark));
     }
   }
   for (const simulate::ResultsProbe& probe : mesh.probes) {
@@ -304,7 +291,7 @@ simulate::LegendLook legendLook(const simulate::ResultsMesh& mesh, bool dark, co
   look.text = simulate::legendText(mesh);
   look.hasScale = mesh.hasScale();
   look.bands = mesh.bands;
-  look.stops = scaleStops(mesh.colorScale, dark);
+  look.stops = mesh.scaleColors(dark);
   for (const simulate::InfillZone& zone : mesh.zones) {
     look.zoneColors.push_back(simulate::scaleColor(mesh.colorAt(zone.density), look.stops));
   }
@@ -404,8 +391,20 @@ private:
         m_logged = logged;
         qDebug().noquote() << logged;
       }
+      // The bar's colors from left to right, for the UI tests (mitcad#6725).
+      QStringList colors;
+      if (look.hasScale) {
+        for (const QColor& color : look.stops) {
+          colors << color.name();
+        }
+      }
+      if (colors != m_loggedColors) {
+        m_loggedColors = colors;
+        qDebug().noquote() << QStringLiteral("Simulation legend colors: %1").arg(colors.join(QLatin1Char(' ')));
+      }
     } else if (!m_logged.isEmpty()) {
       m_logged.clear();
+      m_loggedColors.clear();
       qDebug().noquote() << QStringLiteral("Simulation legend: none");
     }
     if (!shown) {
@@ -453,6 +452,7 @@ private:
   QRect m_at;   // where it lies
   int m_height = 0;
   QString m_logged;
+  QStringList m_loggedColors;
 };
 
 } // namespace

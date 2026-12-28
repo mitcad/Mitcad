@@ -18,10 +18,12 @@ cmake_minimum_required(VERSION 3.24)
 # stresses at the agreed points within 3 %
 # (core/model/src/simulation/reference_results.rs). Bodies without stored
 # results are counted and named in a line of their own; their mesh
-# statistics are still compared.
+# statistics are still compared. The stresses are asked only of the bodies
+# whose stored results have agreed points; the output counts them apart.
 #
 # cmake -DCLI=<mitcad-cli> -DWORK=<folder> [-DCASES=<file>] [-DJOBS=<n>]
-#       [-DBODY_TIMEOUT=<seconds>] [-DKNOWN=<file>] -P mesher-reference-test.cmake
+#       [-DBODY_TIMEOUT=<seconds>] [-DKNOWN=<file>] [-DESTIMATES=<file>]
+#       -P mesher-reference-test.cmake
 #
 # CASES names the bodies to compare, one name of index.json per line ('#'
 # starts a comment); without it every body is compared (the full set,
@@ -29,7 +31,12 @@ cmake_minimum_required(VERSION 3.24)
 # BODY_TIMEOUT seconds (default 120) fails. Each body's line, and each place
 # it is worse, is printed as soon as it is meshed, and WORK/results.tsv gets
 # a line per body (name, outcome, seconds, elements, worst radius ratio, the
-# reference's elements and worst radius ratio, the places it is worse).
+# reference's elements and worst radius ratio, the places it is worse, the
+# mesh's own figures and the elements a study's estimate says before meshing,
+# mitcad#7092: listed beside the finished count at the end).
+# ESTIMATES says how far off a body's estimate may be, '<body> <percent>' per
+# line (mitcad#7232): one further off, either way, fails the run. A body it
+# does not name is listed only (the ctest's tools/mesher-reference/estimates.txt).
 # KNOWN lists bodies known to be worse, '<body> <ticket>' per line: their
 # failures are listed but do not fail the run (the ctest's
 # tools/mesher-reference/known-worse.txt).
@@ -58,6 +65,9 @@ if(NOT JOBS MATCHES "^[1-9][0-9]*$")
 endif()
 if(NOT DEFINED KNOWN)
   set(KNOWN "")
+endif()
+if(NOT DEFINED ESTIMATES)
+  set(ESTIMATES "")
 endif()
 
 set(reference "$ENV{MITCAD_MESHER_REFERENCE}")
@@ -155,12 +165,13 @@ set(workers "")
 foreach(w RANGE 1 ${JOBS})
   list(JOIN bodies_${w} "\n" text)
   file(WRITE "${WORK}/bodies-${w}.txt" "${text}\n")
-  foreach(file failed tolerated improved no-results done)
+  foreach(file failed tolerated improved no-results no-points estimates done)
     file(WRITE "${WORK}/${file}-${w}.txt" "")
   endforeach()
   file(WRITE "${WORK}/results-${w}.tsv" "")
   list(APPEND workers COMMAND "${CMAKE_COMMAND}" "-DCLI=${CLI}" "-DWORK=${WORK}" "-DWORKER=${w}"
        "-DBODY_TIMEOUT=${BODY_TIMEOUT}" "-DKNOWN=${KNOWN}"
+       "-DESTIMATES=${ESTIMATES}"
        -P "${CMAKE_CURRENT_LIST_DIR}/mesher-reference-body.cmake")
 endforeach()
 string(TIMESTAMP started "%s" UTC)
@@ -184,7 +195,9 @@ gather(failed failed_text)
 gather(tolerated tolerated)
 gather(improved improved)
 gather(no-results without_results)
-set(table "name\toutcome\tseconds\telements\tworst radius ratio\treference elements\treference worst radius ratio\tworse\tvolume difference\tnode distance\tstraightened\tunsnapped\tfaces lost\tnotes\n")
+gather(no-points without_points)
+gather(estimates estimates)
+set(table "name\toutcome\tseconds\telements\tworst radius ratio\treference elements\treference worst radius ratio\tworse\tvolume difference\tnode distance\tstraightened\tunsnapped\tfaces lost\tnotes\testimated elements\n")
 set(done "")
 foreach(w RANGE 1 ${JOBS})
   file(READ "${WORK}/results-${w}.tsv" rows)
@@ -223,7 +236,26 @@ if(NOT without_results STREQUAL "")
   list(LENGTH names missing)
   list(JOIN names ", " names)
   message("mesher reference results: ${missing} of ${compared} bodies have no stored results "
-          "(the folder was written without --cli): ${names}")
+          "(the folder was written without --cli, or the study cannot be solved on them): ${names}")
+endif()
+# Which part of criterion 2 this run held (mitcad#7318).
+set(missing 0)
+if(NOT without_results STREQUAL "")
+  string(REPLACE "\n  " ";" names "${without_results}")
+  list(LENGTH names missing)
+endif()
+math(EXPR with_results "${compared} - ${missing}")
+# The largest displacement is asked of every body with stored results, the
+# stresses only where there are agreed points (mitcad#7358).
+set(pointless 0)
+if(NOT without_points STREQUAL "")
+  string(REPLACE "\n  " ";" names "${without_points}")
+  list(LENGTH names pointless)
+endif()
+math(EXPR with_points "${with_results} - ${pointless}")
+message("mesher reference results: displacements (1 %) asked of ${with_results} of ${compared} bodies, stresses (3 %) of ${with_points}")
+if(NOT estimates STREQUAL "")
+  message("the estimate before meshing beside the finished mesh (mitcad#7092):\n  ${estimates}")
 endif()
 list(JOIN failed "\n  " text)
 if(NOT failed_text STREQUAL "" AND NOT text STREQUAL "")

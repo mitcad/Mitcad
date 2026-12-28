@@ -1,0 +1,14 @@
+[
+{"comment": "Welded reducer, of the test library of Piping (mitcad#7161)."},
+{"cmd": "add_parameter", "name": "D", "expression": "60.3 mm"},
+{"cmd": "add_parameter", "name": "Wall", "expression": "2.9 mm"},
+{"cmd": "add_parameter", "name": "D2", "expression": "33.7 mm"},
+{"cmd": "add_parameter", "name": "Wall2", "expression": "2.6 mm"},
+{"cmd": "add_parameter", "name": "Reach", "expression": "50 mm"},
+{"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": ["-(D / 2 + 3 mm)", "-(D / 2 + 3 mm)"], "length": "2 * (D / 2 + 3 mm)", "width": "2 * (D / 2 + 3 mm)", "height": "2 * (D / 2 + 3 mm)", "symmetric": true, "operation": "new_body"}},
+{"cmd": "add_feature", "def": {"type": "tube", "plane": {"origin": [0, 0, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]}, "center": [0, 0], "diameter": "D", "inner_diameter": "D - 2 * Wall", "height": "Reach", "operation": "join", "participants": ["F1.b0"]}},
+{"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": {"origin": [0, 0, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]}, "offset": "Reach", "mount": {"name": "end_a", "kind": "face", "port": {"joint": "butt_weld", "size": "DN 50", "diameter": "D", "wall": "Wall", "gap": 2}}}},
+{"cmd": "add_feature", "def": {"type": "tube", "plane": {"origin": [0, 0, 0], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}, "center": [0, 0], "diameter": "D2", "inner_diameter": "D2 - 2 * Wall2", "height": "Reach", "operation": "join", "participants": ["F1.b0"]}},
+{"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": {"origin": [0, 0, 0], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}, "offset": "Reach", "mount": {"name": "end_b", "kind": "face", "port": {"joint": "butt_weld", "size": "DN 25", "diameter": "D2", "wall": "Wall2", "gap": 2}}}},
+{"expect": {"bodies": 1}}
+]

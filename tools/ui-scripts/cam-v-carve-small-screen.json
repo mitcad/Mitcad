@@ -1,0 +1,7 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "V-Carve on a small screen (mitcad#6351), run with --open on the design that tools/ui-scripts/cam-v-carve.json builds: V-Carve 1, 2 and 3 of a typed text in Setup 1, so that the Browser has more rows than a 1024 x 768 screen shows (tools/ui-cam-v-carve-small-screen-test.sh)."},
+  {"cmd": "cam_operation_add", "setup": "Setup 1", "operation": {"name": "V-Carve 1", "kind": {"type": "v_carve"}, "tool": 1, "inputs": [{"kind": "text", "text": {"words": "MitCad", "height": 8}, "at": {"body": "F2.b0", "face": "F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})"}}]}},
+  {"cmd": "cam_operation_add", "setup": "Setup 1", "operation": {"name": "V-Carve 2", "kind": {"type": "v_carve"}, "tool": 1, "inputs": [{"kind": "text", "text": {"words": "MitCad", "height": 8}, "at": {"body": "F2.b0", "face": "F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})"}}]}},
+  {"cmd": "cam_operation_add", "setup": "Setup 1", "operation": {"name": "V-Carve 3", "kind": {"type": "v_carve"}, "tool": 1, "inputs": [{"kind": "text", "text": {"words": "MitCad", "height": 8}, "at": {"body": "F2.b0", "face": "F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})"}}]}}
+]

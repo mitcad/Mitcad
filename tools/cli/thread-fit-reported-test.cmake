@@ -10,7 +10,8 @@ cmake_minimum_required(VERSION 3.24)
 # Chamfer3 suppressed it sets the bore's radius dimension from 72/2 to
 # 73.835/2 (written so in the saved design), the wall dimension stays 3 mm,
 # the thread's fit warning goes, and no feature that built fails. Skipped
-# when the folder or the design is not there.
+# when the folder or the design is not there. The standard error of the run,
+# with the timing traces of slow-steps.cmake, is in <WORK>/steps.log.
 #
 # cmake -DCLI=<mitcad-cli> -DSCRIPTS=<tools/cli/tests> -DWORK=<folder> -P thread-fit-reported-test.cmake
 
@@ -19,6 +20,7 @@ foreach(var CLI SCRIPTS WORK)
     message(FATAL_ERROR "thread-fit-reported-test.cmake needs -D${var}=...")
   endif()
 endforeach()
+include("${CMAKE_CURRENT_LIST_DIR}/slow-steps.cmake")
 
 set(design_id "e847ebd2") # the design with Thread2 on the Ø72 bore
 
@@ -60,30 +62,47 @@ file(COPY "${root}/" DESTINATION "${WORK}/project")
 set(copy "${WORK}/project/${inside}")
 set(fixed "${WORK}/fixed.mitcad")
 
-# The features that fail before (none is expected to fail after that did
-# not before).
-function(failing report result)
-  string(REGEX MATCHALL "\n  F[0-9]+ [^\n]*\\([a-z_]+\\): error[^\n]*" rows "${report}")
-  set(names)
-  foreach(row IN LISTS rows)
-    string(REGEX REPLACE "^\n  (F[0-9]+) .*$" "\\1" uid "${row}")
-    list(APPEND names "${uid}")
-  endforeach()
-  set(${result} "${names}" PARENT_SCOPE)
-endfunction()
-
-execute_process(COMMAND "${CLI}" info "${copy}" RESULT_VARIABLE status OUTPUT_VARIABLE before ERROR_VARIABLE err)
-if(NOT status EQUAL 0)
-  message(FATAL_ERROR "opening the design failed (${status}):\n${before}${err}")
-endif()
-failing("${before}" failed_before)
-
-execute_process(COMMAND "${CLI}" run "${SCRIPTS}/thread_fit_reported.json" --open "${copy}" --save "${fixed}"
+mitcad_slow_steps_env(traced)
+string(TIMESTAMP began "%s" UTC)
+execute_process(COMMAND ${traced} "${CLI}" run "${SCRIPTS}/thread_fit_reported.json" --open "${copy}"
+                        --answers "${WORK}/answers.json" --save "${fixed}"
                 RESULT_VARIABLE status OUTPUT_VARIABLE after ERROR_VARIABLE err)
+string(TIMESTAMP ended "%s" UTC)
+math(EXPR wall "${ended} - ${began}")
+file(WRITE "${WORK}/steps.log" "${err}")
 if(NOT status EQUAL 0)
-  message(FATAL_ERROR "thread_fit_reported failed (${status}):\n${after}${err}")
+  mitcad_log_tail(tail "${err}")
+  message(FATAL_ERROR "thread_fit_reported failed (${status}):\n${after}${tail}\n(whole log: ${WORK}/steps.log)")
 endif()
-failing("${after}" failed_after)
+message(STATUS "thread fit reported: opened, fitted and saved in ${wall} s of the wall clock")
+mitcad_slow_steps("thread fit reported" "${WORK}/steps.log")
+
+# The features that fail before and after (none is expected to fail after
+# that did not before): the answers of the script's two timeline queries,
+# the first step after its comment and the last step.
+function(failing timeline result)
+  string(JSON count LENGTH "${timeline}" features)
+  if(count EQUAL 0)
+    message(FATAL_ERROR "no feature in the timeline's answer (${WORK}/answers.json)")
+  endif()
+  math(EXPR last "${count} - 1")
+  set(uids)
+  foreach(i RANGE ${last})
+    string(JSON feature_status GET "${timeline}" features ${i} status)
+    if(feature_status STREQUAL "error")
+      string(JSON uid GET "${timeline}" features ${i} uid)
+      list(APPEND uids "${uid}")
+    endif()
+  endforeach()
+  set(${result} "${uids}" PARENT_SCOPE)
+endfunction()
+file(READ "${WORK}/answers.json" answers)
+string(JSON steps LENGTH "${answers}")
+math(EXPR last_step "${steps} - 1")
+string(JSON timeline_before GET "${answers}" 1)
+string(JSON timeline_after GET "${answers}" ${last_step})
+failing("${timeline_before}" failed_before)
+failing("${timeline_after}" failed_after)
 foreach(uid IN LISTS failed_after)
   if(NOT uid IN_LIST failed_before)
     message(FATAL_ERROR "${uid} fails after the fit:\n${after}")

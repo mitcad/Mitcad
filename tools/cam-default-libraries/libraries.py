@@ -7,6 +7,8 @@
 import csv, json, sys, os, tempfile
 import subprocess
 
+import earlier
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 CLI = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "build/rel/tools/cli/mitcad-cli")
@@ -43,7 +45,8 @@ proc.stdin.flush()
 SRC = HERE
 OUT = os.path.join(ROOT, "resources/cam/tools")
 MATERIALS = ["steel_1040", "steel_4140", "stainless_304", "stainless_316",
-             "aluminium_6061", "aluminium_7075", "brass_c360", "plastic"]
+             "aluminium_6061", "aluminium_7075", "brass_c360", "plastic",
+             "titanium_6al4v", "cast_iron_gray"]
 MACHINE = {"min_rpm": 0, "max_rpm": 10000, "max_feed": 16500, "power_kw": 7.5, "rigidity": "medium"}
 NOTE = "Speeds for a 10,000 rpm, 7.5 kW 40-taper machining centre: recalculate for your machine."
 h = tool("document_create").get("document")
@@ -97,6 +100,7 @@ for name, title, lib_id in [("milling-metric", "Milling (metric)", "mitcad-milli
             plain = next((x for x in rows if x["material"] == "steel_1040"), rows[0])
             t["cutting"] = {k: plain[k] for k in ("spindle_rpm", "feed", "plunge_feed")}
         tools.append({"id": "t-" + r["id"], "version": 1, "tool": t})
+    earlier.keep(f"{OUT}/{lib_id}.json", tools)
     with open(f"{OUT}/{lib_id}.json", "w") as f:
         json.dump({"format": "mitcad-cam-tool-library", "version": 1, "name": title, "tools": tools},
                   f, indent=2, ensure_ascii=False)

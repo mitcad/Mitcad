@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: MIT
+# The Material Dataset window's European grades (mitcad#7235) in the dark
+# theme: the second run of tools/ui-european-materials-test.sh, started with
+# MITCAD_TEST_COLOR_SCHEME=dark (a color-scheme step only asks the platform,
+# and the check's has no dark palette). european-materials.mitcad-ui checks
+# what the window does; this one takes its two pictures, S355J2 and the
+# European list, into ${MITCAD_TEST_WORK}.
+wait-idle
+window-resize 1280 860
+focus-main
+expect-widget-theme modelBrowserTree dark
+command solid.materials
+focus-dialog '^Materials$'
+wait-idle
+mark
+focus-widget printManagerSearch
+type '1.0577'
+expect-log '^Materials search in the dataset: 1\.0577, 1 found$'
+wait-idle
+mark
+button '^1 in the Material Dataset$'
+expect-log '^Material dataset opened: 1 materials$'
+focus-dialog '^Material Dataset$'
+wait-idle
+mark
+focus-widget materialDatasetList
+key Home
+expect-log '^Material dataset picked: 1: S355J2$'
+wait-idle
+screenshot-dialog '${MITCAD_TEST_WORK}/european-s355j2-dark.png'
+focus-widget materialDatasetSearch
+key Ctrl+a
+key Delete
+wait-idle
+mark
+qt-choice materialDatasetRegion 'European'
+expect-log '^Material dataset grades: European, 56 shown$'
+wait-idle
+screenshot-dialog '${MITCAD_TEST_WORK}/european-list-dark.png'
+key Escape
+focus-dialog '^Materials$'
+wait-idle
+button '^Close$'
+focus-main
+wait-idle

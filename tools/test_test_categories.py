@@ -239,10 +239,36 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn("geometry.port.* is not declared", out)
         self.assertIn("cli.gone is listed but no longer exists", out)
+        self.assertNotIn("fits no test", out)
+        with open(self.file, "a", encoding="utf-8") as f:
+            f.write("*\ttwice-daily\t2026-12-27\tthe default\nrvt.*\tbundle\t2026-12-27\tnone\n")
+        out = self.main("check", "--file", self.file, "--names", names)[1]
+        self.assertIn("rvt.* fits no test", out)
+        self.assertEqual(out.count("fits no test"), 1)
+
+    def test_a_turned_default(self):
+        """The rule's proposal is for a bundle that holds every test by
+        default; the long tests that only a beginning of names keeps there."""
+        with open(self.file, "a", encoding="utf-8") as f:
+            f.write("*\ttwice-daily\t2026-12-27\tthe default\ncli.*\tbundle\t2026-12-27\tshort tests\n"
+                    "cli.pinned\tbundle\t2026-12-27\tfinds\n")
+        self.write_evidence(evidence(test("cli.grown", median=9, median7=40), test("cli.longer", median=50),
+                                     test("cli.short", median=50, median7=15), test("cli.pinned"),
+                                     test("rvt.corpus"), test("cli.gone"),
+                                     listing=["cli.grown", "cli.longer", "cli.short", "cli.pinned", "rvt.corpus"]))
+        status, out = self.main("propose", "--evidence", self.ev, "--file", self.file)
+        self.assertEqual(status, 1)
+        self.assertIn("refused: the file has lines for beginnings of names (*, cli.*)", out)
+        status, out = self.main("long", "--evidence", self.ev, "--file", self.file)
+        self.assertEqual((status, out), (1, "cli.longer\t50 s\ncli.grown\t40 s\n"))
+        self.assertEqual(self.main("long", "--evidence", self.ev, "--file", self.file, "--seconds", "60"), (0, ""))
 
     def test_the_repository_file(self):
         status, out = self.main("check", "--file", os.path.join(HERE, "test-categories.tsv"))
         self.assertEqual(status, 0, out)
+        # (`check` reads the list with this class of ctest-fingerprints.py.)
+        listed = gen.fingerprints.Categories.read(os.path.join(HERE, "test-categories.tsv"))
+        self.assertIn("sldprt.corpus", listed.groups)
 
 
 if __name__ == "__main__":

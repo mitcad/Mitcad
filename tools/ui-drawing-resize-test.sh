@@ -30,6 +30,7 @@ export MITCAD_TEST_INPUT=$here/ui-scripts/drawing-resize.mitcad-ui
 ui_start_display
 
 for chrome in floating docked; do
+  ui_layout_pass "$chrome" || continue
   ui_start_app --ui=qt --no-mcp --chrome="$chrome" --open "$work/resize.mitcad"
   for _ in $(seq 1 600); do
     kill -0 "$UI_RUNNER" 2> /dev/null || break

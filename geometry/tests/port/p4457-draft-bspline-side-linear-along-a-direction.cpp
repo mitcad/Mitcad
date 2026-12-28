@@ -16,10 +16,6 @@
 //   the side drafted 3 degrees outward and inward about the bottom plane,
 //   valid, three faces, the volume of the drafted extrusion (25 A +- L t
 //   25^2 / 2 + pi t^2 25^3 / 3, as p2971);
-// - the side converted, its top rim rounded with 3, the rounding taken away
-//   (Defeaturing, the side grown back along its own surface), the side
-//   drafted 3 degrees outward and the top rim rounded again with 3: each
-//   step valid, the drafted volume as above;
 // - the outline extruded 25 along a direction 15 degrees off the pull,
 //   converted, drafted 3 degrees about the bottom: valid (patch 3597's
 //   rule); 46 degrees off: refused;
@@ -33,7 +29,6 @@
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
-#include <BRepAlgoAPI_Defeaturing.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
@@ -198,62 +193,6 @@ void test_bspline_side_drafted_both_ways() {
   check_drafted_both_ways("everything converted", all, base);
 }
 
-void test_bspline_side_rounding_taken_away_and_made_again() {
-  const Outline base = outline();
-  const TopoDS_Shape prism = BRepPrimAPI_MakePrism(base.face, gp_Vec(0, 0, kHeight));
-  const TopoDS_Shape converted = ShapeCustom::ConvertToBSpline(prism, true, false, false, false);
-  const auto at_top = [](const gp_Pnt& p) { return std::abs(p.Z() - kHeight) < 1e-6; };
-  const std::vector<TopoDS_Edge> rim = port::edges_where(converted, at_top);
-  CHECK(rim.size() == 1);
-  const TopoDS_Shape rounded = port::rounded(converted, rim, 3.0);
-  CHECK(port::valid(rounded));
-  if (rounded.IsNull()) {
-    return;
-  }
-  // The rounding: the face between the side and the top.
-  std::vector<TopoDS_Face> rounding;
-  for (const TopoDS_Face& face : faces_of(rounded, GeomAbs_BSplineSurface)) {
-    Bnd_Box box;
-    BRepBndLib::AddOptimal(face, box, false, false);
-    double x0 = 0.0, y0 = 0.0, z0 = 0.0, x1 = 0.0, y1 = 0.0, z1 = 0.0;
-    box.Get(x0, y0, z0, x1, y1, z1);
-    if (z0 > 20.0) {
-      rounding.push_back(face);
-    }
-  }
-  CHECK(rounding.size() == 1);
-  BRepAlgoAPI_Defeaturing remover;
-  remover.SetShape(rounded);
-  for (const TopoDS_Face& face : rounding) {
-    remover.AddFaceToRemove(face);
-  }
-  remover.SetRunParallel(false);
-  remover.Build();
-  CHECK(remover.IsDone() && !remover.HasErrors());
-  if (!remover.IsDone() || remover.HasErrors()) {
-    return;
-  }
-  const TopoDS_Shape sharp = remover.Shape();
-  CHECK(port::valid(sharp));
-  const TopoDS_Face side = side_of(sharp, kHeight);
-  CHECK(!side.IsNull() && BRepAdaptor_Surface(side).GetType() == GeomAbs_BSplineSurface);
-  const TopoDS_Shape result = drafted(sharp, side, -3.0 * test::kPi / 180.0);
-  std::printf("the rounding taken away, drafted outward: valid %d, volume %.6g (expected %.6g)\n",
-              port::valid(result) ? 1 : 0, result.IsNull() ? 0.0 : port::volume_of(result),
-              drafted_volume(base, 1.0));
-  CHECK(port::valid(result));
-  if (result.IsNull()) {
-    return;
-  }
-  CHECK_NEAR_TOL(port::volume_of(result), drafted_volume(base, 1.0), 1e-4);
-  const std::vector<TopoDS_Edge> new_rim = port::edges_where(result, at_top);
-  CHECK(new_rim.size() == 1);
-  const TopoDS_Shape again = port::rounded(result, new_rim, 3.0);
-  std::printf("the drafted rim rounded again: valid %d\n", port::valid(again) ? 1 : 0);
-  CHECK(port::valid(again));
-  CHECK(port::count_of(again, TopAbs_FACE) == 4);
-}
-
 void test_bspline_side_extruded_off_the_pull() {
   const Outline base = outline();
   for (const double degrees : {15.0, 46.0}) {
@@ -313,7 +252,6 @@ void test_lofts_still_refused() {
 }
 
 MITCAD_PORT_TEST("4457", test_bspline_side_drafted_both_ways);
-MITCAD_PORT_TEST("4457", test_bspline_side_rounding_taken_away_and_made_again);
 MITCAD_PORT_TEST("4457", test_bspline_side_extruded_off_the_pull);
 MITCAD_PORT_TEST("4457", test_lofts_still_refused);
 

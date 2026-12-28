@@ -365,7 +365,7 @@ impl Code {
                 "The code that frees the B head must be one block of printable characters."
             }
             Self::SyncOn => {
-                "The code that synchronises the spindles must be one block of printable characters."
+                "The code that synchronizes the spindles must be one block of printable characters."
             }
             Self::SyncOff => {
                 "The code that lets the spindles go must be one block of printable characters."
@@ -435,7 +435,7 @@ impl Code {
                 "The code that frees the B head names something MitCad does not fill in: only {RPM} in the live spindle's codes."
             ),
             Self::SyncOn => format!(
-                "The code that synchronises the spindles names something MitCad does not fill in: only {RPM} in the live spindle's codes."
+                "The code that synchronizes the spindles names something MitCad does not fill in: only {RPM} in the live spindle's codes."
             ),
             Self::SyncOff => format!(
                 "The code that lets the spindles go names something MitCad does not fill in: only {RPM} in the live spindle's codes."

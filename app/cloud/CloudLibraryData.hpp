@@ -52,7 +52,7 @@ struct Component {
   QString licence;
   QStringList tags;
   bool verified = false;
-  bool official = false;
+  bool official = false; // its library is MitCad's own (mitcad#7305)
   // Its picture (mitcad#4070): the service's address of the preview, ""
   // none; and the rows of its size table, 0 none.
   QString previewUrl;
@@ -75,6 +75,9 @@ struct LibraryVersion {
   // this computer is used whatever they say.
   QString access = QStringLiteral("everyone");
   bool fetchable = true;
+  // The oldest MitCad that can use it ("0.97.0") when this one is older
+  // (mitcad#7272); "" for a version that works here.
+  QString needsMitcad;
 };
 
 // A version's review: in review, approved or rejected with the curator's
@@ -123,7 +126,9 @@ QString nextCursor(const QJsonObject& answer);
 // `cursor`: the page after the one whose nextCursor it is, "" the first.
 QJsonObject libraryComponentsCommand(const QString& service, const QString& library, bool subscriber,
                                      const QString& cursor = QString());
-QJsonObject infoCommand(const QString& service, const QString& library);
+// `cache` (the library cache's folder): what the versions on this computer
+// need of MitCad is read there, not asked of MitCad Cloud (mitcad#7272).
+QJsonObject infoCommand(const QString& service, const QString& library, const QString& cache = QString());
 // `cache` (the library cache's folder): the placement is kept beside the
 // library's clone there (mitcad#6930), and the answer's `changed` says
 // whether the groups of its components changed.
@@ -222,10 +227,11 @@ struct OfferedVersion {
   QString version; // "0.2.0"; "" for a kept commit without a version tag
   QString rev;     // the kept commit; "" while not downloaded
   // For people: "v0.1.0 (99664a1)", "0.2.0 (not downloaded)", "0.3.0 (needs
-  // Pro or Enterprise)".
+  // Pro or Enterprise)", "0.4.0 (needs MitCad 0.97.0)".
   QString text;
   qint64 sizeBytes = 0; // library_info's download size, 0 unknown
   bool fetchable = true; // LibraryVersion's, of one not downloaded
+  QString needsMitcad;   // LibraryVersion's, also of a kept one
   bool downloaded() const { return !rev.isEmpty(); }
 };
 
@@ -239,7 +245,8 @@ QString versionOfLabel(const QString& label);
 // when both have it; newest first, a kept commit without a version last.
 QList<OfferedVersion> offeredVersions(const QJsonArray& kept, const QList<LibraryVersion>& cloud);
 // The newest of library_info's versions that is newer than every kept one
-// ("0.2.0"); "" when none is.
+// ("0.2.0"); "" when none is. One that needs a newer MitCad counts neither
+// here nor there (mitcad#7272).
 QString newerVersion(const QJsonArray& kept, const QList<LibraryVersion>& cloud);
 
 // --- Votes on and reports of a component (mitcad#1962)
@@ -301,10 +308,12 @@ LinkedComponent readLinkedComponent(const QJsonObject& target);
 // decides).
 LibraryVersion versionNamed(const QList<LibraryVersion>& versions, const QString& version);
 // A version with what it needs, for a list or a sentence: "0.3.0", or
-// "0.3.0 (needs Pro or Enterprise)" when it cannot be downloaded now.
+// "0.3.0 (needs Pro or Enterprise)" when it cannot be downloaded now, or
+// "0.3.0 (needs MitCad 0.97.0)" when it is for a newer MitCad.
 QString versionLabel(const LibraryVersion& version);
-// The version chosen for a new insert: the newest that is on this computer
-// or can be downloaded, else the first; -1 for none.
+// The version chosen for a new insert: the newest that this MitCad can use
+// and that is on this computer or can be downloaded, else the first; -1 for
+// none.
 int preferredVersion(const QList<OfferedVersion>& versions);
 // The version not on this computer that the Version field chooses by itself
 // (mitcad#6793), whose picture its component's tile shows: the one a link
@@ -344,6 +353,9 @@ struct NewerVersions {
   // One newer still that needs a subscription the account does not have;
   // its `version` "" for none.
   LibraryVersion closed;
+  // The newest one that needs a newer MitCad (mitcad#7272), newer than the
+  // kept ones that work here; its `version` "" for none.
+  LibraryVersion waiting;
 };
 NewerVersions newerVersions(const QJsonArray& kept, const QList<LibraryVersion>& cloud);
 // Whether a failed download is the service's refusal because the account's
@@ -361,10 +373,47 @@ struct UpdateReport {
   QString limit;
   bool signedOut = false;
   bool canceled = false;
+  // What newer versions wait for, a sentence each (newerNeedsMitcadText,
+  // mitcad#7272): neither downloaded nor failed.
+  QStringList waiting;
   // Nothing went wrong: an information, else a warning.
   bool fine() const { return failed.isEmpty() && limit.isEmpty(); }
 };
 // The report in words; that there was nothing newer when it is empty.
 QString updateReportText(const UpdateReport& report);
+
+// --- Whose library a component is of (mitcad#7305)
+
+// A component of the catalogue as an item of Insert from Library's results
+// (`item` "cloudcomponent"), with `official` and `verified`.
+QJsonObject componentItem(const Component& component);
+// What stands under such an item's name in its tile, and in its details:
+// "MitCad" for a library of MitCad's own, "Community" for another, also
+// when the item does not say; with the verified mark "MitCad · Verified".
+QString badgesText(const QJsonObject& item);
+// Whether library_info's answer says that the library is MitCad's own.
+bool readOfficial(const QJsonObject& answer);
+
+// --- Libraries for a newer MitCad (mitcad#7272)
+
+// Why nothing is got or inserted from a library's version, in the
+// tutorials' words: "Example bolts needs MitCad 0.97.0 or newer."
+QString needsMitcadText(const QString& library, const QString& mitcad);
+// That a newer version than the one used waits for a newer MitCad.
+QString newerNeedsMitcadText(const QString& library, const QString& mitcad);
+// The same of a library command's `needs_mitcad` and `newer_needs_mitcad`
+// ({library, mitcad, text}); "" for null.
+QString needsMitcadOf(const QJsonObject& answer);
+QString newerNeedsMitcadOf(const QJsonObject& answer);
+// A version of library_list or library_show as the lists show it: its text
+// ("v0.1.0 (99664a1)"), or "v0.2.0 (needs MitCad 0.97.0)".
+QString keptVersionText(const QJsonObject& version);
+// The version of a library not on this computer that its details show: the
+// catalogue's (`current`), else, when that one needs a newer MitCad, the
+// newest that works here and can be downloaded; `current` when none does.
+QString versionShown(const QList<LibraryVersion>& versions, const QString& current);
+// The newest of `versions` that needs a newer MitCad and is newer than
+// `version`; its `version` "" for none.
+LibraryVersion waitingVersion(const QList<LibraryVersion>& versions, const QString& version);
 
 } // namespace mitcad::cloudlibrary

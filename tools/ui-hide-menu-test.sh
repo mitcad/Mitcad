@@ -10,12 +10,14 @@
 #     undo brings it back in one step.
 #   - Hide Component hides that occurrence only: Component1:2 stays shown,
 #     and undo brings the occurrence back.
-#   - Two faces of two bodies selected: Hide 2 Bodies hides both at once,
-#     one undo step takes them back.
-#   - A face of the root's body has Hide Body but no Hide Component.
+#   - The root's body and the component's body in both occurrences selected:
+#     the submenu counts 2 bodies and 2 components; Hide 2 Components hides
+#     both occurrences at once, one undo step takes them back.
+#   - A face of the root's body has Hide Body but no Hide Component: an
+#     entry of the menu itself, no submenu of one entry (mitcad#7262).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
-# Usage: tools/ui-hide-menu-test.sh [screenshot.png]
+# Usage: tools/ui-hide-menu-test.sh
 
 source "$(dirname "$0")/ui-test-lib.sh"
 
@@ -48,6 +50,19 @@ expect_file() {
   actual=$(jq -c "$1" "$FILE") || ui_fail "$3: cannot read $FILE"
   [ "$actual" = "$2" ] || ui_fail "$3: $1 is '$actual', expected '$2'"
   echo "ok   $3"
+}
+
+# expect_shown "bodies" description: the view's last "Bodies shown" line is
+# exactly that ("Bodies shown: F2.b0" is also the start of a line with more).
+expect_shown() {
+  local line i
+  for i in $(seq 1 60); do
+    ui_sync
+    line=$(grep "^Bodies shown: " "$UI_LOG" | tail -1)
+    [ "$line" = "Bodies shown: $1" ] && { echo "ok   $2 ($line)"; return; }
+    ui_poll_pause "$i"
+  done
+  ui_fail "$2: '$line', not 'Bodies shown: $1'"
 }
 
 save() {
@@ -92,7 +107,7 @@ ui_step "right-click Body2 in Component1:1" ui_click_logged "Body F3.b0 in O1" 3
 ui_expect_new "Context menu Hide: Hide Body | Hide Component" "the Hide submenu offers both"
 ui_step "Hide > Hide Body"               choose_hide "Hide Body"
 ui_expect_new "Hid body Body2" "the body is hidden"
-ui_expect_new "Bodies shown: F2.b0" "only the root's body is shown"
+expect_shown "F2.b0" "only the root's body is shown"
 save
 expect_file '[.bodies[].visible]' '[null,false]' "the file keeps the body hidden: its light bulb shows it so"
 ui_mark
@@ -120,7 +135,7 @@ ui_step "right-click Body2 in Component1:2" ui_click_logged "Body F3.b0 in O2" 3
 ui_expect_new "Context menu Hide: Hide 2 Bodies | Hide 2 Components" "the entries count the bodies and the occurrences, each once"
 ui_step "Hide > Hide 2 Components"      choose_hide "Hide 2 Components"
 ui_expect_new "Hid component Component1:1, Component1:2" "both occurrences are hidden"
-ui_expect_new "Bodies shown: F2.b0" "only the root's body is shown"
+expect_shown "F2.b0" "only the root's body is shown"
 ui_mark
 ui_step "undo"                           ui_key ctrl+z
 ui_expect_new "Undo: Hide Components" "one undo step brings both back"
@@ -130,7 +145,9 @@ echo "--- A body of the root has no Hide Component"
 ui_step "Escape (clear the selection)"   ui_key Escape
 ui_mark
 ui_step "right-click Body1"              ui_click_logged "Body F2.b0" 3
-ui_expect_new "Context menu Hide: Hide Body" "only Hide Body"
+ui_expect_new "| Hide Body |" "Hide Body is an entry of the menu itself"
+tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep "^Context menu Hide: " && ui_fail "a Hide submenu for one entry"
+echo "ok   only Hide Body, no Hide submenu"
 ui_step "Escape (close the menu)"        ui_key Escape
 
 ui_finish "UI hide menu"

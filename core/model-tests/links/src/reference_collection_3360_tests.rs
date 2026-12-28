@@ -411,21 +411,8 @@ fn a_collection_of_curves_only_is_one_body_written_where_curves_can_be() {
     let names = written_names(&doc);
     assert!(!names.contains(&"BC_CURVES".to_owned()), "{names:?}");
     assert_eq!(names.len(), 3, "{names:?}");
-
-    // Detached and reopened, the curve stays.
-    command(&mut doc, json!({"cmd": "detach_reference", "feature": uid}));
-    let def = query(&doc, json!({"query": "feature", "uid": uid.to_string()}));
-    assert_eq!(def["def"]["detached"]["faces"], json!([]), "{def}");
-    let saved = doc.to_json();
-    let mut loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
-    loaded.recompute();
-    assert!(
-        loaded.status(uid).unwrap().is_ok(),
-        "{:?}",
-        loaded.status(uid)
-    );
-    let kept = loaded.body_shape(body).unwrap();
-    assert_eq!(loaded.kernel().free_curve_count(kept).unwrap(), 1);
+    // (Detached and reopened, such a body keeps its curve:
+    // `reference_curves_detached_3475_tests`.)
 }
 
 #[test]
@@ -454,13 +441,7 @@ fn faces_and_edges_of_one_body_and_the_refusals() {
     assert_eq!(doc.kernel().free_curve_count(shape).unwrap(), 1);
 
     let add = |sources: Value| json!({"cmd": "add_feature", "def": {"type": "reference_faces", "sources": sources}});
-    let error = rejected(&mut doc, add(json!([])));
-    assert!(error.contains("nothing is selected"), "{error}");
-    let error = rejected(
-        &mut doc,
-        add(json!([{"body": c_edge.1, "link": {"source": "O2"}}])),
-    );
-    assert!(error.contains("needs the whole body"), "{error}");
+    // (No sources, and one without a selection: `reference_geometry_tests`.)
     let error = rejected(
         &mut doc,
         add(json!([{"body": c_edge.1, "link": {"source": "O2"}, "whole": true, "edges": [edge]}])),

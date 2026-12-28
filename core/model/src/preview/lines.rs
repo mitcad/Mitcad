@@ -19,6 +19,9 @@
 //!   whole body's lines in the selection blue and draws a face's boundary
 //!   and an edge as blue lines over everything (`<g id="highlight">`), as
 //!   the PNG draws a highlighted edge.
+//! - Each image reference the design shows is its outline, a grey rectangle
+//!   under the lines (`<g id="images">`, mitcad#7204), whole also where a
+//!   body hides it; a decal is left out with a warning.
 //! - `background` a colour: a rectangle under the lines; `theme` and
 //!   `transparent` leave the SVG clear.
 //! - `section`, `overlay`, `print_colors` and `edges: false` are the
@@ -47,6 +50,10 @@ use crate::topo::FaceName;
 const VISIBLE_WIDTH: &str = "1.5";
 const HIDDEN_WIDTH: &str = "1";
 const HIGHLIGHT_WIDTH: &str = "2.5";
+/// An image reference's outline (mitcad#7204): its width in pixels, its
+/// colour.
+const IMAGE_WIDTH: &str = "1";
+const IMAGE_COLOR: [u8; 3] = [128, 128, 128];
 /// The hidden edges' dashes, pixels.
 const HIDDEN_DASHES: &str = "6 4";
 /// The lines' colour unless `colors` or `highlight` give one.
@@ -72,6 +79,8 @@ pub struct LineArt {
     pub visible: usize,
     pub hidden: usize,
     pub highlighted: usize,
+    /// Image references drawn as their outlines (mitcad#7204).
+    pub images: usize,
     /// The kernel projected a triangulation (the quick path, or the exact
     /// edges failed) rather than the exact edges.
     pub polygonal: bool,
@@ -267,6 +276,9 @@ impl<K: Kernel> Document<K> {
                 }));
             }
         }
+        // The image references' outlines (mitcad#7204).
+        let outlines = self.image_outlines(&mut warnings);
+        warnings.extend(self.decals_not_drawn(&plan.instances));
         let project_ms = elapsed(started);
 
         // The SVG: hidden edges under the ones seen, highlights on top.
@@ -297,6 +309,22 @@ impl<K: Kernel> Document<K> {
             svg,
             r#"<g fill="none" stroke-linecap="round" stroke-linejoin="round">"#
         );
+        let mut images = 0;
+        if !outlines.is_empty() {
+            let _ = writeln!(
+                svg,
+                r#"<g id="images" stroke="{}" stroke-width="{IMAGE_WIDTH}">"#,
+                hex(IMAGE_COLOR)
+            );
+            for [a, b, c, d] in outlines {
+                let points = [a, b, c, d, a].map(|p| spec.project(p));
+                if let Some(d) = polyline_data(&points, &pixels) {
+                    let _ = writeln!(svg, r#"<path d="{d}"/>"#);
+                    images += 1;
+                }
+            }
+            let _ = writeln!(svg, "</g>");
+        }
         let mut counts = [0usize; 2];
         for (group, seen) in [("hidden", false), ("visible", true)] {
             if !seen && !args.hidden_edges {
@@ -359,6 +387,7 @@ impl<K: Kernel> Document<K> {
             visible: counts[1],
             hidden: counts[0],
             highlighted,
+            images,
             polygonal: projection.polygonal,
             project_ms,
             write_ms: elapsed(writing),

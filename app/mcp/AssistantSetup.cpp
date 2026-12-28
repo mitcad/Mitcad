@@ -5,7 +5,6 @@
 #include <utility>
 #include <vector>
 
-#include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -21,6 +20,7 @@
 #include <QUuid>
 #include <QVersionNumber>
 
+#include "../framework/ProgramFile.hpp"
 #include "../framework/TrialIdentity.hpp"
 
 namespace mitcad::mcp {
@@ -52,15 +52,7 @@ QString installedBridge(const QString& applicationDirectory) {
   return {};
 }
 
-QString executableDirectory() {
-#ifdef Q_OS_LINUX
-  // An AppImage's file is the application for Qt; the executables are in
-  // its mount folder (mitcad#1170, as RenderBatch's workerExecutable).
-  const QString self = QFileInfo(QStringLiteral("/proc/self/exe")).symLinkTarget();
-  if (!self.isEmpty()) return QFileInfo(self).absolutePath();
-#endif
-  return QCoreApplication::applicationDirPath();
-}
+QString executableDirectory() { return runningProgramFolder(); }
 
 QString bundledBridge() { return installedBridge(executableDirectory()); }
 

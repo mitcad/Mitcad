@@ -16,6 +16,8 @@
 #include <optional>
 #include <vector>
 
+#include "../mcp/LogNames.hpp"
+
 namespace mitcad {
 namespace {
 
@@ -476,7 +478,7 @@ void integrateDesktop() {
                                                trialIdentity()->storedName)
                       : integrateAppImage(appImage, appDir, dataHome, version);
   if (!result.error.isEmpty()) {
-    qWarning().noquote() << QStringLiteral("Desktop entry: %1").arg(result.error);
+    qWarning().noquote() << QStringLiteral("Desktop entry: %1").arg(logname::text(result.error));
   } else if (result.written.isEmpty()) {
     qDebug().noquote() << QStringLiteral("Desktop entry: up to date in %1").arg(dataHome);
   } else {

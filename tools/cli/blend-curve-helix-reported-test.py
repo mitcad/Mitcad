@@ -135,16 +135,15 @@ def main():
                                   "intersections": False},
                         "result": {"bodies": [{"kind": "solid", "valid": True}]}}},
         ]
+        blended, joined = run(options.cli, work, case, design, steps,
+                              query=[{"query": "sketch_curve_ends", "curve": {"feature": uid}}
+                                     for uid in (blend, spring)])[1]
         # The blend's ends: the arc's end and the helix's (lifted) start.
-        ends = run(options.cli, work, f"{case}-blend", design, steps,
-                   query={"query": "sketch_curve_ends", "curve": {"feature": blend}})[1]
-        near(case, "the blend's start", ends.get("start"), arc_end)
-        near(case, "the blend's end", ends.get("end"), start)
+        near(case, "the blend's start", blended.get("start"), arc_end)
+        near(case, "the blend's end", blended.get("end"), start)
         # The composite curve: from the arc's free start to the helix's end.
-        ends = run(options.cli, work, f"{case}-spring", design, steps,
-                   query={"query": "sketch_curve_ends", "curve": {"feature": spring}})[1]
-        near(case, "the spring's start", ends.get("start"), arc_start)
-        near(case, "the spring's end", ends.get("end"), end)
+        near(case, "the spring's start", joined.get("start"), arc_start)
+        near(case, "the spring's end", joined.get("end"), end)
         print(f"ok   {case}: the arc's end {arc_end} joined to the helix's start {start}, "
               f"one path from {arc_start} to {end}, piped into one valid solid")
     return 0

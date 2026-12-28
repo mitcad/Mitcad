@@ -144,7 +144,9 @@ void test_cap_rounded_through_the_corner() {
   const int faces    = port::count_of(body, TopAbs_FACE);
   const int edges_n  = port::count_of(body, TopAbs_EDGE);
   const int vertices = port::count_of(body, TopAbs_VERTEX);
-  for (const double r : {2.5, 2.2, 3.5}) {
+  // Next to the corner's radius 2, and above the cap's height 3 (at 3.0 port
+  // patch 5081's test).
+  for (const double r : {2.2, 3.5}) {
     const TopoDS_Shape result = port::rounded(body, edges, r);
     CHECK(!result.IsNull());
     if (result.IsNull()) {
@@ -165,6 +167,8 @@ void test_cap_rounded_through_the_corner() {
     // rounding, as in the file's bodies: port patch 5082, the end of a ride
     // as at a ledge without the corner.)
     CHECK(port::count_of(result, TopAbs_FACE) == faces + 1);
+    CHECK(port::count_of(result, TopAbs_EDGE) == edges_n + 2);
+    CHECK(port::count_of(result, TopAbs_VERTEX) == vertices + 1);
     CHECK(!top_left(result));
     CHECK(test::near(added, expected, 1e-4));
   }

@@ -12,7 +12,7 @@
 #      and one more puts it back; saved as two points;
 #   2. opened again: the two tabs are there; Tab Shape Triangular saved
 #      with them;
-#   3. Generate: up to date; Simulate shows it.
+#   3. Generate: up to date.
 wait-idle
 command view.fit
 wait-idle
@@ -56,28 +56,29 @@ wait-log '^Contour Tab Positions: 2 points' 10
 # The outline's pick is as it was.
 expect-no-log '^Contour Outlines: '
 # On a tab: taken out, and put back. At the tab's own place, the middle of
-# the right edge: its dot takes the click there, so click-pick, which looks
-# for a place that picks the edge, would click elsewhere and add a tab.
+# the front edge: its dot takes the click there, so click-pick, which looks
+# for a place that picks the edge, would click elsewhere and add a tab. Not
+# the right edge's: beside the Floating command card the Bottom handle
+# stands over its middle and takes the click.
 mark
-click-view-point 60,20,10
+click-view-point 30,0,10
 wait-log '^Contour Tab Positions: 1 point' 10
 wait-idle
 mark
-click-view-point 60,20,10
+click-view-point 30,0,10
 wait-log '^Contour Tab Positions: 2 points' 10
 # Beside its dot, on the edge within half the Tab Width (6 mm): the view
 # says so, and the click takes the same tab out.
 wait-idle
 mark
-move-view-point 60,22,10
+move-view-point 32,0,10
 wait-log '^Contour pick markers: Take out provisional [(]tab_positions[)]$' 10
-click-view-point 60,22,10
+click-view-point 32,0,10
 wait-log '^Contour Tab Positions: 1 point' 10
 wait-idle
 mark
-click-view-point 60,20,10
+click-view-point 30,0,10
 wait-log '^Contour Tab Positions: 2 points' 10
-screenshot ${MITCAD_TEST_WORK}/placed-tabs.png
 key Return
 wait-log '^CAM operation added: Contour [0-9]+ to Setup 1$' 30
 expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.tabs.positions.0.kind' '^point$'
@@ -99,19 +100,8 @@ expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.t
 expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.tabs.positions.1.kind' '^point$'
 expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.tabs.positions.2' '^null$'
 
-# 3. Generated and shown.
+# 3. Generated.
 mark
 command make.cam_generate
 wait-log '^CAM generate Setup 1: Contour [0-9]+ up_to_date, [1-9][0-9]* moves, ' 120
-wait-idle
-mark
-command make.cam_simulate
-wait-log '^CAM player: Setup 1, 1 operations, [1-9][0-9]* moves, ' 60
-wait-idle
-focus-widget camPlayerSlider
-key End
-wait-idle
-screenshot ${MITCAD_TEST_WORK}/placed-tabs-simulated.png
-key Escape
-wait-log '^CAM simulate closed$'
 expect-never 'TestDriver: FAIL|CAM operation refused|CAM generate Setup 1: .*failed'

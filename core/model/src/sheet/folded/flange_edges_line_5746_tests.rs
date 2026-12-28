@@ -295,6 +295,7 @@ fn edges_that_leave_a_corner_the_same_way_are_still_refused() {
         &ends,
         &found,
         &opened,
+        &opened,
         1.0,
         &mut end_rules,
         false,

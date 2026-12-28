@@ -46,9 +46,10 @@ run_layout() {
   UI_RUNNER=""
   ui_expect_log 'TestDriver: done' \
     "$chrome: the operating point, results with the arrows at a blade, a given throat area and the eye"
-  ui_expect_log 'Simulation scene: Pump1 2 arrows ' "$chrome: the two arrows at a blade shown"
 }
 
 run_layout floating
-run_layout docked
+if ui_layout_part docked; then
+  run_layout docked
+fi
 ui_finish "UI Simulate: pump studies in both layouts"

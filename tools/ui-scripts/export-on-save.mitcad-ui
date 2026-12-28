@@ -1,0 +1,137 @@
+# SPDX-License-Identifier: MIT
+# Export on Save (mitcad#7241) through the real Qt controls; shared by
+# tools/ui-export-on-save-test.sh (Linux, Xvfb),
+# tools/ui-windows-export-on-save-test.ps1 and
+# tools/ui-macos-export-on-save-test.sh. The design is export-on-save.json,
+# a box, in ${MITCAD_TEST_WORK}/bracket.mitcad, beside the folders exports
+# and locked, which this user may not write to. Pictures go to
+# ${MITCAD_TEST_SHOTS}.
+#   1. The Browser's row says Off; its window has nothing ticked. STEP and
+#      STL ticked, the STL's Options… opened: one undo step, the row names
+#      them.
+#   2. Saved: both files beside the design. A parameter nothing uses added
+#      and saved: nothing written. A second box and saved: written again.
+#   3. Folder…: exports, kept in the design; the next save writes there.
+#   4. The locked folder: the save is done, the status bar says once that
+#      the files could not be written, with Details and Folder…. Details has
+#      Folder… too; OK in the window it opens tries again at once.
+# A button is named here without its … (the driver leaves it out).
+wait-idle
+window-resize 1280 860
+focus-main
+
+# 1. The row and its window.
+expect-ever '^Browser Root/Design Settings at '
+click-logged '^Browser arrow Root/Design Settings at '
+expect-log '^Browser Root/Design Settings/Export on Save: Off at '
+capture-undo-depth start
+mark
+dblclick-logged '^Browser Root/Design Settings/Export on Save: Off at '
+focus-dialog '^Export on Save$'
+expect-log '^Export on Save dialog: STEP off, STL off, 3MF off; Beside the design$'
+button '^STEP$' exportOnSave_step
+button '^STL$' exportOnSave_stl
+expect-log '^Export on Save dialog: STEP on, STL on, 3MF off; Beside the design$'
+button '^Options$' exportOnSaveOptions_stl
+focus-dialog '^STL Options$'
+expect-log '^Export options opened: stl, refinement medium$'
+button '^OK$'
+expect-log '^Export options: stl [{]"ascii":false,"refinement":"medium"[}]$'
+focus-dialog '^Export on Save$'
+screenshot-dialog ${MITCAD_TEST_SHOTS}/export-on-save-${MITCAD_TEST_COLOR_SCHEME}-window.png
+button '^OK$'
+focus-main
+expect-log '^Browser Root/Design Settings/Export on Save: STEP, STL at '
+expect-undo-depth ${start} 1
+wait-idle
+screenshot ${MITCAD_TEST_SHOTS}/export-on-save-${MITCAD_TEST_COLOR_SCHEME}-row.png
+
+# 2. Which saves write.
+mark
+command file.save
+wait-log '^Saved .*bracket[.]mitcad$' 30
+wait-log '^Export on Save: step written: .*bracket[.]step$' 30
+wait-log '^Export on Save: stl written: .*bracket[.]stl$'
+expect-file "${MITCAD_TEST_WORK}/bracket.step"
+expect-file "${MITCAD_TEST_WORK}/bracket.stl"
+wait-idle
+mark
+model-command '{"cmd": "add_parameter", "name": "unused", "expression": "5 mm"}'
+wait-idle
+command file.save
+wait-log '^Saved .*bracket[.]mitcad$' 30
+wait-log '^Export on Save: nothing changed$'
+wait-idle
+mark
+model-command '{"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [30, 0], "length": 10, "width": 10, "height": 10, "operation": "new_body"}}'
+wait-idle
+command file.save
+wait-log '^Export on Save: step written: .*bracket[.]step$' 30
+wait-log '^Export on Save: stl written: .*bracket[.]stl$'
+wait-idle
+
+# 3. Another folder, inside the design's own.
+mark
+dblclick-logged '^Browser Root/Design Settings/Export on Save: STEP, STL at '
+focus-dialog '^Export on Save$'
+button '^Folder$' exportOnSaveChooseFolder
+focus-dialog '^Folder for Export on Save$'
+focus-widget fileNameEdit
+key ctrl+a
+type "${MITCAD_TEST_WORK}/exports"
+sleep 300
+key Return
+focus-dialog '^Export on Save$'
+expect-log '^Export on Save dialog: STEP on, STL on, 3MF off; exports, in the design.s folder$'
+button '^OK$'
+focus-main
+wait-idle
+mark
+command file.save
+wait-log '^Export on Save: step written: .*exports.bracket[.]step$' 30
+wait-log '^Export on Save: stl written: .*exports.bracket[.]stl$'
+expect-file "${MITCAD_TEST_WORK}/exports/bracket.stl"
+wait-idle
+
+# 4. A folder this user may not write to: the design is saved all the same.
+mark
+command manage.export_on_save
+focus-dialog '^Export on Save$'
+button '^Folder$' exportOnSaveChooseFolder
+focus-dialog '^Folder for Export on Save$'
+focus-widget fileNameEdit
+key ctrl+a
+type "${MITCAD_TEST_WORK}/locked"
+sleep 300
+key Return
+focus-dialog '^Export on Save$'
+expect-log '^Export on Save dialog: STEP on, STL on, 3MF off; locked, in the design.s folder$'
+button '^OK$'
+focus-main
+wait-idle
+mark
+command file.save
+wait-log '^Saved .*bracket[.]mitcad$' 30
+wait-log '^Export on Save: step failed [(]not_allowed[)]: .*locked.bracket[.]step$' 30
+wait-log '^Export on Save: stl failed [(]not_allowed[)]: '
+wait-log '^Status warning: Could not export bracket[.]step, bracket[.]stl: this user may not write there[.]$'
+wait-log '^Message band action Folder… at '
+click-logged '^Message band action Details at '
+focus-dialog '^Export on Save$|this user may not write there'
+screenshot-dialog ${MITCAD_TEST_SHOTS}/export-on-save-${MITCAD_TEST_COLOR_SCHEME}-details.png
+mark
+button '^Folder$'
+expect-log '^Export on Save dialog: STEP on, STL on, 3MF off; locked, in the design.s folder$'
+focus-dialog '^Export on Save$'
+button '^OK$'
+focus-main
+wait-log '^Export on Save: stl failed [(]not_allowed[)]: ' 30
+wait-log '^Status warning: Could not export bracket[.]step, bracket[.]stl: this user may not write there[.]$'
+wait-log '^Message band action Folder… at '
+mark
+click-logged '^Message band action Folder… at '
+expect-log '^Export on Save dialog: STEP on, STL on, 3MF off; locked, in the design.s folder$'
+focus-dialog '^Export on Save$'
+button '^Cancel$'
+focus-main
+expect-never 'TestDriver: FAIL'

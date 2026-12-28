@@ -275,6 +275,9 @@ int broken_splines() {
       refused(edge_of(spline(), 0.0, 1.0)) || refused(BRepPrimAPI_MakeBox(10.0, 10.0, 10.0).Shape());
   std::printf("valid: %s\n", whole_refused ? "refused" : "accepted");
   failures += whole_refused ? 1 : 0;
+  // The ctest passes on its expression alone, whatever the exit code: the
+  // count of the refusals that did not come ends it.
+  std::printf("refusals missing: %d\n", failures);
   return failures == 0 ? 0 : 1;
 }
 

@@ -6,7 +6,8 @@
 //! The hole is the bore, not a counterbore's or a countersink's rim: a click
 //! on either finds the wall after it on the hole's axis.
 //!
-//! - A **pin** asks for the diameter alone.
+//! - A **pin** asks for the diameter alone, and so does a **bore** (a press
+//!   end) of the round end it goes onto.
 //! - A **pipe's end** asks for the thread of the hole it goes in, or of the
 //!   round end it goes onto, else for that wall's diameter.
 //! - A **screw** goes on past the part it was placed on. Its way is followed
@@ -29,6 +30,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use super::Document;
 use super::ModelError;
 use super::components::InstanceView;
+use super::mount_ends::RoundEdge;
 use super::mount_setup::MOUNT_TOLERANCE;
 use super::mounts::MountInput;
 use crate::assembly::inverse;
@@ -48,10 +50,24 @@ const COUNTERBORE_DEPTH: f64 = 1.0;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Goes {
     Pin,
+    /// A bore without a thread, onto a round end.
+    Bore,
     /// A pipe's end: an outside one into a hole, an inside one onto a round
     /// end.
     Pipe(MountThreadSide),
     Screw,
+}
+
+impl Goes {
+    /// Whether it goes into a hole, not onto a round end.
+    pub fn into_hole(self) -> bool {
+        !matches!(self, Self::Bore | Self::Pipe(MountThreadSide::Inside))
+    }
+
+    /// Whether the diameter alone counts, no thread.
+    fn plain(self) -> bool {
+        matches!(self, Self::Pin | Self::Bore)
+    }
 }
 
 /// What the hole asks for.
@@ -77,11 +93,13 @@ pub(super) struct HoleFound {
     pub from: Option<HoleFrom>,
 }
 
-/// A body's box and its round faces, for its shape's version.
-struct Rounds {
+/// A body's box, its round faces and its round edges, for its shape's
+/// version.
+pub(super) struct Rounds {
     version: u128,
     bounds: Option<BoundingBox>,
-    faces: OnceLock<Vec<RoundFace>>,
+    pub faces: OnceLock<Vec<RoundFace>>,
+    pub edges: OnceLock<Vec<RoundEdge>>,
 }
 
 /// The [`Rounds`] of the bodies asked about: a side cache, so that a pointer
@@ -164,7 +182,7 @@ fn screw_way(
 
 impl<K: Kernel> Document<K> {
     /// A body's box and round faces, measured once for its shape.
-    fn rounds(&self, body: BodyUid, shape: &K::Shape) -> Arc<Rounds> {
+    pub(super) fn rounds(&self, body: BodyUid, shape: &K::Shape) -> Arc<Rounds> {
         let version = self.body_version(body).unwrap_or_default();
         let cache = self.side_cache::<RoundBodies>();
         let mut kept = cache
@@ -178,6 +196,7 @@ impl<K: Kernel> Document<K> {
             version,
             bounds: self.kernel().bounding_box(shape).ok().flatten(),
             faces: OnceLock::new(),
+            edges: OnceLock::new(),
         });
         kept.insert(body, Arc::clone(&rounds));
         rounds
@@ -192,7 +211,7 @@ impl<K: Kernel> Document<K> {
         label: &str,
         goes: Goes,
     ) -> Result<Option<HoleFound>, ModelError> {
-        let internal = goes != Goes::Pipe(MountThreadSide::Inside);
+        let internal = goes.into_hole();
         let kind = if internal {
             MountKind::Shaft
         } else {
@@ -205,7 +224,7 @@ impl<K: Kernel> Document<K> {
         });
         // A mount frame says what its hole is: its thread, a pin's diameter.
         let frame_diameter = picked.diameter.filter(|_| picked.frame.is_some());
-        if goes != Goes::Pin
+        if !goes.plain()
             && let Some(thread) = picked.thread
             && thread.nominal().is_some()
         {
@@ -214,7 +233,7 @@ impl<K: Kernel> Document<K> {
                 from: of_frame,
             }));
         }
-        if goes == Goes::Pin
+        if goes.plain()
             && let Some(diameter) = frame_diameter
         {
             return Ok(Some(HoleFound {
@@ -228,6 +247,7 @@ impl<K: Kernel> Document<K> {
             None => view.path == picked.path,
         };
         let kernel = self.kernel();
+        let moves = self.body_steps();
         let mut bodies: Vec<OnAxis<'_, K::Shape>> = Vec::new();
         for view in views
             .iter()
@@ -254,7 +274,9 @@ impl<K: Kernel> Document<K> {
             {
                 continue;
             }
-            let faces = rounds.faces.get_or_init(|| round_faces(kernel, shape));
+            let faces = rounds
+                .faces
+                .get_or_init(|| round_faces(kernel, shape, moves.uneven(view.body)));
             bodies.push(OnAxis {
                 view,
                 shape,
@@ -266,6 +288,7 @@ impl<K: Kernel> Document<K> {
             features: self.marker_features(),
             params: self.parameters(),
             sources: &self.state.library_sources,
+            history: Some(self.body_history(&moves)),
         };
         let side = if internal {
             MountThreadSide::Inside
@@ -310,7 +333,7 @@ impl<K: Kernel> Document<K> {
                     from: Some(named(&bodies[steps[i].on])),
                 })
             }
-            Goes::Pin | Goes::Pipe(_) => {
+            Goes::Pin | Goes::Bore | Goes::Pipe(_) => {
                 let shallow = match goes {
                     Goes::Pipe(_) => SEAT_DEPTH,
                     _ => COUNTERBORE_DEPTH,
@@ -320,7 +343,7 @@ impl<K: Kernel> Document<K> {
                 for body in &bodies {
                     let run = run_from(&body.walls, NEAR);
                     let of = (kernel, body.shape, body.view.body);
-                    if goes != Goes::Pin && threaded.is_none() {
+                    if !goes.plain() && threaded.is_none() {
                         threaded = run.iter().find_map(|wall| {
                             let thread = design.thread_of(of, side, wall)?.thread;
                             thread.nominal()?;

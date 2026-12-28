@@ -126,8 +126,8 @@ impl LinkResolver for Fittings {
 
 /// A design with a block of its own component and the fitting, inserted with
 /// a value of its option.
-struct Rig {
-    doc: Document<MockKernel>,
+pub(super) struct Rig {
+    pub(super) doc: Document<MockKernel>,
     /// The block's Box, made before what names the frame, and its occurrence.
     block: FeatureUid,
     beside: OccurrenceUid,
@@ -149,7 +149,7 @@ fn turned() -> Transform {
 }
 
 impl Rig {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let mut doc = Document::new(MockKernel::default());
         doc.set_link_resolver(Some(Arc::new(Fittings)));
         let (_, beside) = doc

@@ -143,3 +143,52 @@ SCCACHE_MACOS_X86_64_SHA256=1dade83cc49eeb42337565eccd534b05982820a8e44b851bd793
 PYTHON_MAC_X86_64_SHA256=a8fd7a91852f19b6d959793ef41fad048631ccb2a334a9ecdf573255298f7978
 ISPC_MACOS_X86_64_SHA256=ab800e62acb8fe95c07c501e986a51ed14a839090c0e8105bd8e75df2b095eab
 CEF_MACOSX64_SHA1=f7894e013b16ee11eb62bef7de86b8cc92a1b337
+
+# Cycles' HIP device (build-cycles.sh --hip, build-cycles.ps1 -Hip,
+# mitcad#7165): AMD's compiler, only a build tool. Linux: the packages of
+# ROCm's Ubuntu 22.04 repository (https://repo.radeon.com/rocm/apt/<version>/),
+# unpacked without installing; the digests are its Packages file's. It is the
+# version upstream's own Linux kernels of this Cycles are compiled with.
+ROCM_VERSION=7.2.1
+ROCM_LLVM_DEB=pool/main/r/rocm-llvm/rocm-llvm_22.0.0.26084.70201-81~22.04_amd64.deb
+ROCM_LLVM_SHA256=81dfdbac523318101e06e551c6a98aae55c595886d84de43e893dcf2ca41a3ba
+ROCM_DEVICE_LIBS_DEB=pool/main/r/rocm-device-libs/rocm-device-libs_1.0.0.70201-81~22.04_amd64.deb
+ROCM_DEVICE_LIBS_SHA256=86ecdcb81a4face9077f51b66b06f9cfc1ea15aa33043a6c0a3e771f8dec5916
+ROCM_HIPCC_DEB=pool/main/h/hipcc/hipcc_1.1.1.70201-81~22.04_amd64.deb
+ROCM_HIPCC_SHA256=fb047beabb6e93401d9179aadf26dbbb30df476f24525535c543d26e6c6f0327
+ROCM_HIP_DEV_DEB=pool/main/h/hip-dev/hip-dev_7.2.53211.70201-81~22.04_amd64.deb
+ROCM_HIP_DEV_SHA256=5cc26232d8b7fd3ced173c07183be1d8c262beadce74fc44360e986d9f10dfc0
+# Windows: AMD's ROCm package for Windows (a wheel, which is a zip archive:
+# HIP 7.2 with the same generation of clang) from https://repo.amd.com/rocm/whl/.
+# AMD publishes no digest beside it: the pin is of the archive as fetched on
+# 2026-12-26.
+ROCM_WINDOWS_VERSION=7.11.0
+ROCM_WINDOWS_URL=https://repo.amd.com/rocm/whl/gfx110X-all/rocm_sdk_core-7.11.0-py3-none-win_amd64.whl
+ROCM_WINDOWS_SHA256=d2dd0c18621188f53e95273118d425091421c90128b68249617d1eccb7046c5d
+# The kernels: one per GPU architecture; a GPU of another one has none. Cycles
+# lists gfx10 and newer only, so its older Vega kernels are left out.
+HIP_ARCHITECTURES="gfx1010;gfx1011;gfx1012;gfx1030;gfx1031;gfx1032;gfx1034;gfx1035;gfx1036;gfx1100;gfx1101;gfx1102;gfx1103;gfx1150;gfx1151;gfx1152;gfx1200;gfx1201"
+
+# Cycles' oneAPI device (build-cycles.sh --oneapi, build-cycles.ps1 -OneApi,
+# mitcad#7165): the open source DPC++ compiler with the SYCL runtime that
+# ships with MitCad (Apache-2.0 with LLVM exception), and Level Zero's
+# headers and import library (MIT), which only the build needs. The digests
+# are GitHub's for the release assets of intel/llvm and
+# oneapi-src/level-zero. Cycles 5.2 needs libsycl 8, DPC++ 6's.
+DPCPP_VERSION=6.3.0
+DPCPP_LINUX_SHA256=1b06d89dd0e64caa578bbf2ae72f03b7178bc60cd914514b7733725bf0721d97
+DPCPP_WINDOWS_SHA256=d045d74107d32d75d6712a6039400346af06a189c3d1a38ecb4a6ff064a2bf40
+LEVEL_ZERO_VERSION=1.32.0
+LEVEL_ZERO_LINUX_DEV_SHA256=b1410fc501b1b453fd544569ee76221e9946ea89cadd4061ffaf95e0e452ba63
+LEVEL_ZERO_LINUX_LIB_SHA256=ce124a8f9cd049bc3177d940b4aacacbc4c5087ca7c0a844639b9c9c9c23a9ec
+LEVEL_ZERO_WINDOWS_SHA256=a0e0b7148d63f51dc1ad46d8f6129c459d8448ea942cf3e34220d96a1142ace1
+# The licence texts of what the runtime's libraries contain, from the same
+# tags (the archives have none): the SYCL runtime, the Unified Runtime, the
+# Unified Memory Framework (in the adapters) with hwloc, and Level Zero.
+SYCL_LICENSE_SHA256=410f3a23b4bbacbd246310d8c014a20af18cfc8c0d740ddf0f673ea20894da9c
+UNIFIED_RUNTIME_LICENSE_SHA256=2241695d3d8deda2fb15d6ed6f7fede38c027f9e1bde1e9490c229be4f13bc51
+UNIFIED_MEMORY_VERSION=1.0.0-rc2
+UNIFIED_MEMORY_LICENSE_SHA256=8e10a337d86f516fb49730c26995cf0215ebb39340b82c65e0246441a82da64b
+HWLOC_ONEAPI_VERSION=2.10.0
+HWLOC_ONEAPI_LICENSE_SHA256=d79a936a42f3c6cb7c8375a023d43f4435f4664d3a5a2ea6b4623cff83c7fc06
+LEVEL_ZERO_LICENSE_SHA256=f2e82047a47ca742088331ae2bc85b97949ed1e97dfa057cdafd03e8709fc0a2

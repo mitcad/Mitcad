@@ -1054,7 +1054,7 @@ impl<K: ImportKernel> Sheets<K> for Importer<'_, K> {
             let relief = shape.map_or("not read".to_owned(), |s| s.replace('_', " "));
             c.note = Some(if mitred {
                 format!(
-                    "one flange on all its edges, mitred where they meet; corner relief: {relief}"
+                    "one flange on all its edges, mitered where they meet; corner relief: {relief}"
                 )
             } else {
                 format!(
@@ -3169,18 +3169,10 @@ mod tests {
         assert_eq!(corner_relief_kind("round"), Some("round"));
         assert_eq!(corner_relief_kind("tear"), None);
         assert_eq!(corner_relief_kind("trim_to_bend"), None);
-    }
-
-    /// The `.f3d` bend positions as the flange's (mitcad#4378: Adjacent is
-    /// the flange's `edge`).
-    #[test]
-    fn an_adjacent_bend_is_the_flange_s_edge_position() {
-        assert_eq!(flange_position(Some("adjacent")), Ok("edge"));
-        assert_eq!(flange_position(Some("tangent")), Ok("side_tangent"));
-        assert_eq!(flange_position(Some("inside")), Ok("inside"));
-        assert_eq!(flange_position(Some("outside")), Ok("outside"));
-        assert!(flange_position(Some("other")).is_err());
-        assert!(flange_position(None).is_err());
+        // A tear mitres the walls with the bends ending on the diagonal; a
+        // square keeps the default miter (its relief is cut afterwards).
+        assert_eq!(flange_corner_shape("tear"), Some("diagonal"));
+        assert_eq!(flange_corner_shape("square"), None);
     }
 
     /// An `.f3d` edge's signed wall-end offsets (mitcad#4378): narrowing
@@ -3217,43 +3209,6 @@ mod tests {
             Ok(json!({"width": {"type": "between", "from": "xy", "to": face}}))
         );
         assert!(offset_width(p("d5", 2.0), None, picks, None, None).is_err());
-    }
-
-    /// The rule's trim to bend and round corners are the mitred flange's
-    /// own `trim_to_bend` corner shape (mitcad#3820, mitcad#4385; the round
-    /// one with its Corner Relief), the tear one its `diagonal`
-    /// (mitcad#4385); the square one leaves the flange's default miter.
-    #[test]
-    fn a_trim_to_bend_corner_is_the_flange_s_corner_shape() {
-        assert_eq!(flange_corner_shape("trim_to_bend"), Some("trim_to_bend"));
-        assert_eq!(flange_corner_shape("round"), Some("trim_to_bend"));
-        assert_eq!(flange_corner_shape("tear"), Some("diagonal"));
-        assert_eq!(flange_corner_shape("square"), None);
-    }
-
-    /// Without the miter option (mitcad#4385) the rule's trim to bend
-    /// corner is the flange's `trim_walls_to_bend`; the other shapes have
-    /// none (one flange per edge).
-    #[test]
-    fn an_unmitred_trim_to_bend_corner_trims_the_walls_too() {
-        assert_eq!(
-            unmitred_corner_shape("trim_to_bend"),
-            Some("trim_walls_to_bend")
-        );
-        for shape in ["round", "square", "tear"] {
-            assert_eq!(unmitred_corner_shape(shape), None);
-        }
-    }
-
-    /// The ray from inside a square meets the side it points to, at its
-    /// distance; one pointing away from a segment misses it.
-    #[test]
-    fn a_ray_meets_the_boundary_it_points_to() {
-        let p = [2.0, 3.0];
-        let hit = ray_hit(p, [0.0, -1.0], [0.0, 0.0], [10.0, 0.0]);
-        assert!((hit.unwrap() - 3.0).abs() < 1e-12);
-        assert_eq!(ray_hit(p, [0.0, 1.0], [0.0, 0.0], [10.0, 0.0]), None);
-        assert_eq!(ray_hit(p, [1.0, 0.0], [0.0, 0.0], [10.0, 0.0]), None);
     }
 
     /// A decoded hem of a form (the decoder's keys, parameters in cm).

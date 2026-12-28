@@ -72,10 +72,12 @@ int sheetDrawnPicksTests() {
   CHECK(!takesDrawnPicks(QStringLiteral("drawing.datum"), QString()));
 
   // The place clicks that snap to what is drawn (mitcad#5682): Text's and
-  // Custom Table's always, a table's once its view is picked; not a
-  // view's, a hatch's or a section's depth.
+  // Custom Table's and Inspection Table's always, a table's once its view
+  // is picked; not a view's, a hatch's, a fiducial's or a section's depth.
   CHECK(placeSnapsToDrawn(QStringLiteral("drawing.text"), false));
   CHECK(placeSnapsToDrawn(QStringLiteral("drawing.custom_table"), false));
+  CHECK(placeSnapsToDrawn(QStringLiteral("drawing.inspection_table"), false));
+  CHECK(!placeSnapsToDrawn(QStringLiteral("drawing.fiducial"), true));
   CHECK(!placeSnapsToDrawn(QStringLiteral("drawing.hole_table"), false));
   CHECK(placeSnapsToDrawn(QStringLiteral("drawing.hole_table"), true));
   CHECK(placeSnapsToDrawn(QStringLiteral("drawing.parts_list"), true));

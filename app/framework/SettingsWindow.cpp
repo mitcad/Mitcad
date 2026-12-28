@@ -26,6 +26,7 @@
 
 #include "PreferencesPageLayout.hpp"
 #include "PreferencesPageList.hpp"
+#include "SettingsFullScreen.hpp"
 #include "Theme.hpp"
 #include "UiSizes.hpp"
 
@@ -127,7 +128,8 @@ private:
   }
 };
 
-SettingsWindow::SettingsWindow(QWidget* parent, Selector selector) : QWidget(parent, Qt::Window) {
+SettingsWindow::SettingsWindow(QWidget* parent, Selector selector)
+    : QWidget(parent, Qt::Window), m_fullScreen(new SettingsFullScreen(this)) {
   setAttribute(Qt::WA_DeleteOnClose);
   auto* pages = new QWidget;
   m_pages = new SettingsPages(pages);
@@ -206,6 +208,20 @@ SettingsWindow::SettingsWindow(QWidget* parent, Selector selector) : QWidget(par
   auto* close = new QShortcut(QKeySequence::Close, this);
   close->setContext(Qt::WindowShortcut);
   connect(close, &QShortcut::activated, this, &QWidget::close);
+}
+
+SettingsWindow::~SettingsWindow() { m_fullScreen->beforeHidden(); }
+
+void SettingsWindow::beforeShowAgain() { m_fullScreen->beforeShowAgain(); }
+
+void SettingsWindow::setVisible(bool visible) {
+  if (!visible) {
+    m_fullScreen->beforeHidden();
+  }
+  QWidget::setVisible(visible);
+  if (visible) {
+    m_fullScreen->afterShown();
+  }
 }
 
 void SettingsWindow::addPane(const QString& title, const QIcon& icon, QWidget* page) {
@@ -303,6 +319,10 @@ void SettingsWindow::showEvent(QShowEvent* event) {
   layout()->invalidate();
   layout()->activate();
   fitPanes();
+  // Not when the system shows it again (out of the Dock).
+  if (!event->spontaneous()) {
+    m_fullScreen->beforeShown();
+  }
 }
 
 void SettingsWindow::fitPanes() {
@@ -371,6 +391,7 @@ void SettingsWindow::closeEvent(QCloseEvent* event) {
   if (m_closed) {
     m_closed();
   }
+  m_fullScreen->beforeClosed();
   QWidget::closeEvent(event);
 }
 

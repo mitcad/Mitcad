@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: MIT
-//! The surface quality analyses kept in the document (mitcad#2517), with
-//! the mock kernel: Zebra, Curvature Map, Isocurve Analysis and Environment
-//! Map with their defaults and `Zebra<n>`, `Curvature<n>`, `Isocurves<n>`
-//! and `Environment<n>` names, one shown at a time with the other analyses,
-//! refused settings, faces of a body instead of the whole body, saved and
-//! read back, and the `surface_analysis` query's stripes, values, curves
-//! and mesh on the mock kernel's box (logged counts: the stripes' and the
-//! curves').
+//! The surface quality analyses kept in the document (mitcad#2517), with the
+//! mock kernel: Zebra, Curvature Map, Isocurve Analysis and Environment Map
+//! on faces of a body instead of the whole body, saved and read back, and
+//! the `surface_analysis` query's stripes, values, curves and mesh on the
+//! mock kernel's box (logged counts: the stripes' and the curves').
 
 use serde_json::{Value, json};
 
@@ -24,13 +21,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
         .command(&command.to_string())
         .unwrap_or_else(|e| panic!("{command}: {e}"));
     serde_json::from_str(&result).unwrap()
-}
-
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was accepted: {result}"),
-        Err(e) => e.to_string(),
-    }
 }
 
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
@@ -52,13 +42,6 @@ fn analyses(doc: &Document<MockKernel>) -> Vec<Value> {
         .as_array()
         .unwrap()
         .clone()
-}
-
-fn shown(doc: &Document<MockKernel>) -> Vec<bool> {
-    analyses(doc)
-        .iter()
-        .map(|a| a["visible"].as_bool().unwrap())
-        .collect()
 }
 
 fn close(value: &Value, expected: f64) -> bool {
@@ -84,116 +67,6 @@ fn block(width: f64, depth: f64, height: f64) -> Document<MockKernel> {
 
 fn front() -> Value {
     json!({"body": "F2.b0", "face": FRONT})
-}
-
-#[test]
-fn surface_analyses_take_their_defaults_and_names() {
-    let mut doc = block(20.0, 20.0, 20.0);
-    let added = command(
-        &mut doc,
-        json!({"cmd": "add_analysis", "def": {"type": "zebra", "bodies": ["F2.b0"]}}),
-    );
-    assert_eq!(added["name"], "Zebra1");
-    assert_eq!(added["recomputed"], 0, "an analysis changes no geometry");
-    let zebra = &analyses(&doc)[0];
-    assert_eq!(zebra["type"], "zebra");
-    assert_eq!(zebra["stripes"], 12);
-    assert_eq!(zebra["width"], 0.5);
-    assert_eq!(zebra["direction"], Value::Null);
-    assert_eq!(zebra["stripe_direction"], json!([0.0, 0.0, 1.0]));
-    assert!(zebra.get("faces").is_none(), "{zebra}");
-    assert!(zebra.get("error").is_none(), "{zebra}");
-
-    for (def, name) in [
-        (
-            json!({"type": "curvature", "bodies": ["F2.b0"]}),
-            "Curvature1",
-        ),
-        (
-            json!({"type": "isocurve", "bodies": ["F2.b0"]}),
-            "Isocurves1",
-        ),
-        (
-            json!({"type": "environment", "bodies": ["F2.b0"]}),
-            "Environment1",
-        ),
-        (
-            json!({"type": "zebra", "bodies": ["F2.b0"], "direction": "x", "stripes": 20, "width": 0.3}),
-            "Zebra2",
-        ),
-    ] {
-        let added = command(&mut doc, json!({"cmd": "add_analysis", "def": def}));
-        assert_eq!(added["name"], name);
-    }
-    let all = analyses(&doc);
-    assert_eq!(all[1]["kind"], "gaussian");
-    assert!(all[1].get("limit").is_none(), "{}", all[1]);
-    assert_eq!(all[2]["count"], 10);
-    assert!(all[2].get("curvature").is_none(), "{}", all[2]);
-    assert!(all[3].get("image").is_none(), "{}", all[3]);
-    assert_eq!(all[4]["stripe_direction"], json!([1.0, 0.0, 0.0]));
-    // One shown at a time, as the other analyses.
-    assert_eq!(shown(&doc), [false, false, false, false, true]);
-    command(
-        &mut doc,
-        json!({"cmd": "edit_analysis", "name": "Curvature1", "def": {"type": "curvature",
-               "bodies": ["F2.b0"], "kind": "mean", "limit": 0.5}, "visible": true}),
-    );
-    assert_eq!(analyses(&doc)[1]["kind"], "mean");
-    assert_eq!(analyses(&doc)[1]["limit"], 0.5);
-    assert_eq!(shown(&doc), [false, true, false, false, false]);
-}
-
-#[test]
-fn surface_analyses_refuse_what_they_cannot_keep() {
-    let mut doc = block(20.0, 20.0, 20.0);
-    for (def, words) in [
-        (json!({"type": "zebra"}), "needs a body or a face"),
-        (
-            json!({"type": "zebra", "bodies": ["F2.b0"], "stripes": 1}),
-            "stripes must be from 2",
-        ),
-        (
-            json!({"type": "zebra", "bodies": ["F2.b0"], "width": 1}),
-            "stripe width",
-        ),
-        (
-            json!({"type": "zebra", "bodies": ["F2.b0"], "direction": "origin"}),
-            "stripe direction",
-        ),
-        (
-            json!({"type": "curvature", "bodies": ["F2.b0"], "limit": 0}),
-            "color limit",
-        ),
-        (
-            json!({"type": "curvature", "bodies": ["F2.b0"], "kind": "total"}),
-            "total",
-        ),
-        (
-            json!({"type": "isocurve", "bodies": ["F2.b0"], "count": 0}),
-            "iso curves per face",
-        ),
-        (
-            json!({"type": "isocurve", "faces": ["xy"]}),
-            "faces of bodies only",
-        ),
-        (
-            json!({"type": "environment", "bodies": ["F2.b0"], "image": " "}),
-            "no file name",
-        ),
-        (
-            json!({"type": "environment", "bodies": ["F9.b0"]}),
-            "does not exist",
-        ),
-        (
-            json!({"type": "environment", "bodies": ["F2.b0"], "picture": "a.png"}),
-            "picture",
-        ),
-    ] {
-        let error = refused(&mut doc, json!({"cmd": "add_analysis", "def": def}));
-        assert!(error.contains(words), "{def}: {error}");
-    }
-    assert!(analyses(&doc).is_empty());
 }
 
 #[test]

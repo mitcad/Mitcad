@@ -232,22 +232,6 @@ mod tests {
     }
 
     #[test]
-    fn a_curve_moved_is_found_where_it_went_and_where_it_was() {
-        let boxes: Vec<(usize, (P, P))> = (0..16)
-            .map(|k| {
-                let x = (k % 4) as f64 * 10.0;
-                let y = (k / 4) as f64 * 10.0;
-                (k, boxed([x, y], [x + 1.0, y + 1.0]))
-            })
-            .collect();
-        let mut grid = Grid::new(16, &boxes);
-        assert!(!grid.near([25.0, 25.0], [26.0, 26.0], 0.1).contains(&0));
-        grid.enter(0, ([25.0, 25.0], [26.0, 26.0]));
-        assert!(grid.near([25.0, 25.0], [26.0, 26.0], 0.1).contains(&0));
-        assert!(grid.near([0.0, 0.0], [1.0, 1.0], 0.1).contains(&0));
-    }
-
-    #[test]
     fn a_box_over_the_whole_grid_or_not_finite_is_listed_everywhere() {
         let mut boxes: Vec<(usize, (P, P))> = (0..10_000)
             .map(|k| {

@@ -16,6 +16,7 @@
 #include <QtLogging>
 
 #include "../framework/Dialogs.hpp"
+#include "../mcp/LogNames.hpp"
 #include "ApiAgent.hpp"
 #include "ChatHistoryStore.hpp"
 
@@ -112,7 +113,7 @@ ChatPreferencesBox::ChatPreferencesBox(QWidget* parent)
       connect(remove, &QPushButton::clicked, this, [this, id] {
         removeApiKey(id, this, [id](const QString& error) {
           qInfo().noquote() << QStringLiteral("Preferences: chat's API key of %1 removed%2")
-                                   .arg(id, error.isEmpty() ? QString() : QStringLiteral(" (%1)").arg(error));
+                                   .arg(id, error.isEmpty() ? QString() : QStringLiteral(" (%1)").arg(logname::text(error)));
           emit ChatNotifier::instance().apiSettingsChanged();
         });
       });

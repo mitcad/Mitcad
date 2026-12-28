@@ -296,8 +296,30 @@ ViewEdges::EdgeCurve curveOfEdge(const TopoDS_Edge& edge) {
 } // namespace
 
 ViewEdges::ViewEdges(const TopoDS_Shape& shape, const std::vector<const ViewEdges*>& caches,
-                     const geometry::Shape* named) {
+                     const geometry::Shape* named, const std::vector<ViewEdgePieces>& pieces) {
   build(shape, caches, named, nullptr);
+  if (pieces.empty() || shape.IsNull()) {
+    return;
+  }
+  // Drawn anew without the edges that have pieces, then those (mitcad#7648).
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> replaced;
+  for (const ViewEdgePieces& edge : pieces) {
+    replaced.Add(edge.edge);
+  }
+  m_drawn = drawnCompound(
+      shape, [this](const TopoDS_Shape& edge) { return copyOf(edge); },
+      [this, &replaced](const TopoDS_Shape& edge) { return smoothSeam(edge) || replaced.Contains(edge); },
+      m_drawnCount);
+  BRep_Builder builder;
+  for (const ViewEdgePieces& edge : pieces) {
+    if (smoothSeam(edge.edge)) {
+      continue; // left out of what is drawn, cut or not
+    }
+    for (const TopoDS_Shape& piece : edge.drawn) {
+      builder.Add(m_drawn, piece);
+      ++m_drawnCount;
+    }
+  }
 }
 
 std::shared_ptr<const ViewEdges> ViewEdges::forBody(const TopoDS_Shape& shape,

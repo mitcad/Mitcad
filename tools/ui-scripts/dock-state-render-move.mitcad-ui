@@ -14,7 +14,6 @@ expect-ever '^Dock state restored: ' 20
 expect-ever 'View area' 30
 wait-idle
 window-resize 1500 900
-sleep 300
 wait-idle
 expect-ever '^Ribbon workspace at ' 10
 mark
@@ -34,6 +33,5 @@ expect-dock-area renderBarPanel bottom
 expect-dock browserDock hidden
 dock-area renderLeftPanel right
 expect-dock-area renderLeftPanel right
-sleep 300
 wait-idle
 expect-never 'TestDriver: FAIL'

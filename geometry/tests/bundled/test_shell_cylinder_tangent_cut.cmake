@@ -5,7 +5,8 @@
 # height, down to a step, with a blend under the wall, and with the circle's
 # seam on the line where the arc meets the side. Each shelled 2 mm inside
 # (the top removed, Sharp and Rounded; the flat removed with and without
-# Tangent Chain) ends within 30 s with a valid wall or an error in words.
+# Tangent Chain) ends within 30 s with a valid wall, open at the removed
+# face, or, in the settings no wall is built for yet, an error in words.
 # The fifth part, `reported`, is the reporter's own body (a cup with a
 # V-shaped notch through its wall, rebuilt from its design's numbers),
 # shelled 2 mm inside with the top, the notch's round, the pocket's floor or

@@ -9,7 +9,7 @@
 # tools/ui-scripts/simulate-airflow.mitcad-ui in the Floating layout, and what
 # the Docked layout places of them, tools/ui-scripts/simulate-airflow-docked.mitcad-ui,
 # in that one, on the round bar that mitcad-cli makes
-# (tools/ui-scripts/simulate-airflow.json): the Airflow tab, New Study, Wind
+# (tools/ui-scripts/simulate-airflow.json): the External Flow tab, New Study, Incoming Flow
 # with its estimate and warning, Check, Solve on the processor, the results'
 # picture and its choices, a probe, and the flow shown while it is solved.
 #
@@ -40,11 +40,11 @@ foreach ($chrome in @('floating', 'docked')) {
   if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
     Ui-Fail "${chrome}: the airflow driver failed (exit code $exitCode)"
   }
-  Ui-ExpectLog 'Simulation study type of Airflow1: airflow' "${chrome}: an airflow study made"
-  Ui-ExpectLog 'Simulation check Airflow1: ready' "${chrome}: the airflow study is ready"
-  Ui-ExpectLog 'Simulation airflow of Airflow1: settled, drag 0.000' "${chrome}: the drag settled"
+  Ui-ExpectLog 'Simulation study type of ExternalFlow1: airflow' "${chrome}: an airflow study made"
+  Ui-ExpectLog 'Simulation check ExternalFlow1: ready' "${chrome}: the airflow study is ready"
+  Ui-ExpectLog 'Simulation airflow of ExternalFlow1: settled, drag 0.000' "${chrome}: the drag settled"
   if ($chrome -eq 'floating') {
-    Ui-ExpectLog 'Simulation airflow so far of Airflow1: travel ' "${chrome}: the flow shown while it is solved"
+    Ui-ExpectLog 'Simulation airflow so far of ExternalFlow1: travel ' "${chrome}: the flow shown while it is solved"
   }
   Ui-ExpectLog 'TestDriver: done' "${chrome}: the wind, the solve, the results' picture and its choices, and a probe"
   Ui-StopApp

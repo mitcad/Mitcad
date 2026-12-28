@@ -6,8 +6,9 @@ cmake_minimum_required(VERSION 3.24)
 # stored as `github-717/default.zip`), found by its content id (the first 8
 # hex digits of its SHA-256), the design in it by its own, unpacked into
 # WORK. The design's file name is not ASCII; it is found by its content id,
-# so only its `.mitcad` ending matters. Opened twice by mitcad-cli run: with
-# replace_face_shell_rim_reported.json (the ceiling onto the rim) and with
+# so only its `.mitcad` ending matters. Opened once by mitcad-cli run with
+# replace_face_shell_rim_reported.json (the ceiling onto the rim) and, that
+# taken back (join-scripts.cmake), with
 # replace_face_shell_rim_lifted_reported.json (the rim onto the ceiling).
 # Skipped when the folder or the archive is not there. On a failure the
 # design's face and edge names are written to WORK/names.txt.
@@ -19,6 +20,7 @@ foreach(var CLI SCRIPTS WORK)
     message(FATAL_ERROR "replace-face-shell-rim-reported-test.cmake needs -D${var}=...")
   endif()
 endforeach()
+include("${CMAKE_CURRENT_LIST_DIR}/join-scripts.cmake")
 
 set(archive_id "33ac33a4") # the reporter's archive
 set(design_id "e7d9fc58") # the design in it
@@ -61,17 +63,17 @@ if(design STREQUAL "")
   message(FATAL_ERROR "the archive ${archive_id} holds no design ${design_id}")
 endif()
 
-foreach(script replace_face_shell_rim_reported replace_face_shell_rim_lifted_reported)
-  execute_process(COMMAND "${CLI}" run "${SCRIPTS}/${script}.json" --open "${design}"
-                  RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
-  if(NOT status EQUAL 0)
-    # The names of the design's faces and edges beside the failure, for a
-    # pick the design does not have (`mitcad-cli info --names`, in
-    # WORK/names.txt).
-    execute_process(COMMAND "${CLI}" info "${design}" --names
-                    OUTPUT_FILE "${WORK}/names.txt" ERROR_VARIABLE names_err)
-    message(FATAL_ERROR "${script} failed (${status}):\n${out}${err}\n"
-                        "the design's face and edge names: ${WORK}/names.txt ${names_err}")
-  endif()
-endforeach()
+mitcad_join_scripts("${WORK}/cases.json" where "${SCRIPTS}/replace_face_shell_rim_reported.json"
+                    "${SCRIPTS}/replace_face_shell_rim_lifted_reported.json")
+execute_process(COMMAND "${CLI}" run "${WORK}/cases.json" --open "${design}"
+                RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
+if(NOT status EQUAL 0)
+  # The names of the design's faces and edges beside the failure, for a
+  # pick the design does not have (`mitcad-cli info --names`, in
+  # WORK/names.txt).
+  execute_process(COMMAND "${CLI}" info "${design}" --names
+                  OUTPUT_FILE "${WORK}/names.txt" ERROR_VARIABLE names_err)
+  message(FATAL_ERROR "the scripts failed (${status}):\n${out}${err}\n${where}"
+                      "the design's face and edge names: ${WORK}/names.txt ${names_err}")
+endif()
 message(STATUS "ok   the reported shell's inner ceiling onto its rim and the rim onto the ceiling, each joined to the other's face")

@@ -224,6 +224,10 @@ void curveFeatureTests() {
   CHECK(extrude != nullptr && !extrude->makesCurve() && !extrude->isConstruction());
   CHECK(DocumentSnapshot::Feature::makesCurve(QStringLiteral("offset_curve")));
   CHECK(DocumentSnapshot::Feature::makesCurve(QStringLiteral("curve_on_face")));
+  // Silhouette Curve (mitcad#7003), with its own icon.
+  CHECK(DocumentSnapshot::Feature::makesCurve(QStringLiteral("silhouette_curve")));
+  CHECK(featureIcon(QStringLiteral("silhouette_curve")) == QStringLiteral("silhouette-curve"));
+  CHECK(QFile::exists(QStringLiteral(":/icons/silhouette-curve.svg")));
   CHECK(!DocumentSnapshot::Feature::makesCurve(QStringLiteral("a_future_curve")));
 }
 

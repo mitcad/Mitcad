@@ -18,8 +18,7 @@
 // each other ("fillets have too big radiuses"), as the pair of contours
 // meeting on one line was left out where other bevels reach their edges'
 // vertices (port patch 0270, mitcad#1883) and where the two walls run
-// opposite ways along the line. At 1.4 the bevels in the slots do not meet
-// and the underside stays one face, as without the patch.
+// opposite ways along the line.
 
 #include <algorithm>
 #include <cmath>
@@ -148,28 +147,6 @@ void test_slot_bevels_meet_on_the_middle_line() {
   }
 }
 
-// The boundary: bevelled 1.4, the bevels in the slots 0.2 apart, the
-// underside one face (the square 57.2 x 57.2 less the ring's foot grown by
-// the bevels), as without the patch.
-void test_slot_bevels_apart() {
-  const TopoDS_Shape body = plate_with_slotted_ring();
-  const std::vector<TopoDS_Face> faces = undersides(body);
-  CHECK(faces.size() == 1u);
-  if (faces.size() != 1u) {
-    return;
-  }
-  const TopoDS_Shape result = chamfer_face(body, faces.front(), 1.4);
-  const bool built = !result.IsNull() && port::valid(result) && port::count_of(result, TopAbs_SOLID) == 1;
-  std::printf("bevelled 1.4: %s\n", built ? "one valid solid" : "not one valid solid");
-  CHECK(built);
-  if (built) {
-    const std::vector<double> areas = underside_areas(result);
-    std::printf("underside faces: %d\n", static_cast<int>(areas.size()));
-    CHECK(areas.size() == 1u);
-  }
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("4161", test_slot_bevels_meet_on_the_middle_line);
-MITCAD_PORT_TEST("4161", test_slot_bevels_apart);

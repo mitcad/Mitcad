@@ -15,8 +15,9 @@
 //!   changed, the view follows with its other offset kept; undo, redo,
 //!   saving and opening keep it; the reverse (a plan held to the
 //!   component's view) and an offset to the sheet; a view kept in line
-//!   with its parent, a second offset along one axis and a circle of
-//!   offsets are refused in words; a removed view leaves its offset lost,
+//!   with its parent and a second offset along one axis are refused in
+//!   words (a circle of offsets: the model's `view_link_5816_tests`); a
+//!   removed view leaves its offset lost,
 //!   nothing moved; a dimension between views moves nothing;
 //! - an offset's distance as its space writes it and a typed one as it
 //!   reads it (mitcad#6174, `drawing_link_distance`): a plan's in feet and
@@ -27,6 +28,7 @@ use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::datum::CurveGeometry;
+use mitcad_model::drawing::trim_number;
 use mitcad_model::ids::BodyUid;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::testing::MockKernel;
@@ -373,22 +375,36 @@ fn a_linked_leader_follows_the_fitting_s_view_and_the_symbol_s_view() {
         .join("test-folders")
         .join(format!("view-links-5816-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let export = |doc: &mut Document<MockKernel>, name: &str| {
-        let path = dir.join(name);
-        command(
-            doc,
-            json!({"cmd": "export_drawing", "drawing": "D1", "path": path.to_string_lossy()}),
-        );
-        std::fs::read_to_string(path).unwrap()
-    };
-    let before = export(&mut doc, "before.svg");
     command(
         &mut doc,
         json!({"cmd": "drafting_edit_viewport", "drawing": "D1", "view": symbol,
                "place": [200, 230]}),
     );
-    let after = export(&mut doc, "after.svg");
-    assert_ne!(before, after, "the exported leader follows the symbol");
+    let (from, to, _) = leader(&doc, id);
+    near(from, [200.0 + tail[0] - was[0], 230.0 + tail[1] - was[1]]);
+    let path = dir.join("moved.svg");
+    command(
+        &mut doc,
+        json!({"cmd": "export_drawing", "drawing": "D1", "path": path.to_string_lossy()}),
+    );
+    let svg = std::fs::read_to_string(path).unwrap();
+    let start = svg
+        .find(&format!(r#"id="L{id}">"#))
+        .expect("the leader's group");
+    let group = &svg[start..start + svg[start..].find("</g>").unwrap()];
+    // An A3 sheet, its y down in SVG.
+    let n = |v: f64| trim_number(v, 3);
+    let line = format!(
+        r#"<line x1="{}" y1="{}" x2="{}" y2="{}""#,
+        n(from[0]),
+        n(297.0 - from[1]),
+        n(to[0]),
+        n(297.0 - to[1])
+    );
+    assert!(
+        group.contains(&line),
+        "the exported leader follows the symbol: {line} in {group}"
+    );
     // Its symbol's view gone, it is lost: kept, said, not drawn.
     command(
         &mut doc,
@@ -632,14 +648,6 @@ fn what_cannot_hold_is_refused_in_words() {
                "axis": "x", "distance": 10}),
     );
     assert!(error.contains("already"), "{error}");
-    // The plan held to the component along x would go round in a circle.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_drawing_link", "drawing": "D1", "sheet": 0, "type": "offset",
-               "first": {"view": 1, "pick": foot(&edges, 1)}, "second": corner,
-               "axis": "x", "distance": 10}),
-    );
-    assert!(error.contains("move with"), "{error}");
     // Nothing of the drafting near a click.
     let error = refused(
         &mut doc,

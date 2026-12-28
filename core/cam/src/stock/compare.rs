@@ -29,12 +29,21 @@
 //! - **Accuracy**: the part is its mesh (within the mesh's deviation) and
 //!   the stock is its nodes: about half a grid step on walls.
 //! - [`Comparison`] keeps every node's reading and measures again only the
-//!   nodes whose stock changed.
+//!   nodes whose stock changed; [`Following`] follows a stock from place to
+//!   place, looking at the tiles that changed alone.
+//! - **Cancel** ([`crate::stop`]) is asked for between the pieces of the work.
+//!   What is given then is not whole: whoever has it asked throws it away
+//!   when it was pressed.
+
+use std::ops::Range;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde::{Deserialize, Serialize};
 
+use super::tiles::{ChangeRuns, Tiles};
 use super::{Grid, HeightMap, Thickness};
 use crate::collision::TriMesh;
+use crate::playback::workers;
 use crate::toolpath::P3;
 
 /// Heights this close are one (mm): the stock is written to the micrometre.
@@ -160,10 +169,12 @@ impl PartDistance {
             columns: Vec::new(),
         };
         part.fill_bins();
-        let mut zs = Vec::new();
-        part.columns = (0..grid.nodes())
-            .map(|k| part.column_with(grid.x(k % grid.nx), grid.y(k / grid.nx), &mut zs))
-            .collect();
+        part.columns = on_threads(grid.nodes(), 4096, &|nodes| {
+            let mut zs = Vec::new();
+            nodes
+                .map(|k| part.column_with(grid.x(k % grid.nx), grid.y(k / grid.nx), &mut zs))
+                .collect()
+        });
         part
     }
 
@@ -503,21 +514,49 @@ impl Comparison {
     /// Measures the nodes of `stock` that changed since the last update
     /// (all of them at first, or with another reach); how many.
     pub fn update(&mut self, part: &PartDistance, stock: &HeightMap, reach: f64) -> usize {
+        self.update_within(
+            part,
+            stock,
+            reach,
+            std::slice::from_ref(&(0..stock.z.len())),
+        )
+    }
+
+    /// [`Comparison::update`] looking at the nodes of `within` alone (in
+    /// order): no other changed.
+    fn update_within(
+        &mut self,
+        part: &PartDistance,
+        stock: &HeightMap,
+        reach: f64,
+        within: &[Range<usize>],
+    ) -> usize {
         if reach != self.reach || self.z.len() != stock.z.len() {
             *self = Comparison::new(part, reach);
         }
-        let mut measured = 0;
-        for (k, &z) in stock.z.iter().enumerate() {
-            if self.z[k] == z {
-                continue;
+        let mut changed: Vec<u32> = Vec::new();
+        for r in within {
+            for k in r.clone() {
+                if self.z[k] != stock.z[k] {
+                    self.z[k] = stock.z[k];
+                    changed.push(k as u32);
+                }
             }
-            self.z[k] = z;
-            self.readings[k] = part
-                .reading_at_node(k, z, stock.bottom, reach)
-                .unwrap_or(f64::NAN);
-            measured += 1;
         }
-        measured
+        let readings = on_threads(changed.len(), 256, &|some| {
+            changed[some]
+                .iter()
+                .map(|&k| {
+                    let k = k as usize;
+                    part.reading_at_node(k, stock.z[k], stock.bottom, reach)
+                        .unwrap_or(f64::NAN)
+                })
+                .collect()
+        });
+        for (&k, d) in changed.iter().zip(readings) {
+            self.readings[k as usize] = d;
+        }
+        changed.len()
     }
 
     /// A node's reading.
@@ -535,53 +574,234 @@ impl Comparison {
 
     /// The report of the stock last measured.
     pub fn report(&self, part: &PartDistance, leftover: f64, tolerance: f64) -> CompareReport {
+        let mut sum = Sum::default();
+        for (k, class) in self.classes(part, leftover, tolerance).iter().enumerate() {
+            sum.add(k, *class, self.readings[k]);
+        }
+        self.report_of(part, leftover, tolerance, sum)
+    }
+
+    fn report_of(
+        &self,
+        part: &PartDistance,
+        leftover: f64,
+        tolerance: f64,
+        sum: Sum,
+    ) -> CompareReport {
         let g = part.grid;
-        let area = g.cell_area();
-        let mut out = CompareReport {
+        let area = |class: Class| f64::from(sum.nodes[class as usize]) * g.cell_area();
+        let place = |worst: Option<(f64, usize)>| {
+            worst.map(|(thickness, k)| Thickness {
+                at: [g.x(k % g.nx), g.y(k / g.nx), self.z[k]],
+                thickness,
+            })
+        };
+        CompareReport {
             leftover,
             tolerance,
             reach: self.reach,
-            ..CompareReport::default()
-        };
-        let place = |k: usize, thickness: f64| Thickness {
-            at: [g.x(k % g.nx), g.y(k / g.nx), self.z[k]],
-            thickness,
-        };
-        let worse = |slot: &mut Option<Thickness>, k: usize, v: f64| {
-            if slot.as_ref().is_none_or(|w| v > w.thickness) {
-                *slot = Some(place(k, v));
+            worst_left: place(sum.left),
+            worst_gouge: place(sum.gouge),
+            // Kept as the most removed: the smallest reading.
+            worst_over: place(sum.over.map(|(d, k)| (-d, k))),
+            area_left: area(Class::Left),
+            area_within: area(Class::Within),
+            area_over: area(Class::Over),
+            area_gouge: area(Class::Gouge),
+            area_not_judged: area(Class::NotJudged),
+            left_beyond_reach: sum.left.is_some_and(|(d, _)| d >= self.reach - 1e-9),
+        }
+    }
+}
+
+/// What a report adds up over some nodes: how many are of each class, and
+/// the worst with its node (of alike ones the first).
+#[derive(Clone, Copy, Debug, Default)]
+struct Sum {
+    nodes: [u32; 6],
+    left: Option<(f64, usize)>,
+    gouge: Option<(f64, usize)>,
+    /// (The reading's opposite: the most removed is the largest.)
+    over: Option<(f64, usize)>,
+}
+
+impl Sum {
+    fn worse(slot: &mut Option<(f64, usize)>, d: f64, k: usize) {
+        if slot.is_none_or(|(w, at)| d > w || (d == w && k < at)) {
+            *slot = Some((d, k));
+        }
+    }
+
+    fn add(&mut self, k: usize, class: u8, reading: f64) {
+        self.nodes[class as usize] += 1;
+        if class == Class::Left as u8 {
+            Sum::worse(&mut self.left, reading, k);
+        } else if class == Class::Gouge as u8 {
+            Sum::worse(&mut self.gouge, -reading, k);
+        } else if class == Class::Over as u8 {
+            Sum::worse(&mut self.over, -reading, k);
+        }
+    }
+
+    fn join(&mut self, other: &Sum) {
+        for (n, m) in self.nodes.iter_mut().zip(other.nodes) {
+            *n += m;
+        }
+        for (slot, worst) in [
+            (&mut self.left, other.left),
+            (&mut self.gouge, other.gouge),
+            (&mut self.over, other.over),
+        ] {
+            if let Some((d, k)) = worst {
+                Sum::worse(slot, d, k);
             }
+        }
+    }
+}
+
+/// A stock compared with the part from place to place (Simulate's frames):
+/// the classes and the report kept tile by tile, so that a frame looks at
+/// the tiles that changed and not at the whole stock.
+#[derive(Clone, Debug)]
+pub struct Following {
+    comparison: Comparison,
+    /// The leftover and the tolerance the classes are against.
+    against: Option<(f64, f64)>,
+    classes: Vec<u8>,
+    sums: Vec<Sum>,
+}
+
+impl Following {
+    pub fn new(part: &PartDistance, reach: f64) -> Following {
+        Following {
+            comparison: Comparison::new(part, reach),
+            against: None,
+            classes: Vec::new(),
+            sums: Vec::new(),
+        }
+    }
+
+    /// Follows the stock, which changed in the tiles `changed` alone since
+    /// it was last followed: the classes changed, as runs
+    /// ([`class_runs_since`]); `None` when all are new (at first, or
+    /// against another leftover, tolerance or reach).
+    pub fn follow(
+        &mut self,
+        part: &PartDistance,
+        stock: &HeightMap,
+        reach: f64,
+        (leftover, tolerance): (f64, f64),
+        changed: &Tiles,
+    ) -> Option<Vec<i64>> {
+        let grid = part.grid;
+        let nodes = grid.nodes();
+        let measured_all = reach != self.comparison.reach || self.against.is_none();
+        let whole = Tiles::all(&grid);
+        self.comparison.update_within(
+            part,
+            stock,
+            reach,
+            &if measured_all { &whole } else { changed }.stretches(),
+        );
+        let anew = measured_all || self.against != Some((leftover, tolerance));
+        let tiles = if anew { &whole } else { changed };
+        self.against = Some((leftover, tolerance));
+        if anew {
+            self.classes = vec![0; nodes];
+            self.sums = vec![Sum::default(); tiles.count().1];
+        }
+        let class = |k: usize| {
+            class_of(
+                self.comparison.reading(k),
+                part.columns[k].judged,
+                leftover,
+                tolerance,
+            ) as u8
         };
-        for k in 0..self.readings.len() {
-            let reading = self.reading(k);
-            match class_of(reading, part.columns[k].judged, leftover, tolerance) {
-                Class::Cut => {}
-                Class::NotJudged => out.area_not_judged += area,
-                Class::Within => out.area_within += area,
-                Class::Left => {
-                    out.area_left += area;
-                    worse(&mut out.worst_left, k, reading.unwrap_or(0.0));
+        let mut runs = ChangeRuns::default();
+        for r in tiles.stretches() {
+            if anew {
+                for k in r {
+                    self.classes[k] = class(k);
                 }
-                Class::Over => {
-                    out.area_over += area;
-                    let d = reading.unwrap_or(0.0);
-                    // The most removed: the smallest reading.
-                    if out.worst_over.as_ref().is_none_or(|w| d < w.thickness) {
-                        out.worst_over = Some(place(k, d));
-                    }
-                }
-                Class::Gouge => {
-                    out.area_gouge += area;
-                    worse(&mut out.worst_gouge, k, -reading.unwrap_or(0.0));
+                continue;
+            }
+            runs.same_to(r.start);
+            for k in r {
+                let now = class(k);
+                if now == self.classes[k] {
+                    runs.same(1);
+                } else {
+                    runs.value(i64::from(now));
+                    self.classes[k] = now;
                 }
             }
         }
-        out.left_beyond_reach = out
-            .worst_left
-            .as_ref()
-            .is_some_and(|w| w.thickness >= self.reach - 1e-9);
-        out
+        for tile in tiles.marked() {
+            let mut sum = Sum::default();
+            for k in tiles.rows(tile).flatten() {
+                sum.add(k, self.classes[k], self.comparison.readings[k]);
+            }
+            self.sums[tile] = sum;
+        }
+        (!anew).then(|| runs.finish(nodes))
     }
+
+    /// Every node's class.
+    pub fn classes(&self) -> &[u8] {
+        &self.classes
+    }
+
+    /// The report of the stock last followed.
+    pub fn report(&self, part: &PartDistance) -> CompareReport {
+        let (leftover, tolerance) = self.against.unwrap_or((0.0, TOLERANCE));
+        let mut sum = Sum::default();
+        for s in &self.sums {
+            sum.join(s);
+        }
+        self.comparison.report_of(part, leftover, tolerance, sum)
+    }
+}
+
+/// `work` on `0..count` in pieces of `piece`, on the processor's cores when
+/// there are enough of them, its results in order.
+fn on_threads<T: Send>(
+    count: usize,
+    piece: usize,
+    work: &(dyn Fn(Range<usize>) -> Vec<T> + Sync),
+) -> Vec<T> {
+    let pieces = count.div_ceil(piece.max(1));
+    let threads = workers().min(pieces);
+    let asking = crate::stop::asking();
+    let stopped = || asking.as_ref().is_some_and(|asked| asked());
+    let piece_of = |k: usize| k * piece..((k + 1) * piece).min(count);
+    if threads < 2 {
+        let going_on = (0..pieces).take_while(|_| !stopped());
+        return going_on.flat_map(|k| work(piece_of(k))).collect();
+    }
+    let next = AtomicUsize::new(0);
+    let mut parts: Vec<(usize, Vec<T>)> = std::thread::scope(|scope| {
+        let hands: Vec<_> = (0..threads)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut done = Vec::new();
+                    loop {
+                        let k = next.fetch_add(1, Ordering::Relaxed);
+                        if k >= pieces || stopped() {
+                            return done;
+                        }
+                        done.push((k, work(piece_of(k))));
+                    }
+                })
+            })
+            .collect();
+        hands
+            .into_iter()
+            .flat_map(|h| h.join().expect("a comparison's thread"))
+            .collect()
+    });
+    parts.sort_by_key(|(k, _)| *k);
+    parts.into_iter().flat_map(|(_, p)| p).collect()
 }
 
 /// Classes as runs over the nodes in their order: pairs of `class` and

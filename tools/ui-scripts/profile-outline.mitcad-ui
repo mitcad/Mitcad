@@ -43,7 +43,6 @@ expect-ever '^Sketch colours: F2 [1-9][0-9]* fully constrained, [1-9][0-9]* unco
 expect-ever '^View profile outlines: 5 regions, ([1-9][0-9]*) of \1 edges drawn by their curves$'
 
 # 1. The automatic look, from the isometric view.
-screenshot-view '${MITCAD_TEST_WORK}/outline-automatic-iso.png'
 expect-view-line-solid 31,48,0 58,48,0 SketchFixed:dark SketchFree
 expect-view-line-solid 31,32,0 58,32,0 SketchFixed:dark SketchFree
 expect-view-line-solid 60,34,0 60,46,0 SketchFree SketchFixed:dark
@@ -60,7 +59,6 @@ expect-view-color-absent SketchFree 18,29,0 57,29,0 57,51,0 18,51,0
 expect-view-color-absent SketchFree 83,28,0 107,28,0 107,52,0 83,52,0
 command view.turn_up
 wait-idle
-screenshot-view '${MITCAD_TEST_WORK}/outline-automatic-turned.png'
 expect-view-line-solid 31,48,0 58,48,0 SketchFixed:dark SketchFree
 expect-view-color-absent SketchFree 18,29,0 57,29,0 57,51,0 18,51,0
 expect-view-color-absent SketchFree 63,29,0 81,29,0 81,51,0 63,51,0
@@ -115,7 +113,6 @@ wait-log '^Sketch constrained curves: custom, color #808000, line width thick; '
 wait-log '^View profile fill: color #545e6b, opacity 40 %; '
 wait-idle
 expect-ever '^View profile outlines: 5 regions, ([1-9][0-9]*) of \1 edges drawn by their curves$'
-screenshot-view '${MITCAD_TEST_WORK}/outline-custom-iso.png'
 expect-view-line-solid 31,48,0 58,48,0 '#808000' SketchFree
 expect-view-line-solid 31,32,0 58,32,0 '#808000' SketchFree
 expect-view-line-solid 60,34,0 60,46,0 SketchFree '#808000'
@@ -126,7 +123,6 @@ command view.turn_left
 command view.turn_left
 command view.turn_up
 wait-idle
-screenshot-view '${MITCAD_TEST_WORK}/outline-custom-turned.png'
 expect-view-line-solid 31,48,0 58,48,0 '#808000' SketchFree
 expect-view-line-solid 31,32,0 58,32,0 '#808000' SketchFree
 expect-view-color-absent SketchFree 18,29,0 57,29,0 57,51,0 18,51,0
@@ -161,7 +157,6 @@ wait-idle
 # view's corner stay outside the ring's polygon.
 view-scale 0.25 65,40,0
 wait-idle
-screenshot-view '${MITCAD_TEST_WORK}/outline-edited.png'
 expect-view-color-absent SketchFree 18,29,0 57,29,0 57,51,0 18,51,0
 expect-view-color-absent SketchFree 63,29,0 81,29,0 81,51,0 63,51,0
 expect-view-color-absent SketchFree 83,28,0 107,28,0 107,52,0 83,52,0
@@ -188,7 +183,6 @@ command view.turn_left
 command view.turn_left
 command view.turn_up
 wait-idle
-screenshot-view '${MITCAD_TEST_WORK}/outline-finished-turned.png'
 expect-view-line-solid 31,48,0 58,48,0 '#808000' SketchFree
 expect-view-line-solid 31,32,0 58,32,0 '#808000' SketchFree
 expect-view-color-absent SketchFree 18,29,0 57,29,0 57,51,0 18,51,0
@@ -258,7 +252,6 @@ wait-log '^Command Extrude started'
 wait-log '^View profiles first: on$'
 wait-log '^View profile outlines: 5 regions, 0 of [1-9][0-9]* edges drawn by their curves, whole while regions are on offer$'
 wait-idle
-screenshot-view '${MITCAD_TEST_WORK}/outline-on-offer.png'
 mark
 click-pick 'profile F2/'
 wait-log '^Extrude Profiles: ' 20

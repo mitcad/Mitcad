@@ -6,11 +6,11 @@
 #      grid on the world's axes.
 #   2. UCS by two points, typed: the origin 50,20 and a point on the x
 #      axis 50,30; the icon and the grid turn.
-#   3. Line typed in the UCS: 0,0 and 10,0 are drawn from 50,20 to 50,30;
-#      with * the points are the world's: from 0,0 to 10,0.
-#   4. UCS with Enter: the world's coordinates again.
-#   5. A UCS turned 30 degrees (mitcad#5015): the origin 0,0 and a point
+#   3. UCS with Enter: the world's coordinates again.
+#   4. A UCS turned 30 degrees (mitcad#5015): the origin 0,0 and a point
 #      on the x axis at 30 degrees; the grid's points turn with it.
+# (Points typed in the UCS and with * in the world's:
+# core/model-tests/api/src/drafting_ucs_4902_tests.rs.)
 # Windows' session 0 paints a widget only when it is grabbed: the drawing
 # area is painted by a screenshot of it (screenshot-widget) before the
 # icon's and the grid's logs are read.
@@ -59,35 +59,7 @@ wait-log '^Drafting grid: every 10 at 90 degrees$'
 expect-no-log '^Drawing command refused'
 wait-idle
 
-# 3. Points typed in the UCS, then with * in the world's.
-mark
-type l
-key Return
-wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
-type 0,0
-key Return
-type 10,0
-key Return
-key Return
-wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Line in the model space of Drawing1")'
-expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[50,25],"tolerance":0.5}' 'entity.start' '^\[50,20\]$'
-expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[50,25],"tolerance":0.5}' 'entity.end' '^\[50,30\]$'
-mark
-type l
-key Return
-wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
-type *0,0
-key Return
-type *10,0
-key Return
-key Return
-wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Line in the model space of Drawing1")'
-expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[5,0],"tolerance":0.5}' 'entity.start' '^\[0,0\]$'
-expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[5,0],"tolerance":0.5}' 'entity.end' '^\[10,0\]$'
-expect-no-log '^Drawing command refused'
-wait-idle
-
-# 4. UCS with Enter: World, its default.
+# 3. UCS with Enter: World, its default.
 mark
 type ucs
 key Return
@@ -100,7 +72,7 @@ wait-log '^Drafting UCS icon: (at the origin|in the corner), world$'
 expect-no-log '^Drawing command refused'
 wait-idle
 
-# 5. A UCS turned 30 degrees: its x axis through 8.660254037844386,5.
+# 4. A UCS turned 30 degrees: its x axis through 8.660254037844386,5.
 mark
 type ucs
 key Return

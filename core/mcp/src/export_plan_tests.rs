@@ -486,3 +486,41 @@ fn a_urdf_packages_name_effort_and_velocity_are_passed_on() {
                "package": "arm", "effort": 50, "velocity": 2})
     );
 }
+
+// A STEP file's schema and its annotations (mitcad#7236): passed on to
+// `export`, for STEP alone.
+
+#[test]
+fn a_step_files_schema_and_annotations_are_passed_on() {
+    let command = plan(
+        json!({"format": "step", "schema": "ap242", "annotations": false,
+               "hidden_annotations": false}),
+        "part.step",
+    )
+    .unwrap();
+    assert_eq!(
+        command,
+        json!({"cmd": "export", "path": "part.step", "format": "step",
+               "schema": "ap242", "annotations": false})
+    );
+    // The defaults are not passed on, nor refused elsewhere.
+    let defaults = json!({"schema": "ap214", "annotations": true, "hidden_annotations": false});
+    for (format, path) in [("step", "part.step"), ("stl", "part.stl")] {
+        let mut arguments = defaults.clone();
+        arguments["format"] = json!(format);
+        let command = plan(arguments, path).unwrap();
+        for key in ["schema", "annotations", "hidden_annotations"] {
+            assert!(command.get(key).is_none(), "{key}: {command}");
+        }
+    }
+    for (key, value) in [
+        ("schema", json!("ap242")),
+        ("annotations", json!(false)),
+        ("hidden_annotations", json!(true)),
+    ] {
+        let mut arguments = json!({"format": "iges"});
+        arguments[key] = value;
+        let error = plan(arguments, "part.igs").unwrap_err();
+        assert_eq!(error, format!("{key} is for STEP export (format step)"));
+    }
+}

@@ -44,6 +44,9 @@ void MainWindow::setDockShownQuietly(QDockWidget* dock, bool shown) {
   }
   QAction* toggle = dock->toggleViewAction();
   const QSignalBlocker blocker(toggle);
+  if (shown) {
+    placeWhereLastShown(dock); // mitcad#6947
+  }
   dock->setVisible(shown);
 }
 

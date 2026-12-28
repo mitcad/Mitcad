@@ -75,6 +75,8 @@ run_layout() {
   fi
 }
 
-run_layout docked
+if ui_layout_part docked; then
+  run_layout docked
+fi
 run_layout floating
 ui_finish "UI an Extrude Cut that fails before its targets says why"

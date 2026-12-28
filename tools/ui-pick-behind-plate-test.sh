@@ -30,6 +30,7 @@ export MITCAD_TEST_INPUT=$here/ui-scripts/pick-behind-plate.mitcad-ui
   { cat "$work/setup.log" >&2; exit 1; }
 ui_start_display
 for chrome in floating docked; do
+  ui_layout_pass "$chrome" || continue
   echo "--- $chrome"
   export MITCAD_TEST_CHROME=$chrome
   ui_start_app --ui=qt --no-mcp --chrome="$chrome" --open "$work/pick-behind-plate.mitcad"

@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: MIT
 # An inserted design moved by a joint on a part inside it (mitcad#1892;
 # never committed): a design of MITCAD_F3D_BACKUP found by its content id
-# (the first 8 hex digits of its SHA-256), with the design it inserts in
-# the reference folder beside it (`<design> vN.refs/`). A rigid joint ties
+# (the first 8 hex digits of its SHA-256; only files of its size are
+# hashed), with the design it inserts in the reference folder beside it
+# (`<design> vN.refs/`). A rigid joint ties
 # a part inside the inserted design to the design's own body, and the file
 # keeps the placements of the paths to the parts inside only: the import
 # must take the inserted design's own placement from them, not one path's
@@ -24,6 +25,7 @@ foreach(var CLI WORK)
 endforeach()
 
 set(design_id "7e0036a0")
+set(bytes 379408)
 # The inserted design's placement in the root component (rows, mm).
 set(expected_rows
   "1 0 0 25.5"
@@ -43,6 +45,17 @@ foreach(folder IN LISTS folders)
   file(GLOB_RECURSE files LIST_DIRECTORIES false "${folder}/*.f3d")
   list(SORT files)
   foreach(f IN LISTS files)
+    # (A name with a ';' is split by the list and a broken link has no
+    # file: such entries are passed over, not sized.)
+    if(NOT EXISTS "${f}" OR IS_DIRECTORY "${f}")
+      continue()
+    endif()
+    # (Only files of the design's size are hashed: hashing every file before
+    # it read some 360 MiB, and the test waited for the disk; mitcad#7548.)
+    file(SIZE "${f}" size)
+    if(NOT size EQUAL bytes)
+      continue()
+    endif()
     file(SHA256 "${f}" sum)
     string(SUBSTRING "${sum}" 0 8 id)
     if(id STREQUAL design_id)

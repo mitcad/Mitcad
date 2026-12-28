@@ -4,6 +4,11 @@
 //! extruded `thickness` into the body and intersected with it, becomes a
 //! body of its own, `<feature>.b<i>` for the i-th face; what is left of
 //! the body stays the body (its id), so the next Panelize works on it.
+//! With `split_remainder` (mitcad#7514) each loose solid of what is left is
+//! a body, named and remembered as a cut's pieces are (`pieces.rs`): one
+//! keeps the body's id, the others are bodies of the feature numbered from
+//! [`PIECE_BASE`] up, clear of the panels'. Without it, as in designs saved
+//! before it, what is left stays one body, in however many solids.
 //! Panels made first run through the corners: the order of the steps
 //! decides the joints. With `remove_remainder` the body left after this
 //! step goes (the block inside a cabinet, on the last step).
@@ -80,6 +85,11 @@ pub struct PanelizeDef<P = ParamId> {
     /// The body left after this step is removed.
     #[serde(default, skip_serializing_if = "is_false")]
     pub remove_remainder: bool,
+    /// Each loose solid left of the body a body of its own (mitcad#7514).
+    /// Off when left out, so that saved designs keep the one body their
+    /// later features name.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub split_remainder: bool,
     /// Each panel a sheet part of one panel (mitcad#3337): listed with its
     /// dimensions in the sheet list, on cut sheets and in nesting. Off
     /// when left out, so that saved designs stay as they were.
@@ -104,11 +114,16 @@ impl<P> PanelizeDef<P> {
             thickness: param,
             result: copy,
             remove_remainder: copy,
+            split_remainder: copy,
             sheet_parts: copy,
             rules: copy,
         }
     }
 }
+
+/// The number of the first body a Panelize makes of a loose piece left of
+/// its body (mitcad#7514): past every panel's, whatever faces an edit adds.
+pub const PIECE_BASE: u32 = 100_000;
 
 /// The body of the i-th face's panel.
 pub fn panel_body(feature: FeatureUid, index: usize) -> BodyUid {
@@ -260,6 +275,10 @@ impl<K: Kernel> Evaluate<K> for PanelizeDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
         let thickness = ctx.param(self.thickness)?;
         check_thickness(thickness)?;
+        // The panels' numbers end where the loose pieces' begin.
+        if self.faces.len() > PIECE_BASE as usize {
+            return Err("too many panels in one step".to_owned());
+        }
         let shape = ctx.surface_body(self.body)?;
         let faces = require_faces(ctx, self.body, &shape, &self.faces)?;
         let body = self.body.to_string();
@@ -413,11 +432,29 @@ impl<K: Kernel> Evaluate<K> for PanelizeDef {
                     Some(left)
                 };
             }
-            changes.push(match remainder {
-                Some(left) => BodyChange::Set(self.body, left),
-                // Nothing is left: the panels took the whole body.
-                None => BodyChange::Remove(self.body),
-            });
+            let pieces = match remainder {
+                Some(left) if self.split_remainder => {
+                    let solids = ctx.kernel.solids(&left).map_err(kernel_error)?;
+                    if solids.len() > 1 { solids } else { vec![left] }
+                }
+                left => left.into_iter().collect(),
+            };
+            let named = if self.split_remainder {
+                ctx.next_body = PIECE_BASE;
+                ctx.piece_ids(self.body, pieces)
+            } else {
+                pieces.into_iter().map(|left| (self.body, left)).collect()
+            };
+            // Nothing is left for it: the panels took the whole body, or
+            // the piece that had its id.
+            if !named.iter().any(|(id, _)| *id == self.body) {
+                changes.push(BodyChange::Remove(self.body));
+            }
+            changes.extend(
+                named
+                    .into_iter()
+                    .map(|(id, left)| BodyChange::Set(id, left)),
+            );
         }
         for (i, panel) in panels.into_iter().enumerate() {
             changes.push(BodyChange::Set(panel_body(ctx.uid, i), panel));

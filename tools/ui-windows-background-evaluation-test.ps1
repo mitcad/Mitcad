@@ -24,9 +24,9 @@ if ($LASTEXITCODE -ne 0) { Ui-Fail 'the design was not made' }
 $env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_STEP_MS = '100'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/background-evaluation.mitcad-ui'
-# Each background evaluation 4 s longer, so that a command starts while one
-# runs (Diagnostics.hpp).
-$env:MITCAD_TEST_RECOMPUTE_DELAY_MS = 'background evaluation=4000'
+# Each background evaluation 2 s longer per feature, so that a command
+# starts while one runs (Diagnostics.hpp).
+$env:MITCAD_TEST_RECOMPUTE_DELAY_MS = 'background evaluation=2000'
 Ui-StartApp 'background-evaluation' @('--ui=qt', '--no-mcp', '--open', $design)
 $null = $script:UiProcess.Handle
 if (-not $script:UiProcess.WaitForExit(180000)) { Ui-Fail 'background evaluation driver timed out' }

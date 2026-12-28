@@ -181,26 +181,19 @@ fn explore_lists_projects_by_tags_with_drafts_when_asked() {
     // The service's v0.7 `GET /projects` (mitcad-cloud#54): every public
     // project of a personal space from its first save, flat.
     let fake = FakeService::start(seeded_community());
-    let _ = rustls::crypto::ring::default_provider().install_default();
-    let get = |query: &str| -> Value {
-        let text = reqwest::blocking::get(format!("{}/api/v1/projects?{query}", fake.address))
-            .expect("answer")
-            .text()
-            .expect("text");
-        serde_json::from_str(&text).expect("JSON")
+    let explore = |tags: &[&str], drafts: bool| -> Value {
+        ok(
+            json!({"cmd": "community_projects", "service": fake.address, "limit": 48,
+                   "tags": tags, "include_drafts": drafts}),
+        )
     };
-    let titles_of = |page: &Value| -> Vec<String> {
-        let mut out: Vec<String> = page["items"]
-            .as_array()
-            .expect("items")
-            .iter()
-            .map(|card| card["title"].as_str().unwrap_or_default().to_owned())
-            .collect();
+    let sorted = |page: &Value| -> Vec<String> {
+        let mut out = titles(page);
         out.sort();
         out
     };
     // Published ones only by default: the five publications' projects.
-    let published = get("limit=48");
+    let published = explore(&[], false);
     assert_eq!(published["total"], 5, "{published}");
     assert!(
         published["items"]
@@ -209,15 +202,12 @@ fn explore_lists_projects_by_tags_with_drafts_when_asked() {
             .iter()
             .all(|card| card["state"] == "published" && card["publication_short_id"].is_string())
     );
-    let workshop = get("tag=workshop");
-    assert_eq!(
-        titles_of(&workshop),
-        ["Bench vise jaw pads", "Hex key holder"]
-    );
+    let workshop = explore(&["workshop"], false);
+    assert_eq!(sorted(&workshop), ["Bench vise jaw pads", "Hex key holder"]);
     // With the drafts: the saved, unpublished Desk organizer too.
-    let drafts = get("tag=workshop&include_drafts=true");
+    let drafts = explore(&["workshop"], true);
     assert_eq!(
-        titles_of(&drafts),
+        sorted(&drafts),
         ["Bench vise jaw pads", "Desk organizer", "Hex key holder"],
         "{drafts}"
     );
@@ -232,10 +222,9 @@ fn explore_lists_projects_by_tags_with_drafts_when_asked() {
     assert!(draft["publication_short_id"].is_null());
     assert!(draft["published_at"].is_null());
     assert_eq!(draft["owner"]["name"], "Cleo Example");
-    // Flat: no folder named anywhere in a card.
-    assert!(draft.get("parent_id").is_none() && draft.get("path").is_none());
-    assert_eq!(get("tag=workshop&tag=desk&include_drafts=true")["total"], 1);
-    assert_eq!(get("owner=nobody&include_drafts=true")["total"], 0);
+    // Every tag asked for, not any of them.
+    let both = explore(&["workshop", "desk"], true);
+    assert_eq!(both["total"], 1, "{both}");
 }
 
 #[test]

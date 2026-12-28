@@ -10,9 +10,8 @@ use serde_json::{Map, Value, json};
 use super::{Computed, SetupFrame, outline};
 use crate::Document;
 use crate::cam::engine::collision::TriMesh;
-use crate::cam::engine::ops::{
-    DeburrHolder, DeburrOp, DeburrPart, Deburred, Left, Why, deburr_uncovered,
-};
+use crate::cam::engine::ops::{DeburrHolder, DeburrOp, DeburrPart, Left, Why, deburr_uncovered};
+use crate::cam::engine::pattern::CopyPlace;
 use crate::cam::engine::playback::Meant;
 use crate::cam::engine::spindle::PartShape;
 use crate::cam::engine::stock::{HeightMap, simulate};
@@ -25,6 +24,8 @@ use crate::fingerprint::Fingerprint;
 use crate::ids::BodyUid;
 use crate::kernel::Kernel;
 use crate::transform::Transform;
+
+pub(crate) mod below;
 
 /// The Break Width when left out (mm).
 const WIDTH: f64 = 0.5;
@@ -66,14 +67,32 @@ pub(crate) struct DeburrSetup<'a> {
     pub done: &'a [Computed],
 }
 
+/// The tool in the words for what it leaves.
+#[derive(Debug, Clone, Copy)]
+struct Told {
+    /// The chamfer mill's angle; none, another tool.
+    angle: Option<f64>,
+    /// It cuts from below.
+    below: bool,
+}
+
+/// Whether the tool's edge is a ball's: it has no Tip Offset.
+fn is_ball(tool: &Tool) -> bool {
+    matches!(
+        tool.shape,
+        ToolShape::BallEndMill | ToolShape::Lollipop { .. }
+    )
+}
+
 /// Millimetres in words, to the tenth.
 fn mm(v: f64) -> String {
     format!("{} mm", (v * 10.0).round() / 10.0)
 }
 
-/// What was left, in words; none for the underside, which no tool reaches
-/// from above. `angle` is the chamfer mill's; none, a ball.
-fn left_in_words(l: &Left, angle: Option<f64>) -> Option<String> {
+/// What was left, in words; none for the edges on the side the tool does
+/// not cut from.
+fn left_in_words(l: &Left, tool: Told) -> Option<String> {
+    let angle = tool.angle;
     let many = |one: &str, more: &str| {
         if l.places == 1 {
             format!("1 {one}")
@@ -88,6 +107,10 @@ fn left_in_words(l: &Left, angle: Option<f64>) -> Option<String> {
             many("upright corner is", "upright corners are")
         ),
         Why::Underside => return None,
+        Why::Angle(_) if tool.below => format!(
+            "{} left ({length}): the cutter's side does not lie between the edge's faces. A lollipop mill breaks edges of more angles.",
+            many("edge is", "edges are")
+        ),
         Why::Angle(Some(a)) => format!(
             "{} left ({length}): the side of a {}° tool does not lie between the edge's faces. A tool of {a}° or {} breaks it, or a ball end mill.",
             many("edge is", "edges are"),
@@ -105,6 +128,7 @@ fn left_in_words(l: &Left, angle: Option<f64>) -> Option<String> {
         Why::Part => format!(
             "{length} of edge is left: the tool would touch the part beside it. {}",
             match angle {
+                _ if tool.below => "A smaller cutter gets closer.",
                 Some(_) => "A smaller chamfer mill or tip offset gets closer.",
                 None => "A smaller ball gets closer.",
             }
@@ -120,31 +144,66 @@ fn left_in_words(l: &Left, angle: Option<f64>) -> Option<String> {
             "{} left ({length}): the tool does not fit in.",
             many("rim is", "rims are")
         ),
+        Why::Below if tool.below => {
+            format!("{length} of edge is left: the tool would go below the Bottom.")
+        }
         Why::Below => format!("{length} of edge is left: it lies below the Bottom."),
         Why::Narrow => format!(
             "{length} of edge is broken less than half as wide as asked: the part holds the tool up there. {}",
             match angle {
+                _ if tool.below => "A smaller cutter gets closer.",
                 Some(_) => "A smaller chamfer mill or tip offset gets closer.",
                 None => "A smaller ball gets closer.",
             }
+        ),
+        Why::Head => format!(
+            "{} left ({length}): the tool's head does not go through. A smaller one does.",
+            many("rim is", "rims are")
+        ),
+        Why::Neck => format!(
+            "{length} of edge is left: the tool's neck would touch the part. A thinner neck reaches farther under it."
+        ),
+        Why::ShortNeck(neck) => format!(
+            "{length} of edge is left: the tool's shank would touch the part. The neck has to be {neck} mm long."
+        ),
+        Why::Stock => format!(
+            "{length} of edge is left: there is stock under it, which nothing cuts from above. Let the Stock end where the part does, or pick the finished part as the Stock."
         ),
     })
 }
 
 /// All that was left, in words, the upright corners last: they are left on
 /// every part. The edge of a round end needs another tool angle at every
-/// place: more than two of them are told as one.
-fn told(left: &[Left], angle: Option<f64>) -> Vec<String> {
+/// place: more than two of them are told as one. So are the necks that are
+/// too short, by the longest one needed.
+fn told(left: &[Left], tool: Told) -> Vec<String> {
+    let angle = tool.angle;
     let (mut angles, mut length) = (Vec::new(), 0.0);
+    let mut shank: Option<Left> = None;
     for l in left {
-        if let Why::Angle(Some(a)) = l.why {
-            angles.push(a);
-            length += l.length;
+        match l.why {
+            Why::Angle(Some(a)) => {
+                angles.push(a);
+                length += l.length;
+            }
+            Why::ShortNeck(neck) => {
+                let so_far = shank.get_or_insert(Left { length: 0.0, ..*l });
+                so_far.length += l.length;
+                if let Why::ShortNeck(longest) = so_far.why {
+                    so_far.why = Why::ShortNeck(longest.max(neck));
+                }
+            }
+            _ => {}
         }
     }
     let many = angles.len() > 2;
     let mut out = Vec::new();
-    if many {
+    if many && tool.below {
+        out.push(format!(
+            "{} of edge is left: the cutter's side does not lie between the edge's faces there. A lollipop mill breaks edges of more angles.",
+            mm(length)
+        ));
+    } else if many {
         let low = angles.iter().copied().fold(f64::INFINITY, f64::min);
         let high = angles.iter().copied().fold(0.0, f64::max);
         out.push(format!(
@@ -154,12 +213,17 @@ fn told(left: &[Left], angle: Option<f64>) -> Vec<String> {
         ));
     }
     let upright = |l: &&Left| l.why == Why::Upright;
-    let others = left.iter().filter(|l| !upright(l));
+    let alone = |l: &&Left| match l.why {
+        Why::Upright | Why::ShortNeck(_) => false,
+        Why::Angle(Some(_)) => !many,
+        _ => true,
+    };
     out.extend(
-        others
-            .filter(|l| !(many && matches!(l.why, Why::Angle(Some(_)))))
+        left.iter()
+            .filter(alone)
+            .chain(&shank)
             .chain(left.iter().filter(upright))
-            .filter_map(|l| left_in_words(l, angle)),
+            .filter_map(|l| left_in_words(l, tool)),
     );
     out
 }
@@ -303,9 +367,9 @@ impl<K: Kernel> CamDeburrOps<K> for Document<K> {
             return Err("The operation is not a Deburr.".to_owned());
         };
         let length = |v| self.cam_value(v, ValueKind::Length);
-        let sharp =
-            matches!(tool.shape, ToolShape::VBit { tip_diameter, .. } if tip_diameter <= 0.0);
-        let ball = matches!(tool.shape, ToolShape::BallEndMill);
+        let sharp = matches!(tool.shape, ToolShape::VBit { tip_diameter, .. } if tip_diameter <= 0.0)
+            || matches!(tool.shape, ToolShape::Dovetail { .. });
+        let ball = is_ball(tool);
         let out = DeburrValues {
             width: length(width)?.unwrap_or(WIDTH),
             tip_offset: length(tip_offset)?.unwrap_or(if sharp { TIP_OFFSET } else { 0.0 }),
@@ -469,12 +533,12 @@ impl<K: Kernel> CamDeburrOps<K> for Document<K> {
             all.triangles
                 .extend(f.mesh.triangles.iter().map(|t| t.map(|i| i + base)));
         }
-        let seen_from: Vec<[f64; 2]> = self
-            .cam_own_shifts(setup, sf, op)?
+        let seen_from: Vec<CopyPlace> = self
+            .cam_own_places(setup, sf, op)?
             .iter()
-            .map(|s| [-s[0], -s[1]])
+            .map(CopyPlace::back)
             .collect();
-        let all = super::patterns::shifted_mesh(&all, &seen_from);
+        let all = super::patterns::placed_mesh(&all, &seen_from);
         Ok((!all.triangles.is_empty()).then_some(all))
     }
 
@@ -518,22 +582,40 @@ impl<K: Kernel> CamDeburrOps<K> for Document<K> {
         let bodies = self.cam_surface_mesh(on.setup, on.sf, op)?;
         let others = self.cam_deburr_others(on.setup, on.sf, op)?;
         let fixtures = self.cam_deburr_fixtures(on.setup, on.sf, op)?;
+        // From below the stock counts too: before anything is cut, and as
+        // the earlier operations leave it.
+        let below = tool.undercut().is_some();
+        let stock = if below {
+            Some(self.cam_deburr_uncut(on.setup, on.sf)?)
+        } else {
+            None
+        };
         let part = DeburrPart {
             bodies: &bodies,
             others: others.as_ref(),
             fixtures: fixtures.as_ref(),
+            stock: stock.as_ref(),
         };
-        let Deburred { path, left, .. } =
-            crate::cam::engine::ops::deburr(&engine_op, tool, part)
-                .map_err(|e| super::placed_refusal(e, Some(&on.sf.frame)))?;
+        let mut found = crate::cam::engine::ops::deburr(&engine_op, tool, part)
+            .map_err(|e| super::placed_refusal(e, Some(&on.sf.frame)))?;
+        let mut notes = Vec::new();
+        if let Some(stock) = &stock {
+            let whole: Vec<&TriMesh> = std::iter::once(&bodies).chain(&others).collect();
+            notes = self.cam_deburr_open(on, op, tool, &whole, stock, &mut found)?;
+        }
         let angle = match tool.shape {
             ToolShape::VBit { angle, .. } => Some((angle * 10.0).round() / 10.0),
             _ => None,
         };
-        let mut told = told(&left, angle);
+        notes.extend(told(&found.left, Told { angle, below }));
+        let (path, mut told) = (found.path.clone(), notes);
         if path.moves.is_empty() {
             return Err(match told.first() {
                 Some(why) => format!("Deburr breaks no edge. {why}"),
+                None if below => {
+                    "Deburr found no sharp edge under the part that the tool reaches from below: pick others, or make the Minimum Edge Angle smaller."
+                        .to_owned()
+                }
                 None if *only == Some(DeburrOnly::Holes) => {
                     "Deburr found no rim of a round hole on top of the part: choose All Sharp Edges, or make the Minimum Edge Angle smaller."
                         .to_owned()
@@ -541,6 +623,10 @@ impl<K: Kernel> CamDeburrOps<K> for Document<K> {
                 None => "Deburr found no sharp edge on top of the part: pick others, or make the Minimum Edge Angle smaller."
                     .to_owned(),
             });
+        }
+        if below {
+            told.splice(0..0, self.cam_deburr_under(on, tool, &bodies, &found));
+            return Ok((path, told));
         }
         // Stock no operation has cut yet over the edges: a thin break's feed
         // is too fast in it.
@@ -584,7 +670,9 @@ impl<K: Kernel> CamDeburrOps<K> for Document<K> {
     }
 
     fn cam_deburr_meant(&self, op: &CamOperation, tool: &Tool) -> Vec<Meant> {
-        let Ok(values) = self.cam_deburr_values(op, tool) else {
+        // (From below nothing is seen cut from above.)
+        let values = self.cam_deburr_values(op, tool);
+        let (Ok(values), None) = (values, tool.undercut()) else {
             return Vec::new();
         };
         let depth = match tool.shape {
@@ -613,13 +701,18 @@ impl<K: Kernel> CamDeburrOps<K> for Document<K> {
         else {
             return;
         };
-        let Ok(engine_tool) = tool.engine() else {
+        let engine_tool = if tool.cuts_from_below() {
+            tool.engine_undercut()
+        } else {
+            tool.engine()
+        };
+        let Ok(engine_tool) = engine_tool else {
             return;
         };
         let Ok(found) = self.cam_deburr_values(op, &engine_tool) else {
             return;
         };
-        let ball = matches!(engine_tool.shape, ToolShape::BallEndMill);
+        let ball = is_ball(&engine_tool);
         let tip = if ball {
             "ball"
         } else if found.tip_offset > 0.0 {
@@ -656,6 +749,10 @@ impl<K: Kernel> CamDeburrOps<K> for Document<K> {
             f.option(version(stock.body), |f, v| {
                 f.u128(v);
             });
+        }
+        let tool = machine.and_then(|m| m.tools.get(op.tool));
+        if tool.is_some_and(|t| t.cuts_from_below()) {
+            self.cam_deburr_stock_fingerprint(setup, f);
         }
         if let Some(machine) = machine {
             for part in &self.cam_spindle_model(machine, op.tool).parts {

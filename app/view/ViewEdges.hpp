@@ -70,6 +70,17 @@ void giveViewEdgePolygons(const TopoDS_Shape& own);
 // share it, each task writing its own edge only.
 void giveViewEdgePolygons(const std::vector<TopoDS_Shape>& own);
 
+// An edge of a shape, where the shape has it, and what is drawn in its
+// place, in the shape's coordinates (mitcad#7648): the copies a body cut by a
+// section draws of the edge's pieces. A piece's polyline begins at the cut,
+// so its points lie elsewhere on the curve than the whole edge's, and a
+// highlight drawn with those lay in places a little behind the body's own
+// line, which showed through its middle.
+struct ViewEdgePieces {
+  TopoDS_Shape edge;
+  std::vector<TopoDS_Shape> drawn;
+};
+
 // Detached copies of a shape's edges for drawing (mitcad#1633): each edge
 // with a curve as a new edge on the same curve and range with its
 // polyline (viewEdgePolygon) as its 3D polygon and nothing else, so that
@@ -94,7 +105,7 @@ void giveViewEdgePolygons(const std::vector<TopoDS_Shape>& own);
 class ViewEdges {
 public:
   explicit ViewEdges(const TopoDS_Shape& shape, const std::vector<const ViewEdges*>& caches = {},
-                     const geometry::Shape* named = nullptr);
+                     const geometry::Shape* named = nullptr, const std::vector<ViewEdgePieces>& pieces = {});
 
   // The shape the copies are of.
   const TopoDS_Shape& source() const { return m_source; }

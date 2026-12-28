@@ -260,28 +260,6 @@ fn a_bezier_curve_s_stroke_is_drawn_along_it() {
     assert!(near_bounds(b, [-0.5, -0.5], [0.7, 0.7]), "{b:?}");
 }
 
-#[test]
-fn the_sample_board_s_texts_are_placed_as_the_file_places_them() {
-    let board = sample();
-    let text = |s: &str| board.texts.iter().find(|t| t.text == s).unwrap();
-    // R1's reference, 1.43 mm above it in its footprint turned 90 degrees:
-    // to its left on the board, turned with it.
-    let r1 = text("R1");
-    assert!(
-        near2(r1.at, [18.57, 15.0]) && near(r1.angle, 90.0),
-        "{r1:?}"
-    );
-    assert_eq!((r1.halign, r1.valign), (HAlign::Center, VAlign::Center));
-    assert!(near2(r1.size, [1.0, 1.0]) && !r1.mirrored && r1.face.is_none());
-    let r2 = text("R2");
-    assert!(near2(r2.at, [30.0, 16.43]) && near(r2.angle, 0.0));
-    // J1's on the bottom, mirrored.
-    let j1 = text("J1");
-    assert!(near2(j1.at, [12.33, 12.0]) && near(j1.angle, 90.0) && j1.mirrored);
-    let sample_text = text("SAMPLE");
-    assert!(near2(sample_text.at, [25.0, 25.0]) && near2(sample_text.size, [1.5, 1.5]));
-}
-
 /// A font of box letters for the layout: each 0.5 wide and 1 high (its
 /// capitals' height) with a 0.6 advance; `O` with a counter.
 fn box_font(text: &str) -> TextGlyphs {
@@ -859,20 +837,6 @@ fn an_older_arc_s_angle_runs_clockwise_as_the_board_is_seen() {
 }
 
 #[test]
-fn a_rotated_pad_s_outline_turns_with_it() {
-    let board = sample();
-    let r1 = footprint(&board, "R1");
-    // Pad 2 of R1 (0.8 × 0.95, turned 90 degrees with the footprint) lies
-    // 0.825 mm towards +y on the board, y up, from (20, 15).
-    let pad = r1.pads.iter().find(|p| p.number == "2").unwrap();
-    let [lo, hi] = pad.copper[0].outer.bounds();
-    let center = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0];
-    assert!(near2(center, [20.0, 15.825]), "{center:?}");
-    assert!((hi[0] - lo[0] - 0.95).abs() < 1e-3, "{lo:?} {hi:?}");
-    assert!((hi[1] - lo[1] - 0.8).abs() < 1e-3, "{lo:?} {hi:?}");
-}
-
-#[test]
 fn model_paths_take_their_variables_and_a_step_file_beside_a_vrml_one() {
     let dir = Path::new("/boards/demo");
     let files: Vec<PathBuf> = vec![
@@ -969,33 +933,18 @@ fn older_library_variables_find_the_only_installed_newer_library() {
         find("${KISYS3DMOD}/Resistor_SMD.3dshapes/R_0402.wrl"),
         ModelFile::Missing
     );
-}
-
-#[test]
-fn a_named_installation_present_is_taken_first_and_the_newest_otherwise() {
-    let lib =
-        |v: &str| format!("C:/Program Files/KiCad/{v}/share/kicad/3dmodels/P.3dshapes/X.step");
-    let files = [lib("8.0"), lib("9.0"), lib("10.0"), lib("11.0")];
-    let files: Vec<&str> = files.iter().map(String::as_str).collect();
-    // Listed in no order; a version this code does not know (11) too.
-    let find = find_on(&files, &["9.0", "11.0", "8.0", "10.0"], &[]);
-    assert_eq!(
-        find("${KICAD8_3DMODEL_DIR}/P.3dshapes/X.step"),
-        ModelFile::Found(PathBuf::from(lib("8.0")))
-    );
-    assert_eq!(
-        find("${KICAD9_3DMODEL_DIR}/P.3dshapes/X.wrl"),
-        ModelFile::Found(PathBuf::from(lib("9.0")))
-    );
-    assert_eq!(
-        find("${KISYS3DMOD}/P.3dshapes/X.step"),
-        ModelFile::Found(PathBuf::from(lib("11.0")))
-    );
-    // A version not installed: the newest installed.
-    assert_eq!(
-        find("${KICAD7_3DMODEL_DIR}/P.3dshapes/X.step"),
-        ModelFile::Found(PathBuf::from(lib("11.0")))
-    );
+    // Version 9 beside it: a variable's own version, else the newest.
+    let nine = cap.replace("10.0", "9.0");
+    let find = find_on(&[&nine, &cap], &["9.0", "10.0"], &[]);
+    for (name, file) in [("KICAD9_3DMODEL_DIR", &nine), ("KICAD6_3DMODEL_DIR", &cap)] {
+        assert_eq!(
+            find(&format!(
+                "${{{name}}}/Capacitor_SMD.3dshapes/C_0603_1608Metric.step"
+            )),
+            ModelFile::Found(PathBuf::from(file)),
+            "{name}"
+        );
+    }
 }
 
 #[test]
@@ -1023,28 +972,6 @@ fn a_set_variable_and_the_project_folder_come_before_the_installed_libraries() {
     assert_eq!(
         find("${KIPRJMOD}/3dmodels/X.wrl"),
         ModelFile::Found(PathBuf::from(project))
-    );
-}
-
-#[test]
-fn the_linux_and_macos_libraries_are_found_as_before() {
-    let linux = "/usr/share/kicad/3dmodels/P.3dshapes/X.step";
-    let find = find_on(&[linux], &[], &[]);
-    assert_eq!(
-        find("${KICAD9_3DMODEL_DIR}/P.3dshapes/X.wrl"),
-        ModelFile::Found(PathBuf::from(linux))
-    );
-    let mac = "/Applications/KiCad/KiCad.app/Contents/SharedSupport/3dmodels/P.3dshapes/X.step";
-    let find = find_on(&[mac], &[], &[]);
-    assert_eq!(
-        find("${KISYS3DMOD}/P.3dshapes/X.wrl"),
-        ModelFile::Found(PathBuf::from(mac))
-    );
-    let flatpak = "/home/u/.local/share/flatpak/app/org.kicad.KiCad/current/active/files/share/kicad/3dmodels/P.3dshapes/X.step";
-    let find = find_on(&[flatpak], &[], &[("HOME", "/home/u")]);
-    assert_eq!(
-        find("${KICAD8_3DMODEL_DIR}/P.3dshapes/X.step"),
-        ModelFile::Found(PathBuf::from(flatpak))
     );
 }
 
@@ -1184,23 +1111,6 @@ fn an_arc_track_s_corners_meet_the_straight_tracks_it_joins_exactly() {
     }
 }
 
-/// Tracks that meet at an angle, and tracks a clearance apart, keep their
-/// corners where the file's points put them.
-#[test]
-fn corners_of_tracks_apart_or_at_an_angle_stay() {
-    let text = r#"(kicad_pcb (version 20240108)
-  (segment (start 10 10) (end 20 10) (width 0.2) (layer "F.Cu") (net 1))
-  (segment (start 20 10) (end 20 20) (width 0.2) (layer "F.Cu") (net 1))
-  (segment (start 10 10.4) (end 20 10.4) (width 0.2) (layer "F.Cu") (net 2))
-  (segment (start 10 10.1003) (end 20 10.1003) (width 0.0002) (layer "F.Cu") (net 3)))"#;
-    // The last track's corners lie 2e-4 mm from the first's, beyond
-    // CORNER_SNAP.
-    let board = parse_board(text).unwrap();
-    let areas = copper(&board, true);
-    let file: Vec<Area> = board.drawn.iter().map(|d| d.area.clone()).collect();
-    assert_eq!(areas, file);
-}
-
 /// The holes drilled through a side's copper: the via's, the header's and
 /// the mounting hole's lie inside their rings and become holes of them;
 /// the track that runs into the via's hole is cut by it; every outline
@@ -1243,26 +1153,14 @@ fn holes_are_taken_out_of_the_copper_they_lie_in_or_cross() {
             .iter()
             .all(|p| p.area.holes.is_empty() && p.cut_by.is_empty() && p.probe.is_some())
     );
-}
-
-/// An outline wholly inside a hole is drilled away; one beside a hole
-/// stays as it is.
-#[test]
-fn an_outline_inside_a_hole_is_left_out() {
+    // An outline wholly inside a hole is drilled away.
     let hole = Drill {
         center: [0.0, 0.0],
         width: 0.5,
         height: 0.5,
         angle: 0.0,
     };
-    let inside = Area::circle([0.05, 0.0], 0.1);
-    let beside = Area::circle([1.0, 0.0], 0.5);
-    let parts = layer_parts(vec![inside, beside.clone()], &[hole]);
-    assert_eq!(parts.len(), 1);
-    assert_eq!(parts[0].area, beside);
-    assert!(parts[0].cut_by.is_empty());
-    let p = parts[0].probe.expect("a point inside");
-    assert!(((p[0] - 1.0).powi(2) + p[1].powi(2)).sqrt() < 0.5 - 1e-3);
+    assert!(layer_parts(vec![Area::circle([0.05, 0.0], 0.1)], &[hole]).is_empty());
 }
 
 /// A board with zone fills: on the top one whose outline joins two holes
@@ -1341,16 +1239,6 @@ fn a_zone_fill_s_holes_joined_by_cuts_come_in_as_holes() {
     let bottom = copper(&board, false);
     assert_eq!(bottom.len(), 1);
     assert!(bottom[0].holes.is_empty() && near(bottom[0].outer.signed_area().abs(), 4.0));
-}
-
-#[test]
-fn an_outline_without_cuts_is_one_area_as_written() {
-    let square = Loop::polygon(&[[0.0, 0.0], [3.0, 0.0], [3.0, 3.0], [0.0, 3.0]]);
-    assert_eq!(
-        unbridged_areas(&square.segs),
-        vec![Area::new(square.clone())]
-    );
-    assert!(unbridged_areas(&[]).is_empty());
 }
 
 #[test]

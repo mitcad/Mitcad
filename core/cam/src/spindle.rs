@@ -371,6 +371,10 @@ fn tool_parts(tool: &Tool) -> Vec<SpindlePart> {
         }
         _ => sections.push(Frustum::cylinder(0.0, flutes, r)),
     }
+    // An undercut tool's head, as wide as it is.
+    if let Some(u) = tool.undercut() {
+        sections = vec![Frustum::cylinder(0.0, u.neck_from.min(length), r)];
+    }
     let mut parts = vec![SpindlePart {
         name: tool.name.clone(),
         kind: PartKind::Cutter,
@@ -693,5 +697,30 @@ mod tests {
         // A 90 degree cone of radius 3 is 3 high.
         assert!((sections[0].z1 - 3.0).abs() < 1e-12 && sections[0].r0 == 0.0);
         assert_eq!(sections[1], Frustum::cylinder(sections[0].z1, 18.0, 3.0));
+        // A lollipop: its head whole, its neck and its shank over it.
+        let mut l = Tool::flat_end_mill(3, 8.0);
+        l.shape = ToolShape::Lollipop {
+            stem: crate::tool::Stem {
+                neck_diameter: 4.0,
+                neck_length: 10.0,
+                shank_diameter: 6.0,
+            },
+        };
+        l.length = 50.0;
+        let parts = tool_parts(&l);
+        let sections = |k: usize| match &parts[k].shape {
+            PartShape::Revolved { sections } => sections.clone(),
+            other => panic!("{other:?}"),
+        };
+        let meets = 4.0 + 12.0_f64.sqrt();
+        assert_eq!(sections(0), [Frustum::cylinder(0.0, meets, 4.0)]);
+        assert_eq!(
+            sections(1),
+            [
+                Frustum::cylinder(meets, meets + 10.0, 2.0),
+                Frustum::cylinder(meets + 10.0, 50.0, 3.0)
+            ]
+        );
+        assert!(parts[0].cutting && !parts[1].cutting);
     }
 }

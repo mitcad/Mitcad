@@ -16,14 +16,21 @@ wait-idle
 expect-viewport
 view-navigation middle-pan
 
-# 1. Home's camera, and a face picked.
+# 1. A face picked, and Home's camera. Home fits the room the cards over
+# the view leave (mitcad#5991), and the pick's card is one of them: Home's
+# camera is taken with the card shown, as the double-clicks below see it.
+mark
+command view.home
+wait-log '^View home$'
+click 50 50
+expect-selection 1 0
+wait-idle
 mark
 command view.home
 wait-log '^View home$'
 capture-view-orientation home_direction
 capture-view-height home_height
 capture-view-target home_target
-click 50 50
 expect-selection 1 0
 # Away: zoomed in and panned.
 wheel 60 55 6

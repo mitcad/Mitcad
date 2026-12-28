@@ -26,14 +26,12 @@ mark
 view-point-size none
 wait-log '^Point cloud marker size: Scan not drawn ' 10
 wait-idle
-sleep 300
 capture-view-image '${MITCAD_TEST_WORK}/point-sizes-none.png'
 
 mark
 view-point-size 1
 wait-log '^Point cloud marker size: Scan 1 [(]framebuffer pixels, set by the test[)]' 10
 wait-idle
-sleep 300
 capture-view-image '${MITCAD_TEST_WORK}/point-sizes-1.png'
 # Two ends of the row at y = -20 and the top of the column over the block.
 view-point-footprint lit_1_a 0,-20,0 '${MITCAD_TEST_WORK}/point-sizes-none.png'
@@ -44,7 +42,6 @@ mark
 view-point-size 0.5
 wait-log '^Point cloud marker size: Scan 0[.]5 [(]framebuffer pixels, set by the test[)]' 10
 wait-idle
-sleep 300
 capture-view-image '${MITCAD_TEST_WORK}/point-sizes-0.5.png'
 view-point-footprint lit_half_a 0,-20,0 '${MITCAD_TEST_WORK}/point-sizes-none.png'
 view-point-footprint lit_half_b 9,-20,0 '${MITCAD_TEST_WORK}/point-sizes-none.png'
@@ -55,7 +52,6 @@ mark
 view-point-size 2
 wait-log '^Point cloud marker size: Scan 2 [(]framebuffer pixels, set by the test[)]' 10
 wait-idle
-sleep 300
 capture-view-image '${MITCAD_TEST_WORK}/point-sizes-2.png'
 view-point-footprint lit_2_a 0,-20,0 '${MITCAD_TEST_WORK}/point-sizes-none.png'
 view-point-footprint lit_2_b 9,-20,0 '${MITCAD_TEST_WORK}/point-sizes-none.png'

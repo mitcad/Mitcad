@@ -57,7 +57,11 @@ class TimelineStrip;
 // feature the mount made (read from its record, the build_mounts query,
 // not from a group: they need not be one run), its members hidden from the
 // strip: a click edits the mount, the pointer resting on it asks for the
-// list of what it contains (mountListRequested).
+// list of what it contains (mountListRequested). The mounts of one
+// operation (mitcad#7328: a Count set, a pattern's copies, one panel's
+// series; `operation` of the same query) are one cell, "Mount Bracket × 5",
+// with a fold arrow before it: a click on the arrow shows each mount's own
+// cell under a band, another one, or one on the band, folds them again.
 // An entry (mitcad#6671, GitHub mitcad/Mitcad#1791) is a cell between the
 // features that is none: a component made empty, pasted, pasted as new,
 // moved into or inserted as a copy there, named by the operation and the
@@ -109,6 +113,11 @@ public:
   // design opened. Logged "Timeline follow (<cause>): marker after <name>,
   // scrolled to <value> of <maximum>" ("History follow …" in the list).
   void rebuild(const DocumentSnapshot& snapshot);
+  // After a change of the design (mitcad#7018): a snapshot whose
+  // timelineKey is the shown one's (a light bulb, a moved component) keeps
+  // the cells and gives the History list's light bulbs their states; any
+  // other rebuilds. True when it rebuilt.
+  bool refresh(const DocumentSnapshot& snapshot);
   // Undo and Redo name themselves ("undo", "redo") around their refresh,
   // and an empty cause after it (mitcad#4538); so does a playback button's
   // move ("playback", mitcad#6609), whose job may take any time.
@@ -187,10 +196,26 @@ public:
   // A design was opened, before its rebuild: its groups as `folds` has them
   // (mitcad#6572; DesignFolds::groupKey: folded or open), any other as it is
   // first shown; the design before's folds are forgotten.
-  void designOpened(const QHash<QString, bool>& folds);
+  // The operations of mounts and the mounts open (mitcad#7328,
+  // DesignFolds::openMountSets and openMounts) as it was left; the others
+  // are folded.
+  void designOpened(const QHash<QString, bool>& folds, const QSet<QString>& openMountSets = {},
+                    const QSet<QString>& openMounts = {});
   // The groups folded or opened otherwise than they are first shown, to
   // keep for the design's next opening.
   QHash<QString, bool> groupFolds() const;
+  QSet<QString> openMountSets() const { return m_openMountSets; }
+  QSet<QString> openMounts() const { return m_openMounts; }
+  // The mounts one operation made (mitcad#7328), known by its first mount's
+  // component: shown each in its own cell and row, or folded into one. One
+  // state for the strip and the History list; `component`'s items under its
+  // row are the History list's alone.
+  void setMountSetOpen(const QString& key, bool open);
+  bool isMountSetOpen(const QString& key) const { return m_openMountSets.contains(key); }
+  void setMountOpen(const QString& component, bool open);
+  // The mounted components a cell stands for: a folded operation's all, a
+  // mount's own one; none for another feature.
+  QStringList mountCellMounts(const QString& uid) const;
   // The timeline groups as the strip shows them, for another presentation
   // of the timeline (the AppKit one, mitcad#1077): each group's name, its
   // first and last feature shown, and whether it is folded into one cell
@@ -208,7 +233,8 @@ public:
   bool isMountCell(const QString& uid) const;
   // Previews features as the cells' own hover does (mitcad#4578: a row of
   // a mount's list); the built ones before the marker are told
-  // (featuresHovered). An empty list ends the preview.
+  // (featuresHovered). An empty list ends the preview; until then it shows
+  // whenever the pointer is on no cell and no row.
   void previewFeatures(const QStringList& uids);
   // Whether a plain click on a Build mount's cell (its joint `joint`) picks
   // it for the running command instead of editing the mount (mitcad#4606:
@@ -351,6 +377,20 @@ signals:
   // The pointer left a mount's cell: its list closes unless the pointer
   // goes on into it.
   void mountHoverLeft();
+  // The pointer over a cell or row of mounts an operation made with others
+  // (mitcad#7328): the mounted components it stands for, to be marked in
+  // the view with what their mounts made (featuresHovered); none when it
+  // left.
+  void mountsHovered(const QStringList& components);
+  // The menu of a whole operation, asked for on its arrow, its band or its
+  // open row in the History list; `key` its first mount's component. (Its
+  // folded cell asks with contextMenuRequested.)
+  void mountSetMenuRequested(const QString& key, const QPoint& globalPosition);
+  // An item's row under a mount in the History list: the pointer on it (an
+  // empty component when it left), and a click. `item`: its place among the
+  // mount's items (mountItems, in the tree).
+  void mountItemHovered(const QString& component, int item);
+  void mountItemClicked(const QString& component, int item);
   // The fx badge of a feature suppressed by a condition (mitcad#862): the
   // pointer rests on it (`pinned` false) or it was clicked; `anchor` is
   // the badge in global coordinates.
@@ -374,7 +414,10 @@ signals:
   // The History list's marker pressed (`held` true) and its drag ended,
   // released or taken by a modal dialog (false, after markerDragFinished):
   // the window holds the list's place meanwhile (mitcad#3799,
-  // FloatingLayout::holdLeftColumn). Not for the strip's marker.
+  // FloatingLayout::holdLeftColumn). Not for the strip's marker. Also from
+  // a click on a row until the time for a double-click has passed
+  // (mitcad#7652): what the click selects can add rows to the Browser, and
+  // the second press then met another row, whose feature opened.
   void listMarkerHeld(bool held);
 
 protected:
@@ -409,6 +452,36 @@ private:
   bool itemIsMountHead(int i) const;
   bool itemIsMountMember(int i) const;
   QString itemMountLabel(int i) const;
+  // The operations that made several mounts (mitcad#7328), as the strip
+  // shows them: known by `key`, its row's text and its name in the logs,
+  // whether a click edits it (a Count set) and whether its mounts are shown;
+  // the first cell's item (-1: the filter hides it) and its last item.
+  struct MountSetRow {
+    QString key;
+    QString text;
+    QString logName;
+    bool edited = false;
+    bool open = false;
+    int head = -1;
+    int last = -1;
+  };
+  QVector<MountSetRow> mountSetRows() const;
+  // The operation item i's mount cell is in or stands for (empty: none),
+  // the component it mounted (its first), its name in the logs, and how
+  // many of a folded one's mounts are after the marker while others are not.
+  QString itemMountSet(int i) const;
+  QString itemMountComponent(int i) const;
+  QString itemMountLogName(int i) const;
+  int itemMountsAfterMarker(int i) const;
+  // A click on an open operation's row: a Count set's edit, else all its
+  // mounts selected; and the pointer on it.
+  void clickMountSet(const QString& key);
+  void hoverMountSet(const QString& key);
+  void hoverFeatures(const QStringList& features);
+  void tellMountsHovered(const QStringList& components);
+  // The open operations and mounts of the snapshot before kept for this
+  // one's, those that are gone forgotten.
+  void carryMountFolds();
   // An item that is the entry of a made or copied component (mitcad#6671),
   // no feature; and how many of a run of items are features.
   bool itemIsEntry(int i) const;
@@ -486,12 +559,12 @@ private:
   std::function<void(const std::function<void()>&)> m_readTogether; // setReadTogether
   std::function<void(const QString&)> m_presentationRenamer; // setPresentationRenamer
   QStringList m_hoveredFeatures;
-  // Whether m_hoveredFeatures is another control's preview
-  // (previewFeatures: the Dependencies window's chosen row, a mount card's
-  // row), not the pointer's hover (mitcad#5799): the pointer leaving the
-  // Timeline, or its window losing the input to a modal window, does not
-  // end it; the pointer on a cell or a row takes over.
-  bool m_previewing = false;
+  // Another control's preview (previewFeatures: the Dependencies window's
+  // chosen row, a mount card's row; empty: none), not the pointer's hover
+  // (mitcad#5799): the pointer leaving the Timeline, or its window losing
+  // the input, does not end it. The pointer on a cell or a row takes over
+  // and gives it back as it leaves (mitcad#6964).
+  QStringList m_previewed;
   // The cells' tooltips the visible-text guard read since the last rebuild
   // (mitcad#1741).
   QStringList m_guardTexts;
@@ -499,6 +572,12 @@ private:
   DocumentSnapshot m_snapshot; // the last rebuild's
   QSet<QString> m_collapsed;   // folded groups
   QSet<QString> m_seenGroups;  // groups shown before, by name and first feature (mitcad#5579)
+  // The operations of mounts shown open, the mounts open under them, and
+  // the operation each mount was in at the last rebuild (mitcad#7328).
+  QSet<QString> m_openMountSets;
+  QSet<QString> m_openMounts;
+  QHash<QString, QString> m_mountSetOf;
+  QStringList m_hoveredMounts;
   QVector<QPair<QString, QToolButton*>> m_buttons; // the playback buttons
   QVector<int> m_buttonIcons; // their QStyle::StandardPixmap
   QStringList m_buttonSymbols; // their SF Symbols in a floating card; empty: the style's
@@ -567,6 +646,9 @@ private:
   // renames (empty: none waits).
   QTimer* m_slowRenameTimer = nullptr;
   QString m_slowRename;
+  // The History list's place held after a click on a row (mitcad#7652).
+  QTimer* m_listHoldTimer = nullptr;
+  void holdListForSecondClick();
   // The follow (mitcad#4538): the cause of the one asked for and not done
   // yet (empty: none), and Undo's, Redo's or a playback button's while it
   // moves the marker and refreshes.

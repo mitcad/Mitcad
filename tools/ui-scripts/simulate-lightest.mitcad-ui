@@ -1,0 +1,184 @@
+# SPDX-License-Identifier: MIT
+# The target Lightest in the Simulate workspace (mitcad#6645,
+# app/command-notes/simulate-lightest.md), the input script of
+# tools/ui-simulate-lightest-test.sh,
+# tools/ui-windows-simulate-lightest-test.ps1 and
+# tools/ui-macos-simulate-lightest-test.sh, run in the Floating and the
+# Docked layout on tools/ui-scripts/simulate-lightest.json (an arm with the
+# topology study Shape and the print strength study Print, ready to solve):
+#
+#   1. Topology Settings: Target Lightest hides Volume, shows Minimum Safety
+#      Factor and Largest Displacement right under Target, takes the optional
+#      safety factor of the other targets away and keeps Check the Shape on;
+#      a factor of 0 refused in words; opened again it keeps its values;
+#   2. Solve: the rounds in the status line, the shape holds;
+#   3. Optimization History and Results: the numbers beside the wanted ones;
+#   4. Optimize Infill: Target Stiffest at first, Lightest hides Mean Infill
+#      and shows the same two rows; opened again it keeps its values;
+#   5. Solve: the lightest print, its numbers in Results.
+# The pictures of both cards and both results are taken in the light and the
+# dark theme.
+expect-ever 'View area' 30
+window-resize 1280 800
+wait-idle
+# The quoted character is a no-break space.
+set nbsp ' '
+command view.fit
+wait-idle
+workspace SIMULATE
+wait-idle
+
+# 1. Topology Settings.
+mark
+ribbon-tab SIMULATE_TOPOLOGY
+wait-log '^Ribbon tab shown: SIMULATE_TOPOLOGY$'
+wait-idle
+mark
+command simulate.topology_settings
+wait-log '^Simulation topology settings panel: Shape$'
+wait-log '^Panel Topology Settings input volume_fraction at [-0-9]+,[-0-9]+$'
+wait-log '^Panel Topology Settings input lightest_safety_factor at .*[(]hidden[)]$'
+wait-log '^Panel Topology Settings input min_safety_factor at [-0-9]+,[-0-9]+$'
+mark
+qt-choice input_target 'Lightest'
+wait-log '^Panel Topology Settings input volume_fraction at .*[(]hidden[)]$'
+wait-log '^Panel Topology Settings input mass at .*[(]hidden[)]$'
+wait-log '^Panel Topology Settings input lightest_safety_factor at [-0-9]+,[-0-9]+$'
+wait-log '^Panel Topology Settings input max_displacement at [-0-9]+,[-0-9]+$'
+wait-log '^Panel Topology Settings input min_safety_factor at .*[(]hidden[)]$'
+wait-log '^Panel Topology Settings input verify disabled$'
+mark
+type-in '^Panel Topology Settings input lightest_safety_factor at ' '0'
+wait-log '^Preview Topology Settings: not built: Type the safety factor it has to have, above 0[.]$' 30
+type-in '^Panel Topology Settings input lightest_safety_factor at ' '2'
+type-in '^Panel Topology Settings input max_displacement at ' '0.5'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-lightest-${MITCAD_TEST_LAYOUT}-topology-card-light.png'
+color-scheme dark
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-lightest-${MITCAD_TEST_LAYOUT}-topology-card-dark.png'
+color-scheme light
+wait-idle
+mark
+key Return
+wait-log '^Simulation topology settings of Shape: .*"max_displacement":0[.]5,"max_iterations":40,"min_safety_factor":2,.*"target":"lightest"'
+wait-idle
+# Opened again and accepted as it is: the same settings.
+mark
+command simulate.topology_settings
+wait-log '^Simulation lightest rows: safety factor 2, displacement 0[.]5$'
+wait-log '^Panel Topology Settings input lightest_safety_factor at [-0-9]+,[-0-9]+$'
+wait-idle
+key Return
+wait-log '^Simulation topology settings of Shape: .*"max_displacement":0[.]5,"max_iterations":40,"min_safety_factor":2,.*"target":"lightest"'
+wait-idle
+
+# 2. Solve.
+mark
+command simulate.solve
+wait-log '^Simulation solve Shape started$' 60
+wait-log '^Simulation lightest Shape is at round 1 (optimise|check)$' 120
+# Its bodies are meshed and analysed one after another, about ten of them.
+wait-log '^Simulation solved Shape: 1 load case[(]s[)], solved$' 240
+wait-log '^Simulation lightest of Shape: holds yes, end (found|rounds), mass [0-9.]+, safety [2-9][0-9.]* of 2, displacement [0-9.]+ of 0[.]5, buckling [0-9.a-z]+, rounds [1-5]$'
+wait-log '^Status (success|info|warning): Shape: The shape holds.* Mass [0-9.]+${nbsp}kg, [0-9.]+${nbsp}% of the design space; Lowest safety factor [2-9][0-9.]*, at least 2 wanted; '
+wait-idle
+
+# 3. The history and Results.
+mark
+command simulate.topology_history
+wait-log '^Command Optimization History started'
+wait-log '^Simulation topology history panel: Shape, [0-9]+ iteration[(]s[)]$'
+wait-log '1: volume [0-9.]+${nbsp}%, highest stress [0-9.e+]+${nbsp}MPa'
+wait-log 'Round 1( [(]chosen[)])?: [0-9.]+${nbsp}kg, lowest safety factor [0-9.]+, '
+wait-idle
+key Return
+wait-idle
+mark
+command simulate.topology_shape
+wait-log '^Simulation topology shape of Shape: [0-9]+ triangles$'
+mark
+command simulate.results
+wait-log '^Simulation results panel: Shape, solved$'
+wait-log '^Panel Results note lightest: Mass [0-9.]+${nbsp}kg, [0-9.]+${nbsp}% of the design space'
+wait-log 'Lowest safety factor [2-9][0-9.]*, at least 2 wanted'
+wait-log 'Largest displacement of the loaded faces [0-9.]+${nbsp}mm, at most 0[.]50*${nbsp}mm allowed'
+wait-idle
+hover-logged '^Panel Results input lightest at '
+screenshot '${MITCAD_TEST_WORK}/simulate-lightest-${MITCAD_TEST_LAYOUT}-topology-results-light.png'
+color-scheme dark
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-lightest-${MITCAD_TEST_LAYOUT}-topology-results-dark.png'
+color-scheme light
+wait-idle
+key Escape
+wait-idle
+
+# 4. Optimize Infill.
+mark
+ribbon-tab SIMULATE_PRINT_STRENGTH
+wait-log '^Ribbon tab shown: SIMULATE_PRINT_STRENGTH$'
+wait-idle
+mark
+command simulate.optimize_infill
+wait-log '^Simulation infill panel: Print: off, infill 60 %, wall loops 2, line width 0[.]45$'
+wait-log '^Panel Optimize Infill input target at [-0-9]+,[-0-9]+$'
+wait-log '^Panel Optimize Infill input lightest_safety_factor at .*[(]hidden[)]$'
+mark
+qt-choice input_goal 'Lightest'
+wait-log '^Panel Optimize Infill input target at .*[(]hidden[)]$'
+wait-log '^Panel Optimize Infill input lightest_safety_factor at [-0-9]+,[-0-9]+$'
+wait-log '^Panel Optimize Infill input max_displacement at [-0-9]+,[-0-9]+$'
+type-in '^Panel Optimize Infill input wall_loops_from at ' '2'
+type-in '^Panel Optimize Infill input wall_loops_to at ' '3'
+type-in '^Panel Optimize Infill input voxel_size at ' '4'
+type-in '^Panel Optimize Infill input max_iterations at ' '15'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-lightest-${MITCAD_TEST_LAYOUT}-infill-card-light.png'
+color-scheme dark
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-lightest-${MITCAD_TEST_LAYOUT}-infill-card-dark.png'
+color-scheme light
+wait-idle
+mark
+key Return
+wait-log '^Simulation infill settings of Print: [{]"max_iterations":15,"min_safety_factor":2,"target":"lightest","voxel_size":4,"wall_loops":[[]2,3[]][}]$'
+wait-idle
+mark
+command simulate.optimize_infill
+wait-log '^Simulation lightest rows: safety factor 2, displacement none$'
+wait-log '^Panel Optimize Infill input target at .*[(]hidden[)]$'
+wait-idle
+key Return
+wait-log '^Simulation infill settings of Print: [{]"max_iterations":15,"min_safety_factor":2,"target":"lightest","voxel_size":4,"wall_loops":[[]2,3[]][}]$'
+wait-idle
+
+# 5. The lightest print.
+mark
+command simulate.solve
+wait-log '^Simulation solve Print started$' 60
+wait-log '^Simulation solved Print: 1 load case[(]s[)], solved$' 200
+wait-log '^Simulation infill of Print: [23] wall loops, zones [0-9. ]+ %, stiffness gain [-0-9.]+, tried 2 3, '
+wait-log '^Simulation lightest of Print: holds yes, end (found|rounds|least), mass [0-9.]+, safety [2-9][0-9.]* of 2, displacement [0-9.]+ of none, buckling none, rounds [1-6]$'
+wait-log '^Status (success|info): Print: .* Mass [0-9.]+${nbsp}g, mean infill [0-9.]+${nbsp}%; Material safety factor [2-9][0-9.]*, at least 2 wanted; Layer adhesion safety factor [2-9][0-9.]*, at least 2 wanted; '
+wait-idle
+mark
+command simulate.results
+wait-log '^Simulation results panel: Print, solved$'
+wait-log '^Panel Results note lightest: Mass [0-9.]+${nbsp}g, mean infill [0-9.]+${nbsp}%'
+wait-log 'Material safety factor [2-9][0-9.]*, at least 2 wanted'
+wait-log 'The infill.s strength is an estimate from published tests'
+wait-log '^Panel Results note infill: Lightest print: [23] wall loops'
+wait-log '[0-9.]+${nbsp}% (less|more) plastic than the study.s own print settings'
+wait-log '[0-9.]+${nbsp}% less plastic than the lightest uniform infill that holds'
+wait-idle
+hover-logged '^Panel Results input infill at '
+screenshot '${MITCAD_TEST_WORK}/simulate-lightest-${MITCAD_TEST_LAYOUT}-infill-results-light.png'
+color-scheme dark
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-lightest-${MITCAD_TEST_LAYOUT}-infill-results-dark.png'
+color-scheme light
+wait-idle
+key Escape
+wait-idle
+expect-never 'TestDriver: FAIL|Simulation study refused|Simulation topology settings refused|Simulation infill settings refused|Simulation solve [^ ]+ (refused|stopped)'

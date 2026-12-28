@@ -1,0 +1,21 @@
+{
+  "comment": "living-hinge with slit = 16 mm (mitcad-cli --set slit=16 mm): slits of 16 with gaps of 0.15 x 16 = 2.4 in the same 33 rows, a slit's middle at (0.25, 7 - 16 / 4 = 3) (mitcad#7374): 132 slits, 44 whole, 55 shortened and 33 run out, 1530.1 mm of centre line, open area 309.648540: 18000 - 3 x 309.648540 = 17071.054381. With the anchor left at (0.25, 2) it would be 17102.900709.",
+  "body_count": 1,
+  "total": {
+    "volume_mm3": 17071.054381
+  },
+  "volume_tolerance": 1e-08,
+  "bbox": {
+    "min": [
+      -50,
+      -30,
+      0
+    ],
+    "max": [
+      50,
+      30,
+      3
+    ]
+  },
+  "parametric": 2
+}

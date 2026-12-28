@@ -1,0 +1,179 @@
+# SPDX-License-Identifier: MIT
+# Manufacturing Check (mitcad#7292), the shared input script of
+# tools/ui-manufacturing-check-test.sh (Linux),
+# tools/ui-windows-manufacturing-check-test.ps1 (Windows) and
+# tools/ui-macos-manufacturing-check-test.sh (macOS), on
+# manufacturing-check.json saved as manufacturing-check.mitcad in the work
+# folder: Bracket, a sheet part with a hole 2.5 mm from its bend where the
+# sheet needs 4; Block, of no method, with a pocket of sharp corners; and
+# Cover, 3D Printing, with nothing wrong. ASCII only: the Windows runner
+# copies it as ASCII.
+#   1. Inspect > Manufacturing Check of every body: Bracket's method worked
+#      out and its one problem, Block asks for a method, Cover has none.
+#   2. The finding pointed at paints its faces in the view, clicked it is
+#      framed.
+#   3. Block's method chosen in the panel: a property of the component, one
+#      undo step; its four sharp corners are one row that opens to them.
+#   4. A limit typed for this check cures the bracket, its mark brings the
+#      default back.
+#   5. The hole moved while the panel is open: the finding goes, the other
+#      components are not worked out again.
+#   6. OK keeps it as Manufacturing1 with its limit, without a light bulb;
+#      opened again it shows the design as it is now.
+#   7. The Bill of Materials has the methods in a column, and a method typed
+#      in its cell is the component's.
+expect-ever 'View area' 600
+wait-idle 600
+command view.fit
+wait-idle
+
+# --- 1. The three components.
+capture-undo-depth start
+mark
+command inspect.manufacturing_check
+wait-log '^Command Manufacturing Check started' 20
+wait-log '^Manufacturing component Bracket: Sheet Metal [(]automatic[)]: 1 problems, 0 warnings$' 60
+wait-log '^Manufacturing component Cover: 3D Printing: 0 problems, 0 warnings$' 60
+wait-log '^Inspect Manufacturing Check: 3 components, 1 problems, 0 warnings, 1 without a method, 0 left out, 2 worked out$' 60
+expect-log '^Manufacturing component Block: no method: choose_method$'
+expect-log '^Manufacturing findings Bracket/hole_to_bend: problem: 1$'
+wait-idle 60
+wait-log '^Manufacturing finding Bracket/hole_to_bend/1 at ' 20
+expect-accessible-name manufacturingMethod_C2 '^Manufacturing Method of Block$'
+expect-widget-property manufacturingMethod_C1 currentText 'Sheet Metal (automatic)'
+expect-widget-property manufacturingMethod_C2 currentText 'Automatic'
+expect-widget-property manufacturingMethod_C3 currentText '3D Printing'
+screenshot '${MITCAD_TEST_WORK}/manufacturing-check.png'
+
+# --- 2. The finding pointed at and clicked.
+capture-view-target before
+mark
+hover-logged '^Manufacturing finding Bracket/hole_to_bend/1 at '
+wait-log '^Notice hover highlighted: manufacturing check: face .* of F3[.]b0' 20
+screenshot '${MITCAD_TEST_WORK}/manufacturing-check-pointed.png'
+mark
+click-logged '^Manufacturing finding Bracket/hole_to_bend/1 at '
+wait-log '^Manufacturing finding Bracket/hole_to_bend/1 clicked$' 20
+wait-log '^Manufacturing Check: shows box:' 20
+expect-view-pan ${before} changed
+wait-idle
+command view.fit
+wait-idle
+
+# --- 3. Block milled: chosen in the panel, seen in the design.
+expect-undo-depth ${start} 0
+mark
+qt-choice manufacturingMethod_C2 'Milling'
+wait-log '^Manufacturing method of Block chosen: Milling$' 20
+wait-log '^Manufacturing component Block: Milling: 4 problems, 0 warnings$' 60
+wait-log '^Inspect Manufacturing Check: 3 components, 5 problems, 0 warnings, 0 without a method, 0 left out, 1 worked out$' 60
+wait-idle 60
+expect-undo-depth ${start} 1
+expect-model-text '{"query":"parts_list"}' rows.name=Block.manufacturing_method.text '^Milling$'
+expect-widget-property manufacturingMethod_C2 currentText 'Milling'
+wait-log '^Manufacturing kind Block/sharp_corner at .* [(]folded[)]$' 20
+mark
+click-logged '^Manufacturing kind Block/sharp_corner at '
+wait-log '^Manufacturing kind Block/sharp_corner opened$' 20
+wait-log '^Manufacturing finding Block/sharp_corner/4 at ' 20
+wait-idle
+mark
+hover-logged '^Manufacturing finding Block/sharp_corner/2 at '
+wait-log '^Notice hover highlighted: manufacturing check: face .* of F6[.]b0' 20
+screenshot '${MITCAD_TEST_WORK}/manufacturing-check-milled.png'
+
+# --- 4. A limit of this check and its default again.
+mark
+button '^Limits of sheet metal$' headingButton_hole_to_edge
+wait-log '^Panel Manufacturing Check section Limits of sheet metal shown$' 10
+wait-log '^Panel Manufacturing Check input hole_to_bend at ' 20
+wait-idle
+mark
+type-in '^Panel Manufacturing Check input hole_to_bend at ' '2 mm'
+wait-log '^Manufacturing component Bracket: Sheet Metal [(]automatic[)]: 0 problems, 0 warnings$' 60
+wait-idle 60
+wait-log '^Panel Manufacturing Check mark hole_to_bend at ' 20
+mark
+click-logged '^Panel Manufacturing Check mark hole_to_bend at '
+wait-log '^Manufacturing limit hole_to_bend back to its default$' 20
+wait-log '^Manufacturing component Bracket: Sheet Metal [(]automatic[)]: 1 problems, 0 warnings$' 60
+wait-idle 60
+expect-input-text hole_to_bend '^$'
+
+# --- 5. The hole moved away from the bend: only the bracket is checked again.
+mark
+model-command '{"cmd":"edit_feature","uid":"F5","def":{"type":"cylinder","plane":"xy","center":[30,20],"diameter":6,"height":8,"symmetric":true,"operation":"cut"}}'
+wait-log '^Manufacturing Check checks its picks again after a change of the design$' 20
+wait-log '^Manufacturing component Bracket: Sheet Metal [(]automatic[)]: 0 problems, 0 warnings$' 60
+wait-log '^Inspect Manufacturing Check: 3 components, 4 problems, 0 warnings, 0 without a method, 0 left out, 1 worked out$' 60
+wait-idle 60
+
+# --- 6. Kept with a limit of its own, and opened again on a changed design.
+mark
+type-in '^Panel Manufacturing Check input hole_to_bend at ' '3 mm'
+wait-log '^Inspect Manufacturing Check: 3 components, 4 problems' 60
+wait-idle 60
+capture-undo-depth before_ok
+mark
+button '^OK$'
+wait-log '^Kept Manufacturing Check as Manufacturing1' 30
+wait-idle 60
+# The Browser scrolled to its end: Floating opens the components unfolded, and
+# the two rows of the kept check no longer fit under them; Docked opens them
+# folded, with nothing to scroll.
+wheel-logged '^Browser Root at ' -10
+wait-log '^Browser Root/Analysis/Manufacturing1 at ' 30
+wait-idle 60
+expect-undo-depth ${before_ok} 1
+expect-no-log '^Browser eye Root/Analysis/Manufacturing1 '
+model-command '{"cmd":"edit_feature","uid":"F5","def":{"type":"cylinder","plane":"xy","center":[30,5.5],"diameter":6,"height":8,"symmetric":true,"operation":"cut"}}'
+wait-idle 60
+expect-ever '^Browser Root/Analysis/Manufacturing1 at ' 30
+capture-undo-depth before_run
+mark
+dblclick-logged '^Browser Root/Analysis/Manufacturing1 at '
+wait-log '^Editing analysis Manufacturing1 with Manufacturing Check' 20
+wait-log '^Manufacturing component Bracket: Sheet Metal [(]automatic[)]: 1 problems, 0 warnings$' 60
+wait-log '^Inspect Manufacturing Check: 3 components, 5 problems' 60
+wait-idle 60
+expect-input-text hole_to_bend '^3 mm$'
+key escape
+wait-log '^Command Manufacturing Check cancelled' 20
+wait-idle 60
+expect-undo-depth ${before_run} 0
+
+# --- 7. The Bill of Materials: the methods in a column, one typed there.
+mark
+command build.parts_list
+focus-dialog '^Bill of Materials$'
+expect-log '^Build BOM row: 1 x Block$'
+mark
+focus-widget buildPartsColumns
+key Ctrl+a
+type Manufacturing Method
+key Tab
+expect-log '^Build parts list columns: Manufacturing Method$'
+expect-log '^Build parts list row: Bracket: Sheet Metal [(]automatic[)]$'
+expect-log '^Build parts list row: Block: Milling$'
+expect-log '^Build parts list row: Cover: 3D Printing$'
+wait-log '^Build BOM cell Cover Manufacturing Method at ' 10
+mark
+dialog-dblclick-logged '^Build BOM cell Cover Manufacturing Method at '
+key Ctrl+a
+type Turning
+key Return
+wait-log '^Build BOM cell set: Cover Manufacturing Method: Turning$' 20
+wait-log '^Build parts list row: Cover: Turning$' 20
+wait-idle
+expect-no-log '^Build BOM cell refused: '
+key Escape
+expect-dialog-gone '^Bill of Materials$'
+focus-main
+wait-idle
+expect-model-text '{"query":"manufacturing_check","check":false}' components.name=Cover.status '^not_checked$'
+
+mark
+command file.save
+wait-log 'Saved .*manufacturing-check[.]mitcad' 30
+wait-idle
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

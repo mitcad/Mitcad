@@ -22,10 +22,16 @@ struct ParameterEditScope {
   // extrusion's distance d3) are the panel's until OK or Cancel.
   QString editedFeature;
   QString editedName;
+  // As the messages show it where that is not `editedName` (mitcad#7050: a
+  // mount frame's joint origin by the frame in words); empty otherwise.
+  QString editedShownName;
 
   bool isEmpty() const { return sketch.isEmpty() && command.isEmpty(); }
   bool operator==(const ParameterEditScope& other) const;
   bool operator!=(const ParameterEditScope& other) const { return !(*this == other); }
+
+  // The edited feature in a message: its shown name, its name, else its uid.
+  QString shownEdited() const;
 
   // For the log: "no edit", "sketch Sketch1", "command Extrude", "command
   // Extrude editing Extrude1", "command Sketch Fillet in sketch Sketch1".

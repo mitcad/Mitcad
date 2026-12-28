@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <exception>
+#include <map>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -14,6 +15,7 @@
 #include <BRepBuilderAPI_ModifyShape.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepTools_Modification.hxx>
+#include <BRepTools_TrsfModification.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Geom2d_BSplineCurve.hxx>
@@ -23,11 +25,13 @@
 #include <Geom2d_Ellipse.hxx>
 #include <Geom2d_Line.hxx>
 #include <Geom2d_TrimmedCurve.hxx>
+#include <Geom2dConvert.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <Geom_BezierCurve.hxx>
 #include <Geom_BezierSurface.hxx>
 #include <Geom_Circle.hxx>
+#include <Geom_ConicalSurface.hxx>
 #include <Geom_CylindricalSurface.hxx>
 #include <Geom_Ellipse.hxx>
 #include <Geom_Line.hxx>
@@ -36,6 +40,7 @@
 #include <Geom_SphericalSurface.hxx>
 #include <Geom_SurfaceOfRevolution.hxx>
 #include <Geom_TrimmedCurve.hxx>
+#include <NCollection_Array1.hxx>
 #include <NCollection_DataMap.hxx>
 #include <OSD_Parallel.hxx>
 #include <Poly_Triangulation.hxx>
@@ -62,6 +67,8 @@
 #include <gp_Vec2d.hxx>
 #include <gp_XYZ.hxx>
 
+#include "coil_names.hpp"
+#include "helix_brep.hpp"
 #include "history.hpp"
 #include "util.hpp"
 
@@ -218,7 +225,11 @@ bool is_rigid(const Affine& map) {
 // parameters scaled with them: a plane's (u, v) by a linear map, a line's
 // by its stretch, and the p-curves on a plane (lines, B-splines and
 // Beziers) by the plane's map, so that an edge's curve and p-curves still
-// run over the same parameters. A shape whose faces, edges and p-curves all
+// run over the same parameters. Cylinders and cones whose axis the map keeps
+// at right angles to two directions it scales alike stay cylinders and cones
+// (mitcad#5710, mitcad#7355), and a p-curve whose parameters the map does not
+// scale as its edge's (a thread's helix on its wall, a line in the wall's
+// angle and height) is run over the edge's (retimed_pcurve). A shape whose faces, edges and p-curves all
 // map so is mapped exactly (a body of planes and lines, as extruded
 // lettering, keeps them; GitHub #925: the reported lettering's Scale of 0.9
 // along X failed, its letters going through B-splines); any other goes
@@ -445,8 +456,57 @@ occ::handle<Geom2d_Curve> mapped_pcurve(const occ::handle<Geom2d_Curve>& pcurve,
 // than 1e-8 of the edge's parameters (mm), far within its tolerance.
 bool same_scale(double a, double b) { return std::abs(a - b) <= 1.0e-10 * std::max(a, b); }
 
+// The image `pcurve` of a p-curve (mapped_pcurve's, its parameter the
+// p-curve's times `scale`) run over the parameters of its edge's image
+// instead, the edge's times `edge_scale`; none where it has no such form
+// (mitcad#7355). A line's parameter is its length, so a helix on a cylinder
+// stretched along its axis, a line in the cylinder's angle and height, would
+// run faster or slower than its edge, a B-spline that keeps its parameters:
+// it becomes the same segment as a B-spline of degree 1 over the edge's
+// range, `first` to `last` before the map. A B-spline's or a Bezier's knots
+// are scaled (one on a surface that keeps its parameters whose edge is a
+// line the map stretches: a section's edge on a thread's flank).
+occ::handle<Geom2d_Curve> retimed_pcurve(const occ::handle<Geom2d_Curve>& pcurve, double scale, double edge_scale,
+                                         double first, double last) {
+  occ::handle<Geom2d_Curve> basis = pcurve;
+  while (const occ::handle<Geom2d_TrimmedCurve> trimmed = occ::down_cast<Geom2d_TrimmedCurve>(basis)) {
+    basis = trimmed->BasisCurve();
+  }
+  if (!occ::down_cast<Geom2d_Line>(basis).IsNull()) {
+    if (!(edge_scale * (last - first) > 0.0)) {
+      return {};
+    }
+    NCollection_Array1<gp_Pnt2d> poles(1, 2);
+    poles.SetValue(1, basis->Value(scale * first));
+    poles.SetValue(2, basis->Value(scale * last));
+    NCollection_Array1<double> knots(1, 2);
+    knots.SetValue(1, edge_scale * first);
+    knots.SetValue(2, edge_scale * last);
+    NCollection_Array1<int> multiplicities(1, 2);
+    multiplicities.SetValue(1, 2);
+    multiplicities.SetValue(2, 2);
+    return occ::handle<Geom2d_Curve>(new Geom2d_BSplineCurve(poles, knots, multiplicities, 1));
+  }
+  occ::handle<Geom2d_BSplineCurve> spline;
+  if (const occ::handle<Geom2d_BSplineCurve> own = occ::down_cast<Geom2d_BSplineCurve>(basis); !own.IsNull()) {
+    spline = occ::down_cast<Geom2d_BSplineCurve>(own->Copy());
+  } else if (!occ::down_cast<Geom2d_BezierCurve>(basis).IsNull()) {
+    spline = Geom2dConvert::CurveToBSplineCurve(basis);
+  }
+  if (spline.IsNull()) {
+    return {};
+  }
+  NCollection_Array1<double> knots(1, spline->NbKnots());
+  for (int i = 1; i <= spline->NbKnots(); ++i) {
+    knots.SetValue(i, spline->Knot(i) * (edge_scale / scale));
+  }
+  spline->SetKnots(knots);
+  return occ::handle<Geom2d_Curve>(spline);
+}
+
 // The exact image of a surface with the same parameters, but for v moved by
-// `v_shift` (a sphere's) or mapped by `parameters` (a plane's), or none.
+// `v_shift` (a sphere's) or mapped by `parameters` (a plane's, a cylinder's,
+// a cone's), or none.
 struct SurfaceImage {
   occ::handle<Geom_Surface> surface;
   double v_shift = 0.0;
@@ -496,32 +556,71 @@ std::optional<SurfaceImage> mapped_sphere(const Geom_SphericalSurface& sphere, c
   return image;
 }
 
-// A cylinder centre + r (cos(u) x + sin(u) y) + v z whose x, y and z the
-// map keeps at right angles, x and y as long (a): the cylinder of radius
-// a r about z's image, the same u, v scaled by the length c of z's image
-// (mitcad#5710: a Size per Step across a pattern only scales a cut's wall
-// about its axis and keeps its depth; before, the wall went through
-// B-splines). Its frame is left-handed where the original's or the map's
-// is, so that the image is the map's image point for point.
-std::optional<SurfaceImage> mapped_cylinder(const Geom_CylindricalSurface& cylinder, const AffineImage& map) {
-  const gp_Ax3& frame = cylinder.Position();
+// The image of the frame of a surface round its axis whose x, y and z the
+// map keeps at right angles, x and y as long: the frame on their images, and
+// the stretches `across` (x's and y's) and `along` (z's) the axis; none
+// otherwise. It is left-handed where the original's or the map's is, so that
+// the surface's image is the map's image point for point.
+struct AxisImage {
+  gp_Ax3 frame;
+  double across = 1.0;
+  double along = 1.0;
+};
+
+std::optional<AxisImage> mapped_axis(const gp_Ax3& frame, const AffineImage& map) {
   const gp_Vec x = map.vector(gp_Vec(frame.XDirection()));
   const gp_Vec y = map.vector(gp_Vec(frame.YDirection()));
   const gp_Vec z = map.vector(gp_Vec(frame.Direction()));
-  const double a = x.Magnitude();
-  const double c = z.Magnitude();
-  if (!(a > 0.0) || !(c > 0.0) || !at_right_angles(x, y) || !at_right_angles(x, z) || !at_right_angles(y, z) ||
-      !as_long(a, y.Magnitude())) {
+  AxisImage image;
+  image.across = x.Magnitude();
+  image.along = z.Magnitude();
+  if (!(image.across > 0.0) || !(image.along > 0.0) || !at_right_angles(x, y) || !at_right_angles(x, z) ||
+      !at_right_angles(y, z) || !as_long(image.across, y.Magnitude())) {
     return std::nullopt;
   }
-  gp_Ax3 axes(map.point(frame.Location()), gp_Dir(z), gp_Dir(x));
-  if (axes.YDirection().Dot(gp_Dir(y)) < 0.0) {
-    axes.YReverse();
+  image.frame = gp_Ax3(map.point(frame.Location()), gp_Dir(z), gp_Dir(x));
+  if (image.frame.YDirection().Dot(gp_Dir(y)) < 0.0) {
+    image.frame.YReverse();
+  }
+  return image;
+}
+
+// A cylinder centre + r (cos(u) x + sin(u) y) + v z under a map that keeps
+// its axis so (mapped_axis): the cylinder of radius a r about z's image, the
+// same u, v scaled by the length of z's image (mitcad#5710: a Size per Step
+// across a pattern only scales a cut's wall about its axis and keeps its
+// depth; before, the wall went through B-splines).
+std::optional<SurfaceImage> mapped_cylinder(const Geom_CylindricalSurface& cylinder, const AffineImage& map) {
+  const std::optional<AxisImage> axis = mapped_axis(cylinder.Position(), map);
+  if (!axis) {
+    return std::nullopt;
   }
   SurfaceImage image;
-  image.surface = new Geom_CylindricalSurface(axes, a * cylinder.Radius());
-  if (!as_long(c, 1.0)) {
-    image.parameters.uv[1][1] = c;
+  image.surface = new Geom_CylindricalSurface(axis->frame, axis->across * cylinder.Radius());
+  if (!as_long(axis->along, 1.0)) {
+    image.parameters.uv[1][1] = axis->along;
+  }
+  return image;
+}
+
+// A cone centre + (r + v sin(s)) (cos(u) x + sin(u) y) + v cos(s) z under a
+// map that keeps its axis so (mapped_axis), a across it and c along it: the
+// cone of radius a r at centre' about z's image whose slant is the image of
+// this one's, (a sin(s), c cos(s)); the same u, v scaled by that slant's
+// length (mitcad#7355: one drill point sent a plate with modelled threads
+// through B-splines).
+std::optional<SurfaceImage> mapped_cone(const Geom_ConicalSurface& cone, const AffineImage& map) {
+  const std::optional<AxisImage> axis = mapped_axis(cone.Position(), map);
+  if (!axis) {
+    return std::nullopt;
+  }
+  const double outward = axis->across * std::sin(cone.SemiAngle());
+  const double upward = axis->along * std::cos(cone.SemiAngle());
+  const double slant = std::hypot(outward, upward);
+  SurfaceImage image;
+  image.surface = new Geom_ConicalSurface(axis->frame, std::atan2(outward, upward), axis->across * cone.RefRadius());
+  if (!as_long(slant, 1.0)) {
+    image.parameters.uv[1][1] = slant;
   }
   return image;
 }
@@ -610,6 +709,9 @@ std::optional<SurfaceImage> mapped_surface(const occ::handle<Geom_Surface>& surf
       !cylinder.IsNull()) {
     return mapped_cylinder(*cylinder, map);
   }
+  if (const occ::handle<Geom_ConicalSurface> cone = occ::down_cast<Geom_ConicalSurface>(surface); !cone.IsNull()) {
+    return mapped_cone(*cone, map);
+  }
   return std::nullopt;
 }
 
@@ -620,8 +722,8 @@ public:
   explicit ExactImage(const AffineImage& map) : m_map(map) {}
 
   // The images of every face, edge and p-curve of `shape`: true when each
-  // has one, its edge's curve and p-curves running over parameters scaled
-  // alike. A body of planes and lines (extruded lettering, mitcad#2963)
+  // has one, an edge's curve and its p-curves running over the same
+  // parameters. A body of planes and lines (extruded lettering, mitcad#2963)
   // keeps its planes and lines; before, OCCT's BRepBuilderAPI_GTransform
   // converted them to B-splines.
   bool prepare(const TopoDS_Shape& shape) {
@@ -673,15 +775,9 @@ public:
       // Each p-curve's image, over the parameters of its edge's.
       for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next()) {
         const TopoDS_Face& face = TopoDS::Face(it.Current());
-        const ParameterMap& parameters = m_faces.Find(face).parameters;
+        const SurfaceImage& surface = m_faces.Find(face);
         for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
-          const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
-          double first = 0.0;
-          double last = 0.0;
-          double scale = 1.0;
-          const occ::handle<Geom2d_Curve> image =
-              mapped_pcurve(BRep_Tool::CurveOnSurface(edge, face, first, last), parameters, scale);
-          if (image.IsNull() || !same_scale(scale, edge_scale(edge))) {
+          if (pcurve_image(TopoDS::Edge(e.Current()), face, surface).IsNull()) {
             return false;
           }
         }
@@ -730,21 +826,13 @@ public:
 
   bool NewCurve2d(const TopoDS_Edge& E, const TopoDS_Face& F, const TopoDS_Edge&, const TopoDS_Face&,
                   occ::handle<Geom2d_Curve>& C, double& Tol) override {
-    double first = 0.0;
-    double last = 0.0;
-    const occ::handle<Geom2d_Curve> pcurve = BRep_Tool::CurveOnSurface(E, F, first, last);
-    if (pcurve.IsNull()) {
+    const SurfaceImage* image = m_faces.Seek(F);
+    if (image == nullptr) {
       return false;
     }
-    const SurfaceImage* image = m_faces.Seek(F);
-    double scale = 1.0;
-    C = image != nullptr ? mapped_pcurve(pcurve, image->parameters, scale)
-                         : occ::down_cast<Geom2d_Curve>(pcurve->Copy());
+    C = pcurve_image(E, F, *image);
     if (C.IsNull()) {
       return false;
-    }
-    if (image != nullptr && image->v_shift != 0.0) {
-      C->Translate(gp_Vec2d(0.0, image->v_shift));
     }
     Tol = BRep_Tool::Tolerance(E) * m_map.stretch();
     return true;
@@ -765,6 +853,29 @@ public:
   }
 
 private:
+  // The image of an edge's p-curve on a face whose image is `surface`, over
+  // the parameters of the edge's image. None where it has none, or where the
+  // map scales its parameters otherwise than the edge's and it did not run
+  // over the edge's to begin with.
+  occ::handle<Geom2d_Curve> pcurve_image(const TopoDS_Edge& edge, const TopoDS_Face& face,
+                                         const SurfaceImage& surface) const {
+    double first = 0.0;
+    double last = 0.0;
+    double scale = 1.0;
+    const occ::handle<Geom2d_Curve> pcurve = BRep_Tool::CurveOnSurface(edge, face, first, last);
+    occ::handle<Geom2d_Curve> image = mapped_pcurve(pcurve, surface.parameters, scale);
+    if (!image.IsNull() && !same_scale(scale, edge_scale(edge))) {
+      if (!BRep_Tool::SameParameter(edge) || !BRep_Tool::SameRange(edge)) {
+        return {};
+      }
+      image = retimed_pcurve(image, scale, edge_scale(edge), first, last);
+    }
+    if (!image.IsNull() && surface.v_shift != 0.0) {
+      image->Translate(gp_Vec2d(0.0, surface.v_shift));
+    }
+    return image;
+  }
+
   // How the map scales an edge's parameters (1 for a degenerate edge's).
   double edge_scale(const TopoDS_Edge& edge) const {
     const double* scale = m_scales.Seek(edge);
@@ -777,13 +888,84 @@ private:
   NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher> m_scales;
 };
 
-// BRepBuilderAPI_ModifyShape's history over ExactImage's modification.
+// BRepBuilderAPI_ModifyShape's history over a modification of ours
+// (ExactImage, SharedSurfaces).
 class ExactTransform final : public BRepBuilderAPI_ModifyShape {
 public:
   ExactTransform(const TopoDS_Shape& shape, const occ::handle<BRepTools_Modification>& modification)
       : BRepBuilderAPI_ModifyShape(modification) {
     DoModif(shape);
   }
+};
+
+// OCCT's moved copy (BRepTools_TrsfModification) in which a coil's faces
+// that share a surface share its moved copy too (mitcad#7056). A coil's face
+// is built in pieces of a third of a turn on one surface (mitcad#4461), and
+// the merge after a boolean joins B-spline faces only where they have one
+// surface in common: OCCT's copy gives each face a surface of its own, so a
+// circular pattern's copies of a coil kept every piece, and a crest edge
+// that is one edge on the original was nine on a copy of three turns. (The
+// pieces on a cylinder are joined whatever their surfaces.) Other faces,
+// also a pipe's of the same names, are copied as OCCT copies them, so that
+// they stay in the pieces saved designs name; so are the faces of a coil of
+// a design saved before, which have the whole faces' names too
+// (coil_names.hpp): its copies' pieces may be named.
+class SharedSurfaces final : public BRepTools_TrsfModification {
+public:
+  SharedSurfaces(const gp_Trsf& trsf, const Shape& shape) : BRepTools_TrsfModification(trsf) {
+    std::map<const Geom_Surface*, int> users;
+    std::vector<TopoDS_Face> coils;
+    for (int i = 0; i < shape.face_count(); ++i) {
+      const NameList& names = shape.face_names(i);
+      if (std::any_of(names.begin(), names.end(), detail::names_coil_side) &&
+          std::none_of(names.begin(), names.end(), detail::names_whole_side)) {
+        TopLoc_Location location;
+        const occ::handle<Geom_Surface>& surface = BRep_Tool::Surface(shape.face(i), location);
+        if (detail::is_screwed(surface)) {
+          ++users[surface.get()];
+          coils.push_back(shape.face(i));
+        }
+      }
+    }
+    for (const TopoDS_Face& face : coils) {
+      TopLoc_Location location;
+      if (users[BRep_Tool::Surface(face, location).get()] > 1) {
+        m_faces.Bind(face, true);
+      }
+    }
+  }
+
+  // Whether any face shares its surface: without one, OCCT's copy is the same.
+  bool shares() const { return !m_faces.IsEmpty(); }
+
+  bool NewSurface(const TopoDS_Face& F, occ::handle<Geom_Surface>& S, TopLoc_Location& L, double& Tol,
+                  bool& RevWires, bool& RevFace) override {
+    if (!BRepTools_TrsfModification::NewSurface(F, S, L, Tol, RevWires, RevFace)) {
+      return false;
+    }
+    if (m_faces.IsBound(F)) {
+      TopLoc_Location location;
+      const occ::handle<Geom_Surface>& surface = BRep_Tool::Surface(F, location);
+      for (const Moved& moved : m_moved) {
+        if (moved.from == surface && moved.location.IsEqual(location)) {
+          S = moved.to;
+          return true;
+        }
+      }
+      m_moved.push_back({surface, location, S});
+    }
+    return true;
+  }
+
+private:
+  struct Moved {
+    occ::handle<Geom_Surface> from;
+    TopLoc_Location location;
+    occ::handle<Geom_Surface> to;
+  };
+
+  NCollection_DataMap<TopoDS_Shape, bool, TopTools_ShapeMapHasher> m_faces;
+  std::vector<Moved> m_moved;
 };
 
 // transform_shape and move_shape: `by_location` moves a rigid motion of a
@@ -855,10 +1037,20 @@ ShapePtr mapped(const Shape& shape, const Affine& map, const std::string& rename
         motion = trsf;
       }
       located = by_location && !mesh && motion.has_value();
-      operation = std::make_unique<BRepBuilderAPI_Transform>(shape.occt(), trsf, !located, mesh);
+      if (!located && !mesh) {
+        // (mitcad#7056)
+        const occ::handle<SharedSurfaces> shared = new SharedSurfaces(trsf, shape);
+        if (shared->shares()) {
+          operation = std::make_unique<ExactTransform>(shape.occt(), shared);
+        }
+      }
+      if (!operation) {
+        operation = std::make_unique<BRepBuilderAPI_Transform>(shape.occt(), trsf, !located, mesh);
+      }
     } else if (const occ::handle<ExactImage> exact = new ExactImage(AffineImage(map));
                !mesh && exact->prepare(shape.occt())) {
-      // Mapped exactly: a sphere's body (mitcad#1504), planes and lines (mitcad#2963).
+      // Mapped exactly: a sphere's body (mitcad#1504), planes and lines
+      // (mitcad#2963), drilled and threaded holes (mitcad#7355).
       operation = std::make_unique<ExactTransform>(shape.occt(), exact);
     } else {
       gp_GTrsf trsf;

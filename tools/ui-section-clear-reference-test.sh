@@ -51,6 +51,7 @@ cat > "$WORK/model.json" << EOF
 ]
 EOF
 for name in floating floating-late docked; do
+  ui_layout_part "$name" || continue
   "$CLI" run "$WORK/model.json" --save "$WORK/$name.mitcad" > "$WORK/cli.log" 2>&1 ||
     { cat "$WORK/cli.log"; ui_fail "mitcad-cli run"; }
 done
@@ -207,6 +208,7 @@ ui_step "cancel (Escape)"                  ui_key Escape
 ui_expect_new "Command Section Analysis cancelled" "closed"
 
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   echo "=== 3. $layout: Edit Section Analysis"
   file=$WORK/$layout.mitcad
   start "$layout" "$file"

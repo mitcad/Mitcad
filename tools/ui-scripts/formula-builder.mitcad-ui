@@ -6,8 +6,6 @@ click-parameter result 2
 button '^Edit Formula'
 focus-dialog '^Formula Editor$'
 expect-formula-builder
-sleep 250
-screenshot-dialog '${MITCAD_TEST_SHOTS}/formula-editor.png'
 button '^OK$'
 focus-dialog '^Parameters( |$)'
 wait-idle
@@ -46,7 +44,6 @@ key Tab
 expect-log '^Formula completion inserted pitch: '
 type ' / pitch'
 expect-formula-token 'pitch / pitch' name
-screenshot-dialog '${MITCAD_TEST_SHOTS}/formula-editor-colors.png'
 button '^OK$'
 focus-dialog '^Parameters( |$)'
 wait-idle

@@ -33,6 +33,11 @@ wait-idle
 mark
 command inspect.measure
 expect-log '^Command Measure started'
+# The view fitted beside the Command card, which had covered the rectangle
+# at the sketch's right (mitcad#7356); the later runs keep the view.
+wait-idle
+command view.fit
+wait-idle
 click-logged '^Sketch entity F2/c10 at '
 expect-log '^Measure Selection 1: 1 sketch curve'
 wait-log '^Panel Measure result Selection 1: sketch line: Length = 50 mm, Start = [(]40, 8[.]66, 5[)], End = [(]10, 43[.]301, 25[)], Direction = [(]-0[.]6, 0[.]693, 0[.]4[)], Angle = 126[.]869898°$'
@@ -80,6 +85,10 @@ expect-log '^Command Measure cancelled$'
 mark
 command inspect.measure
 expect-log '^Command Measure started'
+wait-idle
+# The header revealed first: the Command card's page scrolls, its header
+# below the page's view (mitcad#5991).
+reveal-widget measureHistoryToggle
 wait-idle
 click-logged '^Measure history at '
 wait-log '^Measure history opened$'
@@ -239,8 +248,8 @@ expect-log '^Command Measure cancelled$'
 mark
 dblclick-logged '^Timeline Sketch1 at '
 wait-log '^Editing sketch F2 [(]Sketch1[)]'
+wait-log '^Sketch view [-0-9.]+,' 30
 wait-idle
-sleep 800
 mark
 command inspect.measure
 expect-log '^Command Measure started'

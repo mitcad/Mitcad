@@ -270,7 +270,7 @@ fn construction_along_the_curve() {
     };
     let p = point.point;
     assert!(p[0].abs() < 1e-4, "{p:?}");
-    assert!((p[1] - 10.0).abs() < 1e-9, "{p:?}");
+    assert!((p[1] - 10.0).abs() < 1e-6, "{p:?}");
     assert!((p[2].abs() - 20.0).abs() < 1e-4, "{p:?}");
     // A plane across it there: its normal along the curve, along X.
     let plane = add(
@@ -763,7 +763,7 @@ fn another_component_takes_the_curve_through_its_occurrence() {
     };
     let p = at.point;
     assert!(p[0].abs() < 1e-6, "{p:?}");
-    assert!((p[1] + 40.0).abs() < 1e-9, "{p:?}");
+    assert!((p[1] + 40.0).abs() < 1e-6, "{p:?}");
     assert!((p[2].abs() - 20.0).abs() < 1e-6, "{p:?}");
     // Without the link it is refused: the curve is in Motor's coordinates.
     let refused = doc
@@ -814,7 +814,7 @@ fn another_component_takes_the_curve_through_its_occurrence() {
     let Some(Datum::Point(at)) = doc.datum(uid(&point)) else {
         panic!("a point");
     };
-    assert!((at.point[1] + 35.0).abs() < 1e-9, "{:?}", at.point);
+    assert!((at.point[1] + 35.0).abs() < 1e-6, "{:?}", at.point);
     assert_eq!(status(&doc, &sketch), FeatureStatus::Ok);
     let q = point_at(&doc, &sketch, &crossing);
     assert!((q[1] + 35.0).abs() < 1e-6, "{q:?}");

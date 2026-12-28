@@ -3,8 +3,7 @@
 // app/COMMANDS.md "The Simulate workspace: load cases, forces by geometry,
 // reactions and the mesh before the solve"): Mesh Settings' estimate and the
 // message after Generate Mesh. Each is one whole sentence of the catalogues
-// with its count in Qt's plural forms, the digits grouped. Plain Qt Core;
-// read by the unit test mesh_count_text.
+// with its count in Qt's plural forms, the digits grouped. Plain Qt Core.
 #pragma once
 
 #include <QString>

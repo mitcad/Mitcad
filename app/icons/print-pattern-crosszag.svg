@@ -1,0 +1,8 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- MitCad icon: 24 x 24, written by tools/make-pattern-icons.py. -->
+<!-- A print pattern from above (mitcad#7112): one line back and forth, the layer below's moved. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#2b3a4a" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
+  <rect x="1.5" y="1.5" width="21" height="21" rx="1.5" fill="#dbe7f7" stroke="none"/>
+  <path d="M6.75 2.15 L6.75 21.85 M12.75 2.15 L12.75 21.85 M18.75 2.15 L18.75 21.85" stroke="#9aa3ad"/>
+  <path d="M3.75 2.25 L3.75 21.75 9.75 21.75 9.75 2.25 15.75 2.25 15.75 21.75 21.75 21.75 21.75 2.25"/>
+</svg>

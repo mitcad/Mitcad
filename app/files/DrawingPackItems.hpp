@@ -48,6 +48,9 @@ struct Output {
   bool write = false; // its name is free, or what to do is chosen
   State state = State::Waiting;
   QString error; // why it was not written, in the model's words
+  // What a file written says of the wings left out of it as their
+  // structures' references (mitcad#7196, LeftOutWings.hpp); empty: none.
+  QString note;
 };
 
 // The pack's options for its files.

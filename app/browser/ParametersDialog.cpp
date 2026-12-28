@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "ParametersDialog.hpp"
+#include "DocumentSnapshot.hpp"
 #include "ParameterDrop.hpp"
+#include "ParameterPathMenu.hpp"
 #include "framework/ModelMessages.hpp"
 
 #include <algorithm>
@@ -325,7 +327,7 @@ const char* const kTabOrderSetting = "parameters/tabOrder";
 // columns as the log names them ("name=230 expression=180").
 const char* const kGeometrySetting = "parameters/geometry";
 const char* const kColumnWidthsSetting = "parameters/columnWidths";
-// The Form tab's Update at once (mitcad#6708), on without a saved value.
+// The Form tab's Update on each change (mitcad#6708), on without a saved value.
 const char* const kUpdateAtOnceSetting = "parameters/updateAtOnce";
 // A section row's role on the Model Parameters tab while grouped with All
 // parameters (mitcad#4492): the model parameters' grouped rows.
@@ -365,7 +367,9 @@ void fitWholeText(QLineEdit* edit, const QRect& cell) {
   }
   edit->setProperty(kCellRectProperty, cell);
   const int available = std::max(cell.width(), viewport->width());
-  const int needed = edit->fontMetrics().horizontalAdvance(edit->text()) + editorChrome(edit);
+  // An empty one's example too (mitcad#7368).
+  const QString shown = edit->text().isEmpty() ? edit->placeholderText() : edit->text();
+  const int needed = edit->fontMetrics().horizontalAdvance(shown) + editorChrome(edit);
   const int width = std::clamp(needed, cell.width(), available);
   const int x = cell.left() + width > available ? std::max(0, available - width) : cell.left();
   edit->setMinimumWidth(0);
@@ -395,7 +399,7 @@ void fitWholeText(QLineEdit* edit, const QRect& cell) {
     edit->setProperty(kWholeTextProperty, QVariant::fromValue<QObject*>(whole));
   }
   whole->setFont(edit->font());
-  whole->setText(edit->text());
+  whole->setText(shown);
   whole->setContentsMargins(4, 2, 4, 2);
   const int height = whole->heightForWidth(width);
   const int below = place.bottom() + 1;
@@ -463,11 +467,6 @@ private:
   int m_expressionColumn;
 };
 
-// The unit of a text parameter (mitcad#664).
-bool isTextUnit(const QString& unit) {
-  return unit.trimmed().compare(QStringLiteral("Text"), Qt::CaseInsensitive) == 0;
-}
-
 // A bare number gets the parameter's unit ("30" in a
 // millimetre parameter is "30 mm"), and a decimal point ("2,5" is
 // "2.5 mm"; the model writes other expressions' decimal commas as points).
@@ -501,6 +500,17 @@ QString refusalLine(const QString& name, const QString& problem) {
 // The problem an Expression cell's editor shows, kept on it (mitcad#2181).
 const char* const kCellProblemProperty = "mitcadExpressionProblem";
 
+// The empty Expression cell's example for a text parameter, its editor's
+// placeholder and tooltip (mitcad#7368): the text in quotes. Other units'
+// cells show none, as before. The editor gets a name the UI tests find it by.
+void showTextExample(QLineEdit* editor, const QString& unit) {
+  editor->setObjectName(QStringLiteral("parameterExpressionEditor"));
+  if (isTextUnit(unit)) {
+    editor->setPlaceholderText(textExpressionExample());
+    editor->setToolTip(textExpressionHelp());
+  }
+}
+
 // An Expression cell's text checked while it is typed (mitcad#2181): what
 // is wrong in words in the dialog's message line (in place of the limits'
 // preview), the part it is about marked in the editor; the message goes
@@ -514,18 +524,19 @@ void checkCellExpression(DocumentHost& host, QLabel* message, QLineEdit* editor,
                       withUnit(text.trimmed(), unit), unit, isNew ? QString() : name);
   markExpressionRange(editor, problem.start, problem.end);
   const QString shown = editor->property(kCellProblemProperty).toString();
+  const QString told = expressionProblemText(problem.message, unit, text);
   if (!problem.isEmpty()) {
-    message->setText(problem.message);
+    message->setText(told);
   } else if (!shown.isEmpty() && message->text() == shown) {
     message->clear();
   }
   message->setVisible(!message->text().isEmpty()); // no room while empty (mitcad#2202)
-  if (problem.message != shown) {
-    editor->setProperty(kCellProblemProperty, problem.message);
+  if (told != shown) {
+    editor->setProperty(kCellProblemProperty, told);
     qDebug().noquote() << QStringLiteral("Parameter %1 expression problem while typed: %2")
                               .arg(name, problem.isEmpty() ? QStringLiteral("none")
                                                            : QStringLiteral("%1 (marked %2..%3)")
-                                                                 .arg(problem.message)
+                                                                 .arg(logname::text(problem.message))
                                                                  .arg(problem.start)
                                                                  .arg(problem.end));
   }
@@ -550,7 +561,7 @@ public:
     }
     m_name = new QLineEdit;
     m_name->setObjectName(QStringLiteral("parameterGroupName"));
-    m_name->setToolTip(tr("The group's name; nested groups with / (Cabinet/Doors)"));
+    m_name->setToolTip(tr("The group's name; a / nests groups, as in Cabinet/Doors"));
     m_error = new QLabel;
     m_error->setObjectName(QStringLiteral("parameterGroupError"));
     m_error->setWordWrap(true);
@@ -584,7 +595,7 @@ private:
       }
     }
     m_error->setText(problem);
-    qDebug().noquote() << QStringLiteral("Parameter group %1 refused: %2").arg(name, problem);
+    qDebug().noquote() << QStringLiteral("Parameter group %1 refused: %2").arg(name, logname::text(problem));
   }
 
   QString m_parent;
@@ -1040,7 +1051,7 @@ private:
     m_dropRow = QPersistentModelIndex();
     if (was) {
       viewport()->update();
-      qDebug().noquote() << QStringLiteral("Parameters drop aim cleared: %1").arg(why);
+      qDebug().noquote() << QStringLiteral("Parameters drop aim cleared: %1").arg(logname::text(why));
     }
   }
 
@@ -1419,7 +1430,7 @@ ParametersDialog::ParametersDialog(DocumentHost& host, QWidget* parent)
   updateAddParameterTip(false);
   // Groups of user parameters (mitcad#2180).
   m_newGroup = new QPushButton(themeIcon(QStringLiteral("folder")), tr("New Group…"));
-  m_newGroup->setToolTip(tr("Make a group of user parameters (in the selected group)"));
+  m_newGroup->setToolTip(tr("Make a group of user parameters, inside the selected group if there is one"));
   m_newGroup->setObjectName(QStringLiteral("parametersNewGroup"));
   m_newGroup->setAutoDefault(false);
   m_filter = new QLineEdit;
@@ -1493,7 +1504,7 @@ ParametersDialog::ParametersDialog(DocumentHost& host, QWidget* parent)
   m_table->headerItem()->setIcon(kDelete, themeIcon(QStringLiteral("delete")));
   m_table->headerItem()->setData(kDelete, Qt::AccessibleTextRole, tr("Delete"));
   m_table->headerItem()->setToolTip(
-      kDelete, tr("Delete a user parameter; dimmed while something uses it (its tooltip says what)"));
+      kDelete, tr("Delete a user parameter; dimmed while something uses it, as its tooltip says"));
   m_table->headerItem()->setToolTip(kUnit, tr("Number for a number without a unit; Text for a text"));
   // Says that publishing stays in the design (mitcad#5678): the word alone
   // read as shared with the project's other designs. The input tooltip
@@ -1691,9 +1702,9 @@ ParametersDialog::ParametersDialog(DocumentHost& host, QWidget* parent)
   m_formula->setToolTip(tr("Edit the selected parameter's formula and limits"));
   bottom->addWidget(m_formula);
   // The Form tab's own (mitcad#6708), in the same row, so that the form
-  // keeps its height: Update at once at the left, the edits not applied in
-  // words, and the buttons for all of them.
-  m_updateAtOnceBox = new QCheckBox(tr("Update at &once"));
+  // keeps its height: Update on each change at the left, the edits not
+  // applied in words, and the buttons for all of them.
+  m_updateAtOnceBox = new QCheckBox(tr("Update &on each change"));
   m_updateAtOnceBox->setObjectName(QStringLiteral("parametersUpdateAtOnce"));
   m_updateAtOnceBox->setToolTip(tr("Compute the design after each change; off, change several and apply them together"));
   m_updateAtOnce = QSettings().value(QLatin1String(kUpdateAtOnceSetting), true).toBool();
@@ -1977,7 +1988,7 @@ QTreeWidgetItem* ParametersDialog::addRow(QTreeWidgetItem* parent, const QJsonOb
     // (mitcad#4788, GitHub mitcad/Mitcad#1640): its context menu's Move to
     // User Parameters.
     row->setToolTip(kFavorite,
-                    tr("Only user parameters are published: move it to User Parameters first (its context menu)"));
+                    tr("Only user parameters are published: its context menu moves it to User Parameters"));
   } else {
     row->setToolTip(kFavorite, tr("Only user parameters are published"));
   }
@@ -2240,6 +2251,7 @@ void ParametersDialog::refresh() {
   m_table->clear();
   QJsonArray parameters;
   QHash<QString, QString> featureNames;
+  QHash<QString, QString> shownFeatures; // a mount frame's origin in words (mitcad#7050)
   try {
     parameters = m_host.model().queryArray(QStringLiteral("parameters"));
     for (const QJsonValue& value : m_host.model()
@@ -2247,8 +2259,11 @@ void ParametersDialog::refresh() {
                                        .value(QStringLiteral("features"))
                                        .toArray()) {
       const QJsonObject feature = value.toObject();
-      featureNames.insert(feature.value(QStringLiteral("uid")).toString(),
-                          feature.value(QStringLiteral("name")).toString());
+      const QString uid = feature.value(QStringLiteral("uid")).toString();
+      const QString name = feature.value(QStringLiteral("name")).toString();
+      featureNames.insert(uid, name);
+      shownFeatures.insert(
+          uid, DocumentSnapshot::Feature::shownName(feature.value(QStringLiteral("type")).toString(), name));
     }
   } catch (const std::exception& e) {
     setMessage(mitcad::modelMessage(e.what()));
@@ -2338,7 +2353,9 @@ void ParametersDialog::refresh() {
     row->setData(kName, NativeControlIdentifierRole, QStringLiteral("parameters.group.user.%1").arg(path));
     row->setData(kName, NativeEditableRole, true);
     row->setIcon(kName, themeIcon(QStringLiteral("folder")));
-    row->setToolTip(kName, tr("Group %1: double-click or F2 renames it").arg(path));
+    //: %1 a group's name, %2 a key's: "Group Size: double-click or F2 renames it".
+    row->setToolTip(kName, tr("Group %1: double-click or %2 renames it")
+                               .arg(path, QKeySequence(Qt::Key_F2).toString(QKeySequence::NativeText)));
     row->setFlags((row->flags() | Qt::ItemIsEditable | Qt::ItemIsDropEnabled) &
                   ~(Qt::ItemIsDragEnabled | Qt::ItemIsUserCheckable));
     row->setFirstColumnSpanned(true);
@@ -2411,7 +2428,7 @@ void ParametersDialog::refresh() {
     if (!groupAll && !onUserTab(parameter)) {
       const QString owner = parameter.value(QStringLiteral("owner")).toString();
       if (!owners.contains(owner)) {
-        auto* group = new QTreeWidgetItem(models, {featureNames.value(owner, owner)});
+        auto* group = new QTreeWidgetItem(models, {shownFeatures.value(owner, owner)});
         group->setData(kName, NativeControlIdentifierRole,
                        QStringLiteral("parameters.group.%1").arg(featureNames.value(owner, owner)));
         group->setExpanded(true);
@@ -2686,6 +2703,7 @@ void ParametersDialog::edit(QTreeWidgetItem* item, int column) {
         const QPointer<QLineEdit> cellEditor(editor);
         suggest.formula = [this, cellEditor](const QString& text) { formulaForNewRow(cellEditor.data(), text); };
         ParameterField::attach(editor, suggest);
+        showTextExample(editor, m_new.unit);
         // The whole text in sight and what is wrong with it in words while
         // it is typed, as in a parameter's cell (mitcad#2179, mitcad#2181).
         connect(editor, &QLineEdit::textChanged, editor,
@@ -2750,6 +2768,7 @@ void ParametersDialog::edit(QTreeWidgetItem* item, int column) {
         formulaFromCell(cellEditor.data(), name, unitOfRow, text);
       };
       ParameterField::attach(editor, suggest);
+      showTextExample(editor, unitOfRow);
       // The whole text in sight while it is typed (mitcad#2179).
       connect(editor, &QLineEdit::textChanged, editor,
               [editor] { fitWholeText(editor, editor->property(kCellRectProperty).toRect()); });
@@ -2904,7 +2923,7 @@ void ParametersDialog::submit(const QString& name, int column, const QString& te
       // A limit took effect (mitcad#665): said at once.
       if (!limitMessage.isEmpty()) {
         setMessage(limitMessage);
-        qDebug().noquote() << QStringLiteral("Parameter %1 limited: %2").arg(shown, limitMessage);
+        qDebug().noquote() << QStringLiteral("Parameter %1 limited: %2").arg(shown, logname::text(limitMessage));
       }
     } else if (problem.isEmpty() && m_host.lastCancelled()) {
       // Cancelled while it computed (P7): no refusal, and the cell shows
@@ -2919,7 +2938,8 @@ void ParametersDialog::submit(const QString& name, int column, const QString& te
       }
       m_refused.insert(refusedKey(name, column), {text, problem});
       setMessage(refusalLine(name, problem));
-      qDebug().noquote() << QStringLiteral("Parameter %1 %2: %3 refused: %4").arg(name, what, text, problem);
+      qDebug().noquote() << QStringLiteral("Parameter %1 %2: %3 refused: %4")
+                                .arg(name, what, text, logname::text(problem));
     }
     refresh();
   });
@@ -3255,7 +3275,7 @@ void ParametersDialog::createFromDraft(bool asked, const QString& group) {
     draft->message = text;
     setMessage(text);
     qDebug().noquote() << QStringLiteral("New user parameter %1 refused%2: %3")
-                              .arg(name.isEmpty() ? QStringLiteral("(no name)") : name, where, problem);
+                              .arg(name.isEmpty() ? QStringLiteral("(no name)") : name, where, logname::text(problem));
     keepEditing();
     refresh();
   });
@@ -3417,7 +3437,8 @@ void ParametersDialog::deleteParameters(const QStringList& names, const QString&
     } else {
       const QString problem = mitcad::modelMessage(m_host.lastError());
       setMessage(names.size() == 1 ? refusalLine(names.first(), problem) : problem);
-      qDebug().noquote() << QStringLiteral("Delete user %1 %2 refused: %3").arg(plural, subject, problem);
+      qDebug().noquote() << QStringLiteral("Delete user %1 %2 refused: %3")
+                                .arg(plural, subject, logname::text(problem));
     }
     refresh();
   });
@@ -3508,7 +3529,7 @@ void ParametersDialog::deleteSelectedRows() {
   if (!refusal.isEmpty()) {
     setMessage(refusal);
     qDebug().noquote() << QStringLiteral("Parameters Delete key refused for %1: %2")
-                              .arg(names.join(QStringLiteral(", ")), refusal);
+                              .arg(names.join(QStringLiteral(", ")), logname::text(refusal));
     return;
   }
   deleteParameters(names, QStringLiteral("the Delete key"));
@@ -3571,7 +3592,7 @@ void ParametersDialog::exportParameters(bool userOnly) {
   if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(bytes) != bytes.size()) {
     const QString problem = tr("Could not write %1: %2").arg(QDir::toNativeSeparators(path), file.errorString());
     setMessage(problem);
-    qDebug().noquote() << QStringLiteral("Export of the parameters refused: %1").arg(problem);
+    qDebug().noquote() << QStringLiteral("Export of the parameters refused: %1").arg(logname::text(problem));
     return;
   }
   file.close();
@@ -3614,7 +3635,8 @@ void ParametersDialog::importParameters() {
   if (!input.open(QIODevice::ReadOnly)) {
     const QString problem = tr("Could not read %1: %2").arg(QDir::toNativeSeparators(path), input.errorString());
     setMessage(problem);
-    qDebug().noquote() << QStringLiteral("Import of parameters from %1 refused: %2").arg(logname::file(file), problem);
+    qDebug().noquote() << QStringLiteral("Import of parameters from %1 refused: %2")
+                              .arg(logname::file(file), logname::text(problem));
     return;
   }
   // The model reads the table (Mitcad's or the .f3d application's).
@@ -3627,7 +3649,8 @@ void ParametersDialog::importParameters() {
   } catch (const std::exception& e) {
     const QString problem = mitcad::modelMessage(e.what());
     setMessage(QStringLiteral("%1: %2").arg(file, problem));
-    qDebug().noquote() << QStringLiteral("Import of parameters from %1 refused: %2").arg(logname::file(file), problem);
+    qDebug().noquote() << QStringLiteral("Import of parameters from %1 refused: %2")
+                              .arg(logname::file(file), logname::text(problem));
     return;
   }
   ImportPreviewDialog dialog(preview, file, this);
@@ -3651,7 +3674,7 @@ void ParametersDialog::importParameters() {
   } else {
     setMessage(QStringLiteral("%1: %2").arg(file, mitcad::modelMessage(m_host.lastError())));
     qDebug().noquote() << QStringLiteral("Import of parameters from %1 refused: %2")
-                              .arg(logname::file(file), m_host.lastError());
+                              .arg(logname::file(file), logname::text(m_host.lastError()));
   }
   refresh();
 }
@@ -4273,7 +4296,7 @@ void ParametersDialog::previewExpression(const QString& name, const QString& tex
   if (message != m_loggedPreview) {
     m_loggedPreview = message;
     qDebug().noquote() << QStringLiteral("Parameter %1 typed %2: %3")
-                              .arg(name, text, message.isEmpty() ? QStringLiteral("within its limits") : message);
+                              .arg(name, text, message.isEmpty() ? QStringLiteral("within its limits") : logname::text(message));
   }
 }
 
@@ -4410,7 +4433,7 @@ void ParametersDialog::moveToUserParameters(const QStringList& names) {
   } else {
     const QString problem = mitcad::modelMessage(m_host.lastError());
     setMessage(problem);
-    qDebug().noquote() << QStringLiteral("Parameters move to User Parameters refused: %1").arg(problem);
+    qDebug().noquote() << QStringLiteral("Parameters move to User Parameters refused: %1").arg(logname::text(problem));
   }
   refresh();
 }
@@ -4496,7 +4519,8 @@ void ParametersDialog::renameGroup(const QString& path, const QString& name) {
     } else {
       const QString problem = renamed.isEmpty() ? tr("Give the group a name.") : mitcad::modelMessage(m_host.lastError());
       setMessage(QStringLiteral("%1: %2").arg(path, problem));
-      qDebug().noquote() << QStringLiteral("Parameter group %1 rename to %2 refused: %3").arg(path, renamed, problem);
+      qDebug().noquote() << QStringLiteral("Parameter group %1 rename to %2 refused: %3")
+                                .arg(path, renamed, logname::text(problem));
     }
     refresh();
   });
@@ -4569,7 +4593,7 @@ void ParametersDialog::deleteGroup(const QString& path) {
   } else {
     const QString problem = mitcad::modelMessage(m_host.lastError());
     setMessage(QStringLiteral("%1: %2").arg(path, problem));
-    qDebug().noquote() << QStringLiteral("Delete parameter group %1 refused: %2").arg(path, problem);
+    qDebug().noquote() << QStringLiteral("Delete parameter group %1 refused: %2").arg(path, logname::text(problem));
   }
   refresh();
 }
@@ -4589,7 +4613,7 @@ void ParametersDialog::moveToGroup(const QStringList& names, const QString& grou
   } else {
     const QString problem = mitcad::modelMessage(m_host.lastError());
     setMessage(problem);
-    qDebug().noquote() << QStringLiteral("Parameters move to %1 refused: %2").arg(where, problem);
+    qDebug().noquote() << QStringLiteral("Parameters move to %1 refused: %2").arg(where, logname::text(problem));
   }
   refresh();
 }
@@ -4706,7 +4730,7 @@ void ParametersDialog::showContextMenu(const QPoint& at) {
       menu.setToolTipsVisible(true);
       entries << QStringLiteral("%1 (disabled)").arg(tr("Delete"));
       qDebug().noquote() << QStringLiteral("Parameters Delete disabled for %1: %2")
-                                .arg(names.join(QStringLiteral(", ")), refusal);
+                                .arg(names.join(QStringLiteral(", ")), logname::text(refusal));
     }
   } else if (const QString name = item->data(kName, kNameRole).toString(); !name.isEmpty()) {
     // A model parameter's row, automatic or named, or a driven dimension's
@@ -4839,7 +4863,7 @@ QString ParametersDialog::refreshForm() {
   answer.form = design;
   if (!unread.isEmpty()) {
     // Nothing is said about the edits held: they stay.
-    qDebug().noquote() << QStringLiteral("Parameter form not read: %1").arg(unread);
+    qDebug().noquote() << QStringLiteral("Parameter form not read: %1").arg(logname::text(unread));
   } else if (!m_held.isEmpty()) {
     answer = m_held.tryOn(design, [&ask](const QJsonObject& values, QString* problem) {
       return ask({{QStringLiteral("query"), QStringLiteral("form")}, {QStringLiteral("values"), values}}, problem);
@@ -4853,7 +4877,8 @@ QString ParametersDialog::refreshForm() {
   return answer.problem;
 }
 
-// An edit of the form: run, or with Update at once off held (mitcad#6708)
+// An edit of the form: run, or with Update on each change off held
+// (mitcad#6708)
 // and tried on the form. Both out of the control's own handling, as they
 // give the form again; the edit is held now, so that a click on Apply
 // Changes that ends it takes it along.
@@ -4887,7 +4912,7 @@ void ParametersDialog::tryHeldEdits() {
   const QString problem = refreshForm();
   searchTabs(false); // the search's marks follow the values shown
   if (!problem.isEmpty()) {
-    qDebug().noquote() << QStringLiteral("Parameter form refused: %1").arg(problem);
+    qDebug().noquote() << QStringLiteral("Parameter form refused: %1").arg(logname::text(problem));
     m_form->showRefusal(problem);
   } else {
     m_form->showResult(m_heldAnswer);
@@ -4905,7 +4930,7 @@ bool ParametersDialog::runFormCommand(const QJsonObject& command) {
   }
   if (!blocked.isEmpty()) {
     m_form->showRefusal(blocked);
-    qDebug().noquote() << QStringLiteral("Parameter form refused: %1").arg(blocked);
+    qDebug().noquote() << QStringLiteral("Parameter form refused: %1").arg(logname::text(blocked));
     refreshForm();
     return false;
   }
@@ -4924,7 +4949,7 @@ bool ParametersDialog::runFormCommand(const QJsonObject& command) {
     refresh();
   } else {
     const QString problem = mitcad::modelMessage(m_host.lastError());
-    qDebug().noquote() << QStringLiteral("Parameter form refused: %1").arg(problem);
+    qDebug().noquote() << QStringLiteral("Parameter form refused: %1").arg(logname::text(problem));
     refresh();
     m_form->showRefusal(problem);
   }
@@ -4933,8 +4958,8 @@ bool ParametersDialog::runFormCommand(const QJsonObject& command) {
 
 // Several edits applied together (mitcad#6708).
 
-// The bottom row's Form tab part: Update at once, and while it is off the
-// edits not applied and their buttons.
+// The bottom row's Form tab part: Update on each change, and while it is
+// off the edits not applied and their buttons.
 void ParametersDialog::updateHeldRow() {
   const bool form = m_tabs->currentWidget() == m_formPage;
   const bool holding = form && !m_updateAtOnce;
@@ -4987,7 +5012,7 @@ bool ParametersDialog::applyHeldEdits() {
   m_form->commitTyped();
   const QString problem = refreshForm(); // the last edit tried, when it was not yet
   if (!problem.isEmpty()) {
-    qDebug().noquote() << QStringLiteral("Parameter form refused: %1").arg(problem);
+    qDebug().noquote() << QStringLiteral("Parameter form refused: %1").arg(logname::text(problem));
     m_form->showRefusal(problem);
     return false;
   }
@@ -5170,7 +5195,7 @@ void ParametersDialog::runFormPropertiesCommands(const QString& subject, const Q
   } else if (!m_host.lastCancelled()) {
     const QString problem = mitcad::modelMessage(m_host.lastError());
     setMessage(refusalLine(subject, problem));
-    qDebug().noquote() << QStringLiteral("Form properties of %1 refused: %2").arg(subject, problem);
+    qDebug().noquote() << QStringLiteral("Form properties of %1 refused: %2").arg(subject, logname::text(problem));
   }
   refresh();
 }
@@ -5250,7 +5275,7 @@ void ParametersDialog::updateGroupingControls() {
   // The user's own groups are made and shown without grouping.
   m_newGroup->setEnabled(!grouped);
   m_newGroup->setToolTip(grouped ? tr("Choose Standard view to make and see groups of user parameters")
-                                 : tr("Make a group of user parameters (in the selected group)"));
+                                 : tr("Make a group of user parameters, inside the selected group if there is one"));
 }
 
 // The grouped rows in `section`: the parameters of the scope in the
@@ -5377,26 +5402,27 @@ QTreeWidgetItem* ParametersDialog::addHeadingRow(QTreeWidgetItem* parent, Parame
 }
 
 // Find in Browser and Find in Timeline on a heading's or a use's row: the
-// name under the pointer's, else each name's in a submenu of its own;
-// none for a row without a model place, or a name without a destination.
+// name under the pointer's, else each name's (ParameterPathMenu.hpp); none
+// for a row without a model place, or a name without a destination.
 bool ParametersDialog::showPathMenu(QTreeWidgetItem* item, const QPoint& at) {
   const ModelPath path = m_paths.value(item->data(kName, kHeadingRole).toString());
   m_table->setCurrentItem(item);
   const int on = static_cast<ParameterTable*>(m_table)->spanAt(item, at, modelPathSpans(path));
-  struct Offer {
-    int index = 0;
-    bool browser = false;
-    bool timeline = false;
-  };
-  QVector<Offer> offers;
+  std::function<void()> chosen; // run once the menu is closed
+  QList<PathMenuName> offers;
   for (int i = 0; i < path.size(); ++i) {
     if (on >= 0 && i != on) {
       continue;
     }
-    Offer offer;
-    offer.index = i;
-    offer.browser = m_navigation.inBrowser && m_navigation.findInBrowser && m_navigation.inBrowser(path.at(i));
-    offer.timeline = m_navigation.inTimeline && m_navigation.findInTimeline && m_navigation.inTimeline(path.at(i));
+    const ModelPlace place = path.at(i);
+    PathMenuName offer;
+    offer.name = place.name;
+    if (m_navigation.inBrowser && m_navigation.findInBrowser && m_navigation.inBrowser(place)) {
+      offer.browser = [&chosen, this, place] { chosen = [this, place] { m_navigation.findInBrowser(place); }; };
+    }
+    if (m_navigation.inTimeline && m_navigation.findInTimeline && m_navigation.inTimeline(place)) {
+      offer.timeline = [&chosen, this, place] { chosen = [this, place] { m_navigation.findInTimeline(place); }; };
+    }
     if (offer.browser || offer.timeline) {
       offers.append(offer);
     }
@@ -5406,32 +5432,10 @@ bool ParametersDialog::showPathMenu(QTreeWidgetItem* item, const QPoint& at) {
     qDebug().noquote() << QStringLiteral("Context menu on %1: none").arg(where);
     return false;
   }
-  std::function<void()> chosen; // run once the menu is closed
   QMenu menu(this);
-  QStringList entries;
-  const auto addOffer = [&](QMenu* into, const Offer& offer, const QString& prefix) {
-    const ModelPlace place = path.at(offer.index);
-    if (offer.browser) {
-      QAction* action = into->addAction(themeIcon(QStringLiteral("browser")), tr("Find in Browser"));
-      connect(action, &QAction::triggered, this,
-              [&chosen, this, place] { chosen = [this, place] { m_navigation.findInBrowser(place); }; });
-      entries << prefix + tr("Find in Browser");
-    }
-    if (offer.timeline) {
-      QAction* action = into->addAction(themeIcon(QStringLiteral("timeline")), tr("Find in Timeline"));
-      connect(action, &QAction::triggered, this,
-              [&chosen, this, place] { chosen = [this, place] { m_navigation.findInTimeline(place); }; });
-      entries << prefix + tr("Find in Timeline");
-    }
-  };
-  if (on >= 0) {
-    addOffer(&menu, offers.first(), QString());
-  } else {
-    for (const Offer& offer : std::as_const(offers)) {
-      QMenu* sub = menu.addMenu(QString(path.at(offer.index).name).replace(QLatin1Char('&'), QStringLiteral("&&")));
-      addOffer(sub, offer, path.at(offer.index).name + QStringLiteral(" ▸ "));
-    }
-  }
+  const PathMenuIcons icons{themeIcon(QStringLiteral("browser")), themeIcon(QStringLiteral("timeline"))};
+  const QStringList entries =
+      on >= 0 ? addPathNameEntries(menu, offers.constFirst(), icons) : addPathMenuEntries(menu, offers, icons);
   qDebug().noquote() << QStringLiteral("Context menu on %1: %2").arg(where, entries.join(QStringLiteral(", ")));
   execMenu(&menu, m_table->viewport()->mapToGlobal(at));
   if (chosen) {
@@ -5566,12 +5570,12 @@ void ParametersDialog::tabShown(int index) {
   for (QPushButton* button : {m_import, m_export, m_formula}) {
     button->setVisible(parameters);
   }
-  updateHeldRow(); // the Form tab's Update at once (mitcad#6708)
+  updateHeldRow(); // the Form tab's Update on each change (mitcad#6708)
   qDebug().noquote() << QStringLiteral("Parameters bottom row: %1")
                             .arg(parameters               ? QStringLiteral("Import, Export, Edit Formula, OK")
                                  : shown != m_formPage    ? QStringLiteral("OK")
-                                 : m_updateAtOnce         ? QStringLiteral("Update at once, OK")
-                                                          : QStringLiteral("Update at once, Revert Changes, Apply Changes, OK"));
+                                 : m_updateAtOnce         ? QStringLiteral("Update on each change, OK")
+                                                          : QStringLiteral("Update on each change, Revert Changes, Apply Changes, OK"));
   m_logged.clear();
   QTimer::singleShot(0, this, &ParametersDialog::logLayout);
 }
@@ -5704,7 +5708,7 @@ void ParametersDialog::showEvent(QShowEvent* event) {
     qDebug().noquote() << QStringLiteral("Parameters opened on the %1 tab")
                               .arg(tabLabel(m_tabs->currentWidget()).remove(QLatin1Char('&')));
   }
-  // Update at once as last chosen, in another design's window too
+  // Update on each change as last chosen, in another design's window too
   // (mitcad#6708); not while edits are held here.
   if (!event->spontaneous() && m_held.isEmpty()) {
     m_updateAtOnceBox->setChecked(QSettings().value(QLatin1String(kUpdateAtOnceSetting), true).toBool());

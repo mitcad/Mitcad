@@ -4,9 +4,7 @@
 # 120,50.
 #   1. Linear typed by its alias; clicks on the line's ends and above
 #      them make a linear dimension of 100 as one undo step.
-#   2. Dimension Override typed by its alias: DIMDEC 3 on the dimension
-#      clicked, as one undo step.
-#   3. Aligned typed by its alias: the line clicked in its middle part,
+#   2. Aligned typed by its alias: the line clicked in its middle part,
 #      away from any snap point (mitcad#5562), is taken at once; the
 #      dimension placed below it measures 100.
 # Run by tools/ui-windows-drafting-dimensions-test.ps1 (Windows),
@@ -46,23 +44,7 @@ expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[70,70
 expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[70,70],"tolerance":0.5}' 'entity.measurement' '^100(\.0+)?$'
 wait-idle
 
-# 2. Dimension Override: three decimals on the dimension clicked.
-mark
-type dov
-key Return
-wait-log '^Drafting command line: (?=.*"command":"dim_override")(?=.*"prompt":"Dimension variable to override")'
-type DIMDEC
-key Return
-wait-log '^Drafting command line: (?=.*"command":"dim_override")(?=.*"prompt":"Its value")'
-type 3
-key Return
-wait-log '^Drafting command line: (?=.*"command":"dim_override")(?=.*"prompt":"Select dimensions")'
-drawing-sheet-move 70 70
-drawing-sheet-click 70 70
-key Return
-wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Dimension Override in the paper space of Sheet1 of Drawing1")'
-
-# 3. Aligned: the line clicked away from its ends, then the dimension
+# 2. Aligned: the line clicked away from its ends, then the dimension
 #    line below it (mitcad#5562).
 mark
 type dal

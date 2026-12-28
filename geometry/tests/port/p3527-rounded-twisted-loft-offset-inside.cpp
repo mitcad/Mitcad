@@ -24,9 +24,9 @@
 // same steps): done, one valid shell, its tolerances at most 5 % of the
 // offset, its volume within 1e-4 of the lab's (OCCT lab, mitcad#3527:
 // 436743.0 mm3). All six rounded, the thick solid 2 inside with the top
-// open: geometry.shell_twisted_sweep has that wall (51551.6 mm3 in the lab,
-// with the arc join 51587.9), and the twisted cup below the six roundings
-// with the rim besides.
+// open gave 51551.6 mm3 in the lab (with the arc join 51587.9); with the
+// rim rounded besides it is the twisted cup below and
+// geometry.shell_twisted_sweep's.
 //
 // Round 2 (the reported cup): the same loft, and the loft neither turned
 // nor scaled, its side edges rounded with 4 and then its bottom rim (the
@@ -63,10 +63,11 @@
 // whose walk crowds its knots towards the crease, came out in 9 + 9 pieces
 // each half the last (down to ~5e-6), and the offset's sections met there in
 // a cluster of tiny edges (two faces whose wires do not close). Split at
-// the surfaces' creases alone (as MitCad's Shell now splits) the wall is
-// valid at each (lab case 3984-twisted-cup-thin-wall). Each volume is
-// measured on a copy split where it is not C2 (split_volume): 26187.5,
-// 38940.7, 51468.9 and 75838.7 mm3 at 1, 1.5, 2 and 3 in the lab, at the
+// the surfaces' creases alone (as MitCad's Shell now splits) the wall is valid
+// at each (lab case 3984-twisted-cup-thin-wall; geometry.shell_twisted_sweep has
+// the wall of 1). Each volume is
+// measured on a copy split where it is not C2 (split_volume): 51468.9 mm3 at 2
+// in the lab, at the
 // default precision and at 1e-9 alike.
 
 #include <cmath>
@@ -287,10 +288,7 @@ void test_twisted_cup_rim_offset_inside() {
   const TopoDS_Shape twisted = cup(twisted_loft());
   CHECK(!twisted.IsNull() && port::valid(twisted));
   if (!twisted.IsNull()) {
-    check_offset("twisted cup, top open, 1", twisted, 1.0, true, 26187.5);
-    check_offset("twisted cup, top open, 1.5", twisted, 1.5, true, 38940.7);
     check_offset("twisted cup, top open, 2", twisted, 2.0, true, 51468.9);
-    check_offset("twisted cup, top open, 3", twisted, 3.0, true, 75838.7);
   }
 }
 

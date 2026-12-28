@@ -987,21 +987,33 @@ mod managed {
         let mut source = drawing();
         let sa = new_layer(&mut source, "A");
         new_layer(&mut source, "Only");
+        let their_dashed = source.tables.linetype_named("DASHED").expect("DASHED");
         source
             .tables_mut()
             .edit_layer(
                 sa,
                 &LayerEdit {
+                    color: Some(Color::Rgb([10, 20, 30])),
+                    linetype: Some(their_dashed),
+                    lineweight: Some(Lineweight::Hundredths(50)),
+                    alpha: Some(alpha_of_percent(40)),
                     locked: Some(true),
                     ..LayerEdit::default()
                 },
             )
             .unwrap();
-        save_layer_state(&mut source, "Theirs", "", &[]).unwrap();
+        source.tables_mut().current_layer = sa;
+        save_layer_state(&mut source, "Theirs", "Ground floor", &[sa]).unwrap();
         let mut d = drawing();
-        // Another handle for A here.
+        // Another handle for A here, and for DASHED.
         new_layer(&mut d, "Spare");
         let a = new_layer(&mut d, "A");
+        let dashed = d.next_handle();
+        let old = d.tables.linetype_named("DASHED").expect("DASHED");
+        let mut linetype = d.tables_mut().linetypes.remove(old).unwrap();
+        linetype.handle = dashed;
+        d.tables_mut().linetypes.insert(linetype);
+        assert!(a != sa && dashed != their_dashed);
         save_layer_state(&mut d, "Theirs", "old", &[]).unwrap();
         let imported = import_layer_states(&mut d, &source, &[]).unwrap();
         assert_eq!(imported.states, ["Theirs"]);
@@ -1011,10 +1023,37 @@ mod managed {
             imported.note(),
             "Imported 1 layer state. 1 state of the same name replaced. 1 layer this drawing does not have left out."
         );
+        // The state as theirs, A and DASHED by this drawing's handles.
         let state = layer_state(&d, "Theirs").unwrap();
-        assert!(state.layers.iter().any(|l| l.layer == a && l.locked));
+        assert_eq!(state.description, "Ground floor");
+        assert_eq!(state.current, "A");
+        assert_eq!(state.mask, states::ALL_PROPERTIES);
+        assert_eq!(state.layers.len(), 2, "0 and A");
+        assert_eq!(
+            state.layers.iter().find(|l| l.layer == a),
+            Some(&StateLayer {
+                layer: a,
+                off: false,
+                frozen: false,
+                locked: true,
+                plot: true,
+                vp_frozen: true,
+                color: Color::Rgb([10, 20, 30]),
+                lineweight: Lineweight::Hundredths(50),
+                linetype: Some(dashed),
+                plot_style: None,
+                alpha: alpha_of_percent(40),
+            })
+        );
         restore_layer_state(&mut d, "Theirs", None, false).unwrap();
-        assert!(d.tables.layers.get(a).unwrap().locked);
+        let layer = d.tables.layers.get(a).unwrap();
+        assert!(layer.locked && layer.linetype == dashed);
+        // One state of the drawing alone, by its name without case.
+        save_layer_state(&mut source, "Walls off", "", &[]).unwrap();
+        let one = import_layer_states(&mut d, &source, &["walls off".to_string()]).unwrap();
+        assert_eq!(one.states, ["Walls off"]);
+        assert_eq!(one.replaced, 0);
+        assert_eq!(layer_states(&d).len(), 2);
         assert!(import_layer_states(&mut d, &source, &["Missing".to_string()]).is_err());
     }
 

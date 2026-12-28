@@ -37,7 +37,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 # The design and the screenshots stay in the git-ignored build folder.
-work=$root/build/ui-cube-place
+work=$root/build/ui-cube-place${UI_PASS_SUFFIX-}
 mkdir -p "$work"
 # Without the design locks of a run stopped while its design was open (mitcad#6030).
 ui_clear_design_locks "$work"
@@ -71,16 +71,18 @@ ui_stop_app
 
 # Docked.
 export MITCAD_TEST_INPUT=$here/ui-scripts/cube-place-docked.mitcad-ui
-ui_start_app --ui=qt --no-mcp --chrome=docked --open "$work/cube-place.mitcad"
-for _ in $(seq 1 900); do
-  kill -0 "$UI_RUNNER" 2> /dev/null || break
-  sleep 0.2
-done
-kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'cube place driver timed out (Docked)'; exit 1; }
-wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-ui_expect_log 'Orientation cube moved to top-left 0 60' 'Docked: the handle moved the cube'
-ui_expect_log 'Orientation cube place reset' 'Docked: a double-click on the handle reset the place'
-ui_expect_log 'TestDriver: done' 'the cube moved and reset (Docked)'
+if ui_layout_part docked; then
+  ui_start_app --ui=qt --no-mcp --chrome=docked --open "$work/cube-place.mitcad"
+  for _ in $(seq 1 900); do
+    kill -0 "$UI_RUNNER" 2> /dev/null || break
+    sleep 0.2
+  done
+  kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'cube place driver timed out (Docked)'; exit 1; }
+  wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
+  ui_expect_log 'Orientation cube moved to top-left 0 60' 'Docked: the handle moved the cube'
+  ui_expect_log 'Orientation cube place reset' 'Docked: a double-click on the handle reset the place'
+  ui_expect_log 'TestDriver: done' 'the cube moved and reset (Docked)'
+fi
 
 # The keyboard and the keys around the move (mitcad#3453), Floating, on a
 # sketch with a block.

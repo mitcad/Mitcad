@@ -25,19 +25,16 @@
 #include <vector>
 
 #include <BRepAdaptor_Surface.hxx>
-#include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepGProp.hxx>
-#include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRep_Tool.hxx>
 #include <GC_MakeArcOfCircle.hxx>
 #include <GProp_GProps.hxx>
 #include <GeomAbs_SurfaceType.hxx>
 #include <Geom_Surface.hxx>
-#include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Face.hxx>
@@ -158,98 +155,8 @@ void test_tight_corner_beside_a_groove() {
   CHECK(port::max_tolerance(rounded) < 2e-4);
 }
 
-// The same corner beside a convex cylinder (geometry.suite.fillet_overflow's
-// rib, mitcad#328, mitcad#4867): a rib x 0..40, y 9.5..10.5, z 5..15 on a
-// plate, its top the cylinder of radius 2 about (y, z) = (11.5, 15 - sqrt 3)
-// from the side y = 9.5 to the far edge (10.5, 15); the far edge rounded
-// with 0.3 (K, its axis at (10.2, 14.3634)), then the rib's end face x = 0
-// round its outline with 0.4: the side's line, the top's arc, K's arc (the
-// corner, tighter than the ball) and the far side's line. The ends that
-// SplitAtTightCorners made at K were first cut by K (ChFi3d_KPartCutToEnd),
-// so that no corner was built and the roundings' contacts on the end face
-// crossed each other (the fillet failed); the corner is now K's own ball
-// rolled between the far side's cylinder and the top's torus, inside the
-// far side's plane. With port patch 4991 before this one in the chain, a
-// corner beside a convex cylinder is 4991's (ChFi3d_TightArcCurved, its
-// sections interpolated, its points' tolerance 1e-3); this one takes it
-// where that one does not, the groove above.
-TopoDS_Shape rib_on_plate() {
-  const double h  = std::sqrt(3.0);
-  const double zc = 15.0 - h;
-  BRepBuilderAPI_MakeWire wire;
-  wire.Add(BRepBuilderAPI_MakeEdge(
-             GC_MakeArcOfCircle(gp_Pnt(0.0, 9.5, zc), gp_Pnt(0.0, 11.5 - h, zc + 1.0), gp_Pnt(0.0, 10.5, 15.0)).Value())
-             .Edge());
-  wire.Add(BRepBuilderAPI_MakeEdge(gp_Pnt(0.0, 10.5, 15.0), gp_Pnt(0.0, 10.5, 5.0)).Edge());
-  wire.Add(BRepBuilderAPI_MakeEdge(gp_Pnt(0.0, 10.5, 5.0), gp_Pnt(0.0, 9.5, 5.0)).Edge());
-  wire.Add(BRepBuilderAPI_MakeEdge(gp_Pnt(0.0, 9.5, 5.0), gp_Pnt(0.0, 9.5, zc)).Edge());
-  const TopoDS_Shape rib =
-    BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(wire.Wire(), true).Face(), gp_Vec(40.0, 0.0, 0.0)).Shape();
-  const TopoDS_Shape      plate = BRepPrimAPI_MakeBox(gp_Pnt(0.0, -5.0, 0.0), 50.0, 20.0, 5.0).Shape();
-  BRepAlgoAPI_Fuse        fuse(plate, rib);
-  ShapeUpgrade_UnifySameDomain unify(fuse.Shape());
-  unify.Build();
-  return unify.Shape();
-}
-
-void test_tight_corner_beside_a_round_top() {
-  const TopoDS_Shape body = rib_on_plate();
-  CHECK(port::valid(body));
-  const std::vector<TopoDS_Edge> far_edge = port::edges_where(body, [](const gp_Pnt& q) {
-    return std::abs(q.Y() - 10.5) < 1e-7 && std::abs(q.Z() - 15.0) < 1e-7;
-  });
-  CHECK(far_edge.size() == 1);
-  const TopoDS_Shape far = port::rounded(body, far_edge, 0.3);
-  CHECK(!far.IsNull());
-  if (far.IsNull()) {
-    return;
-  }
-  const std::vector<TopoDS_Edge> end_edge = port::edges_where(far, [](const gp_Pnt& q) {
-    return std::abs(q.X()) < 1e-7 && std::abs(q.Y() - 9.5) < 1e-7 && q.Z() > 5.0 + 1e-7 && q.Z() < 13.0;
-  });
-  CHECK(end_edge.size() == 1);
-  const TopoDS_Shape ends = port::rounded(far, end_edge, 0.4);
-  CHECK(!ends.IsNull());
-  if (ends.IsNull()) {
-    return;
-  }
-  // The corner: the B-spline face at the end face's top.
-  int    n_corner = 0;
-  double area = 0.0, y_max = -1e9;
-  for (TopExp_Explorer f(ends, TopAbs_FACE); f.More(); f.Next()) {
-    const TopoDS_Face         face = TopoDS::Face(f.Current());
-    const BRepAdaptor_Surface s(face);
-    if (s.GetType() != GeomAbs_BSplineSurface) {
-      continue;
-    }
-    ++n_corner;
-    area = area_of(face);
-    for (int i = 0; i <= 10; ++i) {
-      for (int j = 0; j <= 10; ++j) {
-        const double u = s.FirstUParameter() + (s.LastUParameter() - s.FirstUParameter()) * i / 10.0;
-        const double v = s.FirstVParameter() + (s.LastVParameter() - s.FirstVParameter()) * j / 10.0;
-        y_max          = std::max(y_max, s.Value(u, v).Y());
-      }
-    }
-  }
-  std::printf("rib's end face rounded 0.4 beside its rounded far edge: valid %d, %d faces, removed %.6f, "
-              "%d corner patches (%.6f mm2), largest y %.6f, tolerance %.2e\n",
-              port::valid(ends) ? 1 : 0, port::count_of(ends, TopAbs_FACE),
-              port::volume_of(far) - port::volume_of(ends), n_corner, area, y_max, port::max_tolerance(ends));
-  CHECK(port::valid(ends));
-  CHECK(port::count_of(ends, TopAbs_FACE) == 15);
-  // (0.3453 mm2 in the OCCT lab, the box of its points from y = 9.9706 to
-  // 10.5; the walk's patch round K was 0.3890 and reached 0.007 past the far
-  // side's plane y = 10.5.)
-  CHECK(n_corner == 1);
-  CHECK(std::abs(area - 0.3453) < 1e-3);
-  CHECK(y_max < 10.5 + 1e-4);
-  // (0.67 in the OCCT lab, as with the walk's patch to that precision.)
-  CHECK(std::abs(port::volume_of(far) - port::volume_of(ends) - 0.67) < 5e-3);
-  // (4991's corner: 1e-3 on its points, 1e-4 on its edges in the OCCT lab;
-  // the bound of 4991's own port test.)
-  CHECK(port::max_tolerance(ends) < 2e-3);
-}
+// (The same corner beside a convex cylinder is port patch 4991's, before this
+// one in the chain, and in its test.)
 
 // A tube wall's end face as wide as the ball (the band of a stored design's
 // end plate, mitcad#4997's second round): the end face z = 5 a band 1 wide,
@@ -320,7 +227,6 @@ void test_band_as_wide_as_the_ball() {
 
 void test_tight_corners_beside_a_cylinder() {
   test_tight_corner_beside_a_groove();
-  test_tight_corner_beside_a_round_top();
   test_band_as_wide_as_the_ball();
 }
 

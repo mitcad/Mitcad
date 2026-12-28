@@ -26,7 +26,19 @@
 // MITCAD_TEST_TIME_SCALE; 35 s on the check machine under a full check's
 // load, where the build without the patch takes about three times as
 // long), valid, with a face for each rounded edge (410 faces), and the
-// volume the OCCT lab gives (20199.8147).
+// exact volume, 20199.8183, within 0.88.
+//
+// The exact volume: a point of the end face at the distance D < 1 from the
+// outline loses the height 1 - sqrt(1 - (1 - D)^2) to the rounding.
+// Integrated along the outline over the normals' feet up to the medial axis
+// (half a tooth, times 68; steps halved: the same within 0.0002), the tips
+// lose 6.123, the flanks 38.332, the root roundings 20.533 and the root arcs
+// 1.293: 66.281 off the gear's 20266.0993. The kernel's rounding lies about
+// it by some 1e-5 of the volume with the edges' order and the build of OCCT,
+// as in port test 5380: 20199.8147 in the OCCT lab, 20200.0233 in a check.
+// The limit is half of what one chain from tip to tip loses
+// ((38.332 + 20.533 + 1.293) / 34 = 1.77), so that one chain left sharp
+// fails.
 
 #include <algorithm>
 #include <array>
@@ -272,7 +284,9 @@ void test_gear_end_face_rounding() {
   }
   CHECK(port::valid(result));
   CHECK(port::count_of(result, TopAbs_FACE) == 410);
-  CHECK_NEAR_TOL(port::volume_of(result), 20199.8147, 1.0e-2);
+  // (The exact volume within half of what one chain loses, see the head.)
+  constexpr double kExact = 20199.8183;
+  CHECK_NEAR_TOL(port::volume_of(result), kExact, 0.88 / kExact);
 }
 
 } // namespace

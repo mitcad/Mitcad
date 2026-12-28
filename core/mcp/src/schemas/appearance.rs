@@ -96,9 +96,9 @@ fn class(description: &str) -> Value {
 fn texture() -> Value {
     json!({
         "type": ["object", "null"],
-        "description": "The texture, or null for none: an image repeated over the body (path, or data: the image's bytes as base64 with path the file's name), size [width, height] in mm (default [100, 100]), rotation (radians), projection, and the set's other maps (normal, roughness, metalness, occlusion, displacement: each {path or data, channel, factor}; the displacement map's amount in mm, default 0.5), source, and tint (a colour multiplying the image's); path may be left out when another map has an image",
+        "description": "The texture, or null for none: an image repeated over the body (path, or data: the image's bytes as base64 with path the file's name), size [width, height] in mm (default [100, 100]), rotation (radians), projection, and the set's other maps (normal, roughness, metalness, occlusion, displacement: each {path or data, channel, factor}; the displacement map's amount in mm, default 0.5), source, and tint (a color multiplying the image's); path may be left out when another map has an image",
         "properties": {
-            "path": text("The base colour image file, relative to the design file's folder or absolute; with data, the name of the file the image came from; left out: no base colour image"),
+            "path": text("The base color image file, relative to the design file's folder or absolute; with data, the name of the file the image came from; left out: no base color image"),
             "data": text("The image's bytes as base64 (embedded: no file is read)"),
             "size": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}, "description": "One repeat of the image on the body, [width, height] in mm"},
             "rotation": number("The image's rotation, radians"),
@@ -107,9 +107,9 @@ fn texture() -> Value {
             "roughness": object("The roughness map"),
             "metalness": object("The metalness map"),
             "occlusion": object("The occlusion map"),
-            "displacement": object("A grey height map rendered as surface relief: {path or data, amount (mm, white above black, default 0.5)}"),
+            "displacement": object("A gray height map rendered as surface relief: {path or data, amount (mm, white above black, default 0.5)}"),
             "source": object("Where the set came from: {id, asset, resolution, license, url}"),
-            "tint": color("A colour that multiplies the base colour image's (default white: the image as it is), so one image gives several colours, for example a darker wood")
+            "tint": color("A color that multiplies the base color image's (default white: the image as it is), so one image gives several colors, for example a darker wood")
         }
     })
 }
@@ -120,7 +120,7 @@ fn appearance_fields() -> Value {
         "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]+$", "description": "create: its id (letters, digits, _ and -; the next free custom<n> when left out); edit: the appearance changed (needed: the API refuses an edit without it)"},
         "based_on": text("create_appearance only: the library or document appearance whose parameters it starts from (the defaults without it)"),
         "name": text("Its name (Appearance<n> when left out)"),
-        "base_color": color("The base colour"),
+        "base_color": color("The base color"),
         "metalness": unit("Metalness, 0 to 1"),
         "roughness": unit("Roughness, 0 to 1"),
         "specular": unit("Specular, 0 to 1"),
@@ -129,9 +129,9 @@ fn appearance_fields() -> Value {
         "coat": unit("Clear coat, 0 to 1"),
         "coat_roughness": unit("The clear coat's roughness, 0 to 1"),
         "emission": {"type": "number", "minimum": 0, "maximum": 1000, "description": "Emitted light, 0 to 1000"},
-        "emission_color": color("The emitted light's colour"),
+        "emission_color": color("The emitted light's color"),
         "opacity": unit("Opacity, 0 to 1"),
-        "filament_rgba": {"type": "boolean", "description": "Whether a Bambu-family slicer gets the filament's colour with the opacity as its alpha (#RRGGBBAA); an imported #RRGGBBAA filament colour sets it. Left out: as it is (false for a new one: #RRGGBB)"},
+        "filament_rgba": {"type": "boolean", "description": "Whether a Bambu-family slicer gets the filament's color with the opacity as its alpha (#RRGGBBAA); an imported #RRGGBBAA filament color sets it. Left out: as it is (false for a new one: #RRGGBB)"},
         "texture": texture(),
         "class": {"type": ["string", "null"], "enum": ["metal", "plastic", "fdm_plastic", "resin", "wood", "other", null], "description": "Its class; null or other: none"}
     })
@@ -158,7 +158,7 @@ fn light_fields(id_description: &str) -> Value {
         "space": choice(&["world", "camera"], "Where position and direction are given: in the design (world, the default) or relative to the camera, following the view"),
         "position": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}, "description": "Where the light is, mm (not for sun)"},
         "direction": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}, "description": "Where it shines (spot, area, sun), a vector"},
-        "color": color("Its colour"),
+        "color": color("Its color"),
         "power": number("Point, spot, area: watts; sun: W/m² where it falls straight"),
         "size": number("Point, spot: the ball's diameter (0: hard shadows); area: the rectangle's width or the disc's diameter, mm"),
         "size_y": number("Area: the rectangle's height, mm"),
@@ -206,6 +206,35 @@ fn rubber() -> Value {
     })
 }
 
+/// How a material is machined (mitcad#7215).
+fn machining() -> Value {
+    let number = |description: &str| json!({"type": ["number", "null"], "exclusiveMinimum": 0, "description": description});
+    json!({
+        "type": ["object", "null"],
+        "description": "How it is cut (null: not set): what it cuts like, and cutting values of its own, which go over the shop's and MitCad's",
+        "properties": {
+            "group": {"type": ["string", "null"], "enum": ["steel_1040", "steel_4140", "stainless_304", "stainless_316", "aluminium_6061", "aluminium_7075", "brass_c360", "copper_c110", "plastic", "softwood", "hardwood", "mdf", "plywood", "titanium_6al4v", "cast_iron_gray", null], "description": "What it cuts like; null: not set"},
+            "numbers": {
+                "type": ["object", "null"],
+                "description": "Its own values; one that is null or left out in a change is cleared or kept, null for all clears them",
+                "properties": {
+                    "carbide_vc": number("Carbide end mills' cutting speed, m/min"),
+                    "carbide_fz10": number("Carbide end mills' feed per tooth at 10 mm, mm"),
+                    "hss_vc": number("HSS end mills' cutting speed, m/min"),
+                    "hss_fz10": number("HSS end mills' feed per tooth at 10 mm, mm"),
+                    "carbide_drill_vc": number("Carbide drills' cutting speed, m/min"),
+                    "carbide_drill_f10": number("Carbide drills' feed per turn at 10 mm, mm"),
+                    "hss_drill_vc": number("HSS drills' cutting speed, m/min"),
+                    "hss_drill_f10": number("HSS drills' feed per turn at 10 mm, mm"),
+                    "tap_vc": number("Taps' cutting speed, m/min")
+                },
+                "additionalProperties": false
+            }
+        },
+        "additionalProperties": false
+    })
+}
+
 /// The fields of `create_material` and `edit_material`.
 fn material_fields() -> Value {
     json!({
@@ -218,6 +247,7 @@ fn material_fields() -> Value {
         "based_on": based_on("create_material only: the material whose fields it starts from"),
         "class": class("Its class"),
         "sheet_process": {"type": ["string", "null"], "enum": ["metal", "board", "laser_sheet", null], "description": "The sheet process its sheet parts default to (mitcad#1939); null: its class's"},
+        "machining": machining(),
         "version": {"type": ["integer", "null"], "minimum": 0, "description": "The library version it was copied at (null: none)"},
         "origin": {"type": ["object", "null"], "description": "The library item it was copied from, {library, id, version, declined} (null: none)"},
         "library": choice(WRITTEN, "user or project: the command works on that library's item instead of the design's material (base is read-only)"),
@@ -266,7 +296,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "faces": ids("The faces' topological names at the marker (F2:side(c1[c4,c2]))"),
                 "appearance": {"type": ["string", "null"], "description": "An appearance's id; null or left out: the faces show the body's again (and lose their filament material)"},
                 "expression": expression("appearance"),
-                "filament_material": {"type": ["string", "null"], "description": "The material the faces print in, in their appearance's colour, in a slicer's project (a material id, given with appearance); null: the body's material again; left out: each face keeps its own. The bodies query lists it in face_appearances"}
+                "filament_material": {"type": ["string", "null"], "description": "The material the faces print in, in their appearance's color, in a slicer's project (a material id, given with appearance); null: the body's material again; left out: each face keeps its own. The bodies query lists it in face_appearances"}
             },
             "required": ["uid", "faces"],
             "examples": [
@@ -312,8 +342,8 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                     "image": {"type": ["string", "null"], "description": "image: the HDR image file"}
                 })),
                 "background": section("What the render shows behind the bodies", json!({
-                    "mode": choice(&["view", "color", "environment"], "The view's background, a colour, or the environment"),
-                    "color": color("color: the colour")
+                    "mode": choice(&["view", "color", "environment"], "The view's background, a color, or the environment"),
+                    "color": color("color: the color")
                 })),
                 "ground": section("The ground under the design", json!({
                     "shadows": {"type": "boolean", "description": "Shadows on the ground"},
@@ -322,7 +352,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 })),
                 "film": section("The exposure", json!({
                     "exposure": number("Exposure in stops (-10 to 10)"),
-                    "view_transform": choice(&["standard", "filmic", "neutral"], "How light becomes colours")
+                    "view_transform": choice(&["standard", "filmic", "neutral"], "How light becomes colors")
                 })),
                 "output": section("The image", json!({
                     "width": {"type": "integer", "description": "Width in pixels"},

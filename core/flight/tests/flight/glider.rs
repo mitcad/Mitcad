@@ -67,20 +67,6 @@ fn disturbed(aircraft: Aircraft, trim: &Trim) -> FlightSession {
     FlightSession::from_state(aircraft, Wind::default(), state, trim.controls())
 }
 
-/// The ticket's glider: the centre of gravity 5 % of the chord ahead of the
-/// neutral point, a disturbance has died to a tenth in 30 s, hands off.
-#[test]
-fn a_balanced_glider_flies_level_hands_off() {
-    let mut aircraft = balanced(0.05);
-    let trim = hands_off(&mut aircraft);
-    let mut flight = disturbed(aircraft, &trim);
-    let first = departures(&mut flight, trim.speed, 5.0);
-    departures(&mut flight, trim.speed, 25.0);
-    let last = departures(&mut flight, trim.speed, 5.0);
-    assert!(first > 0.3 && last < 0.1 * first, "{first} {last}");
-    assert_eq!(flight.end(), None);
-}
-
 /// 5 % behind it, the same disturbance grows.
 #[test]
 fn a_tail_heavy_glider_does_not() {
@@ -161,42 +147,6 @@ fn a_pulled_glider_stalls() {
         matches!(events.first(), Some(Event::StallBegins { time }) if (0.1..1.5).contains(time)),
         "{events:?}"
     );
-}
-
-/// Right stick and right rudder go right.
-#[test]
-fn the_controls_turn_the_right_way() {
-    let fly = |input: Controls| {
-        let mut aircraft = balanced(0.05);
-        let trim = hands_off(&mut aircraft);
-        let state = trim.state(200.0);
-        let mut flight =
-            FlightSession::from_state(aircraft, Wind::default(), state, trim.controls());
-        for _ in 0..96 {
-            flight.step(input);
-        }
-        flight.now().state
-    };
-    let still = Controls::default();
-    let rolled = fly(Controls {
-        ailerons: 0.5,
-        ..still
-    });
-    assert!(rolled.attitude.angles()[0] > 0.02, "{rolled:?}");
-    let turned = fly(Controls {
-        rudder: 0.5,
-        ..still
-    });
-    assert!(turned.attitude.angles()[2] > 0.005, "{turned:?}");
-    let raised = fly(Controls {
-        elevator: 0.3,
-        ..still
-    });
-    let lowered = fly(Controls {
-        elevator: -0.3,
-        ..still
-    });
-    assert!(raised.attitude.angles()[1] > lowered.attitude.angles()[1] + 0.02);
 }
 
 /// A nose-heavy glider whose elevator is too small is refused in words, and

@@ -189,6 +189,35 @@ impl<K: Kernel> Importer<'_, '_, K> {
         Ok(nearest.map_or(Found::Nothing, Found::Nearest))
     }
 
+    /// The face of a shape nearest to `q`, and its distance.
+    fn nearest_face(&self, shape: &K::Shape, q: [f64; 3]) -> Option<(f64, String)> {
+        let kernel = self.doc.kernel();
+        let mut best: Option<(f64, String)> = None;
+        for face in kernel.faces(shape).ok()? {
+            let Some(name) = face.names.first() else {
+                continue;
+            };
+            let Ok(parsed) = name.parse::<FaceName>() else {
+                continue;
+            };
+            let Ok(near) = kernel.face_point_normal(shape, &parsed, q) else {
+                continue;
+            };
+            let d = distance(near.point, q);
+            if best.as_ref().is_none_or(|(b, _)| d < *b) {
+                best = Some((d, name.clone()));
+            }
+        }
+        best
+    }
+
+    /// The face of one body at `p`; None when it has none within reach.
+    pub(crate) fn face_of_body_at(&self, body: BodyUid, p: [f64; 3]) -> Option<String> {
+        self.nearest_face(self.doc.body_shape(body)?, p)
+            .filter(|(d, _)| *d <= REACH)
+            .map(|(_, name)| name)
+    }
+
     /// The face nearest to `p`.
     pub(crate) fn face_at(
         &self,
@@ -196,26 +225,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
         body: Option<&str>,
         p: [f64; 3],
     ) -> Result<(BodyUid, String), String> {
-        let kernel = self.doc.kernel();
-        let found = self.nearest_at(component, body, p, |shape, q| {
-            let mut best: Option<(f64, String)> = None;
-            for face in kernel.faces(shape).ok()? {
-                let Some(name) = face.names.first() else {
-                    continue;
-                };
-                let Ok(parsed) = name.parse::<FaceName>() else {
-                    continue;
-                };
-                let Ok(near) = kernel.face_point_normal(shape, &parsed, q) else {
-                    continue;
-                };
-                let d = distance(near.point, q);
-                if best.as_ref().is_none_or(|(b, _)| d < *b) {
-                    best = Some((d, name.clone()));
-                }
-            }
-            best
-        })?;
+        let found = self.nearest_at(component, body, p, |shape, q| self.nearest_face(shape, q))?;
         match found {
             Found::At(uid, name) => Ok((uid, name)),
             Found::Nearest(d) => Err(format!("no face at {p:?} (the nearest is {d:.3} mm away)")),

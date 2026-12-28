@@ -14,6 +14,7 @@
 
 #include "../files/Libraries.hpp"
 #include "../framework/Dialogs.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../report/ReportCenter.hpp"
 #include "PartSuppliers.hpp"
 
@@ -101,7 +102,7 @@ QJsonArray withProductLinks(const QJsonArray& parts, const QString& context) {
   const QJsonArray linked = answer.value(QStringLiteral("parts")).toArray();
   if (linked.size() != parts.size()) {
     const QJsonObject error = answer.value(QStringLiteral("error")).toObject();
-    qWarning().noquote() << QStringLiteral("Supplier links not made: %1").arg(textOf(error, "message"));
+    qWarning().noquote() << QStringLiteral("Supplier links not made: %1").arg(logname::text(textOf(error, "message")));
     return parts;
   }
   if (!context.isEmpty()) {

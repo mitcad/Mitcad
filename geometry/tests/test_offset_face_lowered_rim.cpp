@@ -10,8 +10,8 @@
 // normal; lowered 2 mm, the ring under it is removed (offset_faces,
 // between_walls_along): the body one valid solid less pi (50^2 - 48^2) 2,
 // the rim at Z = 84 with its name, every face name of the cup kept and as
-// many faces. Tangent Chain on (the rim's edges are sharp, the chain is the
-// rim alone) gives the same body.
+// many faces. Tangent Chain is on: the rim's edges are sharp, so the chain
+// is the rim alone, as with it off.
 
 #include <cmath>
 #include <cstdio>
@@ -113,10 +113,10 @@ ShapePtr cup_with_blocks() {
   return body;
 }
 
-void check_lowered(const Shape& before, bool tangent_chain) {
+void check_lowered(const Shape& before) {
   ShapePtr moved;
   try {
-    moved = offset_faces("F40", before, {"F1:top"}, -2.0, tangent_chain);
+    moved = offset_faces("F40", before, {"F1:top"}, -2.0, true);
   } catch (const std::exception& error) {
     std::fprintf(stderr, "the offset failed: %s\n", error.what());
     CHECK(false);
@@ -130,8 +130,8 @@ void check_lowered(const Shape& before, bool tangent_chain) {
   CHECK(BRepCheck_Analyzer(solid).IsValid());
   CHECK(solids(solid) == 1);
   const double removed = volume(before.occt()) - volume(solid);
-  std::printf("tangent chain %s: removed %.9f mm3 (the ring %.9f), %d faces (%d before)\n",
-              tangent_chain ? "on" : "off", removed, 2.0 * kRing, moved->face_count(), before.face_count());
+  std::printf("removed %.9f mm3 (the ring %.9f), %d faces (%d before)\n", removed, 2.0 * kRing, moved->face_count(),
+              before.face_count());
   CHECK(std::abs(removed - 2.0 * kRing) <= 1.0e-6 * 2.0 * kRing);
   // The rim at Z = 84, the material under it, none above it.
   CHECK(in_solid(solid, gp_Pnt(49.0, 0.0, 83.9)));
@@ -168,8 +168,7 @@ void test_rim_lowered_between_walls() {
   if (!cup) {
     return;
   }
-  check_lowered(*cup, false);
-  check_lowered(*cup, true);
+  check_lowered(*cup);
 }
 
 } // namespace

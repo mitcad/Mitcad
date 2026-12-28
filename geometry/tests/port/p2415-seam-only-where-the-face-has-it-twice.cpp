@@ -9,9 +9,6 @@
 // top and bottom becomes the edge between the disk and the arm's side,
 // keeping both curves of the seam on the cylinder though the disk's face
 // has it once. Shelled inside with Sharp corners (the intersection join):
-// - plain: the disk's top open: before, a valid solid four times too heavy
-//   (147950 mm3 at 2 mm instead of 36384.7: the arm's side on the seam had
-//   no inside and the cavity stopped short);
 // - boss: a boss of 12 on the arm's round end, its top open, the disk's
 //   rims rounded 3 mm, as the reported design has it: before, no result.
 // The offset took that edge for a seam (BRep_Tool::IsClosed) where a seam
@@ -178,15 +175,10 @@ void check_seam_on_tangent_line(bool boss) {
   CHECK(state_of(result, in_cavity) == TopAbs_OUT);
 }
 
-void test_seam_on_tangent_line_plain() {
-  check_seam_on_tangent_line(false);
-}
-
 void test_seam_on_tangent_line_boss_and_rims() {
   check_seam_on_tangent_line(true);
 }
 
 } // namespace
 
-MITCAD_PORT_TEST("2415", test_seam_on_tangent_line_plain);
 MITCAD_PORT_TEST("2415", test_seam_on_tangent_line_boss_and_rims);

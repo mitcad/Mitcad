@@ -2,12 +2,16 @@
 #pragma once
 
 #include <functional>
+#include <utility>
 
 #include <QHash>
+#include <QList>
+#include <QPoint>
 #include <QPointer>
 #include <QStringList>
 #include <QWidget>
 
+#include "../framework/FeatureNameField.hpp"
 #include "../framework/Selection.hpp"
 #include "PaletteCreateTools.hpp"
 
@@ -105,6 +109,12 @@ public:
   // Asks for that line again (mitcad#5469): a new sketch is not in the
   // design's snapshot yet when the palette first shows it.
   void refreshPlaneText() { refreshTitle(); }
+  // The open sketch's name in an editable field of the title row, between
+  // the title and what the sketch lies on (mitcad#6699), on a line of its
+  // own under the row while there is no room; logged "Palette sketch name:
+  // Sketch1" when the sketch's own name changes. refreshName shows it again.
+  void setNaming(SketchNaming naming) { m_naming = std::move(naming); }
+  void refreshName();
 
 signals:
   // The Auto constraint section was laid out shown: a scroll area around
@@ -132,6 +142,7 @@ private:
   void fitSettingsRow();
   void refresh();
   void refreshTitle();
+  void showName(const FeatureName& name);
   // The Auto constraint section (mitcad#189): shown once the drawing tool
   // has drawn an entity, with the choices of its session.
   void refreshAuto();
@@ -142,6 +153,14 @@ private:
   // drawing sketch, which lies on its sheet (mitcad#6971).
   void refreshFlip();
   void logAutoLayout();
+  // The option sections' boxes, in the palette's order, and where each is
+  // in the palette ((-1, -1): not shown).
+  QList<QCheckBox*> optionBoxes() const;
+  QList<QPoint> rowPlaces() const;
+  // Logs the places again when the rows have moved since they were logged:
+  // a wrapped text gets its height in a second pass of the layout, which
+  // can come after the places of a sketch just opened (mitcad#6699).
+  void checkRowPlaces();
   // Logs where the Clean Up Stale Projections button is, when shown.
   void logCleanUp() const;
   // A click on a warning: what it is about selected (mitcad#264).
@@ -209,6 +228,11 @@ private:
   SketchController& m_c;
   CommandRegistry& m_registry;
   QLabel* m_title = nullptr;
+  // Its name field (setNaming) and what places it.
+  FeatureNameField* m_nameField = nullptr;
+  TitleRowField* m_namePlace = nullptr;
+  SketchNaming m_naming;
+  QString m_loggedName;
   // What the sketch lies on (mitcad#4296; setPlaneText), on the title's row
   // and cut to its room (a PlaneLine), and its line last
   // logged.
@@ -326,6 +350,10 @@ private:
   // Each Create and Modify button's place line last logged (UI tests,
   // mitcad#3785).
   mutable QHash<const QToolButton*, QString> m_loggedPlaces;
+  // The option boxes' places in the palette as logged last; empty before
+  // the first time and once the palette is hidden (checkRowPlaces).
+  mutable QList<QPoint> m_loggedRows;
+  bool m_checkingRows = false; // a check waits for the layout
   QList<QToolButton*> m_constraintButtons;
   QStringList m_constraintIds; // their commands, in their order
   QGridLayout* m_constraintGrid = nullptr;

@@ -3,8 +3,8 @@
 //! and 16): contacts that open, close and slide, and bolt preload, on
 //! meshes built in the tests: Hertz's cylinder on a plane, a block sliding
 //! with friction, a bolted joint's preload against the bolt's and the
-//! joint's stiffness (a bolt body and a bolt connector), the refusals and
-//! the results file.
+//! joint's stiffness (a bolt body and a bolt connector), what the contacts
+//! refuse and the results file.
 //!
 //! One test binary of the crate's integration tests, the files of this
 //! folder its modules (mitcad#2496). A new test file here is declared

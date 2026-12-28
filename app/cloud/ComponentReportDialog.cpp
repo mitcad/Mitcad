@@ -15,6 +15,7 @@
 #include <QtLogging>
 
 #include "../framework/Theme.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../platform/MacDialogs.hpp"
 #include "CloudCommunity.hpp"
 
@@ -170,7 +171,7 @@ void ComponentReportDialog::send() {
                      self->m_cancel->setEnabled(true);
                      const QString error = cloudlibrary::errorText(answer);
                      if (!error.isEmpty()) {
-                       qInfo().noquote() << QStringLiteral("Component report failed: %1").arg(error);
+                       qInfo().noquote() << QStringLiteral("Component report failed: %1").arg(logname::text(error));
                        self->m_send->setEnabled(true);
                        self->showState(tr("Could not send the report. %1").arg(error), true);
                        return;

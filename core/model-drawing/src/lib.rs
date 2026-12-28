@@ -158,6 +158,12 @@ pub mod table_dock;
 pub mod seen_ellipse;
 #[cfg(test)]
 mod seen_ellipse_6148_tests;
+// Inspection balloons, fiducials and the PDF's fillable inspection fields
+// (mitcad#6963).
+pub mod inspection;
+#[cfg(test)]
+mod inspection_6963_tests;
+mod pdf_form;
 // A hole callout's pitch circle and the placeholders of its Replace Value
 // (mitcad#6706).
 pub mod hole_words;
@@ -217,6 +223,10 @@ pub struct ProjectionCache {
     /// A body's volume, by body and shape version (a title block's mass,
     /// mitcad#707 phase 4).
     volumes: Entries<f64>,
+    /// How large a nest's copy is on its sheet (mitcad#7222): length, width
+    /// and thickness, by body, shape version and placement there; what
+    /// tells whether the nest is out of date.
+    copy_sizes: Entries<[f64; 3]>,
     /// What one body shows on a section, a detail or a broken view, by
     /// body, shape version, placement, view spec, circle and breaks
     /// (mitcad#722).
@@ -433,6 +443,19 @@ impl ProjectionCache {
             &self.volumes,
             key,
             std::sync::Arc::new(volume),
+            CACHED_GEOMETRIES,
+        );
+    }
+
+    pub fn copy_size(&self, key: u128) -> Option<[f64; 3]> {
+        cached(&self.copy_sizes, key).map(|s| *s)
+    }
+
+    pub fn keep_copy_size(&self, key: u128, size: [f64; 3]) {
+        keep(
+            &self.copy_sizes,
+            key,
+            std::sync::Arc::new(size),
             CACHED_GEOMETRIES,
         );
     }

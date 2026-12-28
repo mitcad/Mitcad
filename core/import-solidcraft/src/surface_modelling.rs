@@ -6,23 +6,30 @@
 //! - A surface extrude, revolve or sweep is the solid feature with
 //!   `surface` set: the walls of its profiles (none when the file gives no
 //!   profile selection) and of its `curves`, as the solid one's extent,
-//!   angles and path. A surface sweep of curves takes no twist, end scale
-//!   or rails in Mitcad: such a sweep is not mapped.
+//!   angles and path. A surface sweep of profiles or curves keeps its
+//!   twist, end scale and rails as the solid one does (mitcad#6995); what
+//!   the model refuses fails the feature with the model's reason.
 //! - A surface loft's sections are profile sections (one region each) or
 //!   curve sections; ruled between two sections, smooth through more, as
 //!   SolidCraft lofts sheets. End continuities and crowns beyond G0 are
-//!   left out with a note; sections on a body's edges are not mapped.
+//!   left out with a note. A section on a body's edges is a section of
+//!   those edges (mitcad#7141); sections of curves and of profiles in one
+//!   loft are not mapped.
 //! - An offset surface is `offset_surface` of the faces at the picks (all
 //!   of the body without picks), its chain kept; the fitting tolerance is
 //!   not needed (MitCad offsets exactly). A ruled surface is
 //!   `ruled_surface`, an extend `extend_surface`: their picked edges are
 //!   the named edges at the picks, or, on a surface body's open boundary
 //!   (free edges, which have no names), the opening the picks lie on with
-//!   the faces the picked edges bound. An extend up to a plane, a face or
-//!   the bounds is not mapped.
-//! - A trim, untrim, unstitch or reverse normal is MitCad's own; a mutual
-//!   trim, a trim by every curve of a sketch and an untrim of some of a
-//!   face's holes are not mapped.
+//!   the faces the picked edges bound. An extend up to a plane, a planar
+//!   face or a body runs to that object (mitcad#7141; a planar face stands
+//!   for its whole plane, as in the file); one up to a round face's
+//!   surface, the bounds or each other is not mapped.
+//! - A trim, untrim, unstitch or reverse normal is MitCad's own; an untrim
+//!   of some of a face's holes is not mapped. A trim by every curve of a
+//!   sketch names them all. A mutual trim is a copy of the first surface,
+//!   the first trimmed by the second, the second by the copy, and the copy
+//!   removed, then a stitch when the file sews them (mitcad#7141).
 //! - A blend surface is `blend_surface` of the two picked chains, each
 //!   end's continuity (up to G2) and bulge; the alignment points are left
 //!   out with a note. A boundary patch through three or four sketch curves
@@ -40,6 +47,7 @@ use mitcad_solidcraft::kinds::{self as k, Operation};
 use serde_json::{Value, json};
 
 use super::features::{extrude_def, revolve_def, sweep_def};
+use super::later_formats as later;
 use super::surfaces::Pick;
 use super::{Importer, MapResult, Mapped, NotMapped};
 use mitcad_model::BodyUid;
@@ -155,16 +163,11 @@ impl<K: Kernel> Importer<'_, '_, K> {
         let mut def = revolve_def(self, f, component, &r, Some(profiles.clone()))?;
         self.as_surface(&mut def, s.sketch, &profiles, &s.curves)?;
         self.add(&def, Some(&f.name), component)?;
-        Ok(Mapped::partial(super::features::line_axis_notes(&r.axis)))
+        Ok(Mapped::parametric())
     }
 
     fn surface_sweep(&mut self, f: &Feature, component: ComponentUid) -> MapResult {
         let s: k::SurfaceSweep = f.typed()?;
-        if !s.curves.is_empty() && (s.twist.is_some() || s.scale.is_some() || !s.rails.is_empty()) {
-            return Err(NotMapped::Unmapped(
-                "a surface sweep of curves with a twist, an end scale or rails".to_owned(),
-            ));
-        }
         let profiles = self.sheet_profiles(s.sketch, s.profiles.as_ref())?;
         let sweep = k::Sweep {
             sketch: s.sketch,
@@ -215,19 +218,37 @@ impl<K: Kernel> Importer<'_, '_, K> {
         if !l.rails.is_empty() {
             // Format 28: guide rails between the sections.
             return Err(NotMapped::Unmapped(
-                "a surface loft along guide rails is not mapped".to_owned(),
+                "guide rails the walls follow between the sections, which MitCad's surface loft \
+                 follows in a way of its own"
+                    .to_owned(),
             ));
         }
         if l.sections.len() < 2 {
             return Err("a surface loft needs two or more sections".into());
         }
         let mut sections = Vec::new();
-        let curves = l.sections.iter().any(|s| !s.curves.is_empty());
+        let on_edges = |s: &k::SheetSection| s.body.is_some() && !s.edges.is_empty();
+        let curves = l
+            .sections
+            .iter()
+            .any(|s| !s.curves.is_empty() || on_edges(s));
+        // The picked edges' names, section after section.
+        let picks: usize = l.sections.iter().map(|s| s.edges.len()).sum();
+        let named = f.edge_names.len() == picks;
+        let mut next = 0;
         for (i, s) in l.sections.iter().enumerate() {
-            if s.body.is_some() || !s.edges.is_empty() {
-                return Err(NotMapped::Unmapped(
-                    "a surface loft section on a body's edges".to_owned(),
-                ));
+            if on_edges(s) {
+                let names = if named {
+                    &f.edge_names[next..next + s.edges.len()]
+                } else {
+                    &[][..]
+                };
+                next += s.edges.len();
+                let body = s.body.as_deref().unwrap_or("");
+                let mut section = self.chain_value(component, body, &s.edges, names)?;
+                section["type"] = json!("edges");
+                sections.push(section);
+                continue;
             }
             match (curves, s.curves.is_empty()) {
                 (true, false) if s.profiles.is_none() => {
@@ -273,8 +294,18 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 crown[0], crown[1]
             ));
         }
-        let def = json!({"type": "loft", "sections": sections, "ruled": l.sections.len() == 2,
+        let mut def = json!({"type": "loft", "sections": sections, "ruled": l.sections.len() == 2,
             "surface": true, "operation": "new_body"});
+        // The points its sections join at (format 77).
+        let sketches: Vec<Option<u64>> = l
+            .sections
+            .iter()
+            .map(|s| (!on_edges(s)).then_some(s.sketch))
+            .collect();
+        let matching = self.loft_matches(f, &sketches, &mut notes)?;
+        if !matching.is_empty() {
+            def["matching"] = json!(matching);
+        }
         self.add(&def, Some(&f.name), component)?;
         if notes.is_empty() {
             Ok(Mapped::parametric())
@@ -351,6 +382,12 @@ impl<K: Kernel> Importer<'_, '_, K> {
 
     fn surface_offset(&mut self, f: &Feature, component: ComponentUid) -> MapResult {
         let o: k::SurfaceOffset = f.typed()?;
+        if later::text(f, "/corners") == Some("apart") && (o.faces.len() != 1 || o.chain) {
+            return Err(NotMapped::Unmapped(
+                "faces that come apart at a sharp edge they share, each moved on its own, where MitCad offsets them as one sheet"
+                    .to_owned(),
+            ));
+        }
         let mut body: Option<BodyUid> = match o.body.as_deref().filter(|b| !b.is_empty()) {
             Some(name) => Some(self.body(name)?),
             None => None,
@@ -433,25 +470,27 @@ impl<K: Kernel> Importer<'_, '_, K> {
 
     fn surface_extend(&mut self, f: &Feature, component: ComponentUid) -> MapResult {
         let e: k::SurfaceExtend = f.typed()?;
-        if e.up_to.is_some() {
-            return Err(NotMapped::Unmapped(
-                "an extension up to a plane, a face or the surface's bounds".to_owned(),
-            ));
-        }
         let mode = e.mode.as_deref().unwrap_or("natural");
         if !matches!(mode, "natural" | "tangent" | "curvature") {
             return Err(NotMapped::Unmapped(format!("an extension of mode {mode}")));
         }
+        let mut notes = Vec::new();
+        let to = match &e.up_to {
+            Some(to) => Some(self.extend_to(f, to, component, &mut notes)?),
+            None => None,
+        };
         let (body, edges, openings) = self.picked_edges(f, component, &e.body, &e.edges)?;
-        let mut def = json!({"type": "extend_surface", "body": body.to_string(),
-            "distance": self.slot(f, "/distance")?, "mode": mode});
+        let mut def = json!({"type": "extend_surface", "body": body.to_string(), "mode": mode});
+        match to {
+            None => def["distance"] = json!(self.slot(f, "/distance")?),
+            Some(to) => def["to"] = to,
+        }
         if !edges.is_empty() {
             def["edges"] = json!(edges);
         }
         if !openings.is_empty() {
             def["openings"] = json!(openings);
         }
-        let mut notes = Vec::new();
         if !e.neighbours {
             notes.push(
                 "the extension's sides follow the surface (the file keeps them square to the edge)"
@@ -462,12 +501,120 @@ impl<K: Kernel> Importer<'_, '_, K> {
         Ok(Mapped::partial(notes))
     }
 
+    /// What an extension runs up to instead of a distance (`ExtendTo`).
+    fn extend_to(
+        &mut self,
+        f: &Feature,
+        to: &Value,
+        component: ComponentUid,
+        notes: &mut Vec<String>,
+    ) -> Result<Value, NotMapped> {
+        if let Some(plane) = to.get("plane") {
+            let plane: k::PlaneRef = serde_json::from_value(plane.clone())
+                .map_err(|e| format!("the plane it extends up to: {e}"))?;
+            return Ok(self.feature_plane(f, &plane, "/up_to/plane", component, notes)?);
+        }
+        if let Some(name) = to.get("body").and_then(Value::as_str) {
+            // Where it first runs into any of the body's faces.
+            return Ok(json!({"body": self.body(name)?.to_string()}));
+        }
+        if let Some(face) = to.get("face") {
+            let at: k::FaceAt = serde_json::from_value(face.clone())
+                .map_err(|e| format!("the face it extends up to: {e}"))?;
+            let (body, face) = self.face_named(
+                component,
+                Some(&at.body),
+                at.point,
+                f.face_names.first().map(String::as_str),
+            )?;
+            if self.planar_normal(body, &face).is_none() {
+                return Err(NotMapped::Unmapped(
+                    "an extension up to a round face's surface carried on past the face, where \
+                     MitCad's Extend stops on the face itself"
+                        .to_owned(),
+                ));
+            }
+            // The whole plane of the face: a hidden plane on it.
+            let distance = self.params.unnamed(self.doc, "0 mm");
+            let plane = self.add_helper(
+                &json!({"type": "construction_plane", "definition": {"type": "offset",
+                    "plane": {"body": body.to_string(), "face": face}, "distance": distance}}),
+                component,
+            )?;
+            return Ok(json!(plane.to_string()));
+        }
+        Err(NotMapped::Unmapped(match to.as_str() {
+            Some("each_other") => "two faces of a corner extended until they meet, which MitCad's \
+                                   Extend does one at a time"
+                .to_owned(),
+            _ => "an extension to the bounds of the surface under the face, which MitCad's Untrim \
+                  restores only whole"
+                .to_owned(),
+        }))
+    }
+
+    /// A trim of two surfaces by each other: each is cut by the other as it
+    /// was before, so the first one's copy cuts the second.
+    fn mutual_trim(
+        &mut self,
+        f: &Feature,
+        t: &k::SurfaceTrim,
+        other: &str,
+        component: ComponentUid,
+    ) -> MapResult {
+        if t.keep_with.is_empty() {
+            return Err("the piece of the second surface to keep is not picked".into());
+        }
+        let first = self.body(&t.body)?;
+        let second = self.body(other)?;
+        let zero: [String; 3] = std::array::from_fn(|_| self.params.unnamed(self.doc, "0 mm"));
+        let copy = self.add(
+            &json!({"type": "move", "bodies": [first.to_string()], "copy": true,
+                "transform": {"type": "translate_xyz", "x": zero[0], "y": zero[1], "z": zero[2]}}),
+            Some(&format!("{} (copy)", f.name)),
+            component,
+        )?;
+        let copy = self
+            .doc
+            .bodies()
+            .iter()
+            .map(|b| b.uid)
+            .find(|b| b.feature == copy)
+            .ok_or("the copy of the first surface did not come in")?;
+        let mut keep = vec![t.keep];
+        keep.extend(t.keep_more.iter().copied());
+        for (body, tool, keep, name) in [
+            (first, second, &keep, f.name.clone()),
+            (second, copy, &t.keep_with, format!("{} (other)", f.name)),
+        ] {
+            self.add(
+                &json!({"type": "trim_surface", "body": body.to_string(),
+                    "tool": {"body": tool.to_string()}, "extend": false, "keep": keep}),
+                Some(&name),
+                component,
+            )?;
+        }
+        self.add(
+            &json!({"type": "remove_body", "bodies": [copy.to_string()]}),
+            Some(&format!("{} (copy removed)", f.name)),
+            component,
+        )?;
+        if t.stitch {
+            let tolerance = self.params.unnamed(self.doc, "0.01 mm");
+            self.add(
+                &json!({"type": "stitch", "bodies": [first.to_string(), second.to_string()],
+                    "tolerance": tolerance}),
+                Some(&format!("{} (stitch)", f.name)),
+                component,
+            )?;
+        }
+        Ok(Mapped::parametric())
+    }
+
     fn surface_trim(&mut self, f: &Feature, component: ComponentUid) -> MapResult {
         let t: k::SurfaceTrim = f.typed()?;
-        if t.with.is_some() {
-            return Err(NotMapped::Unmapped(
-                "a mutual trim of two surfaces".to_owned(),
-            ));
+        if let Some(other) = &t.with {
+            return self.mutual_trim(f, &t, other, component);
         }
         let body = self.body(&t.body)?;
         let mut notes = Vec::new();
@@ -478,20 +625,30 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 .get(&curves.sketch)
                 .cloned()
                 .ok_or("the trim's sketch did not come in")?;
-            if curves.curves.is_empty() {
-                return Err(NotMapped::Unmapped(
-                    "a trim by every curve of a sketch".to_owned(),
-                ));
-            }
-            let ids = curves
+            // No names: every curve that is no construction.
+            let every: Vec<String> = made
+                .sketch
                 .curves
                 .iter()
-                .map(|c| made.curve(c))
-                .collect::<Result<Vec<_>, _>>()?;
+                .filter(|c| !c.construction)
+                .map(|c| c.id.clone())
+                .collect();
+            let ids = if curves.curves.is_empty() {
+                &every
+            } else {
+                &curves.curves
+            }
+            .iter()
+            .map(|c| made.curve(c))
+            .collect::<Result<Vec<_>, _>>()?;
             def["tool"] = json!({"sketch": made.uid.to_string(), "curves": ids});
             if let Some(direction) = curves.direction {
                 def["direction"] = json!(direction);
             }
+        } else if let Some(tool) = &t.tool_body {
+            // The whole cutting sheet or solid as it is (format 69).
+            def["tool"] = json!({"body": self.body(tool)?.to_string()});
+            def["extend"] = json!(false);
         } else if let Some(tool) = &t.tool {
             let (b, face) = self.face_at(component, Some(&tool.body), tool.point)?;
             def["tool"] = json!({"body": b.to_string(), "face": face});

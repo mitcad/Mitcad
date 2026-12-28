@@ -66,6 +66,7 @@ seed() {
 ui_start_display
 
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   rm -f "$CONF"
   run "$layout: nothing kept, resized and moved" save "$layout"
   ui_expect_log 'Window place saved: ' "$layout: the place kept when MitCad ends"

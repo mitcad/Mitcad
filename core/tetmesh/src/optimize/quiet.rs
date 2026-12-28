@@ -60,6 +60,9 @@ pub(super) struct Quiet {
     /// The nodes the worst elements' own moves left where they were, by
     /// what the moves were for.
     pub(super) lifted: Tried<(usize, Aim)>,
+    /// The nodes beside a narrow tip's corner that found no better place level
+    /// with the other one, by the corner and the node.
+    pub(super) levelled: Tried<(usize, usize)>,
     /// The elements (by their corners, [`corners_key`]) no edge of which
     /// was worth splitting: inside the body or on plane faces, and on any
     /// face, by what the split was for.

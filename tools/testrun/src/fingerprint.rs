@@ -1918,6 +1918,65 @@ mod tests {
     }
 
     #[test]
+    fn a_script_running_a_crates_tests_follows_the_crate() {
+        // core.flow_gpu runs mitcad-flow's tests through gpu-check.cmake: a
+        // change in the crate runs it again, one elsewhere does not
+        // (mitcad#7063).
+        let root = scratch("fp-runner");
+        let (build, _) = checkout(&root, "13.2.0");
+        let s = text(&root.join("src"));
+        let source = |name: &str| root.join(format!("src/core/{name}/src/lib.rs"));
+        write(&root.join("src/core/Cargo.toml"), "[workspace]\n");
+        for name in ["fea", "tetmesh", "flow"] {
+            let manifest = format!("src/core/{name}/Cargo.toml");
+            write(&root.join(manifest), "[package]\n");
+            write(&source(name), "pub fn first() {}\n");
+        }
+        let package = |id: &str| {
+            serde_json::json!({
+                "id": id, "name": format!("mitcad-{id}"), "version": "0.1.0", "source": null,
+                "manifest_path": format!("{s}/core/{id}/Cargo.toml"),
+                "targets": [ { "name": format!("mitcad_{id}"), "kind": [ "lib" ] } ]
+            })
+        };
+        let node = |id: &str| serde_json::json!({ "id": id, "features": [], "deps": [] });
+        let metadata = serde_json::json!({
+            "packages": [ package("fea"), package("tetmesh"), package("flow") ],
+            "workspace_members": [ "fea", "tetmesh", "flow" ],
+            "resolve": { "nodes": [ node("fea"), node("tetmesh"), node("flow") ] }
+        });
+        let test = |name: &str, packages: &str| {
+            format!(
+                r#"{{ "name": "{name}", "command": [ "cmake",
+                      "-DRUNNER={s}/core/cargo-tests.cmake", "-DPACKAGE={packages}",
+                      "-P", "{s}/core/fea/gpu-check.cmake" ] }}"#
+            )
+        };
+        let listing = format!(
+            r#"{{ "tests": [ {}, {} ] }}"#,
+            test("core.fea_gpu", "mitcad-fea,mitcad-tetmesh"),
+            test("core.flow_gpu", "mitcad-flow")
+        );
+        let both = || {
+            let fingerprints = Fingerprints::load(&build, &listing).unwrap();
+            let mut fingerprints = fingerprints.with_cargo_metadata(Some(&metadata));
+            ["core.fea_gpu", "core.flow_gpu"].map(|name| fingerprints.fingerprint(name).unwrap())
+        };
+        let first = both();
+        write(&source("flow"), "pub fn second() {}\n");
+        let flow = both();
+        assert_eq!(flow[0], first[0]);
+        assert_ne!(flow[1], first[1]);
+        write(&source("tetmesh"), "pub fn second() {}\n");
+        let tetmesh = both();
+        assert_ne!(tetmesh[0], flow[0]);
+        assert_eq!(tetmesh[1], flow[1]);
+        write(&source("fea"), "pub fn second() {}\n");
+        assert_ne!(both()[0], tetmesh[0]);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn a_program_over_the_shared_core_follows_the_libraries_it_names() {
         // A Linux debug build (mitcad#2042): both programs link the shared
         // core, and each depends on the core's libraries it names.

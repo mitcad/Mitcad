@@ -9,6 +9,8 @@
 #include <QPoint>
 #include <QPushButton>
 #include <QResizeEvent>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QShowEvent>
 #include <QStringList>
 #include <QVBoxLayout>
@@ -17,6 +19,7 @@
 #include "../forms/ParameterForm.hpp"
 #include "../framework/Diagnostics.hpp"
 #include "../framework/TestSync.hpp"
+#include "../mcp/LogNames.hpp"
 #include "OptionChooser.hpp"
 #include "RowDetails.hpp"
 #include "SupplierPartsDialog.hpp"
@@ -91,7 +94,8 @@ bool PlacingOptions::buildForm(const Start& start) {
   row.values = QJsonObject();
   QJsonObject answer = m_formQuery(componentform::libraryFormQuery(row));
   if (componentform::failed(answer)) {
-    qInfo().noquote() << QStringLiteral("Placing options form not read: %1").arg(componentform::failure(answer));
+    qInfo().noquote() << QStringLiteral("Placing options form not read: %1")
+                             .arg(logname::text(componentform::failure(answer)));
     return false;
   }
   const forms::Form shown = forms::readForm(answer);
@@ -101,7 +105,8 @@ bool PlacingOptions::buildForm(const Start& start) {
   if (!m_edit.values.isEmpty()) {
     const QJsonObject tried = m_formQuery(componentform::libraryFormQuery(m_edit, &shown));
     if (componentform::failed(tried)) {
-      qInfo().noquote() << QStringLiteral("Placing options refused: %1").arg(componentform::failure(tried));
+      qInfo().noquote() << QStringLiteral("Placing options refused: %1")
+                               .arg(logname::text(componentform::failure(tried)));
       m_edit.values = QJsonObject();
     } else {
       answer = tried;
@@ -205,10 +210,16 @@ void PlacingOptions::showDetails() {
   if (details.configured.contains(QStringLiteral("modeled_threads"))) {
     m_offersThreads = details.configured.value(QStringLiteral("modeled_threads")).isBool(); // the size's own
   }
-  if (!details.designation.isEmpty()) {
+  // Once on the card (mitcad#7050): not again where the form shows it, under
+  // its fields or in one of them.
+  const bool ownLine = !details.designation.isEmpty() &&
+                       (m_form == nullptr || !forms::cardShowsDesignation(m_form->form(), details.designation));
+  if (ownLine) {
     m_designation->setText(tr("<b>Designation:</b> %1").arg(details.designation.toHtmlEscaped()));
+  } else {
+    m_designation->clear();
   }
-  m_designation->setVisible(!details.designation.isEmpty());
+  m_designation->setVisible(ownLine);
   m_supplierRequest = details.supplier;
   setSupplierPartsCount(m_supplierButton, details.supplier.parts.size());
   if (!details.log.isEmpty()) {
@@ -265,7 +276,7 @@ void PlacingOptions::takePending() {
     if (componentform::failed(answer)) {
       // Not taken: the values the form had, the reason in words.
       const QString message = componentform::failure(answer);
-      qInfo().noquote() << QStringLiteral("Placing options refused: %1").arg(message);
+      qInfo().noquote() << QStringLiteral("Placing options refused: %1").arg(logname::text(message));
       m_edit = before;
       m_form->setForm(m_formAnswer);
       m_form->showRefusal(triedValuesRefused(message));
@@ -319,7 +330,7 @@ bool PlacingOptions::showSize(const QJsonObject& size) {
     const QJsonObject answer = m_formQuery(componentform::libraryFormQuery(m_edit, &m_form->form()));
     if (componentform::failed(answer)) {
       qInfo().noquote() << QStringLiteral("Placing options: the hole's size not shown: %1")
-                               .arg(componentform::failure(answer));
+                               .arg(logname::text(componentform::failure(answer)));
       m_edit = before;
       return false;
     }
@@ -358,6 +369,16 @@ void PlacingOptions::logPlaces() const {
 
 void PlacingOptions::showEvent(QShowEvent* event) {
   QWidget::showEvent(event);
+  // The panel's page scrolls under a card lower than its rows (the Floating
+  // layout's), which moves them with no move event here.
+  for (QWidget* above = parentWidget(); above != nullptr; above = above->parentWidget()) {
+    if (const auto* area = qobject_cast<QScrollArea*>(above)) {
+      const QScrollBar* bar = area->verticalScrollBar();
+      connect(bar, &QScrollBar::valueChanged, this, &PlacingOptions::placesLater, Qt::UniqueConnection);
+      connect(bar, &QScrollBar::rangeChanged, this, &PlacingOptions::placesLater, Qt::UniqueConnection);
+      break;
+    }
+  }
   placesLater();
 }
 

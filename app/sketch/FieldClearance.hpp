@@ -11,6 +11,7 @@
 // joined to it by a leader. View pixels throughout. Plain Qt Core: the
 // app's unit tests take this file alone.
 
+#include <functional>
 #include <optional>
 #include <vector>
 
@@ -72,5 +73,60 @@ std::optional<QRectF> valueClearOfPicks(const QRectF& box, const QPointF& pointe
 // (kValuePointerClear) so that it does not cross what the pointer is
 // over. None while the box covers the pointer or touches its square.
 std::optional<QLineF> pointerLeader(const QRectF& box, const QPointF& pointer);
+
+// Where a value field or the dimension value editor may lie (mitcad#6950,
+// GitHub mitcad/Mitcad#1983): inside `area` (the view below the rows of
+// cards at its top), off the cards floating over it. A docked view has no
+// cards: its whole area.
+struct FieldRoom {
+  QRectF area;
+  std::vector<QRectF> cards;
+};
+
+// Room kept between a field and a card.
+constexpr double kFieldCardGap = 4.0;
+
+// Whether the whole of `box` is in the room.
+bool inRoom(const QRectF& box, const FieldRoom& room);
+
+// `box` moved into `bounds`; a box larger than them keeps its top left
+// corner inside.
+QRectF insideOf(QRectF box, const QRectF& bounds);
+
+// Whether a place is taken by something else a field keeps off (the
+// pointer, another field, the preview).
+using PlaceTaken = std::function<bool(const QRectF&)>;
+
+// The cost of moving `row` to `moved`: how far, a move against `away` (from
+// the pointer to where the field belongs; none without a direction) up to
+// twice that.
+double moveCost(const QRectF& row, const QRectF& moved, const QPointF& away);
+
+// The place nearest `row` (by moveCost) in the room and not `taken`: `row`
+// itself when it is one. None when the search finds none.
+std::optional<QRectF> nearestPlace(const QRectF& row, const QPointF& away, const FieldRoom& room,
+                                   const PlaceTaken& taken);
+
+// The place of `row` in the room: the nearest one by the first of `taken`
+// that leaves one, else by the cards alone. Where the room has no place for
+// the whole row, its first `lead` pixels (its label and its text) are in
+// the room and the rest (its buttons) is what a card covers; a room without
+// one for them either keeps the row's top left corner in its area.
+QRectF placeInRoom(const QRectF& row, double lead, const QPointF& away, const FieldRoom& room,
+                   const std::vector<PlaceTaken>& taken);
+
+// The width of the widest box `height` tall that has a place in the room;
+// 0 when none has.
+double widestPlace(double height, const FieldRoom& room);
+
+// A value field may always grow this wide where the view has the place: a
+// third of a view 960 px wide. A parameter's name with the buttons and an
+// operation behind it fits (mitcad#6950).
+constexpr int kFieldGrowth = 320;
+
+// How wide a value field may grow with its text: a third of the view
+// (mitcad#1724), in a narrow view kFieldGrowth, and never wider than
+// `widest`, the widest place it has (widestPlace).
+int grownFieldLimit(int viewWidth, int widest);
 
 } // namespace mitcad::sketch

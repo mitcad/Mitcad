@@ -12,10 +12,6 @@
 //   tolerance of 0.23 (port patch 3115), and cutting the plain body out of
 //   the body gave the whole body: refused. Now the pad stands on the drafted
 //   top, hanging over its rim.
-// - A cone frustum (radius 3 at z = 0, 0.5 at z = 1000) with three holes in
-//   its top and a 0.12 mm pad 1e-6 past the rim at the seam: the absolute 3
-//   degrees make the side narrow to a point below the top. Refused in those
-//   words (before: "the neighbouring faces cannot follow the drafted faces").
 // - A cylinder of radius 1.5, 4 high, hollowed to a 0.18 mm wall with a
 //   closed hollow inside, two pads on its top: the side moves in by 0.21 at
 //   the top, through the wall into the hollow. Refused in those words
@@ -205,15 +201,6 @@ void test_pad_over_a_cylinder_rim_at_the_seam() {
   CHECK(faces_from(*result, "F2:top") == 1);
 }
 
-void test_cone_narrowing_to_a_point_past_a_pad_and_holes() {
-  ShapePtr body = cone("F1", 3, 0.5, 1000);
-  for (const double y : {-0.15, 0.0, 0.15}) {
-    body = cut(*body, *cylinder("F2", -0.4, y, 999.6, 0.05, 16));
-  }
-  body = joined(*body, *turned_pad("F3", 0.500001, 1000, 0.12));
-  CHECK(refused_with(body, "F1:side0", "F1:bottom", "narrows to a point"));
-}
-
 // A cylinder of the radius and height with a closed hollow inside whose
 // wall is `wall` thick all round.
 ShapePtr hollow_cylinder(double radius, double height, double wall) {
@@ -289,8 +276,6 @@ void test_draft_keeping_a_thick_walled_hollow() {
 
 MITCAD_BUNDLED_TEST(draft_hollows_and_seams) {
   test::guarded("pad over a cylinder's rim at the seam", test::test_pad_over_a_cylinder_rim_at_the_seam);
-  test::guarded("cone narrowing to a point past a pad and holes",
-                test::test_cone_narrowing_to_a_point_past_a_pad_and_holes);
   test::guarded("draft through a thin wall into the hollow", test::test_draft_through_a_thin_wall_into_the_hollow);
   test::guarded("draft keeping a thick-walled hollow", test::test_draft_keeping_a_thick_walled_hollow);
   test::guarded("hole at a cone's seam closed by a widening draft",

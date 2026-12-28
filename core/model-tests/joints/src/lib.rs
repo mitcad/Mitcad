@@ -225,3 +225,28 @@ mod explode_others_stay_6668_tests;
 mod holes_6920;
 mod size_by_hole_6920_tests;
 mod threaded_end_in_hole_6920_tests;
+// Threaded holes in components scaled after their threads (mitcad#7249).
+mod scaled_bodies_7249_tests;
+
+// What a joint, a rename, a moved sub-assembly, Transparent and a folder do
+// not evaluate again, and the degrees of freedom of a component that is not
+// placed (mitcad#7018).
+mod assembly_reuse_7018_tests;
+
+// How much a recompute of an assembly's joints does, counted: unit lookups,
+// joints read and the solver's runs (mitcad#7018).
+mod joint_work_7018_tests;
+
+// Bodies checked for interference over a joint's range or a motion study,
+// and the checks kept with their motion (mitcad#7238).
+mod interference_motion_7238_tests;
+
+// The end of a component that fits the place picked (mitcad#7310).
+mod frame_choice_7310_tests;
+
+// The drags that posed components, taken back and made again in order with
+// the design's own steps (mitcad#7378).
+mod pose_history_7378_tests;
+
+// Bolts found by a thread on a body that was joined to another (mitcad#7252).
+mod joined_bolts_7252_tests;

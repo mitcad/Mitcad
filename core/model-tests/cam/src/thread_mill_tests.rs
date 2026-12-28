@@ -23,20 +23,31 @@ use mitcad_model_cam::cam::threading::{Form, ThreadCut, auto_depth};
 
 use crate::v_carve_5836_tests::{command, query, refusal};
 
-const BLIND: [f64; 2] = [15.0, 15.0];
-const THROUGH: [f64; 2] = [60.0, 15.0];
+pub(crate) const BLIND: [f64; 2] = [15.0, 15.0];
+pub(crate) const THROUGH: [f64; 2] = [60.0, 15.0];
 const SUNK: [f64; 2] = [40.0, 40.0];
-const LEFT: [f64; 2] = [10.0, 45.0];
+pub(crate) const LEFT: [f64; 2] = [10.0, 45.0];
 const LEAD: [f64; 2] = [70.0, 45.0];
-const PLAIN: [f64; 2] = [38.0, 15.0];
-const BOSS: [f64; 2] = [25.0, 40.0];
+pub(crate) const PLAIN: [f64; 2] = [38.0, 15.0];
+pub(crate) const BOSS: [f64; 2] = [25.0, 40.0];
 
 /// The plate's top.
 const TOP: f64 = 20.0;
 
-fn wall(kernel: &MockKernel, face: &str, at: [f64; 2], z: [f64; 2], diameter: f64, hole: bool) {
-    let axis = [0.0, 0.0, 1.0];
-    let origin = [at[0], at[1], z[0]];
+/// A round face from the first to the second of `z`. A hole's axis runs from
+/// its start, its top here, into the material, as the kernel has it: a
+/// tapped hole's thread is measured from there.
+pub(crate) fn wall(
+    kernel: &MockKernel,
+    face: &str,
+    at: [f64; 2],
+    z: [f64; 2],
+    diameter: f64,
+    hole: bool,
+) {
+    let (from, up) = if hole { (z[1], -1.0) } else { (z[0], 1.0) };
+    let axis = [0.0, 0.0, up];
+    let origin = [at[0], at[1], from];
     let (radius, length) = (diameter / 2.0, z[1] - z[0]);
     kernel.face_cylinders.borrow_mut().insert(
         face.into(),
@@ -87,12 +98,34 @@ fn thread_tool(number: u32, diameter: f64, teeth: f64, more: Value) -> Value {
     tool(number, shape, diameter, teeth)
 }
 
+/// A mill with a drill (1), an end mill (2) and the thread mills.
+pub(crate) fn machine() -> Value {
+    json!({
+        "id": "mill",
+        "machine": {"name": "Mill", "controller": "linuxcnc",
+            "travel": {"min": [0, 0, -200], "max": [600, 400, 0]},
+            "spindle": {"min_rpm": 100, "max_rpm": 12000, "spin_up_seconds": 1,
+                        "nose_diameter": 50, "nose_length": 80},
+            "max_feed": 5000, "rapid_feed": 6000, "tool_changer": {"kind": "manual"}},
+        "tools": {"tools": [
+            tool(1, json!({"kind": "drill", "point_angle": 118}), 8.5, 35.0),
+            tool(2, json!({"kind": "flat"}), 6.0, 20.0),
+            thread_tool(3, 7.6, 2.0, json!({})),
+            thread_tool(4, 7.6, 12.0, json!({"pitch": 1.5})),
+            thread_tool(5, 7.6, 2.0, json!({"tip_radius": 0.05})),
+            thread_tool(6, 3.0, 1.0, json!({"left_hand": true})),
+            thread_tool(7, 6.0, 2.0, json!({"angle": 30})),
+            thread_tool(8, 4.0, 1.5, json!({})),
+        ]}
+    })
+}
+
 fn plate() -> Document<MockKernel> {
     plate_with(false)
 }
 
-/// The plate, with the boss on it when `boss`: the work zero on its top.
-fn plate_with(boss: bool) -> Document<MockKernel> {
+/// The mock kernel with the plate's top and its round faces.
+pub(crate) fn kernel() -> MockKernel {
     let kernel = MockKernel::default();
     kernel.cuts_keep_bounds.set(true);
     kernel.copies_by_bounds.set(true);
@@ -113,7 +146,12 @@ fn plate_with(boss: bool) -> Document<MockKernel> {
     wall(&kernel, "F6:hole0.wall", LEAD, [0.0, TOP], 8.0, true);
     wall(&kernel, "F7:hole0.wall", PLAIN, [5.0, TOP], 8.5, true);
     wall(&kernel, "F8:side0", BOSS, [TOP, 32.0], 10.0, false);
-    let mut doc = Document::new(kernel);
+    kernel
+}
+
+/// The plate, with the boss on it when `boss`: the work zero on its top.
+pub(crate) fn plate_with(boss: bool) -> Document<MockKernel> {
+    let mut doc = Document::new(kernel());
     let hole = |at: [f64; 2], diameter: f64, depth: f64, more: Value| {
         let mut def = json!({"type": "hole",
             "placement": {"type": "face", "body": "F1.b0", "face": "F1:top",
@@ -149,37 +187,20 @@ fn plate_with(boss: bool) -> Document<MockKernel> {
     command(
         &mut doc,
         json!([
-            {"cmd": "cam_machine_put", "machine": {
-                "id": "mill",
-                "machine": {"name": "Mill", "controller": "linuxcnc",
-                    "travel": {"min": [0, 0, -200], "max": [600, 400, 0]},
-                    "spindle": {"min_rpm": 100, "max_rpm": 12000, "spin_up_seconds": 1,
-                                "nose_diameter": 50, "nose_length": 80},
-                    "max_feed": 5000, "rapid_feed": 6000, "tool_changer": {"kind": "manual"}},
-                "tools": {"tools": [
-                    tool(1, json!({"kind": "drill", "point_angle": 118}), 8.5, 35.0),
-                    tool(2, json!({"kind": "flat"}), 6.0, 20.0),
-                    thread_tool(3, 7.6, 2.0, json!({})),
-                    thread_tool(4, 7.6, 12.0, json!({"pitch": 1.5})),
-                    thread_tool(5, 7.6, 2.0, json!({"tip_radius": 0.05})),
-                    thread_tool(6, 3.0, 1.0, json!({"left_hand": true})),
-                    thread_tool(7, 6.0, 2.0, json!({"angle": 30})),
-                    thread_tool(8, 4.0, 1.5, json!({})),
-                ]}
-            }},
+            {"cmd": "cam_machine_put", "machine": machine()},
             {"cmd": "cam_setup_add", "setup": {"stock": {"kind": "around_bodies"}}},
         ]),
     );
     doc
 }
 
-fn at(face: &str) -> Value {
+pub(crate) fn at(face: &str) -> Value {
     json!({"kind": "point", "at": {"body": "F1.b0", "face": face}})
 }
 
 /// A Thread Milling of `face` with the kind's `values`, of holes there
 /// already.
-fn thread(face: &str, tool: u32, values: Value) -> Value {
+pub(crate) fn thread(face: &str, tool: u32, values: Value) -> Value {
     let mut kind = json!({"type": "thread_mill", "already_drilled": true});
     for (k, v) in values.as_object().unwrap() {
         kind[k] = v.clone();
@@ -188,7 +209,7 @@ fn thread(face: &str, tool: u32, values: Value) -> Value {
 }
 
 /// The operation added last and generated: its toolpath, or its refusal.
-fn generate(doc: &mut Document<MockKernel>, operation: Value) -> Result<Value, String> {
+pub(crate) fn generate(doc: &mut Document<MockKernel>, operation: Value) -> Result<Value, String> {
     command(
         doc,
         json!({"cmd": "cam_operation_add", "setup": 1, "operation": operation}),
@@ -210,7 +231,7 @@ fn notes(doc: &mut Document<MockKernel>) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn auto(doc: &Document<MockKernel>, operation: Value) -> Value {
+pub(crate) fn auto(doc: &Document<MockKernel>, operation: Value) -> Value {
     query(
         doc,
         json!({"query": "cam_operation_auto", "setup": 1, "changes": operation}),
@@ -639,7 +660,7 @@ fn a_boss_is_threaded_outside_once_the_room_round_it_is_cut() {
     let e = generate(&mut doc, both).unwrap_err();
     assert!(e.contains("two operations"), "{e}");
     let e = generate(&mut doc, thread("F8:side0", 3, json!({}))).unwrap_err();
-    assert!(e.contains("does not tell its thread"), "{e}");
+    assert!(e.contains("A picked boss has no thread of its own"), "{e}");
 }
 
 #[test]

@@ -18,10 +18,20 @@
 wait-idle
 command view.fit
 wait-idle
-# The rows do not all fit in the test's window: the design opens with its
-# components folded (their rows, not what is in them). Arm:1 opened by its
-# arrow, so that Pin:1's row is in sight.
-expect-ever '^Browser opened folded: '
+# The components folded (their rows, not what is in them): the design
+# opens so when its rows do not fit the Browser, which depends on the
+# layout (mitcad#5991), and Collapse All folds them in any. Arm:1 opened by
+# its arrow, so that Pin:1's row is in sight.
+expect-ever '^Browser opened (folded|expanded): ' 30
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+# The rows are logged again only when Collapse All changed them: a design
+# that opened folded keeps the places it logged at the start.
+wait-idle
+expect-ever '^Browser arrow Root/Arm:1 at ' 10
+wait-idle
 expect-ever '^Browser Root/Base:1 at '
 expect-ever '^Browser Root/Holder:1 at '
 expect-ever '^Browser Root/part:1 at '
@@ -76,7 +86,7 @@ expect-undo-depth ${start} 0
 
 # 3. Base:1 into a new folder, then out of it onto the root's row.
 mark
-context-menu-logged '^Browser Root/Base:1 at ' 'Move to Folder/New Folder'
+context-menu-logged '^Browser Root/Base:1 at ' 'Move to New Folder'
 wait-log '^Moved 1 component to Folder1$'
 wait-log '^Renaming Root/Folder1$'
 wait-idle

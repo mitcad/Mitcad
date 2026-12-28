@@ -47,6 +47,7 @@
 #include "../framework/Icons.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../platform/NativeDialogs.hpp"
 #include "../materials/LibraryTextures.hpp"
 #include "../materials/TextureBrowser.hpp"
@@ -879,7 +880,7 @@ void AppearanceDialog::finishUse(const QString& sourceId, const TextureAsset& as
   const auto refuse = [this](const QString& why) {
     m_message->setText(why);
     m_textures->setMessage(why, true);
-    qDebug().noquote() << QStringLiteral("Texture not used: %1").arg(why);
+    qDebug().noquote() << QStringLiteral("Texture not used: %1").arg(logname::text(why));
   };
   if (!error.isEmpty()) {
     refuse(error);
@@ -1220,7 +1221,8 @@ void AppearanceDialog::change(const QString& key, const QJsonValue& value) {
     qDebug().noquote() << QStringLiteral("Appearance %1 %2 = %3").arg(id, key, text);
   } else {
     m_message->setText(mitcad::modelMessage(m_host.lastError()));
-    qDebug().noquote() << QStringLiteral("Appearance %1 %2 = %3 refused: %4").arg(id, key, text, m_host.lastError());
+    qDebug().noquote() << QStringLiteral("Appearance %1 %2 = %3 refused: %4")
+                              .arg(id, key, text, logname::text(m_host.lastError()));
   }
   refresh();
 }
@@ -1640,7 +1642,8 @@ void AppearanceDialog::sendTexture(const QJsonValue& texture, const QString& wha
     qDebug().noquote() << QStringLiteral("Appearance %1 texture %2").arg(id, what);
   } else {
     m_message->setText(mitcad::modelMessage(m_host.lastError()));
-    qDebug().noquote() << QStringLiteral("Appearance %1 texture %2 refused: %3").arg(id, what, m_host.lastError());
+    qDebug().noquote() << QStringLiteral("Appearance %1 texture %2 refused: %3")
+                              .arg(id, what, logname::text(m_host.lastError()));
   }
   refresh();
 }

@@ -18,6 +18,7 @@
 #include <QToolTip>
 #include <QtLogging>
 
+#include "../mcp/LogNames.hpp"
 #include "CommandLayout.hpp"
 #include "CommandRegistry.hpp"
 #include "Diagnostics.hpp"
@@ -239,7 +240,7 @@ void QuickAccessGroup::updatePresence() {
       qDebug().noquote() << QStringLiteral("Quick access %1 shown").arg(id);
     } else {
       m_hidden.insert(id, reason);
-      qDebug().noquote() << QStringLiteral("Quick access %1 hidden: %2").arg(id, reason);
+      qDebug().noquote() << QStringLiteral("Quick access %1 hidden: %2").arg(id, logname::text(reason));
     }
   }
   if (!changed) {
@@ -672,7 +673,7 @@ QString QuickAccessGroup::tooltipOf(const CommandRegistry& registry, const QStri
     }
   }
   const QList<QKeySequence> keys = registry.effectiveShortcuts(id);
-  return quickAccessTooltip(action->text().isEmpty() ? def->name : action->text(), keys.value(0), reason);
+  return quickAccessTooltip(registry.shownName(*def), keys.value(0), reason);
 }
 
 void QuickAccessGroup::logState(const QString& id, bool always) {
@@ -692,7 +693,7 @@ void QuickAccessGroup::logState(const QString& id, bool always) {
     if (reason.isEmpty()) {
       reason = tr("not available now");
     }
-    qDebug().noquote() << QStringLiteral("Quick access %1 disabled: %2").arg(id, reason);
+    qDebug().noquote() << QStringLiteral("Quick access %1 disabled: %2").arg(id, logname::text(reason));
   }
 }
 
@@ -800,7 +801,7 @@ void QuickAccessGroup::openMenu(const QPoint& global) {
     if (action == nullptr || def == nullptr) {
       continue;
     }
-    const QString label = quickAccessLabel(action->text().isEmpty() ? def->name : action->text());
+    const QString label = quickAccessLabel(m_registry.shownName(*def));
     QAction* check = menu.addAction(label);
     check->setCheckable(true);
     check->setChecked(true);

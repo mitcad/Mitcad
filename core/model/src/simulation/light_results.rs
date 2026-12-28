@@ -18,6 +18,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use super::cache::ResultsFolder;
+use super::study_identity::StudyId;
 
 /// The endings of the files, each after the key and a full stop.
 pub const SUFFIXES: &[&str] = &[
@@ -35,10 +36,10 @@ pub trait LightResults: Serialize + DeserializeOwned + Send + Sync + 'static {
     fn key(&self) -> &str;
 }
 
-/// The last results of each study in this session, by its name, current or
-/// not (their key tells).
+/// The last results of each study in this session, by its identity
+/// (mitcad#7414), current or not (their key tells).
 pub struct SessionResults<T> {
-    by_study: Mutex<HashMap<String, Arc<T>>>,
+    by_study: Mutex<HashMap<StudyId, Arc<T>>>,
 }
 
 impl<T> Default for SessionResults<T> {
@@ -51,23 +52,23 @@ impl<T> Default for SessionResults<T> {
 
 impl<T> SessionResults<T> {
     /// The last results of a study.
-    pub fn get(&self, study: &str) -> Option<Arc<T>> {
+    pub fn get(&self, study: StudyId) -> Option<Arc<T>> {
         let map = self.by_study.lock().unwrap_or_else(PoisonError::into_inner);
-        map.get(study).cloned()
+        map.get(&study).cloned()
     }
 
     /// Keeps a study's results.
-    pub fn put(&self, study: &str, results: Arc<T>) {
+    pub fn put(&self, study: StudyId, results: Arc<T>) {
         let mut map = self.by_study.lock().unwrap_or_else(PoisonError::into_inner);
-        map.insert(study.to_owned(), results);
+        map.insert(study, results);
     }
 
     /// Puts back what a study had before, or nothing.
-    pub fn restore(&self, study: &str, before: Option<Arc<T>>) {
+    pub fn restore(&self, study: StudyId, before: Option<Arc<T>>) {
         let mut map = self.by_study.lock().unwrap_or_else(PoisonError::into_inner);
         match before {
-            Some(results) => map.insert(study.to_owned(), results),
-            None => map.remove(study),
+            Some(results) => map.insert(study, results),
+            None => map.remove(&study),
         };
     }
 }

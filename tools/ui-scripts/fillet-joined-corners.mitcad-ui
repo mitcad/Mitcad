@@ -25,6 +25,12 @@ mark
 command solid.fillet
 wait-log '^Pick places:' 30
 type-in '^Panel Fillet input sets[.]0[.]radius at ' '0.5 mm'
+# The Command card covers the far corner of the fit made without it
+# (mitcad#5991): fit again into the room the cards leave.
+mark
+command view.fit
+wait-log '^Fit: '
+wait-idle
 mark
 click-view-point 60,20,9
 wait-log '^Fillet Edges: 1 edge \[edge E\{F2:side\(c2\[c1,c3\]\)\|F2:side\(c3\[c2,c4\]\)\} of F2[.]b0\]$'

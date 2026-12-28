@@ -63,11 +63,11 @@ fn checks_refuse_in_words() {
     };
     assert_eq!(
         refused(&|s| s.airflow.direction = [0.0; 3]),
-        "Airflow1: the wind needs a direction"
+        "Airflow1: the flow needs a direction"
     );
     assert_eq!(
         refused(&|s| s.airflow.speed = -1.0),
-        "Airflow1: the wind's speed must be positive"
+        "Airflow1: the flow's speed must be positive"
     );
     assert_eq!(
         refused(&|s| s.airflow.cell_size = Some(0.0)),
@@ -79,7 +79,7 @@ fn checks_refuse_in_words() {
     );
     assert_eq!(
         refused(&|s| s.kind = StudyKind::Static),
-        "Airflow1: only an airflow study takes a wind"
+        "Airflow1: only an external flow study takes an incoming flow"
     );
     // What the wind alone keeps from being solved.
     let mut fast = study();

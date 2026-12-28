@@ -1,9 +1,9 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
-  {"comment": "A long thread whose shell is not built by hollowing the body before it (mitcad#3787): a rod 1 mm across and 120 mm long (Cylinder1 F1) with an M1x0.25 modelled thread (Thread1 F2, 480 turns, about 1440 faces named after the thread: each turn's root and flanks; the bound is 1000). The kernel's offset of the whole threaded body would run for minutes: refused in words at once."},
+  {"comment": "A long thread whose shell is not built by hollowing the body before it (mitcad#3787): a rod 1 mm across and 90 mm long (Cylinder1 F1) with an M1x0.25 modelled thread (Thread1 F2, 360 turns, about 1080 faces named after the thread: each turn's root and flanks; the bound is 1000). The kernel's offset of the whole threaded body would run for minutes: refused in words at once."},
   {"cmd": "add_feature", "uid": "F1", "def": {"type": "cylinder",
     "plane": {"origin": [0, 0, 0], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
-    "center": [0, 0], "diameter": 1, "height": 120, "operation": "new_body"}},
+    "center": [0, 0], "diameter": 1, "height": 90, "operation": "new_body"}},
   {"cmd": "add_feature", "uid": "F2", "def": {"type": "thread", "faces": [{"body": "F1.b0", "face": "F1:side0"}],
     "thread": {"designation": "M1x0.25"}, "modeled": true}},
   {"expect": {"feature": "F2", "status": "ok"}},

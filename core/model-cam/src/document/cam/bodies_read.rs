@@ -22,6 +22,7 @@ pub(super) fn reads_setup_bodies(op: &CamOperation, on_lathe: bool) -> bool {
         | OperationKind::WaterlineFinish { .. }
         | OperationKind::HorizontalFinish
         | OperationKind::RoundFinish { .. }
+        | OperationKind::SlopeFinish { .. }
         | OperationKind::TurnFace
         | OperationKind::TurnRough { .. }
         | OperationKind::TurnFinish { .. }
@@ -70,6 +71,7 @@ fn can_be_open(input: &CamInput) -> bool {
         CamInput::Edges { .. } | CamInput::Curves { .. } => true,
         CamInput::Stock
         | CamInput::Face { .. }
+        | CamInput::Avoid { .. }
         | CamInput::Region { .. }
         | CamInput::Sketch { .. }
         | CamInput::Text { .. }

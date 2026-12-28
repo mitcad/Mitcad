@@ -27,6 +27,7 @@ pub(super) const COMMANDS: &[&str] = &[
     "form.symmetry",
     "form.set_cage",
     "form.transform",
+    "form.slide",
 ];
 
 /// What every edit's ids are.
@@ -127,7 +128,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                     "additionalProperties": false
                 },
                 "center": json!({"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}, "default": [0, 0, 0],
-                                 "description": "Where a box, cylinder, sphere or plane is centred, mm (a face's outline stays where it is)"}),
+                                 "description": "Where a box, cylinder, sphere or plane is centered, mm (a face's outline stays where it is)"}),
                 "symmetry": plane("A symmetry plane; with an axis name the primitive's segments along it are made even so that vertices lie on it"),
                 "operation": {"type": "string", "enum": ["new_body", "join", "cut", "intersect", "new_component"], "default": "new_body",
                               "description": "What it does with the bodies (an open cage: new_body only)"},
@@ -161,7 +162,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "edges": edges("Edges"),
                 "faces": faces("Faces"),
                 "axis": vec3("The axis' direction"),
-                "origin": vec3("A point of the axis; left out: the selection's centre"),
+                "origin": vec3("A point of the axis; left out: the selection's center"),
                 "angle": number("Radians, right-handed about the axis"),
                 "preview": preview()
             },
@@ -169,7 +170,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "form.rotate", "form": "F1", "faces": [3], "axis": [0, 0, 1], "angle": 0.5}]
         }),
         "form.scale" => json!({
-            "description": "Scales cage vertices, edges and faces about a centre. Result: moved.",
+            "description": "Scales cage vertices, edges and faces about a center. Result: moved.",
             "properties": {
                 "form": form(),
                 "vertices": vertices("Vertices"),
@@ -177,7 +178,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "faces": faces("Faces"),
                 "factor": number("One factor for every axis (not zero)"),
                 "factors": vec3("Instead of factor: factors along x, y and z (not zero)"),
-                "center": vec3("The centre; left out: the selection's centre"),
+                "center": vec3("The center; left out: the selection's center"),
                 "preview": preview()
             },
             "required": ["form"],
@@ -302,11 +303,22 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "faces": faces("Faces"),
                 "angles": vec3("Radians about x, then y, then z, right-handed; default none"),
                 "by": vec3("The move after the turn [x, y, z], mm; default none"),
-                "origin": vec3("The point the turns are about; left out: the selection's centre"),
+                "origin": vec3("The point the turns are about; left out: the selection's center"),
                 "preview": preview()
             },
             "required": ["form"],
             "examples": [{"cmd": "form.transform", "form": "F1", "faces": [3], "angles": [0, 0, 0.5], "by": [0, 0, 5]}]
+        }),
+        "form.slide" => json!({
+            "description": "Slides a cage edge, or a chain or loop of edges that meet, over the faces beside it: each vertex goes that part of the way along its own edge leading away on the chosen side, so a loop on a curved cage follows the cage (Edit Form's Slide Edge). Faces, ids and creases stay. Refused when the edges branch or do not meet, or when a vertex has no edge or more than one leading away on that side. Result: moved; undo step Slide Edge in <Form>.",
+            "properties": {
+                "form": form(),
+                "edges": edges("The edges: one, or one chain or loop; the first one's direction says which side is which"),
+                "by": {"type": "number", "minimum": -0.99, "maximum": 0.99, "description": "The part of the way to the next edge: positive to the left of the first edge from a to b, seen from outside; negative to its right"},
+                "preview": preview()
+            },
+            "required": ["form", "edges", "by"],
+            "examples": [{"cmd": "form.slide", "form": "F1", "edges": [[9, 10], [10, 11]], "by": 0.25}]
         }),
         _ => return None,
     };

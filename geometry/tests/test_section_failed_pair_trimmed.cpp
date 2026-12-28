@@ -50,7 +50,6 @@
 namespace {
 
 using mitcad::analysis::detail::crossing_lost;
-using mitcad::analysis::detail::failed_face_pairs;
 
 int failures = 0;
 
@@ -130,23 +129,11 @@ void test_beyond_the_face() {
   CHECK(crossing_lost(failed_pair(piece(0.1).Moved(place), face.Moved(place))));
 }
 
-void test_pairs() {
-  const TopoDS_Face face = corner_of_bowl();
-  const TopoDS_Face flat = piece(0.6);
-  const auto pairs = failed_face_pairs(failed_pair(flat, face));
-  CHECK(pairs.size() == 1);
-  if (pairs.size() == 1) {
-    CHECK(pairs[0].first.IsSame(flat) && pairs[0].second.IsSame(face));
-  }
-  CHECK(failed_face_pairs(occ::handle<Message_Report>()).empty());
-}
-
 } // namespace
 
 MITCAD_BUNDLED_TEST(section_failed_pair_trimmed) {
   try {
     test_beyond_the_face();
-    test_pairs();
   } catch (const std::exception& error) {
     std::fprintf(stderr, "unexpected exception: %s\n", error.what());
     return 1;

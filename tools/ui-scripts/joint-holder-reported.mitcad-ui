@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: MIT
 # The reported design of GitHub mitcad/Mitcad#344 (mitcad#1856; from
 # MITCAD_MITCAD_REPORTED/github-344, never committed), run by
-# tools/ui-joint-holder-test.sh when the private test files have it: the
-# roller sub-assembly (C10, placed as O14, with its own joints and rigid
-# group) active, as the reporter had it. A Joint from the roller's tube
+# tools/ui-joint-holder-reported-test.sh: the roller sub-assembly
+# (C10, placed as O14, with its own joints and rigid group) active, as the reporter had it. A Joint from the roller's tube
 # (O14/O8) to a shaft of the frame (O5 or O6, in the root) asks whether to
 # make it in the root, which holds both picks; Make it in mounts the
 # roller whole, and OK adds the joint there. Undone, the tube and the

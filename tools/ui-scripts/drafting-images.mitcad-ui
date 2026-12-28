@@ -191,20 +191,10 @@ wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Image Adj
 expect-model-text '{"query":"drafting_images","drawing":"D1"}' 'images.kind=image.placed.0.fade' '^80$'
 expect-no-log '^Drawing command refused'
 wait-idle
-mark
-type z
-key Return
-wait-log '^Drafting command line: (?=.*"command":"zoom")(?=.*"prompt":"First corner of the window")'
-type 0,40
-key Return
-type 200,140
-key Return
-wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"view":\{"change":"window")'
-wait-idle
+# (The Model tab shows the window zoomed to above, as before the sheet.)
 screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/images-faded.png'
 look-picture images-faded
 wait-log '^Drafting frame: '
-wait-log '^Drafting view origin '
 wait-idle
 # (Right of the PDF's vertical line at x 20, which the fade leaves black.)
 expect-drafting-ink '${MITCAD_TEST_WORK}/images-faded.png' 0 10 23,72 32,72

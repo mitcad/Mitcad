@@ -67,7 +67,6 @@ mark
 type-in '^Panel Point Cloud Display input color at ' '#20A040'
 wait-log '^Inspect Point Cloud Display: Scan: 1 px, #20a040, 50% opaque, clip box off, 26 of 26 points$' 30
 wait-idle
-screenshot-view '${MITCAD_TEST_WORK}/point-cloud-display-color.png'
 mark
 qt-choice input_colors 'File Colors'
 wait-log '^Inspect Point Cloud Display: Scan: 1 px, file colors, 50% opaque, clip box off, 26 of 26 points$' 30
@@ -88,7 +87,6 @@ wait-log '^Inspect Point Cloud Display: Scan: 1 px, file colors, 50% opaque, cli
 wait-log '^Point clouds drawn: Scan 5 points clipped [(]1 px, 50% opaque[)]$' 30
 wait-log '^Manipulator Point Cloud Display box_x_max at ' 30
 wait-idle 60
-screenshot-view '${MITCAD_TEST_WORK}/point-cloud-display-box.png'
 focus-main
 mark
 drag-from '^Manipulator Point Cloud Display box_x_max at ' 80 0
@@ -148,7 +146,6 @@ wait-idle
 type-in '^Panel Point Cloud Display input thickness at ' '1.2 mm'
 wait-log '^Inspect Point Cloud Display: Scan: 1 px, file colors, 50% opaque, clip plane on, 1 of 26 points$' 30
 wait-idle 60
-screenshot-view '${MITCAD_TEST_WORK}/point-cloud-display-face.png'
 mark
 type-in '^Panel Point Cloud Display input offset at ' '0 mm'
 wait-idle
@@ -173,7 +170,6 @@ click-logged '^Browser Root/Construction/Plane1 at '
 wait-log '^Inspect Point Cloud Display: Scan: 1 px, file colors, 50% opaque, clip plane on, 3 of 26 points$' 60
 wait-log '^Point clouds drawn: Scan 3 points clipped [(]1 px, 50% opaque[)]$' 30
 wait-idle 60
-screenshot-view '${MITCAD_TEST_WORK}/point-cloud-display-inclined.png'
 # Origin folded again: the point cloud's row back in the Browser's view
 # for the right-clicks that follow.
 mark
@@ -208,7 +204,6 @@ type-in '^Panel Point Cloud Display input sketch_distance at ' '0.2 mm'
 wait-log '^Inspect Point Cloud Display: Scan: 1 px, file colors, 50% opaque, clip sketch plane on, 6 of 26 points$' 30
 wait-log '^Point clouds drawn: Scan 6 points clipped [(]1 px, 50% opaque[)]$' 30
 wait-idle 60
-screenshot-view '${MITCAD_TEST_WORK}/point-cloud-display-sketch.png'
 mark
 button '^OK$'
 wait-log '^Point cloud display kept: Scan: 1 px, file colors, 50% opaque, clip sketch plane on$' 30

@@ -1,0 +1,21 @@
+{
+  "comment": "Worked out apart from the planner (mitcad#7214): a 100 x 60 x 3 plate about the origin (18000); slits of 20 x 0.2 (the width the file leaves out) with gaps of 3 along y in rows 1.5 apart over x -25 to 25, a slit's middle at (0.25, 7 - 20 / 4 = 2), a square of 16 about the origin kept clear, run out at the plate's edges y -30 and 30: 99 slits in 33 rows, 32 whole, 34 shortened and 33 run out, 1481.4 mm of centre line inside the plate, open area 1481.4 x 0.2 + pi 0.01 (66 + 33 / 2) = 298.871814: 18000 - 3 x 298.871814 = 17103.384558.",
+  "body_count": 1,
+  "total": {
+    "volume_mm3": 17103.384558
+  },
+  "volume_tolerance": 1e-08,
+  "bbox": {
+    "min": [
+      -50,
+      -30,
+      0
+    ],
+    "max": [
+      50,
+      30,
+      3
+    ]
+  },
+  "parametric": 2
+}

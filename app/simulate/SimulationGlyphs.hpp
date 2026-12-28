@@ -44,7 +44,7 @@ struct StudyGlyph {
   };
   std::vector<Arrow> arrows;
   bool hatched = false; // a pressure's faces, a load's area (mitcad#6151)
-  // Drawn at the tail of its first arrow (an airflow's "Wind 10 m/s",
+  // Drawn at the tail of its first arrow (an airflow's "Air 10 m/s",
   // mitcad#6076); empty: none.
   QString caption;
 };

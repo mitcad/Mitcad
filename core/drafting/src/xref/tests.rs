@@ -160,6 +160,10 @@ fn reloading_takes_the_new_content_and_drops_what_the_drawing_no_longer_has() {
         panic!("a reference");
     };
     assert_eq!(i.block, loaded.block);
+    // The wall alone, 100 inches; with the door it was 914.4 high.
+    let extent = i.extent.expect("its extent");
+    assert!((extent.width() - 2540.0).abs() < 1e-6, "{extent:?}");
+    assert!(extent.height().abs() < 1e-6, "{extent:?}");
     // A block that is no reference is refused.
     let plain = d.next_handle();
     d.tables_mut()
@@ -646,20 +650,6 @@ fn an_attached_drawing_brings_its_attachments_as_nested_references_and_not_its_o
     assert!(is_xref(door) && door.entities.is_empty());
     assert_eq!(door.xref_path, "parts/door.dxf");
     assert!(text.contains("door|Leaf\n 70\n48\n"), "{text}");
-    // With MITCAD_DXF_PROBE_DIR set, kept in R2000 and R2018 for a strict
-    // reader's check (under `5192/`).
-    if let Some(probe) = std::env::var_os("MITCAD_DXF_PROBE_DIR") {
-        let probe = std::path::PathBuf::from(probe).join("5192");
-        std::fs::create_dir_all(&probe).unwrap();
-        for (name, code) in [("r2000", "AC1015"), ("r2018", "AC1032")] {
-            let options = WriteOptions {
-                version: crate::dxf::DxfVersion::of_code(code),
-                ..WriteOptions::default()
-            };
-            let file = probe.join(format!("nested-{name}.dxf"));
-            std::fs::write(file, write(&d, &options)).unwrap();
-        }
-    }
 
     // Detached, the site takes its nested reference and their entries.
     detach(&mut d, loaded.block).unwrap();

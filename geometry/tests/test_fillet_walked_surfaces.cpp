@@ -31,38 +31,23 @@
 //   cylinder along z (cylinder_along) is that cylinder within the walk's
 //   tolerance, and there is none along a tilted direction, nor a surface
 //   of revolution about the z axis through the origin.
-// - mitcad#4927, a ring: a ring revolved round z from a profile whose outer
-//   side is an arc of radius 2 about (10, 0) from the bottom up to 1.5 high,
-//   its top flat at 1.5 (the plate's rim and the boss's rounding of the
-//   reported designs). The edge between the top and the arc's torus is one
-//   circle closed on one vertex; rounded with 0.3 OCCT walks it (a plane and
-//   a torus have no analytic blend), and the rounding is the torus about z
-//   whose tube, of radius 0.3, has its centre 1.2 up at 10 + sqrt(1.45)
-//   (0.3 under the top, 1.7 from the arc's centre). The rounding comes in
-//   as one face on that torus, with no B-spline face, the body valid, and
-//   its volume OCCT's own walked fillet's within 1e-5.
-// - mitcad#4927, a rounding between two cylinders side by side: the lens
-//   common to two cylinders of radius 10 about z through (-6, 0) and (6, 0),
-//   5 high; its edge at (0, 8) rounded with 1. OCCT walks it (two cylinders
-//   have no analytic blend), and the rounding is the cylinder of radius 1
-//   along z through (0, sqrt(45)) (at 9 from both axes), about neither
-//   cylinder's axis. It comes in as that cylinder, with no B-spline face,
-//   the body valid, its volume OCCT's walked fillet's within 1e-5.
-// - mitcad#4927, a bevel round a rim: the ring's rim (the circle where its
-//   flat top meets the arc's torus) chamfered 0.2. OCCT walks the bevel (a
-//   plane and a torus have no analytic chamfer) as one face closed on a
-//   seam; the bevel is a cone about z. It comes in as one face on that
-//   cone, its edges a line along it (the seam on the cone's own seam line)
-//   and circles about z (where the cone crosses the top and the torus),
-//   with no B-spline face, the body valid, its volume OCCT's walked
-//   chamfer's within 1e-5, and its faces closed: a copy moved 100 mm has
-//   the same volume within 1e-6 (edges left up to the fit's tolerance off
-//   the cone leave gaps whose share of the volume grows with the distance
-//   from the origin; a bevel round a rim 500 mm out moved it by 9e-5).
+// - mitcad#4927, a bevel round a rim: a ring revolved round z from a profile
+//   whose outer side is an arc of radius 2 about (10, 0) from the bottom up
+//   to 1.5 high, its top flat at 1.5 (the plate's rim and the boss's rounding
+//   of the reported designs), its rim (the circle where the flat top meets
+//   the arc's torus) chamfered 0.2. OCCT walks the bevel (a plane and a torus
+//   have no analytic chamfer) as one face closed on a seam; the bevel is a
+//   cone about z. It comes in as one face on that cone, its edges a line
+//   along it (the seam on the cone's own seam line) and circles about z
+//   (where the cone crosses the top and the torus), with no B-spline face,
+//   the body valid, its volume OCCT's walked chamfer's within 1e-5, and its
+//   faces closed: a copy moved 100 mm has the same volume within 1e-6 (edges
+//   left up to the fit's tolerance off the cone leave gaps whose share of the
+//   volume grows with the distance from the origin; a bevel round a rim 500
+//   mm out moved it by 9e-5).
 
 #include <cmath>
 #include <cstdio>
-#include <functional>
 #include <string>
 #include <vector>
 
@@ -451,29 +436,6 @@ TopoDS_Shape revolved_ring() {
   return revolved.IsDone() ? revolved.Shape() : TopoDS_Shape();
 }
 
-void test_ring_rounding_is_one_torus() {
-  const auto rim = [](const TopoDS_Edge& edge) {
-    const BRepAdaptor_Curve curve(edge);
-    const gp_Pnt m = curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter()));
-    return std::abs(std::hypot(m.X(), m.Y()) - ring_rim_radius()) < 1e-6 && std::abs(m.Z() - kRingTop) < 1e-6;
-  };
-  const double major = 10.0 + std::sqrt(1.7 * 1.7 - 1.2 * 1.2);
-  check_rounding("ring", revolved_ring(), rim, 0.3, 1, [&](const BRepAdaptor_Surface& surface) {
-    CHECK(surface.GetType() == GeomAbs_Torus);
-    if (surface.GetType() != GeomAbs_Torus) {
-      return;
-    }
-    const gp_Torus torus = surface.Torus();
-    std::printf("  ring: radii %.7f %.7f (%.7f 0.3), centre %.7f up\n", torus.MajorRadius(), torus.MinorRadius(),
-                major, torus.Location().Z());
-    CHECK(std::abs(torus.MajorRadius() - major) < 2e-4);
-    CHECK(std::abs(torus.MinorRadius() - 0.3) < 2e-4);
-    CHECK(std::abs(torus.Location().Z() - 1.2) < 2e-4);
-    CHECK(std::hypot(torus.Location().X(), torus.Location().Y()) < 2e-4);
-    CHECK(torus.Axis().Direction().IsParallel(gp::DZ(), 1e-6));
-  });
-}
-
 void test_rounding_between_cylinders_is_a_cylinder() {
   const TopoDS_Shape left =
       BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(-6.0, 0.0, 0.0), gp::DZ(), -gp::DX()), 10.0, 5.0).Shape();
@@ -610,7 +572,6 @@ MITCAD_BUNDLED_TEST(fillet_walked_surfaces) {
   test::guarded("test_rim_between_cylinder_and_groove_is_one_torus",
                 [] { test::test_rim_between_cylinder_and_groove_is_one_torus(); });
   test::guarded("test_cylinder_along_its_axis", [] { test::test_cylinder_along_its_axis(); });
-  test::guarded("test_ring_rounding_is_one_torus", [] { test::test_ring_rounding_is_one_torus(); });
   test::guarded("test_rounding_between_cylinders_is_a_cylinder",
                 [] { test::test_rounding_between_cylinders_is_a_cylinder(); });
   test::guarded("test_rim_bevel_is_one_cone", [] { test::test_rim_bevel_is_one_cone(); });

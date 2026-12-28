@@ -7,6 +7,6 @@ if(BUILD_TESTING)
   add_test(NAME cli.simulation_pump
     COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/simulation_pump.json"
             --save "${CMAKE_CURRENT_BINARY_DIR}/simulation-pump.mitcad")
-  # Its design is that of cli.simulation_kept_* too (mitcad#6123).
+  # Its design is that of cli.simulation_kept_pump too (mitcad#6123).
   set_tests_properties(cli.simulation_pump PROPERTIES FIXTURES_SETUP cli_simulation_pump)
 endif()

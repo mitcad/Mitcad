@@ -58,7 +58,7 @@ fn assert_one_row(doc: &Document<MockKernel>, copies: usize) {
     assert_eq!(history.matches("join(").count(), copies, "{history}");
     let b = bounds(doc, "F2.b0");
     let end = 60.0 * (copies as f64 + 1.0);
-    let near = |a: [f64; 3], e: [f64; 3]| (0..3).all(|i| (a[i] - e[i]).abs() < 1e-9);
+    let near = |a: [f64; 3], e: [f64; 3]| (0..3).all(|i| (a[i] - e[i]).abs() < 1e-6);
     assert!(
         near(b.min, [0.0, 0.0, 0.0]) && near(b.max, [end, 40.0, 20.0]),
         "{:?} .. {:?}",

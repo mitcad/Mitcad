@@ -8,10 +8,11 @@
 # (mitcad#3802, GitHub mitcad/Mitcad#1315) through the real UI, the input
 # script tools/ui-scripts/guide-browser-eye.mitcad-ui on a design that
 # mitcad-cli makes (tools/ui-scripts/guide-browser-eye.json), in the Floating
-# and in the Docked layout: with the Show eye Classic and Right, a press and
-# a double-click on the target row's eye are held back with the Guide's
-# note, with no panel open, in a sketch and with a command's panel open;
-# the body stays shown, the selection and the step stay. Another row's eye
+# and in the Docked layout: a press and a double-click on the target row's
+# eye are held back with the Guide's note, with the Show eye Classic with no
+# panel open, in a sketch and with a command's panel open, and with it Right
+# with no panel open; the body stays shown, the selection and the step
+# stay. Another row's eye
 # stays free, another row's pick is a mismatch, the target row's name
 # completes the step.
 #
@@ -46,11 +47,13 @@ run_layout() {
   ui_expect_log 'Guide: step commandC Show eye of its target row held back (press)' "the target row's eye held back with a command's panel open, Classic ($1)"
   ui_expect_log 'Visibility Root/Bodies/Body2: hidden' "another row's eye stays free ($1)"
   ui_expect_log 'Guide: step rowC done: body F1.b0 picked' "the target row's name completes the step, Classic ($1)"
-  ui_expect_log 'Guide: step commandR Show eye of its target row held back (double-click)' "the target row's eye held back, Right ($1)"
+  ui_expect_log 'Guide: step rowR Show eye of its target row held back (double-click)' "the target row's eye held back, Right ($1)"
   ui_expect_log 'Guide: step rowR done: body F1.b0 picked' "the target row's name completes the step, Right ($1)"
   ui_expect_log 'TestDriver: done' "the guide's Browser eye steps ($1)"
 }
 
 run_layout floating
-run_layout docked
+if ui_layout_part docked; then
+  run_layout docked
+fi
 ui_finish 'UI guide step holds the target row Show eye'

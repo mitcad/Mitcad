@@ -3,8 +3,9 @@
 // (mitcad#6068, app/COMMANDS.md "The Simulate workspace: Optimize Infill";
 // core/model-api/src/reference/simulation.md "Optimized infill"):
 //
-// - Optimize Infill: the study's `infill` part (the mean infill aimed at,
-//   the levels, the lowest and highest infill, the smallest member and the
+// - Optimize Infill: the study's `infill` part (its target: the stiffest
+//   print of a mean infill, or the lightest that holds a safety factor and a
+//   displacement (mitcad#6645), the levels, the lowest and highest infill, the smallest member and the
 //   wall loops tried), each field showing the value it takes when empty; its
 //   OK runs edit_simulation_study, with the check off it takes the part away.
 // - A solve's wall loop counts and iterations in the status line, and its
@@ -15,7 +16,11 @@
 #include "../framework/Command.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Json.hpp"
+#include "../framework/ModelMessages.hpp"
+#include "../mcp/LogNames.hpp"
 #include "InfillResults.hpp"
+#include "LightestInputs.hpp"
+#include "LightestResults.hpp"
 #include "SimulationUnits.hpp"
 
 #include <algorithm>
@@ -58,6 +63,16 @@ double printValue(const CommandState& state, const QString& id) {
 // The auto text of a number that may be missing.
 QString shownNumber(double value) { return std::isfinite(value) ? infillNumber(value) : QString(); }
 
+// Target's other choice (mitcad#6645), its label given in English to the
+// panel, which translates it in the "Choice" context. The row's id is not
+// the part's key `target`: that is the id of Mean Infill, the stiffest
+// print's target.
+[[maybe_unused]] const char* const kInfillTargets[] = {QT_TRANSLATE_NOOP("Choice", "Stiffest")};
+const QString kTargetRow = QStringLiteral("goal");
+const QString kStiffest = QStringLiteral("stiffest");
+
+bool wantsLightest(const CommandState& state) { return state.choice(kTargetRow) == simulate::lightestTarget(); }
+
 // The fields with their keys in the study's `infill` part.
 struct InfillField {
   const char* id;
@@ -76,23 +91,38 @@ CommandDef MainWindow::simulationInfillCommand() {
   def.id = QStringLiteral("simulate.optimize_infill");
   def.name = tr("Optimize Infill");
   def.icon = QStringLiteral("infill-zones");
-  def.tooltip = tr("Finds the wall loops and infill zones that make the printed body stiffest");
+  def.tooltip = tr("Finds the wall loops and infill zones of the stiffest or lightest print");
   def.keywords = {QStringLiteral("simulation"), QStringLiteral("infill"),       QStringLiteral("optimization"),
                   QStringLiteral("density"),    QStringLiteral("wall loops"),   QStringLiteral("zones"),
-                  QStringLiteral("modifier"),   QStringLiteral("3d print")};
+                  QStringLiteral("modifier"),   QStringLiteral("3d print"),
+                  QStringLiteral("lightest")};
   const auto on = [](const CommandState& state) { return state.checked(QStringLiteral("optimize")); };
+  const auto stiffest = [](const CommandState& state) {
+    return state.checked(QStringLiteral("optimize")) && !wantsLightest(state);
+  };
+  const auto lightest = [](const CommandState& state) {
+    return state.checked(QStringLiteral("optimize")) && wantsLightest(state);
+  };
   const auto fixed = [](const QString& text) {
     return [text](const CommandState&, const CommandContext&) { return text; };
   };
   def.inputs = {
       checkInput(QStringLiteral("optimize"), tr("Optimize When Solving"), true)
           .withTooltip(tr("Solve looks for the infill; off: it analyzes the print as set")),
+      choiceInput(kTargetRow, tr("Target"),
+                  {{kStiffest, QStringLiteral("Stiffest")}, simulate::lightestChoice()}, kStiffest)
+          .withVisible(on)
+          .withTooltip(tr("The stiffest print of a mass, or the lightest that carries the loads")),
       valueInput(QStringLiteral("target"), tr("Mean Infill (%)"), ValueKind::Unitless, QString())
           .withAutoFromModel([](const CommandState& state, const CommandContext&) {
             return shownNumber(printValue(state, QStringLiteral("infill_density")));
           })
-          .withVisible(on)
+          .withVisible(stiffest)
           .withTooltip(tr("With the study's wall loops it sets the mass; empty: the study's infill")),
+  };
+  // Lightest's two rows stand where Mean Infill does (mitcad#6645).
+  def.inputs << simulate::lightestInputs(lightest);
+  def.inputs << QVector<InputDef>{
       valueInput(QStringLiteral("levels"), tr("Levels"), ValueKind::Unitless, QString())
           .withAuto(fixed(kDefaultLevels))
           .withVisible(on)
@@ -144,13 +174,17 @@ CommandDef MainWindow::simulationInfillCommand() {
       print = queryObject({{QStringLiteral("query"), QStringLiteral("simulation_print")},
                            {QStringLiteral("study"), name}});
     } catch (const std::exception& e) {
-      qWarning().noquote() << QStringLiteral("Simulation print values not read: %1").arg(errorText(e));
+      qWarning().noquote() << QStringLiteral("Simulation print values not read: %1").arg(logname::text(errorText(e)));
     }
     state.setObject(QStringLiteral("print"), print);
     const QJsonObject infill = study.value(QStringLiteral("infill")).toObject();
+    if (simulate::isLightest(infill)) {
+      state.setChoice(kTargetRow, simulate::lightestTarget());
+      simulate::readLightest(state, infill);
+    }
     for (const InfillField& field : kInfillFields) {
       const QString id = QString::fromLatin1(field.id);
-      if (infill.contains(id)) {
+      if (infill.value(id).isDouble()) {
         state.setText(id, infillNumber(infill.value(id).toDouble()) + (field.length ? QStringLiteral(" mm") : QString()));
       }
     }
@@ -180,6 +214,9 @@ CommandDef MainWindow::simulationInfillCommand() {
         return Built::failure(tr("A count is a whole number."), id);
       }
     }
+    if (wantsLightest(state)) {
+      return simulate::checkLightest(state);
+    }
     return Built::of(QJsonObject());
   };
   def.accept = [this](const CommandState& state, const CommandContext&) {
@@ -189,7 +226,7 @@ CommandDef MainWindow::simulationInfillCommand() {
       QJsonObject settings;
       for (const InfillField& field : kInfillFields) {
         const QString id = QString::fromLatin1(field.id);
-        if (!typedNumber(state, id)) {
+        if (!typedNumber(state, id) || (id == QStringLiteral("target") && wantsLightest(state))) {
           continue;
         }
         if (field.count) {
@@ -197,6 +234,9 @@ CommandDef MainWindow::simulationInfillCommand() {
         } else {
           settings.insert(id, state.value(id));
         }
+      }
+      if (wantsLightest(state)) {
+        simulate::writeLightest(state, settings);
       }
       // Both ends together: the one left empty takes the value it shows, but
       // never past the one typed.
@@ -218,7 +258,7 @@ CommandDef MainWindow::simulationInfillCommand() {
                               {QStringLiteral("name"), name},
                               {QStringLiteral("infill"), infill}};
     if (!runModelCommand(command)) {
-      qInfo().noquote() << QStringLiteral("Simulation infill settings refused: %1").arg(m_lastError);
+      qInfo().noquote() << QStringLiteral("Simulation infill settings refused: %1").arg(logname::text(m_lastError));
       return false;
     }
     qInfo().noquote() << QStringLiteral("Simulation infill settings of %1: %2")
@@ -236,6 +276,12 @@ bool MainWindow::reportInfillSolve(const QString& study, const QJsonObject& resu
     return false;
   }
   qInfo().noquote() << simulate::infillLog(study, optimised);
+  // The lightest print (mitcad#6645): how the search ended and its numbers.
+  const QJsonObject lightest = optimised.value(QStringLiteral("lightest")).toObject();
+  if (!lightest.isEmpty()) {
+    reportLightest(study, lightest, optimised.value(QStringLiteral("mean_density")).toDouble() / 100.0);
+    return true;
+  }
   const double gain = 100.0 * optimised.value(QStringLiteral("stiffness_gain")).toDouble();
   const int loops = optimised.value(QStringLiteral("wall_loops")).toInt();
   const QString percent = simulate::withUnit(QString::number(std::abs(gain), 'f', 1), QStringLiteral("%"));
@@ -262,6 +308,23 @@ bool MainWindow::reportInfillSolve(const QString& study, const QJsonObject& resu
   return true;
 }
 
+void MainWindow::reportLightest(const QString& study, const QJsonObject& lightest, double share,
+                                const QStringList& warnings) {
+  qInfo().noquote() << simulate::lightestLog(study, lightest);
+  const simulate::Say say = [](const QString& text) { return modelMessage(text); };
+  QString said = simulate::lightestSummary(study, lightest, share, simulate::unitsFor(lengthUnit()), say);
+  for (const QString& line : warnings) {
+    said += QLatin1Char(' ') + line;
+  }
+  // Never a success when it does not hold, was stopped or ran out of rounds;
+  // a thin member's place is painted while the pointer is over the message.
+  showPlacedStatus(said,
+                   simulate::lightestWarns(lightest) || !warnings.isEmpty() ? NoticeLevel::Warning
+                   : simulate::lightestSucceeded(lightest)                  ? NoticeLevel::Success
+                                                                            : NoticeLevel::Information,
+                   simulate::bucklingPlaces(lightest));
+}
+
 bool MainWindow::useSimulationInfill(const QJsonObject& study) {
   if (!study.value(QStringLiteral("infill")).isObject()) {
     return false;
@@ -271,7 +334,7 @@ bool MainWindow::useSimulationInfill(const QJsonObject& study) {
   const QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("use_simulation_infill")},
                             {QStringLiteral("name"), name}};
   if (!runModelCommand(command, &used)) {
-    qInfo().noquote() << QStringLiteral("Simulation infill use refused: %1").arg(m_lastError);
+    qInfo().noquote() << QStringLiteral("Simulation infill use refused: %1").arg(logname::text(m_lastError));
     return true;
   }
   const int zones = static_cast<int>(used.value(QStringLiteral("zones")).toArray().size());

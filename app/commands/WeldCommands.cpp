@@ -8,8 +8,9 @@
 // both parts (mitcad#6562). The first part's joint edges are those picked, or every
 // edge of the joint when none are; a part of another component (a frame's
 // member) is read where it was picked, through the definition's `links`,
-// as Extrude's objects are. Values left at 0 are left out, so that the
-// model's defaults apply.
+// as Extrude's objects are; of two copies of one component, which are one
+// body, the second through `other_link` (mitcad#7511). Values left at 0 are
+// left out, so that the model's defaults apply.
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
 #include "WeldFigure.hpp"
@@ -150,6 +151,12 @@ CommandDef weldCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("How far the bead reaches under the part from the joint edge; a solid bead takes "
                                    "that out of the part"))
           .withVisible(fillet),
+      // The play of a part slipped on another (mitcad#7429).
+      valueInput(QStringLiteral("root_gap"), QObject::tr("Root Gap"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withStepMinimum(0.0)
+          .withTooltip(QObject::tr("The widest even gap between the parts that the bead is laid across; 0: only where "
+                                   "they touch"))
+          .withVisible(fillet),
       valueInput(QStringLiteral("bevel1"), QObject::tr("Bevel Angle Beta1"), ValueKind::Angle,
                  QStringLiteral("30 deg"))
           .withStepMinimum(0.0)
@@ -208,9 +215,9 @@ CommandDef weldCommand(const CommandContext& context) {
     const SelectionItem& other = state.items(QStringLiteral("other")).first();
     const QString type = weldType(state);
     // A groove welds one part's own seam (mitcad#6562); two copies of a
-    // component are read through one link, so not to each other.
-    if (other.owner == body.owner &&
-        (type != QStringLiteral("groove") || other.occurrence != body.occurrence)) {
+    // component are two parts (mitcad#7511).
+    const bool copies = other.owner == body.owner && other.occurrence != body.occurrence;
+    if (other.owner == body.owner && !copies && type != QStringLiteral("groove")) {
       return Built::failure(QObject::tr("Weld the part to another part."), QStringLiteral("other"));
     }
     QJsonObject d{{QStringLiteral("type"), QStringLiteral("weld")},
@@ -235,6 +242,9 @@ CommandDef weldCommand(const CommandContext& context) {
       value("leg2", "leg2");
       if (nonZero(state, QStringLiteral("penetration"))) {
         value("penetration", "penetration");
+      }
+      if (nonZero(state, QStringLiteral("root_gap"))) {
+        value("root_gap", "root_gap");
       }
     }
     if (type == QStringLiteral("groove")) {
@@ -269,8 +279,18 @@ CommandDef weldCommand(const CommandContext& context) {
     // was picked.
     QJsonObject links;
     const QString here = weldPath(state, model);
-    if (!addObjectLink(links, body, here) || !addObjectLink(links, other, here)) {
-      return Built::failure(QObject::tr("Pick each part once."), QStringLiteral("other"));
+    addObjectLink(links, body, here);
+    if (copies) {
+      QJsonObject seen;
+      if (!other.occurrence.isEmpty()) {
+        seen.insert(QStringLiteral("source"), other.occurrence);
+      }
+      if (!here.isEmpty()) {
+        seen.insert(QStringLiteral("target"), here);
+      }
+      d.insert(QStringLiteral("other_link"), seen);
+    } else {
+      addObjectLink(links, other, here);
     }
     if (!links.isEmpty()) {
       d.insert(QStringLiteral("links"), links);
@@ -289,12 +309,19 @@ CommandDef weldCommand(const CommandContext& context) {
     Selection other = bodiesOf({feature.value(QStringLiteral("other"))});
     // Its own component's part where the links lead, so that it is written
     // without a link again whichever occurrence is shown now.
-    const QString target = links.isEmpty() ? QString() : str(links.constBegin().value().toObject(), "target");
+    const QJsonObject otherLink = feature.value(QStringLiteral("other_link")).toObject();
+    const QString target = str(links.isEmpty() ? otherLink : links.constBegin().value().toObject(), "target");
     state.setObject(kLinksTarget, QJsonObject{{QStringLiteral("target"), target}});
     for (Selection* part : {&body, &other}) {
       for (SelectionItem& item : *part) {
         item.occurrence = target;
         linkObject(item, links);
+      }
+    }
+    // The second part by a link of its own (mitcad#7511).
+    if (feature.contains(QStringLiteral("other_link"))) {
+      for (SelectionItem& item : other) {
+        item.occurrence = str(otherLink, "source");
       }
     }
     Selection edges;
@@ -311,7 +338,7 @@ CommandDef weldCommand(const CommandContext& context) {
     state.setItems(QStringLiteral("other"), other);
     state.setItems(QStringLiteral("edges"), edges);
     for (const char* key :
-         {"size", "leg2", "penetration", "bevel1", "bevel2", "root_gap1", "root_gap2", "length"}) {
+         {"size", "leg2", "penetration", "root_gap", "bevel1", "bevel2", "root_gap1", "root_gap2", "length"}) {
       loadValue(state, QString::fromLatin1(key), feature.value(QLatin1String(key)), feature, context);
     }
     // A weld saved with one leg or with the groove's included angle
@@ -329,7 +356,9 @@ CommandDef weldCommand(const CommandContext& context) {
     };
     halves("angle", "bevel1", "bevel2");
     // One root gap (before mitcad#6702): half of it on each side.
-    halves("root_gap", "root_gap1", "root_gap2");
+    if (kind == QStringLiteral("groove")) {
+      halves("root_gap", "root_gap1", "root_gap2");
+    }
     loadValue(state, kind == QStringLiteral("spot") ? QStringLiteral("spot_pitch") : QStringLiteral("pitch"),
               feature.value(QStringLiteral("pitch")), feature, context);
     state.setChecked(QStringLiteral("intermittent"), feature.contains(QStringLiteral("length")));

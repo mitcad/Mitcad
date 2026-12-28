@@ -1,0 +1,29 @@
+[
+  {"comment": "The design of copy_keeps_source.json inserted as a copy into an empty one (mitcad#6935): its bodies have the names, volumes and looks they have there. The cut's memory of its pieces comes along: without it Shell would be the piece at x = 0 ... 10 and the green rib with its rounded corner another one."},
+  {"cmd": "insert_component", "path": "kept.mitcad", "link": false},
+  {"expect": {"bodies": 4, "instances": 4}},
+  {"expect": {"occurrence": "kept:1/Case:1", "body": "Shell", "volume": 16000,
+    "bbox": {"min": [20, 0, 0], "max": [40, 40, 20]}, "tolerance": 1e-6}},
+  {"expect": {"occurrence": "kept:1/Case:1", "body": "Rib 60 mm", "volume": 7982.831853072}},
+  {"expect": {"occurrence": "kept:1/Lid:1", "body": "Cover", "volume": 16000,
+    "bbox": {"min": [0, 0, 30], "max": [40, 40, 40]}, "tolerance": 1e-6}},
+  {"expect": {"feature": "Fillet1", "status": "ok"}},
+  {"expect": {"query": {"query": "bodies"}, "some": {"name": "Rib 60 mm", "appearance": "paint_green"}}},
+  {"expect": {"query": {"query": "bodies"}, "none": {"name": "Shell", "appearance": "paint_green"}}},
+
+  {"comment": "What is drawn and written on the Lid, its set, group and block."},
+  {"expect": {"query": {"query": "image_references"}, "some": {"file_name": "plan.bmp", "pixels": [4, 2]}}},
+  {"expect": {"query": {"query": "decals"}, "some": {"file_name": "label.bmp", "width": 4}}},
+  {"expect": {"query": {"query": "annotations"}, "some": {"kind": "distance", "value": 10}}},
+  {"expect": {"query": {"query": "construction_sets"}, "some": {"name": "Guides", "active": false}}},
+  {"expect": {"query": {"query": "timeline"}, "result": {"groups": [{"name": "Top"}]}}},
+  {"expect": {"query": {"query": "sketch_blocks"}, "result": {"blocks": [{"id": 1, "name": "Slot", "instances": 1}]}}},
+
+  {"comment": "One Undo takes all of it back, Redo brings it again."},
+  {"cmd": "undo"},
+  {"expect": {"bodies": 0}},
+  {"expect": {"query": {"query": "sketch_blocks"}, "result": {"blocks": []}}},
+  {"expect": {"query": {"query": "decals"}, "result": []}},
+  {"cmd": "redo"},
+  {"expect": {"occurrence": "kept:1/Case:1", "body": "Shell", "volume": 16000}}
+]

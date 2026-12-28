@@ -377,3 +377,91 @@ fn the_default_lathe_tools_have_catalogue_sizes() {
     }
     assert!(notes("t-tn-part-16-2").contains("sizes are typical"));
 }
+
+/// The user's copy of a default library with these tools.
+fn copy_of(id: &str, tools: Vec<LibraryTool>) -> ToolLibrary {
+    ToolLibrary {
+        library: CamLibrary::User,
+        id: id.to_owned(),
+        name: String::new(),
+        version: 1,
+        path: PathBuf::new(),
+        tools,
+    }
+}
+
+/// A later default tool is offered in place of the copy's: a tool nobody
+/// changed as such, whichever default it was copied from, and one the user
+/// changed as changed.
+#[test]
+fn a_default_tool_the_user_changed_is_told_from_one_nobody_did() {
+    // (Its stick-out changed three times, once without a later version.)
+    let first = library_tool(1, json!({}));
+    let second = library_tool(1, json!({"length": 40}));
+    let third = library_tool(2, json!({"length": 45}));
+    let now = library_tool(5, json!({"length": 50}));
+    let earlier = [first.clone(), second.clone(), third.clone()];
+    let edited = |have: LibraryTool| -> Option<bool> {
+        let copy = copy_of("any", vec![have]);
+        let found = offered(&copy, vec![now.clone()], &earlier);
+        assert!(found.len() < 2 && found.iter().all(|d| d.tool == now && d.changes.is_some()));
+        found.first().map(|d| d.edited)
+    };
+    for given in earlier.clone() {
+        assert_eq!(edited(given), Some(false));
+    }
+    // A length of the user's own; a note; an older default's length typed
+    // back in, which an edit counted up; a value changed in the file by hand.
+    for (version, extra) in [
+        (2, json!({"length": 37})),
+        (
+            3,
+            json!({"length": 45, "catalog": {"notes": "the one with the chipped tooth"}}),
+        ),
+        (3, json!({"length": 40})),
+        (1, json!({"length": 45})),
+    ] {
+        assert_eq!(
+            edited(library_tool(version, extra.clone())),
+            Some(true),
+            "{extra}"
+        );
+    }
+    // Nothing to offer: the same already, or edited past MitCad's version.
+    assert_eq!(edited(library_tool(4, json!({"length": 50}))), None);
+    assert_eq!(edited(library_tool(5, json!({"length": 37}))), None);
+    // Not there at all: new, and nobody's change.
+    let new = offered(&copy_of("any", Vec::new()), vec![now.clone()], &earlier);
+    assert_eq!((new.len(), new[0].edited), (1, false));
+    assert!(new[0].changes.is_none());
+}
+
+/// Every form a default tool had before is known, so a copy made by any
+/// earlier MitCad is offered the newer tools as ones nobody changed.
+#[test]
+fn copies_of_every_earlier_default_library_count_as_unchanged() {
+    let mut seen = 0;
+    for (id, text) in DEFAULT_TOOL_LIBRARIES {
+        let (_, _, now) = parse_tool_library(text).unwrap();
+        let (_, known) = EARLIER_DEFAULT_TOOLS.iter().find(|(i, _)| i == id).unwrap();
+        let earlier: Vec<LibraryTool> = serde_json::from_str(known).unwrap();
+        assert_eq!(earlier_default_tools(id), earlier, "{id}");
+        for old in earlier {
+            check_library_tool(&old).unwrap();
+            let Some(tool) = now.iter().find(|t| t.id == old.id) else {
+                continue;
+            };
+            assert!(old.version < tool.version, "{}", old.id);
+            let mut changed = old.clone();
+            changed.tool.length += 1.0;
+            for (have, edited) in [(old, false), (changed, true)] {
+                let found = default_tools_for(&copy_of(id, vec![have.clone()]));
+                let found = found.iter().find(|d| d.tool.id == have.id).unwrap();
+                assert!(found.changes.is_some());
+                assert_eq!(found.edited, edited, "{} {}", have.id, have.version);
+            }
+            seen += 1;
+        }
+    }
+    assert!(seen >= 100, "{seen}");
+}

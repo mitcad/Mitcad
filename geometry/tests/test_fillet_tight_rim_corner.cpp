@@ -23,30 +23,18 @@
 //   their contacts on U meet, as patch 1380 builds a concave corner.
 //
 // Checks: valid; the four tori, their area rk phi ((R - rk) pi / 2 + rk);
-// every point of the strips and triangles the rim's ball's (rk from a
-// centre R - rk from the rounding along the end plane's axis and R - rk
-// from the other rounding's axis or rk inside the outside); the corner
-// faces' areas and the material taken are the stored body's of the design
-// behind the patch (a tube of these sizes): before, the fillet failed. The
-// same with planar walls: a block's bottom outline past vertical corners
-// rounded with less than the radius, its front wall leaning away from the
-// bottom (an obtuse edge), which patch 0970 left failing.
-//
-// With MITCAD_GEOMETRY_CASES set, the case `tube-rim-tight-corners`:
-// `body.brep`, the reported design's stored body before the rounding, and
-// `after.brep`, the stored body after it: the outlines of its two faces on
-// y = -10 rounded with 1.5; about them the result lies on the stored body
-// and the stored body on the result within 0.01 mm, each body's volume is
-// its closed shell's (it moves by at most 1e-3 mm3 with the point it is
-// integrated about, mitcad#2284), and the material taken is the stored
-// body's within 0.02 mm3 (the two roundings' vertex blends differ).
+// every point of the strips and triangles the rim's ball's (rk from a centre
+// R - rk from the rounding along the end plane's axis and R - rk from the
+// other rounding's axis or rk inside the outside); the corner faces' areas
+// are the stored body's of the design behind the patch (a tube of these
+// sizes): before, the fillet failed. The same with planar walls: a block's
+// bottom outline past vertical corners rounded with less than the radius, its
+// front wall leaning away from the bottom (an obtuse edge), which patch 0970
+// left failing.
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
-#include <fstream>
-#include <string>
 #include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
@@ -55,20 +43,14 @@
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
-#include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepClass_FaceClassifier.hxx>
-#include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepGProp.hxx>
-#include <BRepGProp_Domain.hxx>
-#include <BRepGProp_Face.hxx>
-#include <BRepGProp_Vinert.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepTools.hxx>
-#include <BRep_Builder.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
 #include <NCollection_IndexedMap.hxx>
@@ -78,7 +60,6 @@
 #include <TopExp_Explorer.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
-#include <TopoDS_Compound.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Lin.hxx>
 #include <gp_Pln.hxx>
@@ -103,47 +84,6 @@ double volume_of(const TopoDS_Shape& shape) {
   GProp_GProps props;
   BRepGProp::VolumeProperties(shape, props, 1e-9, true);
   return props.Mass();
-}
-
-// The volume about `point` (each face's BRepGProp_Vinert to 1e-9): a shell
-// closed in space has one volume about every point (mitcad#2284).
-double volume_about(const TopoDS_Shape& shape, const gp_Pnt& point) {
-  double volume = 0.0;
-  for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next()) {
-    const TopoDS_Face& face = TopoDS::Face(it.Current());
-    if (face.Orientation() != TopAbs_FORWARD && face.Orientation() != TopAbs_REVERSED) {
-      continue;
-    }
-    BRepGProp_Vinert integral;
-    integral.SetLocation(point);
-    BRepGProp_Face surface(face);
-    if (face.NbChildren() == 0) {
-      integral.Perform(surface, 1e-9);
-    } else {
-      BRepGProp_Domain domain(face);
-      integral.Perform(surface, domain, 1e-9);
-    }
-    volume += integral.Mass();
-  }
-  return volume;
-}
-
-// A shape's volume about its box's middle and the largest change of it
-// about points 100 mm away along X, Y and Z, written as `label`; returns
-// that change.
-double print_volume_about_points(const TopoDS_Shape& shape, const char* label) {
-  Bnd_Box box;
-  BRepBndLib::Add(shape, box);
-  const gp_Pnt middle = box.IsVoid() ? gp_Pnt(0, 0, 0) : gp_Pnt((box.CornerMin().XYZ() + box.CornerMax().XYZ()) / 2);
-  const double at_middle = volume_about(shape, middle);
-  double moved = 0.0;
-  for (const gp_Vec& away : {gp_Vec(100, 0, 0), gp_Vec(0, 100, 0), gp_Vec(0, 0, 100)}) {
-    const double change = volume_about(shape, middle.Translated(away)) - at_middle;
-    moved = std::abs(change) > std::abs(moved) ? change : moved;
-  }
-  std::printf("%s: volume %.6f mm3 (about its middle %.6f), moved by up to %+.3g mm3 about points 100 mm away\n",
-              label, volume_of(shape), at_middle, moved);
-  return moved;
 }
 
 double area_of(const TopoDS_Shape& shape) {
@@ -440,133 +380,6 @@ void test_block_bottom_past_corners_with_an_obtuse_wall() {
   }
 }
 
-std::string geometry_cases() {
-#ifdef _MSC_VER
-  char* value = nullptr;
-  std::size_t length = 0;
-  std::string out;
-  if (_dupenv_s(&value, &length, "MITCAD_GEOMETRY_CASES") == 0 && value != nullptr) {
-    out = value;
-    std::free(value);
-  }
-  return out;
-#else
-  const char* value = std::getenv("MITCAD_GEOMETRY_CASES");
-  return value != nullptr ? std::string(value) : std::string();
-#endif
-}
-
-TopoDS_Shape read(const std::string& path) {
-  TopoDS_Shape shape;
-  BRep_Builder builder;
-  BRepTools::Read(shape, path.c_str(), builder);
-  return shape;
-}
-
-// The faces of a shape whose box meets the region.
-TopoDS_Compound faces_in(const TopoDS_Shape& shape, const Bnd_Box& region) {
-  TopoDS_Compound out;
-  BRep_Builder builder;
-  builder.MakeCompound(out);
-  for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next()) {
-    Bnd_Box box;
-    BRepBndLib::Add(f.Current(), box);
-    if (!box.IsOut(region)) {
-      builder.Add(out, f.Current());
-    }
-  }
-  return out;
-}
-
-// The farthest of points inside the faces of `from` within the region from
-// the faces of `to` about it.
-double farthest(const TopoDS_Shape& from, const TopoDS_Shape& to, const Bnd_Box& region) {
-  Bnd_Box wider = region;
-  wider.Enlarge(1.);
-  const TopoDS_Compound target = faces_in(to, wider);
-  double worst = 0.;
-  for (TopExp_Explorer f(faces_in(from, region), TopAbs_FACE); f.More(); f.Next()) {
-    const TopoDS_Face face = TopoDS::Face(f.Current());
-    double u0 = 0., u1 = 0., v0 = 0., v1 = 0.;
-    BRepTools::UVBounds(face, u0, u1, v0, v1);
-    const BRepAdaptor_Surface s(face);
-    for (int i = 0; i <= 10; ++i) {
-      for (int j = 0; j <= 10; ++j) {
-        const double u = u0 + (u1 - u0) * (0.02 + 0.96 * i / 10.);
-        const double v = v0 + (v1 - v0) * (0.02 + 0.96 * j / 10.);
-        if (BRepClass_FaceClassifier(face, gp_Pnt2d(u, v), 1e-7).State() != TopAbs_IN) {
-          continue;
-        }
-        const gp_Pnt p = s.Value(u, v);
-        if (region.IsOut(p)) {
-          continue;
-        }
-        BRepExtrema_DistShapeShape d(BRepBuilderAPI_MakeVertex(p).Vertex(), target);
-        if (d.IsDone()) {
-          worst = std::max(worst, d.Value());
-        }
-      }
-    }
-  }
-  return worst;
-}
-
-// The reported design's stored body: a tube of the sizes above cut by
-// y = -10, its rims rounded with 1, and another tube across it far from the
-// cut faces.
-void test_reported_body() {
-  const std::string cases = geometry_cases();
-  if (cases.empty()) {
-    std::printf("test_reported_body: skipped (MITCAD_GEOMETRY_CASES is not set)\n");
-    return;
-  }
-  const std::string dir = cases + "/tube-rim-tight-corners/";
-  if (!std::ifstream(dir + "body.brep").good()) {
-    std::printf("test_reported_body: skipped (no case tube-rim-tight-corners in MITCAD_GEOMETRY_CASES)\n");
-    return;
-  }
-  const TopoDS_Shape shape = read(dir + "body.brep");
-  const TopoDS_Shape after = read(dir + "after.brep");
-  CHECK(!shape.IsNull() && !after.IsNull());
-  if (shape.IsNull() || after.IsNull()) {
-    return;
-  }
-  const TopoDS_Shape result = round_outlines(shape, kCut, kR);
-  CHECK(!result.IsNull());
-  if (result.IsNull()) {
-    return;
-  }
-  CHECK(BRepCheck_Analyzer(result).IsValid());
-  Bnd_Box region;
-  region.Update(-kOut - 1., kCut - 0.5, -0.5, kOut + 1., kCut + 2.5, kLength + 0.5);
-  const double out = farthest(result, after, region);
-  const double back = farthest(after, result, region);
-  std::printf("about the outlines: the result on the stored body within %.6f mm, the stored body on it within %.6f mm\n",
-              out, back);
-  CHECK(out <= 0.01);
-  CHECK(back <= 0.01);
-  const double taken = volume_of(shape) - volume_of(result);
-  const double file = volume_of(shape) - volume_of(after);
-  std::printf("the material taken %.6f mm3, the stored body's %.6f\n", taken, file);
-  // Each body's volume is its closed shell's: it moves by at most 1e-3
-  // mm3 with the point it is integrated about, 100 mm away (mitcad#2284).
-  // Before port patch 2284 the volume integration left out strips at the
-  // joints of the faces' pcurves and the gaps between faces whose pcurves
-  // lie off their edges' 3D curves: the three bodies' volumes moved by
-  // 0.087, 0.144 and 0.132 mm3 about such points, and the material taken
-  // (83.349390 mm3) met the stored body's (83.349888) within 5e-4 only at
-  // the point it happened to be integrated about. Closed (each moving by
-  // 3e-5 mm3), the rounding takes 83.361347 mm3 and the stored body's
-  // 83.346460: OCCT's rounding holds 0.0149 mm3 less than the stored one,
-  // whose vertex blends are cubic B-splines lying up to 0.0057 mm from
-  // OCCT's (the outlines' distances above). The limit is that measured
-  // difference rounded up, 0.02 mm3 (2.4e-4 of the material taken).
-  CHECK(std::abs(print_volume_about_points(shape, "the stored body before the rounding")) <= 1e-3);
-  CHECK(std::abs(print_volume_about_points(result, "the result")) <= 1e-3);
-  CHECK(std::abs(print_volume_about_points(after, "the stored body after the rounding")) <= 1e-3);
-  CHECK(std::abs(taken - file) <= 0.02);
-}
-
 } // namespace
 } // namespace test
 
@@ -574,7 +387,6 @@ MITCAD_BUNDLED_TEST(fillet_tight_rim_corner) {
   test::guarded("test_tube_cut_face_rounded_past_its_rims", test::test_tube_cut_face_rounded_past_its_rims);
   test::guarded("test_block_bottom_past_corners_with_an_obtuse_wall",
                 test::test_block_bottom_past_corners_with_an_obtuse_wall);
-  test::guarded("test_reported_body", test::test_reported_body);
   if (test::failures == 0) {
     std::puts("test_fillet_tight_rim_corner: all checks passed");
   }

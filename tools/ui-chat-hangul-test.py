@@ -264,7 +264,6 @@ def claude_runs(app, stub, out):
             "wait-log 'Chat: the conversation follows the design to ' 30",
             "expect-file '" + str(saved) + "'",
             *rows_step(rows_path),
-            "screenshot '" + str(out / "chat-hangul.png") + "'",
         ]
         chat.run(app, "hangul", work, out, "floating", script, extra_env=env)
         messages = [m for m in chat.lines(work / "chat-messages.jsonl") if not m.get("agent")]

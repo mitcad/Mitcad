@@ -100,6 +100,8 @@ run() {
 }
 
 ui_start_display
-run docked
+if ui_layout_part docked; then
+  run docked
+fi
 run floating
 ui_finish 'UI Bill of Materials editing'

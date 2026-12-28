@@ -33,6 +33,7 @@
 #include <QStyle>
 #include <QStyleOptionViewItem>
 #include <QStyledItemDelegate>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <QtLogging>
 
@@ -51,6 +52,8 @@ constexpr int kHeadingRole = Qt::UserRole + 1;    // true on a heading
 constexpr int kTagRole = PickerTagRole;           // the small text at the right (mitcad#1108)
 constexpr int kLineRole = PickerLineRole;         // true: a line above the entry
 constexpr int kSearchRole = Qt::UserRole + 4;     // more text the search matches
+constexpr int kOnlyFoundRole = Qt::UserRole + 5;  // true: listed only while the search finds it (mitcad#7235)
+constexpr int kSectionRole = Qt::UserRole + 6;    // true: the entry is under a heading
 constexpr int kSwatchSize = 20;
 constexpr int kCheckSize = 14; // the current choice's check (mitcad#1108)
 constexpr int kLineSpace = 7;  // the room of a line above an entry
@@ -135,6 +138,17 @@ public:
     }
     return size;
   }
+
+protected:
+  // A heading in the secondary text's color, read from the theme as it is
+  // drawn: it cannot be chosen, but the disabled text's color has under
+  // 4.5:1 on the list (mitcad#7265).
+  void initStyleOption(QStyleOptionViewItem* option, const QModelIndex& index) const override {
+    QStyledItemDelegate::initStyleOption(option, index);
+    if (index.data(kHeadingRole).toBool()) {
+      option->palette.setColor(QPalette::Text, themeColor(ColorRole::TextSecondary));
+    }
+  }
 };
 
 } // namespace
@@ -144,6 +158,18 @@ LibraryPicker::LibraryPicker(QWidget* parent, const QString& log, std::function<
   setAttribute(Qt::WA_DeleteOnClose);
   setObjectName(QStringLiteral("libraryPicker"));
   setFrameShape(QFrame::StyledPanel);
+  m_deactivateTimer.setSingleShot(true);
+#ifdef Q_OS_MACOS
+  // A system panel can briefly take and then restore the key window.
+  // Keep the search and selection until the activation change settles.
+  m_deactivateTimer.setInterval(100);
+#endif
+  connect(&m_deactivateTimer, &QTimer::timeout, this, [this] {
+    if (!isActiveWindow() && !m_done) {
+      close();
+    }
+  });
+  TestSync::watch(&m_deactivateTimer);
   m_window = parent != nullptr ? parent->window() : nullptr;
   auto* layout = new QVBoxLayout(this);
   layout->setContentsMargins(6, 6, 6, 6);
@@ -218,27 +244,39 @@ void LibraryPicker::fill(const QVector<PickerEntry>& entries, const QString& cur
   const bool checks =
       std::any_of(entries.begin(), entries.end(), [](const PickerEntry& entry) { return entry.checked; });
   const QColor checkColor = palette().color(QPalette::Highlight);
+  int listed = 0; // without those listed only once found (mitcad#7235)
   const auto closeSection = [&sections, &section, &inSection] {
-    if (!section.isEmpty()) {
+    if (!section.isEmpty() && inSection > 0) {
       sections << QStringLiteral("%1 %2").arg(section).arg(inSection);
     }
     inSection = 0;
   };
+  QListWidgetItem* heading = nullptr;
   for (const PickerEntry& entry : entries) {
+    // One listed only once found is there too while it is the current one.
+    const bool waits = entry.onlyFound && entry.value != current;
     if (first || entry.section != section) {
       closeSection();
+      heading = nullptr;
       section = entry.section;
       first = false;
       if (!section.isEmpty()) {
-        auto* heading = new QListWidgetItem(section, m_list);
+        heading = new QListWidgetItem(section, m_list);
         heading->setFlags(Qt::NoItemFlags);
         heading->setData(kHeadingRole, true);
+        heading->setHidden(true); // until an entry under it shows
         QFont font = heading->font();
         font.setBold(true);
         heading->setFont(font);
       }
     }
-    ++inSection;
+    if (!waits) {
+      ++inSection;
+      ++listed;
+      if (heading != nullptr) {
+        heading->setHidden(false);
+      }
+    }
     auto* item = new QListWidgetItem(entry.name, m_list);
     if (!entry.swatch.isNull()) {
       item->setIcon(QIcon(QPixmap::fromImage(entry.swatch)));
@@ -249,6 +287,9 @@ void LibraryPicker::fill(const QVector<PickerEntry>& entries, const QString& cur
     item->setData(kTagRole, entry.tag);
     item->setData(kLineRole, entry.lineBefore);
     item->setData(kSearchRole, entry.search);
+    item->setData(kOnlyFoundRole, waits);
+    item->setData(kSectionRole, !section.isEmpty());
+    item->setHidden(waits);
     item->setToolTip(entry.tooltip);
     if (entry.value == current) {
       m_list->setCurrentItem(item);
@@ -262,7 +303,7 @@ void LibraryPicker::fill(const QVector<PickerEntry>& entries, const QString& cur
   }
   qDebug().noquote() << QStringLiteral("%1 opened: %2 entries, current %3")
                             .arg(m_log)
-                            .arg(entries.size())
+                            .arg(listed)
                             .arg(currentName.isEmpty() ? QStringLiteral("none") : currentName);
   closeSection();
   if (!sections.isEmpty()) {
@@ -279,6 +320,9 @@ int LibraryPicker::fittingWidth() const {
   int widest = 0;
   for (int i = 0; i < m_list->count(); ++i) {
     const QListWidgetItem* item = m_list->item(i);
+    if (item->isHidden()) {
+      continue; // listed once a search finds it, elided when it is longer
+    }
     int needed = (isHeading(item) ? headings : names).horizontalAdvance(item->text());
     if (!item->icon().isNull()) {
       needed += m_list->iconSize().width() + 8;
@@ -313,10 +357,12 @@ void LibraryPicker::filter(const QString& text) {
       continue;
     }
     // Also the entry's more text (mitcad#1108: a printer's vendor and nozzle).
-    const bool shown = wanted.isEmpty() || item->text().contains(wanted, Qt::CaseInsensitive) ||
-                       item->data(kSearchRole).toString().contains(wanted, Qt::CaseInsensitive);
+    const bool shown = wanted.isEmpty() ? !item->data(kOnlyFoundRole).toBool()
+                                        : item->text().contains(wanted, Qt::CaseInsensitive) ||
+                                              item->data(kSearchRole).toString().contains(wanted, Qt::CaseInsensitive);
     item->setHidden(!shown);
-    headingUsed = headingUsed || shown;
+    // An entry without a heading (Edit Materials…) keeps none before it.
+    headingUsed = headingUsed || (shown && item->data(kSectionRole).toBool());
   }
   if (heading != nullptr) {
     heading->setHidden(!headingUsed);
@@ -392,12 +438,9 @@ bool LibraryPicker::event(QEvent* event) {
   // it (once it had the activation; a test's input may never give it).
   if (event->type() == QEvent::WindowActivate) {
     m_activated = true;
+    m_deactivateTimer.stop();
   } else if (event->type() == QEvent::WindowDeactivate && m_activated && !m_done) {
-    TestSync::singleShot(0, this, [this] {
-      if (!isActiveWindow() && !m_done) {
-        close();
-      }
-    });
+    m_deactivateTimer.start();
   }
   return QFrame::event(event);
 }

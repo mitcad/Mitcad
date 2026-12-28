@@ -1174,6 +1174,68 @@ void listPageColumnsTests() {
   }
 }
 
+// The stock table with timber (mitcad#7302) on the lists' own page: its
+// headings are too wide for one line beside the name, so they go on two,
+// whole, as the window's table has them; nothing is cut, and the rows start
+// under the second line. With room for one line they keep it.
+void listPageHeadingsTests() {
+  QTemporaryDir folder;
+  CHECK(folder.isValid());
+  const QStringList headings{QStringLiteral("Component"),
+                             QStringLiteral("Maximum Stock Length (mm)"),
+                             QStringLiteral("Pieces (mm, in cutting order; | between stock pieces)"),
+                             QStringLiteral("Stock Pieces"),
+                             QStringLiteral("Offcut (mm)"),
+                             QStringLiteral("Too Long for the Stock (mm)"),
+                             QStringLiteral("Size"),
+                             QStringLiteral("Stock Lengths Used (mm)")};
+  const QString name = QStringLiteral("Dimensioned timber 48x98");
+  mitcad::build::ListTable stock{QStringLiteral("Stock"),
+                                 headings,
+                                 {{name, QStringLiteral("5400.0"), QStringLiteral("1200.0"), QStringLiteral("1"),
+                                   QStringLiteral("1494.0"), QString(), QString(), QStringLiteral("2700.0")}}};
+  stock.nameColumn = 0;
+  // The columns' texts on one line each, in mm, as paintListPages measures
+  // them. The pages follow from it, not from a paper: with a narrower font
+  // (Windows' offscreen platform has another) the headings fit A4 in
+  // landscape on one line (mitcad#7619).
+  QImage reference(1, 1, QImage::Format_Mono);
+  reference.setDotsPerMeterX(qRound(1200 / 0.0254));
+  reference.setDotsPerMeterY(qRound(1200 / 0.0254));
+  QFont font(QStringLiteral("Helvetica"));
+  font.setPixelSize(qRound(8.5 * 1200.0 / 72.0));
+  double oneLineWidth = QFontMetricsF(font, &reference).horizontalAdvance(name);
+  font.setBold(true);
+  for (const QString& heading : headings.mid(1)) {
+    oneLineWidth += QFontMetricsF(font, &reference).horizontalAdvance(heading);
+  }
+  oneLineWidth *= 25.4 / 1200.0;
+  // Too narrow for that, with room for the headings on two lines; and wide.
+  for (const bool narrow : {true, false}) {
+    RecordingPagedDevice device(folder.filePath(QStringLiteral("headings.pdf")), 300,
+                                QSizeF((narrow ? 0.85 : 1.5) * oneLineWidth, 186.0));
+    CHECK(mitcad::build::paintListPages(device, QStringLiteral("Cut List"), QStringLiteral("frame"), {stock}) == 1);
+    double lowest = -1.0;
+    double rowY = -1.0;
+    for (const QString& heading : headings) {
+      const bool oneLine = countOf(device.texts(), heading) == 1;
+      CHECK(oneLine || (narrow && paintedOnTwoLines(device.texts(), heading)));
+    }
+    CHECK((countOf(device.texts(), headings[2]) == 1) == !narrow);
+    for (const PaintedText& text : device.texts()) {
+      CHECK(!cutText(text.text));
+      if (text.text == name) {
+        rowY = text.at.y();
+      } else if (text.text.endsWith(QStringLiteral("(mm)")) || text.text.endsWith(QStringLiteral("stock pieces)"))) {
+        lowest = std::max(lowest, text.at.y());
+      }
+    }
+    CHECK(lowest >= 0.0 && rowY > lowest);
+    CHECK(countOf(device.texts(), QStringLiteral("1494.0")) == 1);
+    CHECK(countOf(device.texts(), QStringLiteral("2700.0")) == 1);
+  }
+}
+
 // A sheet as the model writes it: millimetres in its view box.
 bool writeSheet(const QString& path, double width, double height) {
   QFile file(path);
@@ -1699,6 +1761,7 @@ int paperPrintTests() {
   listPagesTests();
   listPageBreakTests();
   listPageColumnsTests();
+  listPageHeadingsTests();
   drawingPdfTests();
   drawingHiddenEdgePrintTests();
   waitForWorkTests();

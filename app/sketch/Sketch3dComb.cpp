@@ -14,6 +14,8 @@
 #include <QJsonObject>
 #include <QtLogging>
 
+#include "../mcp/LogNames.hpp"
+
 namespace mitcad::sketch {
 namespace {
 
@@ -167,7 +169,8 @@ void Sketch3dController::updateCurvatureComb() {
           m_keptComb.limit > 0.0 ? std::optional<double>(m_keptComb.limit) : std::nullopt;
       comb = curvatureCombDrawing(queryModel(curvatureCombQuery(items, m_keptComb.settings, scale, true, limit)));
     } catch (const std::exception& e) {
-      qWarning().noquote() << QStringLiteral("3D sketch curvature comb: %1").arg(QString::fromUtf8(e.what()));
+      qWarning().noquote() << QStringLiteral("3D sketch curvature comb: %1")
+                                  .arg(logname::text(QString::fromUtf8(e.what())));
     }
   }
   if (!dragging) {

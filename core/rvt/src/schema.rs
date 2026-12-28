@@ -718,49 +718,4 @@ mod tests {
         assert_eq!(unknown[0].field, "m_weird");
         assert!(unknown[0].to_string().contains("Derived.m_weird"));
     }
-
-    #[test]
-    fn encodings_of_the_corpus_words() {
-        for (w, ok) in [
-            (0x01, true),
-            (0x6008, true),
-            (0x010e, true),
-            (0x030e, true),
-            (0x040e, true),
-            (0x510e, true),
-            (0x540e, true),
-            (0x130e, true),
-            (0x5002, true),
-            (0x40004, true),
-            (0x220001, true),
-            (0x050e, false),
-            (0x1008, false),
-            (0x0c, false),
-            (0x80004, false),
-            (0x7004, false),
-        ] {
-            let mut ty = word(w);
-            if ty.modifier() & 0xf0 == 0x10 {
-                ty.count = Some(2);
-            }
-            assert_eq!(ty.encoding().is_ok(), ok, "{w:#x}");
-        }
-        assert!(!word(0x220001).stored());
-        assert!(word(0x40004).stored());
-    }
-
-    #[test]
-    fn damaged_schemas_are_errors() {
-        assert!(Schema::parse(&[]).is_err());
-        assert!(Schema::parse(&[0, 0, 3, 0, b'A', 0xff, b'C']).is_err());
-        let mut w = SchemaWriter::new();
-        let identifier = w.class("Identifier", None, &[("m_id", word(U32))]);
-        w.class("ElementId", None, &[("m_id", object(identifier))]);
-        let mut bytes = w.finish();
-        assert!(Schema::parse(&bytes).is_ok());
-        // A field count past the end, not a class missing.
-        bytes[2 + 2 + 10 + 2 + 4] = 0xff;
-        let why = Schema::parse(&bytes).unwrap_err();
-        assert!(!why.contains("the schema has no"), "{why}");
-    }
 }

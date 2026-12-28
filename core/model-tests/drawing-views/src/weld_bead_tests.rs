@@ -5,7 +5,8 @@
 //! toe up the stem's face, with the visible pen), where a solid one would
 //! be the body the kernel projects; seen from the back the stem hides the
 //! bead and the view, without hidden lines, draws none of it; a weld no
-//! longer built draws nothing.
+//! longer built draws nothing; a section cuts the bead's lines exactly
+//! where it cuts the parts (mitcad#7142).
 
 use serde_json::{Value, json};
 
@@ -135,4 +136,56 @@ fn a_bead_the_parts_hide_is_not_drawn_without_hidden_lines() {
     weld(&mut doc);
     let new = added(&before, &thick(&doc));
     assert!(upright(&new, 100.0).is_empty(), "{new:?}");
+}
+
+#[test]
+fn a_bead_ends_where_a_limited_section_cuts_it() {
+    // A section behind the bead (x 7, the bead at x -5 to 0), limited to its
+    // line from z 10.3 to 60.7, looking along +x: the bead stays below and
+    // above that alone, not to a whole millimetre.
+    let mut doc = tee("front");
+    doc.kernel().cuts_sections.set(true);
+    let place = |doc: &Document<MockKernel>, view: usize| -> [f64; 2] {
+        let answer = doc
+            .query(&json!({"query": "drawing", "drawing": "D1"}).to_string())
+            .unwrap();
+        let answer: Value = serde_json::from_str(&answer).unwrap();
+        serde_json::from_value(answer["sheets"][0]["views"][view]["place"].clone()).unwrap()
+    };
+    let front = place(&doc, 0);
+    let line = [10.3, 60.7].map(|z| [front[0] + 7.0, front[1] + z]);
+    command(
+        &mut doc,
+        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "section", "parent": 1,
+               "at": [330, 150], "line": line, "bounded": true}),
+    );
+    let section = place(&doc, 1);
+    let before = thick(&doc);
+    weld(&mut doc);
+    // The upright lines of the bead in the section, by their y and z.
+    let drawn: Vec<(f64, [f64; 2])> = added(&before, &thick(&doc))
+        .iter()
+        .filter(|[a, b]| (a[0] - b[0]).abs() < 1e-6 && a[0] > section[0] - 1.0)
+        .map(|[a, b]| {
+            let z = [a[1] - section[1], b[1] - section[1]];
+            (section[0] - a[0], [z[0].min(z[1]), z[0].max(z[1])])
+        })
+        .collect();
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
+    let kept = [[0.0, 10.3], [60.7, 100.0]];
+    for (y, z) in &drawn {
+        assert!(
+            kept.iter().any(|k| near(z[0], k[0]) && near(z[1], k[1])),
+            "at y {y}: {z:?}"
+        );
+    }
+    // The toe up the wall at y -10, which nothing hides.
+    for k in kept {
+        assert!(
+            drawn
+                .iter()
+                .any(|(y, z)| near(*y, -10.0) && near(z[0], k[0]) && near(z[1], k[1])),
+            "no {k:?}: {drawn:?}"
+        );
+    }
 }

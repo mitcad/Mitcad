@@ -54,6 +54,7 @@ impl ScriptOmissionsStateCommands for DocState {
         count("construction sets", self.construction_sets.len());
         count("property forms", self.property_forms.len());
         count("purchased items", self.purchased_items.len());
+        count("flow data", self.flow_data_count());
         count("flat patterns", self.flat_patterns.len());
         count("print profiles", self.print_profiles.len());
         count("print plates", self.print_plates.len());
@@ -66,6 +67,7 @@ impl ScriptOmissionsStateCommands for DocState {
         );
         count("acknowledged warnings", self.acknowledged_warnings.len());
         count("import notes", self.import_notes.len());
+        count("accepted overlaps", self.accepted_overlaps.len());
         let mut kind = |what: &str, present: bool| {
             if present {
                 out.push(what.to_owned());
@@ -91,7 +93,12 @@ impl ScriptOmissionsStateCommands for DocState {
         );
         kind(
             "the import's tolerance for joins",
-            self.join_tolerance.is_some(),
+            self.join_tolerance.is_some()
+                || self
+                    .assembly
+                    .components
+                    .iter()
+                    .any(|c| c.join_tolerance.is_some()),
         );
         let assembly = &self.assembly;
         kind(

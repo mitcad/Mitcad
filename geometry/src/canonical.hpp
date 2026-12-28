@@ -88,12 +88,16 @@ ShapePtr canonical_dressup(const Shape& input, const Shape& result, double exact
 // where the new surface and a surface about the same axis (or a plane
 // square to it) cross becomes the circle where their meridians cross,
 // which both hold exactly, so that the faces close the volume (a bevel
-// round a rim far from the origin; mitcad#4927). Where the converted body
-// is refused for some faces (they do not check valid, their area or their
-// share of the volume moves more than their fits explain, a face beside
-// them no longer checks valid), those keep the kernel's surfaces and the
+// round a rim far from the origin; mitcad#4927), and one where they touch
+// (a rounding's contact) the circle where they do (mitcad#6647). Where the
+// converted body is refused for some faces (they do not check valid, their area, their
+// boundary or their share of the volume moves more than their fits explain,
+// a corner lies too far off their new edges' ends, a face beside them no
+// longer checks valid), those keep the kernel's surfaces and the
 // others are converted again (mitcad#4927: one cone piece of a chamfer
-// whose edge had no curve on its cone left the whole chamfer as splines);
+// whose edge had no curve on its cone left the whole chamfer as splines;
+// mitcad#6647: one ring whose boundary moved too far left every walked
+// face of the body as a spline);
 // an edge whose projection by GeomProjLib fails is projected as the shape
 // healing does. Null when no face converts beyond canonical_dressup's 1e-7
 // (that one's result is then the same), or none beyond it is left after

@@ -296,12 +296,10 @@ mod tests {
             snap(&boxed([150.0, 150.0], [100.0, 30.0]), &iso(), REACH),
             None
         );
-        // The frame's lower right corner is the title block's.
+        // The frame's lower right corner is the title block's: not there,
+        // nor to the frame's right side or bottom over the block.
         let b = boxed([309.0, 11.0], [100.0, 30.0]);
-        assert!(
-            snap(&b, &iso(), REACH)
-                .is_none_or(|s| s.dock != dock(DockOutline::Frame, DockSpot::LowerRight))
-        );
+        assert_eq!(snap(&b, &iso(), REACH), None);
     }
 
     #[test]
@@ -374,12 +372,20 @@ mod tests {
 
     #[test]
     fn the_title_block_takes_only_its_top_left_and_their_corners() {
-        assert!(
-            dock(DockOutline::TitleBlock, DockSpot::Bottom)
-                .check()
-                .is_err()
-        );
-        assert!(dock(DockOutline::TitleBlock, DockSpot::Top).check().is_ok());
-        assert!(dock(DockOutline::Frame, DockSpot::Bottom).check().is_ok());
+        for (spot, taken) in [
+            (DockSpot::UpperLeft, true),
+            (DockSpot::UpperRight, true),
+            (DockSpot::LowerLeft, true),
+            (DockSpot::LowerRight, false),
+            (DockSpot::Top, true),
+            (DockSpot::Bottom, false),
+            (DockSpot::Left, true),
+            (DockSpot::Right, false),
+        ] {
+            let on_block = dock(DockOutline::TitleBlock, spot).check();
+            assert_eq!(on_block.is_ok(), taken, "{spot:?}: {on_block:?}");
+            // The frame takes every spot.
+            assert!(dock(DockOutline::Frame, spot).check().is_ok(), "{spot:?}");
+        }
     }
 }

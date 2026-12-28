@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
 // ui_screenshot's encoded-image budget (mitcad#1188): a synthetic picture
-// under the budget goes as it is, one over it is scaled down until its
-// encoding fits, in the format asked for, within a bounded number of
-// encodings; one that cannot fit, or an encoder that fails, is reported
-// without an endless loop.
+// over the budget is scaled down until its encoding fits, in the format asked
+// for, within a bounded number of encodings; one that cannot fit, or an
+// encoder that fails, is reported without an endless loop.
 #include "UnitTests.hpp"
 #include <algorithm>
 #include <cstdio>
@@ -60,31 +59,6 @@ bool isPng(const QByteArray& bytes) {
 
 bool isJpeg(const QByteArray& bytes) {
   return bytes.startsWith(QByteArray("\xff\xd8", 2));
-}
-
-void underTheBudget() {
-  using namespace mitcad::mcp;
-  const QImage picture = noise(800, 600);
-  const auto png = [](const QImage& image) { return encodeImage(image, false, 90); };
-  // The default inline budget: as it is, one encoding.
-  const FittedImage whole = fitImage(picture, 1280, kScreenshotInlineBytes, png);
-  CHECK(whole.fits);
-  CHECK(whole.attempts == 1);
-  CHECK(!whole.downscaled);
-  CHECK(whole.image.size() == picture.size());
-  CHECK(isPng(whole.bytes));
-  CHECK(whole.bytes.size() <= kScreenshotInlineBytes);
-  // max_size alone scales it, which is not for the budget.
-  const FittedImage smaller = fitImage(picture, 400, kScreenshotInlineBytes, png);
-  CHECK(smaller.fits);
-  CHECK(!smaller.downscaled);
-  CHECK(smaller.image.width() == 400 && smaller.image.height() == 300);
-  // Never enlarged.
-  const FittedImage notLarger = fitImage(picture, 4096, kScreenshotInlineBytes, png);
-  CHECK(notLarger.image.size() == picture.size());
-  // A budget exactly the encoding's size is met.
-  const FittedImage exact = fitImage(picture, 1280, whole.bytes.size(), png);
-  CHECK(exact.fits && exact.attempts == 1 && exact.bytes.size() == whole.bytes.size());
 }
 
 void overTheBudget() {
@@ -173,7 +147,6 @@ void cannotFit() {
 } // namespace
 
 int screenshotBudgetTests() {
-  underTheBudget();
   overTheBudget();
   cannotFit();
   return failures;

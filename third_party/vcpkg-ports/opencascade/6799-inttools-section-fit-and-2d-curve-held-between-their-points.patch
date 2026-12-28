@@ -1,0 +1,338 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntTools, BOPTools: the curve fitted to a section's points, and the 2D curve
+of an edge on a face, are held between the points they are fitted at
+(mitcad#6799, a follow-up of mitcad#6396).
+
+The common of two walls at most 0.006 mm apart was valid, but one of its
+edges, 0.62 mm long, and its two vertices had a tolerance of 0.53 mm, and
+another edge one of 0.109 mm. Both came from a fit that measures its error
+only at the points it is made from:
+
+- The section's curve (IntTools_FaceFace). A strip (the offset of an extruded
+  curve) and a B-spline face lie tangent along the 0.62 mm edge they share.
+  The walk between them gave six points for a piece of their section: five
+  within 2e-6 mm and one 0.027 mm off. The fit's error at the points is 5e-7
+  mm, nothing held the curve between them, and it ran 0.55 mm out and back: a
+  section of tolerance 0.556 mm. The boolean widened a vertex to reach it, took
+  the section for the shared edge 0.532 mm away and gave the edge that
+  distance. Where one piece between two points is nearly the whole line (nine
+  tenths of it), the curve is now looked at between the points too
+  (LeavesItsLine). One that runs farther from the line through the points than
+  that piece is long is no fit, and the curve is made through the points, as it
+  already is when the fit is not done. Lines whose points are spread are fitted
+  as before.
+- The 2D curve of the other edge (BOPTools_AlgoTools2D::MakePCurveOnFace). The
+  edge's curve (degree 13) runs ahead of the face's parameter for a hundredth
+  of its range beside a knot, 0.0007 mm off the face. The projection's fit
+  measures its error at the 24 points of each of its spans, missed the place,
+  and one span of degree 4 was 0.109 mm off at the same parameter for 0.008 mm
+  asked. Where the 2D curve is more than twice as far off as was asked, the
+  edge is now cut where it is farthest off, each piece projected with the same
+  settings, and the pieces joined, at most eight cuts; the closer of the two
+  curves is taken.
+
+No tolerance is raised and no input changed. The widest tolerance of the
+walls' common is 0.018 mm with the patch (theirs are up to 0.012 mm).
+
+The patch's test and its proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6799.
+diff --git a/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools2D.cxx b/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools2D.cxx
+index 090f71d2..9f32aae2 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools2D.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools2D.cxx
+@@ -17,7 +17,10 @@
+ #include <BRep_Tool.hxx>
+ #include <BRepClass_FaceClassifier.hxx>
+ #include <BRepTools.hxx>
++#include <Geom2dConvert.hxx>
++#include <Geom2d_BSplineCurve.hxx>
+ #include <Geom2d_Curve.hxx>
++#include <Geom2d_TrimmedCurve.hxx>
+ #include <Geom_Curve.hxx>
+ #include <Geom_Surface.hxx>
+ #include <GeomAdaptor_Curve.hxx>
+@@ -31,6 +34,8 @@
+ #include <gp_Vec2d.hxx>
+ #include <IntTools_Context.hxx>
+ #include <IntTools_Tools.hxx>
++#include <NCollection_Array1.hxx>
++#include <NCollection_Sequence.hxx>
+ #include <Precision.hxx>
+ #include <ProjLib_ProjectedCurve.hxx>
+ #include <ProjLib.hxx>
+@@ -563,6 +568,76 @@ void BOPTools_AlgoTools2D::MakePCurveOnFace(const TopoDS_Face&
+   BOPTools_AlgoTools2D::MakePCurveOnFace(aF, aC3D, aFirst, aLast, aC2D, TolReached2d, theContext);
+ }
+ 
++//=======================================================================
++// function : ProjectInPieces
++// purpose  : (mitcad#6799) The 2D curve of a 3D curve cut at the parameters
++//           theCuts (its ends first and last), each piece projected with the
++//           settings of theProj, the pieces joined. Null when a piece is not
++//           projected or does not start where the one before it ended.
++//=======================================================================
++static occ::handle<Geom2d_BSplineCurve> ProjectInPieces(const ProjLib_ProjectedCurve&       theProj,
++                                                        const occ::handle<Geom_Curve>&      theC3D,
++                                                        const NCollection_Sequence<double>& theCuts)
++{
++  const int                                              aNb = theCuts.Length() - 1;
++  NCollection_Sequence<occ::handle<Geom2d_BSplineCurve>> aPieces;
++  int                                                    aDeg = 1;
++  for (int i = 1; i <= aNb; ++i)
++  {
++    const double                   aT1 = theCuts(i), aT2 = theCuts(i + 1);
++    ProjLib_ProjectedCurve         aProj(theProj);
++    occ::handle<GeomAdaptor_Curve> aHC = new GeomAdaptor_Curve(theC3D, aT1, aT2);
++    aProj.Perform(aHC);
++    occ::handle<Geom2d_Curve> aC2D;
++    ProjLib::MakePCurveOfType(aProj, aC2D);
++    if (aC2D.IsNull() || aC2D->FirstParameter() > aT1 + Precision::PConfusion()
++        || aC2D->LastParameter() < aT2 - Precision::PConfusion())
++    {
++      return occ::handle<Geom2d_BSplineCurve>();
++    }
++    const occ::handle<Geom2d_Curve> aTrimmed =
++      new Geom2d_TrimmedCurve(aC2D,
++                              std::max(aT1, aC2D->FirstParameter()),
++                              std::min(aT2, aC2D->LastParameter()));
++    occ::handle<Geom2d_BSplineCurve> aPiece = Geom2dConvert::CurveToBSplineCurve(aTrimmed);
++    if (aPiece->IsRational()
++        || (i > 1 && !aPiece->StartPoint().IsEqual(aPieces.Last()->EndPoint(), 1.e-6)))
++    {
++      return occ::handle<Geom2d_BSplineCurve>();
++    }
++    aDeg = std::max(aDeg, aPiece->Degree());
++    aPieces.Append(aPiece);
++  }
++  //
++  // Joined with knots of full multiplicity
++  int aNbPoles = 1, aNbKnots = 1;
++  for (int i = 1; i <= aNb; ++i)
++  {
++    aPieces(i)->IncreaseDegree(aDeg);
++    aNbPoles += aPieces(i)->NbPoles() - 1;
++    aNbKnots += aPieces(i)->NbKnots() - 1;
++  }
++  NCollection_Array1<gp_Pnt2d> aPoles(1, aNbPoles);
++  NCollection_Array1<double>   aKnots(1, aNbKnots);
++  NCollection_Array1<int>      aMults(1, aNbKnots);
++  int                          iP = 1, iK = 1;
++  for (int i = 1; i <= aNb; ++i)
++  {
++    const occ::handle<Geom2d_BSplineCurve>& aPiece = aPieces(i);
++    for (int k = (i == 1 ? 1 : 2); k <= aPiece->NbPoles(); ++k)
++    {
++      aPoles(iP++) = aPiece->Pole(k);
++    }
++    for (int k = (i == 1 ? 1 : 2); k <= aPiece->NbKnots(); ++k)
++    {
++      const bool isEnd = (k == aPiece->NbKnots());
++      aKnots(iK)       = isEnd ? theCuts(i + 1) : (k == 1 ? theCuts(1) : aPiece->Knot(k));
++      aMults(iK++)     = isEnd && i < aNb ? aDeg : aPiece->Multiplicity(k);
++    }
++  }
++  return new Geom2d_BSplineCurve(aPoles, aKnots, aMults, aDeg);
++}
++
+ //=================================================================================================
+ 
+ void BOPTools_AlgoTools2D::MakePCurveOnFace(const TopoDS_Face&                   aF,
+@@ -592,6 +667,9 @@ void BOPTools_AlgoTools2D::MakePCurveOnFace(const TopoDS_Face&
+   double aTR       = Precision::Confusion(); // 1.e-7;
+   double aMaxTol   = 1.e3 * aTR;             // 0.0001
+   bool   isAnaSurf = ProjLib::IsAnaSurf(aBAHS);
++  // (mitcad#6799) The projection's settings and the tolerance asked of it
++  ProjLib_ProjectedCurve aProjPieces;
++  double                 aTolAsked = -1.;
+ 
+   // when the type of surface is GeomAbs_SurfaceOfRevolution
+   if (pBAS->GetType() == GeomAbs_SurfaceOfRevolution)
+@@ -655,6 +733,11 @@ void BOPTools_AlgoTools2D::MakePCurveOnFace(const TopoDS_Face&
+     aProjCurv.SetMaxSegments(aMaxSegments);
+     aProjCurv.SetBndPnt(aBndPnt);
+     aProjCurv.SetMaxDist(aMaxDist);
++    if (!isAnaSurf)
++    {
++      aProjPieces = aProjCurv;
++      aTolAsked   = std::max(aTR, TolReached2d);
++    }
+     aProjCurv.Perform(aBAHC);
+     ProjLib::MakePCurveOfType(aProjCurv, aC2D);
+     aTolR = aProjCurv.GetTolerance();
+@@ -703,6 +786,56 @@ void BOPTools_AlgoTools2D::MakePCurveOnFace(const TopoDS_Face&
+   double aT;
+   if (IntTools_Tools::ComputeTolerance(aC3D, aC2D, aS, aT1, aT2, aTolR, aT))
+   {
++    // (mitcad#6799) The projection's fit measures its error at the 24 points
++    // of each of its spans, and misses a place where the 3D curve's parameter
++    // runs ahead of the surface's for a hundredth of its range: the 2D curve
++    // was 0.109 off the edge at the same parameter, for 0.008 asked. The
++    // curve is cut where it is farthest off and projected in pieces.
++    if (aTolAsked > 0. && aTolR > 2. * aTolAsked)
++    {
++      NCollection_Sequence<double> aCuts;
++      aCuts.Append(aT1);
++      aCuts.Append(aT2);
++      double    aTWorst  = aT;
++      double    aTolBest = aTolR;
++      const int aMaxCuts = 8;
++      for (int n = 1; n <= aMaxCuts && aTolBest > 2. * aTolAsked; ++n)
++      {
++        int k = 1;
++        while (k < aCuts.Length() && aCuts(k + 1) <= aTWorst)
++        {
++          ++k;
++        }
++        const double aGap = 1.e-3 * (aT2 - aT1);
++        if (k == aCuts.Length() || aTWorst - aCuts(k) < aGap || aCuts(k + 1) - aTWorst < aGap)
++        {
++          break;
++        }
++        aCuts.InsertAfter(k, aTWorst);
++        const occ::handle<Geom2d_BSplineCurve> aJoined = ProjectInPieces(aProjPieces, aC3D, aCuts);
++        if (aJoined.IsNull())
++        {
++          break;
++        }
++        occ::handle<Geom2d_Curve> aJoinedA;
++        BOPTools_AlgoTools2D::AdjustPCurveOnSurf(*pBAS, aT1, aT2, aJoined, aJoinedA);
++        double aTolJ;
++        if (!IntTools_Tools::ComputeTolerance(aC3D, aJoinedA, aS, aT1, aT2, aTolJ, aTWorst))
++        {
++          break;
++        }
++        if (aTolJ < aTolBest)
++        {
++          aTolBest = aTolJ;
++          aC2D     = aJoinedA;
++        }
++      }
++      if (aTolBest < aTolR)
++      {
++        aTolR        = aTolBest;
++        TolReached2d = aTolBest;
++      }
++    }
+     if (aTolR > TolReached2d)
+     {
+       TolReached2d = aTolR;
+diff --git a/src/ModelingAlgorithms/TKBO/IntTools/IntTools_FaceFace.cxx b/src/ModelingAlgorithms/TKBO/IntTools/IntTools_FaceFace.cxx
+index 0514a7a0..7098e6ba 100644
+--- a/src/ModelingAlgorithms/TKBO/IntTools/IntTools_FaceFace.cxx
++++ b/src/ModelingAlgorithms/TKBO/IntTools/IntTools_FaceFace.cxx
+@@ -150,6 +150,14 @@ static bool LinesOfCoincidentFaces(const IntPatch_Intersection&         theInter
+                                    const Adaptor3d_Surface&             theS2,
+                                    const double                         theTol);
+ 
++static bool LeavesItsLine(const GeomInt_WLApprox&                 theApprox,
++                          const occ::handle<IntPatch_WLine>&      theLine,
++                          const int                               theFirst,
++                          const int                               theLast,
++                          const occ::handle<GeomAdaptor_Surface>& theHS1,
++                          const occ::handle<GeomAdaptor_Surface>& theHS2,
++                          const bool                              theWithPC1);
++
+ //=================================================================================================
+ 
+ IntTools_FaceFace::IntTools_FaceFace()
+@@ -1438,7 +1446,8 @@ reapprox:;
+             theapp3d.Perform(myHS1, myHS2, WL, true, anApprox1, anApprox2, ifprm, ilprm);
+           }
+           //
+-          if (!theapp3d.IsDone())
++          // (mitcad#6799) A fit that leaves the line between its points is none
++          if (!theapp3d.IsDone() || LeavesItsLine(theapp3d, WL, ifprm, ilprm, myHS1, myHS2, myApprox1))
+           {
+             occ::handle<Geom2d_BSplineCurve> H1;
+             occ::handle<Geom2d_BSplineCurve> H2;
+@@ -2785,6 +2794,88 @@ bool ClassifyLin2d(const occ::handle<GeomAdaptor_Surface>& theS,
+ //
+ //=================================================================================================
+ 
++//=======================================================================
++// function : LeavesItsLine
++// purpose  : (mitcad#6799) Whether the fit of the points theFirst..theLast of
++//           a walked line runs farther from the line through them than its
++//           longest piece between two neighbouring points is long, where that
++//           piece is nearly the whole line: the points lie in a cluster and
++//           one stands apart. The fit measures its error at the points only,
++//           and nothing holds the curve between: five points within 2.e-6
++//           and one 0.027 off gave a curve 0.55 out and back, a tolerance of
++//           0.556 for the section. (Lines whose points are spread are not
++//           looked at.)
++//=======================================================================
++bool LeavesItsLine(const GeomInt_WLApprox&                 theApprox,
++                   const occ::handle<IntPatch_WLine>&      theLine,
++                   const int                               theFirst,
++                   const int                               theLast,
++                   const occ::handle<GeomAdaptor_Surface>& theHS1,
++                   const occ::handle<GeomAdaptor_Surface>& theHS2,
++                   const bool                              theWithPC1)
++{
++  double aMaxPiece = 0., aLength = 0.;
++  for (int i = theFirst; i < theLast; ++i)
++  {
++    const double aPiece = theLine->Point(i).Value().Distance(theLine->Point(i + 1).Value());
++    aMaxPiece           = std::max(aMaxPiece, aPiece);
++    aLength += aPiece;
++  }
++  if (theLast - theFirst < 2 || aMaxPiece < 0.9 * aLength)
++  {
++    return false;
++  }
++  const double aLimit = std::max(aMaxPiece, Precision::Confusion());
++  // With a plane the fit has no 3D curve but the one in the plane's
++  // parameters: the first, or the second one when the plane is the second
++  // surface and the first one's 2D curve is made too (theWithPC1)
++  const bool bPlane1 = theHS1->GetType() == GeomAbs_Plane;
++  const bool bPlane2 = theHS2->GetType() == GeomAbs_Plane;
++  const int  iCurve  = !bPlane1 && bPlane2 && theWithPC1 ? 2 : 1;
++  const int  aNbS    = 8; // points on each span
++  for (int j = 1; j <= theApprox.NbMultiCurves(); ++j)
++  {
++    const AppParCurves_MultiBSpCurve& aFit   = theApprox.Value(j);
++    const NCollection_Array1<double>& aKnots = aFit.Knots();
++    for (int k = aKnots.Lower(); k < aKnots.Upper(); ++k)
++    {
++      for (int n = 1; n < aNbS; ++n)
++      {
++        const double aT = aKnots(k) + n * (aKnots(k + 1) - aKnots(k)) / aNbS;
++        gp_Pnt       aP;
++        if (bPlane1 || bPlane2)
++        {
++          gp_Pnt2d aP2d;
++          aFit.Value(iCurve, aT, aP2d);
++          aP = (bPlane1 ? theHS1 : theHS2)->Value(aP2d.X(), aP2d.Y());
++        }
++        else
++        {
++          aFit.Value(iCurve, aT, aP);
++        }
++        bool bNear = false;
++        for (int i = theFirst; i < theLast && !bNear; ++i)
++        {
++          const gp_XYZ& aP1 = theLine->Point(i).Value().XYZ();
++          const gp_XYZ  aD  = theLine->Point(i + 1).Value().XYZ() - aP1;
++          const gp_XYZ  aV  = aP.XYZ() - aP1;
++          const double  aD2 = aD.SquareModulus();
++          const double  aS =
++            aD2 > gp::Resolution() ? std::max(0., std::min(1., aV.Dot(aD) / aD2)) : 0.;
++          bNear = (aV - aD * aS).SquareModulus() <= aLimit * aLimit;
++        }
++        if (!bNear)
++        {
++          return true;
++        }
++      }
++    }
++  }
++  return false;
++}
++
++//=================================================================================================
++
+ void ApproxParameters(const occ::handle<GeomAdaptor_Surface>& aHS1,
+                       const occ::handle<GeomAdaptor_Surface>& aHS2,
+                       int&                                    iDegMin,

@@ -2099,19 +2099,14 @@ to 2023, sub-assemblies nested up to seven deep):
   labels, placements, range boxes, display transforms, the occurrence
   table, a part's own version id); the translation report of the
   converted assembly and its OLE package (mitcad#1913).
-- `tests/read/corpus.rs`: every file under `MITCAD_IPT_CORPUS` opens, its B-rep
-  records split out of their segments and every body converts cleanly;
-  every segment splits; every parameter reads and its expression
-  evaluates to its stored value; features name their history states, all
-  but the 11 known ones; skipped without the corpus.
 - With OCCT: `core.exchange` (the bridge: units, material, one undo step,
   a STEP reference, the part with a design replayed, a part of a mesh
   feature, an empty part, a body the result list keeps hidden), `cli.import_ipt*`,
   `cli.ipt_design_file`, `ipt.corpus`
   ([tools/cli/ipt-corpus.cmake](../../tools/cli/ipt-corpus.cmake)) and
   `ui-import-test.sh`, `ui-import-formats-test.sh`; see [core/import/docs/ipt.md](../import/docs/ipt.md#ipt-import).
-  Assemblies: `cli.import_iam`, `cli.info_iam`, `cli.import_ipt_iam`,
-  `cli.import_iam_converted` and `cli.import_ipt_listed` (the
+  Assemblies: `cli.import_iam`, `cli.info_iam`,
+  `cli.import_iam_converted` (the
   `testassembly` project; the last two parts without geometry, what the
   translation report says of them and a listed body not found,
   mitcad#1913) and `iam.corpus`
@@ -2122,7 +2117,7 @@ to 2023, sub-assemblies nested up to seven deep):
   [tools/cli/ipt-reported-items-test.py](../../tools/cli/ipt-reported-items-test.py):
   the timeline items named come in parametric, checked against the history.
   The lists with each part's cause:
-  [ipt-reported-6020.cmake](../../tools/cli/ctests/ipt-reported-6020.cmake),
+  [ipt-reported-6193.cmake](../../tools/cli/ctests/ipt-reported-6193.cmake),
   [ipt-reported-6194.cmake](../../tools/cli/ctests/ipt-reported-6194.cmake),
   [ipt-reported-6209.cmake](../../tools/cli/ctests/ipt-reported-6209.cmake)
   and [ipt-reported-6709.cmake](../../tools/cli/ctests/ipt-reported-6709.cmake).
@@ -2141,7 +2136,6 @@ to 2023, sub-assemblies nested up to seven deep):
   compares the failing parts with the list an earlier run wrote (no longer
   failing, still failing, new; mitcad#6610). What it found has narrow
   ctests: `cli.import_iam_nested`, `cli.ipt_revolve_guessed_axis_reported`,
-  `cli.ipt_first_join_reported`, `cli.ipt_circular_step_reported`,
+  `cli.ipt_circular_step_reported`,
   `cli.ipt_symmetric_*_reported` and `cli.ipt_hole_*_reported` (mitcad#6193),
-  `cli.import_iam_history_fallback` and `cli.import_iam_history_hang_limit`
-  (`import-iam --history --hang-limit` on the test project's assembly).
+  and `cli.import_iam_history_fallback`.

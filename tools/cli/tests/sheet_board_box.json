@@ -9,8 +9,10 @@
   {"comment": "It unfolds to its blank with the crease allowances."},
   {"expect": {"query": {"query": "flat_pattern", "body": "F4.b0"},
     "result": {"status": "valid", "bounds": {"min": [-1046.1, -100.4], "max": [0, 254.4]}}}},
-  {"comment": "Its die line: cut and crease layers for a cutting table, and as PDF."},
+  {"comment": "Its die line: cut and crease layers for a cutting table (the outline's 36 lines and the twelve folds' creases), and as PDF."},
   {"cmd": "export_die_line", "body": "F4.b0", "path": "sheet_board_box.dxf"},
+  {"expect": {"query": {"query": "dxf_info", "path": "sheet_board_box.dxf"}, "at": "layers", "some": {"name": "CUT", "entities": 36}}},
+  {"expect": {"query": {"query": "dxf_info", "path": "sheet_board_box.dxf"}, "at": "layers", "some": {"name": "CREASE_REVERSE", "entities": 12}}},
   {"cmd": "export_die_line", "body": "F4.b0", "path": "sheet_board_box.pdf"},
   {"cmd": "export_flat_pattern_dxf", "body": "F4.b0", "path": "sheet_board_box_flat.dxf"},
 
@@ -20,11 +22,14 @@
   {"expect": {"query": {"query": "flat_pattern", "body": "F4.b0"},
     "result": {"status": "valid", "bounds": {"min": [-1046.1, -100.4], "max": [0, 304.4]}}}},
 
-  {"comment": "Engraved and scored marks on the die line: a sketch on the blank's plane (F17), a line engraved."},
+  {"comment": "Engraved and scored marks on the die line: a sketch on the blank's plane (F17), a line engraved, on the board's PRINT layer."},
   {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy", "entities": [
     {"id": "p1", "type": "point", "at": [50, 50]},
     {"id": "p2", "type": "point", "at": [150, 50]},
     {"id": "c3", "type": "line", "start": "p1", "end": "p2"}]}},
   {"cmd": "export_die_line", "body": "F4.b0", "path": "sheet_board_box_marked.dxf",
-    "marks": [{"sketch": "F17", "kind": "engrave"}]}
+    "marks": [{"sketch": "F17", "kind": "engrave"}]},
+  {"expect": {"query": {"query": "dxf_info", "path": "sheet_board_box_marked.dxf"}, "at": "layers", "some": {"name": "PRINT", "entities": 1}}},
+  {"expect": {"query": {"query": "dxf_info", "path": "sheet_board_box_marked.dxf"}, "at": "layers", "some": {"name": "CUT", "entities": 36}}},
+  {"expect": {"query": {"query": "dxf_info", "path": "sheet_board_box_marked.dxf"}, "at": "layers", "some": {"name": "CREASE_REVERSE", "entities": 12}}}
 ]

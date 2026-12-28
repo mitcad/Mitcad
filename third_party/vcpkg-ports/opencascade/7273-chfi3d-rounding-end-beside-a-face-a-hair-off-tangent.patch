@@ -1,0 +1,651 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a rounding that comes to rest beside an earlier rounding a hair off
+tangent to it ends there (mitcad#7273), after 6647.
+
+6647 ends a rounding along an edge that runs out tangentially into an earlier
+rounding of the same radius where its ball comes to rest in that one's tube.
+Where the edge's face meets the earlier rounding's at a small angle instead
+(from 1e-6 to 0.01 rad), the rounding was not built or not valid at some
+angles, for one of six reasons. t is the walk's tolerance
+(tolapp3d, 1e-4 mm as MitCad builds), V the vertex the edge ends at.
+
+- One contact on the earlier rounding's edge, the other within t of V but on
+  no edge, or at V with the first within t of its edge but not on it, or at a
+  second vertex within t of V: which one the walk finds first is a matter of
+  its tolerance, and TangentIntoEndFace (0450, 6647) asks for both. The walk
+  went on, the ball turning about V. ChFi3d_Builder::ComputeData now also ends
+  there (ChFi3d_RestsAtVertex): both contacts within t of their edges with the
+  same third face, one of them within t of V, that face tangent there. Both
+  would go on on that one face, so there is nothing left to roll along. The
+  contacts are put on those edges, a move below t. Tangent is 0.01 rad, the
+  angle within which the corner takes the end section and the face for tangent
+  (0540's ChFi3d_SectionTangentToSurface). The section is wider than 2 t: below
+  that the two contacts are one point to the walk, a rounding that vanishes
+  there, which is walked as before (6647).
+
+- The face at V leaves a ledge narrower than any tolerance (below 1e-6 mm), so
+  three sharp edges meet at V and the end counts as OnSame, whose corner looks
+  for the edge the contact runs on to. ChFi3d_Builder::PerformOneCorner now
+  takes the end as 6647 does where the ball is at rest whatever the edges say
+  (ChFi3d_EndsAtRestInFace): one contact at V, the whole section on a face
+  there within 10 t and tangent to it, both tests those the corner has.
+
+- ChFi3d_EndSectionOnFace asked BRepClass_FaceClassifier whether the section's
+  middle is in the face. Its ray went through an edge 0.0014 mm long at V and
+  a point well inside came out as outside. It asks the outline now
+  (BRepTopAdaptor_FClass2d), which has no ray.
+
+- ChFi3d_Builder::SplitKPart cuts an analytic rounding where its contact lines
+  meet their faces' edges. A line all but tangent to an edge, or along that
+  short one, lost a crossing: the piece was open at one end only, and the
+  corner found no end. A closed line cut once is cut at both ends of what is
+  left, and an unbounded one leaves its face, so such a split is wrong
+  (HatchLostACrossing) and the edge is walked, as where no split is found.
+
+- The walk's guide ends in a span as short as that edge. The walk uses it a
+  hundredth of its length past its end, where that span's polynomial of degree
+  11 had grown to 8e19; beside that every point of the guide was singular to
+  Extrema and no first section was found. A guide runs on straight there
+  already where the span lies on the spine's straight extension (2993). It now
+  does so too where the span is shorter than that stretch and its derivative at
+  the stretch's end differs from that at its own end by more than the latter's
+  length: such a continuation follows the guide's way no more, whatever the
+  spine does.
+
+- With a small radius the contact comes to the earlier rounding's edge at so
+  small an angle that it runs beside it, within t, for hundreds of t. The
+  classification says ON at every step while the edge is met only ahead; each
+  step was cut to half until the walk gave up. In BRepBlend_Walking such a
+  contact is in its face while the edge is met more than 10 tolgui ahead of the
+  step (the measure the function has for a seam) and it lies on the face's side
+  by more than a thousandth of the tolerance: less is the solver's own error,
+  and the contact may be past the edge. And where it meets the edge at an angle
+  with a sine below 0.1 (MeetsAtGrazingAngle) the crossing is solved on to 1e-4
+  t: the solver stops at t/10 across the edge, and that is t or more along it
+  from there on. At a sine of 1e-3 the crossing was 0.004 mm off; 1e-4 t leaves
+  it within t down to a sine of 1e-4.
+  Neither holds where the section is narrower than 10 t, the corner's own
+  tolerance for a section: that rounding vanishes in a point, both contacts
+  coming to the one edge, and is walked as before (a loop whose radius goes
+  through zero came out not valid with it, and was none).
+
+Not covered, and failing as before: a rounding of 0.1 whose earlier rounding
+leaves more than 0.0075 rad to the one side, whose contact meets the edge more
+than t before V; and angles about 0.01 rad and over, where some are not built.
+
+Upstream: new.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7273.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx
+index 271ad5ad..d77d2163 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx
+@@ -190,6 +190,38 @@ static bool BRepBlend_RstPointWithin(const occ::handle<Adaptor3d_TopolTool>& Arc
+   return std::abs(aP.X() - U) <= TolU && std::abs(aP.Y() - V) <= TolV;
+ }
+ 
++//=======================================================================
++// function : BRepBlend_OnFaceSideOfArc
++// purpose  : Whether the point P lies more than Tol on the face's side of the
++//            arc the domain Arcs stands at, beside the arc's point nearest to
++//            it (looked for from W): the face on the left of a forward arc in
++//            the surface's parameters. The classification cannot tell: it holds
++//            to the tolerance it was first asked with.
++//=======================================================================
++static bool BRepBlend_OnFaceSideOfArc(const occ::handle<Adaptor3d_TopolTool>& Arcs,
++                                      const occ::handle<Adaptor3d_Surface>&   S,
++                                      const double                            W,
++                                      const gp_Pnt2d&                         P,
++                                      const double                            Tol)
++{
++  const occ::handle<Adaptor2d_Curve2d> anArc = Arcs->Value();
++  double                               w = W, aDist = 0.;
++  if (!BRepBlend_BlendTool::Project(P, S, anArc, w, aDist))
++  {
++    return false;
++  }
++  gp_Pnt2d aQ;
++  gp_Vec2d aT;
++  anArc->D1(w, aQ, aT);
++  const TopAbs_Orientation anOr = Arcs->Orientation(anArc);
++  if (aT.Magnitude() <= gp::Resolution() || (anOr != TopAbs_FORWARD && anOr != TopAbs_REVERSED))
++  {
++    return false;
++  }
++  const double aSide = aT.Crossed(gp_Vec2d(aQ, P)) / aT.Magnitude();
++  return (anOr == TopAbs_FORWARD ? aSide : -aSide) > Tol;
++}
++
+ //=======================================================================
+ // function : BRepBlend_TracingWalk
+ // purpose  : Whether the walk says on the standard error where a contact
+@@ -1853,6 +1885,45 @@ int BRepBlend_Walking::ArcToRecadre(const bool         OnFirst,
+   return IndexSol;
+ }
+ 
++//=======================================================================
++// function : IsVanishing
++// purpose  : Whether the section at the walk's last point is narrower than ten
++//            times the walk's tolerance: the rounding runs out in a point, both
++//            contacts coming to the one edge there.
++//=======================================================================
++bool BRepBlend_Walking::IsVanishing() const
++{
++  return previousP.PointOnS1().Distance(previousP.PointOnS2()) <= 10. * tolpoint3d;
++}
++
++//=======================================================================
++// function : MeetsAtGrazingAngle
++// purpose  : Whether the contact on the first (OnFirst) or second surface, as
++//            it goes at the walk's last point, meets the arc's line C at W at
++//            an angle whose sine is below a tenth: a point found to a tenth
++//            of the walk's tolerance across the arc is then open by more than
++//            that tolerance along it.
++//=======================================================================
++bool BRepBlend_Walking::MeetsAtGrazingAngle(const bool                            OnFirst,
++                                            const occ::handle<Adaptor2d_Curve2d>& C,
++                                            const double                          W) const
++{
++  if (previousP.IsTangencyPoint() || IsVanishing())
++  {
++    return false;
++  }
++  gp_Pnt2d aUV;
++  gp_Vec2d aD;
++  C->D1(W, aUV, aD);
++  gp_Pnt aP;
++  gp_Vec aDu, aDv;
++  (OnFirst ? surf1 : surf2)->D1(aUV.X(), aUV.Y(), aP, aDu, aDv);
++  const gp_Vec  anArc = aDu * aD.X() + aDv * aD.Y();
++  const gp_Vec& aWay  = OnFirst ? previousP.TangentOnS1() : previousP.TangentOnS2();
++  const double  aSize = anArc.Magnitude() * aWay.Magnitude();
++  return aSize > gp::Resolution() && anArc.Crossed(aWay).Magnitude() < 0.1 * aSize;
++}
++
+ bool BRepBlend_Walking::Recadre(Blend_FuncInv&                  FuncInv,
+                                 const bool                      OnFirst,
+                                 const math_Vector&              theSol,
+@@ -2132,6 +2203,24 @@ bool BRepBlend_Walking::Recadre(Blend_FuncInv&                  FuncInv,
+     {
+       rsnld.Root(solrst);
+       recadre = FuncInv.IsSolution(solrst, tolpoint3d);
++      // (Where the contact meets the arc at a grazing angle, the solver's
++      // tolerance, a tenth of the walk's, leaves the point along the arc open
++      // by more than the walk's: solved on, to a thousandth, mitcad#7273.)
++      if (recadre && byinter && MeetsAtGrazingAngle(OnFirst, thecur, solrst(1)))
++      {
++        math_Vector aFine(1, 4), aRoot(solrst);
++        FuncInv.GetTolerance(aFine, 1.e-4 * tolpoint3d);
++        math_FunctionSetRoot aSolver(FuncInv, aFine, 100);
++        aSolver.Perform(FuncInv, solrst, infb, supb);
++        if (aSolver.IsDone())
++        {
++          aSolver.Root(aRoot);
++          if (FuncInv.IsSolution(aRoot, tolpoint3d))
++          {
++            solrst = aRoot;
++          }
++        }
++      }
+     }
+   }
+ 
+@@ -2984,11 +3073,23 @@ void BRepBlend_Walking::InternalPerform(Blend_Function& Func,
+       && InFaceOnSeam(FuncInv, OnFirst, tolerance, isClear)
+       && (isClear || sens * (param - aSolrst(2)) < -10. * tolgui || sens * (aSolrst(2) - parprec) <= 10. * tolgui);
+     BRepBlend_ToArc(aDomain, anIndex);
+-    if (isElsewhere)
++    // (On another edge within that tolerance, on its face's side of it, and the
++    // edge met only ahead of this step, as where the contact comes to it at a
++    // grazing angle: in the face too, but for a rounding that vanishes at the
++    // edge, mitcad#7273.)
++    const bool isAhead = !isElsewhere && !IsVanishing() && (OnFirst ? situ1 : situ2) == TopAbs_ON
++                         && !BRepBlend_IsSeam(aDomain->Value()) && sens * (param - aSolrst(2)) < -10. * tolgui
++                         && BRepBlend_OnFaceSideOfArc(aDomain, OnFirst ? surf1 : surf2, aSolrst(1),
++                                                      gp_Pnt2d(sol(k), sol(k + 1)),
++                                                      0.001 * std::min(tolerance(k), tolerance(k + 1)))
++                         && !BRepBlend_RstPointWithin(aDomain, anIndex, aSolrst(1), sol(k), sol(k + 1),
++                                                      tolerance(k), tolerance(k + 1));
++    BRepBlend_ToArc(aDomain, anIndex);
++    if (isElsewhere || isAhead)
+     {
+       (OnFirst ? situ1 : situ2) = TopAbs_IN;
+     }
+-    return !isElsewhere;
++    return !isElsewhere && !isAhead;
+   };
+ 
+   // Whether the contact on the first (OnFirst) or second surface, outside its
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.hxx b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.hxx
+index 9a0aabec..853093ce 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.hxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.hxx
+@@ -192,6 +192,16 @@ private:
+                                     const math_Vector& Tolerance,
+                                     bool&              IsClear) const;
+ 
++  //! Whether the rounding all but vanishes at the walk's last point
++  //! (mitcad#7273).
++  bool IsVanishing() const;
++
++  //! Whether the contact meets the arc's line at a grazing angle
++  //! (mitcad#7273).
++  bool MeetsAtGrazingAngle(const bool                            OnFirst,
++                           const occ::handle<Adaptor2d_Curve2d>& C,
++                           const double                          W) const;
++
+   //! Whether a contact reframed onto an arc of its face at that arc's end in
+   //! a seam's corner (Solrst, Index) crossed the seam a hair before it, a seam
+   //! that stays (mitcad#6516).
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index 2669d0fb..1b82c4b9 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -10411,14 +10411,33 @@ Standard_EXPORT void ChFi3d_PerformElSpine(occ::handle<ChFiDS_ElSpine>& HES,
+   // stored body has where that continuation puts it; a fin's top chamfered
+   // along its chains, its end spans 1.5 and 45 long on extensions of 18 and
+   // 115, which the file's result follows).
++  // So does one whose end span lies along the spine's own edges, shorter than
++  // that stretch, and whose polynomial has left the guide's way within it:
++  // its derivative at the stretch's end differs from the one at the guide's
++  // end by more than that one's length. (A span 0.04 long at the end of a
++  // guide 230 long: 3.3 past it the derivative was 8e19 long, every other
++  // point of the guide was singular beside it to Extrema's search and no
++  // first section was found, mitcad#7273.)
++  const auto aRunsAway = [&BSpline](const bool theAfter, const double theReach) {
++    const double anEnd = theAfter ? BSpline->LastParameter() : BSpline->FirstParameter();
++    gp_Pnt       aP;
++    gp_Vec       anAtEnd, aPast;
++    BSpline->D1(anEnd, aP, anAtEnd);
++    BSpline->D1(theAfter ? anEnd + theReach : anEnd - theReach, aP, aPast);
++    return (aPast - anAtEnd).Magnitude() > anAtEnd.Magnitude();
++  };
+   if (!ES.IsPeriodic() && !Spine->IsPeriodic() && BSpline->NbKnots() >= 2)
+   {
+     const int    aNbKnots = BSpline->NbKnots();
+     const double aReach   = 0.01 * (WL - WF);
+-    const bool   aBefore  = Spine->HasFirstTgt() && BSpline->Knot(2) <= Spine->FirstTgtParameter() + tol
+-                         && BSpline->Knot(2) - BSpline->FirstParameter() < aReach;
+-    const bool   anAfter  = Spine->HasLastTgt() && BSpline->Knot(aNbKnots - 1) >= Spine->LastTgtParameter() - tol
+-                        && BSpline->LastParameter() - BSpline->Knot(aNbKnots - 1) < aReach;
++    const bool   aBefore =
++      BSpline->Knot(2) - BSpline->FirstParameter() < aReach
++      && ((Spine->HasFirstTgt() && BSpline->Knot(2) <= Spine->FirstTgtParameter() + tol)
++          || aRunsAway(false, aReach));
++    const bool anAfter =
++      BSpline->LastParameter() - BSpline->Knot(aNbKnots - 1) < aReach
++      && ((Spine->HasLastTgt() && BSpline->Knot(aNbKnots - 1) >= Spine->LastTgtParameter() - tol)
++          || aRunsAway(true, aReach));
+     ES.SetStraightPastEnds(aBefore, anAfter);
+   }
+ 
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+index 1fda65c7..f776d52b 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+@@ -650,6 +650,134 @@ static bool ChFi3d_TangentAtVertex(const TopoDS_Face&   F1,
+   return aN[0].IsParallel(aN[1], TolAng);
+ }
+ 
++//=======================================================================
++// function : ChFi3d_RestsAtVertex
++// purpose  : Whether the ball stands at rest at an end of the walk in a face
++//            at the spine's end vertex V, other than the blend's two: the
++//            contact Own on face Fown within the walk's tolerance Tol of V,
++//            the contact Other on face Foth within Tol of the edge between
++//            Foth and that face, and Fown and that face tangent at V. An
++//            earlier rounding of the ball's radius a hair off tangent is met
++//            so. Both contacts would go on on that one face, so there is
++//            nothing left to roll along; which contact the walk finds on an
++//            edge first, and on which, is a matter of its tolerance.
++//            Tangent: within the angle within which the corner takes the two
++//            for tangent (ChFi3d_SectionTangentToSurface). The contacts are
++//            then taken on those edges, Own at V (mitcad#7273).
++//=======================================================================
++
++static bool ChFi3d_RestsAtVertex(const TopoDS_Face&       Fown,
++                                 const TopoDS_Face&       Foth,
++                                 const TopoDS_Vertex&     V,
++                                 const TopAbs_Orientation TransOwn,
++                                 const TopAbs_Orientation TransOth,
++                                 const bool               isFirst,
++                                 const ChFiDS_Map&        VEMap,
++                                 const ChFiDS_Map&        VFMap,
++                                 const ChFiDS_Map&        EFMap,
++                                 const double             Tol,
++                                 ChFiDS_CommonPoint&      Own,
++                                 ChFiDS_CommonPoint&      Other)
++{
++  if (Fown.IsNull() || Foth.IsNull() || V.IsNull() || !VEMap.Contains(V) || !VFMap.Contains(V)
++      || Other.IsVertex())
++  {
++    return false;
++  }
++  const double aDist  = Own.Point().Distance(BRep_Tool::Pnt(V));
++  const double aWidth = Own.Point().Distance(Other.Point());
++  if (aDist > Tol || aWidth <= 2. * Tol)
++  {
++    return false;
++  }
++  const auto aBetween = [&EFMap](const TopoDS_Edge& E, const TopoDS_Face& F, const TopoDS_Face& G) {
++    bool isF = false, isG = false;
++    if (!BRep_Tool::Degenerated(E) && EFMap.Contains(E))
++    {
++      for (const TopoDS_Shape& aFace : EFMap.FindFromKey(E))
++      {
++        isF = isF || aFace.IsSame(F);
++        isG = isG || aFace.IsSame(G);
++      }
++    }
++    return isF && isG;
++  };
++  // (Where the contact, on its face with the transition Trans, meets its edge E.)
++  const auto aPut = [isFirst, Tol](ChFiDS_CommonPoint& CP, const TopoDS_Face& F, const TopoDS_Edge& E,
++                                   const double W, const double D, const TopAbs_Orientation Trans) {
++    for (TopExp_Explorer ex(F.Oriented(TopAbs_FORWARD), TopAbs_EDGE); ex.More(); ex.Next())
++    {
++      if (ex.Current().IsSame(E))
++      {
++        const TopAbs_Orientation aTr = TopAbs::Compose(Trans, ex.Current().Orientation());
++        CP.SetArc(std::max(Tol, D), E, W, isFirst ? TopAbs::Reverse(aTr) : aTr);
++        return;
++      }
++    }
++  };
++  for (const TopoDS_Shape& aFace : VFMap.FindFromKey(V))
++  {
++    const TopoDS_Face& Fend = TopoDS::Face(aFace);
++    if (Fend.IsSame(Fown) || Fend.IsSame(Foth)
++        || !ChFi3d_TangentAtVertex(Fend, Fown, V, 0.01))
++    {
++      continue;
++    }
++    TopoDS_Edge anEown, anEoth;
++    for (const TopoDS_Shape& anEdge : VEMap.FindFromKey(V))
++    {
++      if (anEown.IsNull() && aBetween(TopoDS::Edge(anEdge), Fown, Fend))
++      {
++        anEown = TopoDS::Edge(anEdge);
++      }
++    }
++    double aW = 0., aDoth = 0.;
++    if (Other.IsOnArc())
++    {
++      if (aBetween(Other.Arc(), Foth, Fend))
++      {
++        anEoth = Other.Arc();
++      }
++    }
++    else
++    {
++      for (TopExp_Explorer ex(Foth, TopAbs_EDGE); ex.More() && anEoth.IsNull(); ex.Next())
++      {
++        const TopoDS_Edge& E = TopoDS::Edge(ex.Current());
++        double             f = 0., l = 0.;
++        if (!aBetween(E, Foth, Fend))
++        {
++          continue;
++        }
++        const occ::handle<Geom_Curve> aCurve = BRep_Tool::Curve(E, f, l);
++        if (aCurve.IsNull())
++        {
++          continue;
++        }
++        GeomAPI_ProjectPointOnCurve aPr(Other.Point(), aCurve, f, l);
++        if (aPr.NbPoints() > 0 && aPr.LowerDistance() <= Tol)
++        {
++          anEoth = E;
++          aW     = aPr.LowerDistanceParameter();
++          aDoth  = aPr.LowerDistance();
++        }
++      }
++    }
++    if (anEown.IsNull() || anEoth.IsNull())
++    {
++      continue;
++    }
++    aPut(Own, Fown, anEown, BRep_Tool::Parameter(V, anEown), aDist, TransOwn);
++    Own.SetVertex(V);
++    if (!Other.IsOnArc())
++    {
++      aPut(Other, Foth, anEoth, aW, aDoth, TransOth);
++    }
++    return true;
++  }
++  return false;
++}
++
+ //=======================================================================
+ // function : TangentIntoEndFace
+ // purpose  : At an end of the walk both contacts reached an edge of their
+@@ -4212,6 +4340,47 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+                               tolapp3d)
+            && ChFi3d_RegularUpToArc(Lin, Spine, theAtEnd);
+   };
++  // The ball at rest at an end of the walk in a face at the spine's end vertex,
++  // whichever contact was found on an edge: ChFi3d_RestsAtVertex, mitcad#7273.
++  const auto RestsAtVertex = [&](const bool theAtStart) {
++    const TopoDS_Vertex& aV = theAtStart ? aVFirst : aVLast;
++    ChFiDS_CommonPoint   aCP[2];
++    for (int k = 1; k <= 2; k++)
++    {
++      aCP[k - 1] = Data->Vertex(theAtStart, k);
++      if (!aCP[k - 1].IsOnArc())
++      {
++        ChFi3d_FilCommonPoint(theAtStart ? (k == 1 ? Lin->StartPointOnFirst() : Lin->StartPointOnSecond())
++                                         : (k == 1 ? Lin->EndPointOnFirst() : Lin->EndPointOnSecond()),
++                              k == 1 ? Lin->TransitionOnS1() : Lin->TransitionOnS2(),
++                              theAtStart,
++                              aCP[k - 1],
++                              tolapp3d);
++      }
++    }
++    for (int k = 1; k <= 2; k++)
++    {
++      if (ChFi3d_RestsAtVertex(k == 1 ? F1 : F2,
++                               k == 1 ? F2 : F1,
++                               aV,
++                               ChFi3d_TrsfTrans(k == 1 ? Lin->TransitionOnS1() : Lin->TransitionOnS2()),
++                               ChFi3d_TrsfTrans(k == 1 ? Lin->TransitionOnS2() : Lin->TransitionOnS1()),
++                               theAtStart,
++                               myVEMap,
++                               myVFMap,
++                               myEFMap,
++                               tolapp3d,
++                               aCP[k - 1],
++                               aCP[2 - k])
++          && ChFi3d_RegularUpToArc(Lin, Spine, !theAtStart))
++      {
++        Data->ChangeVertex(theAtStart, 1) = aCP[0];
++        Data->ChangeVertex(theAtStart, 2) = aCP[1];
++        return true;
++      }
++    }
++    return false;
++  };
+   // A contact ending on the spine's own edge near the vertex where the
+   // spine goes on (ChFi3d_OwnEdgeNearVertex): taken at that vertex, its way
+   // that of the contact's last step.
+@@ -4471,7 +4640,11 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+     }
+     // (A side whose edge goes on tangentially into the face the other
+     // side's sharp edge leads to: that face is the face at the end.)
+-    if (debarc1 && debarc2 && !debcas1 && !debobst2
++    if (((debarc1 && !debcas1) || (debarc2 && !debcas2)) && !debobst1 && !debobst2 && RestsAtVertex(true))
++    {
++      debarc1 = debarc2 = debcas1 = debcas2 = true;
++    }
++    else if (debarc1 && debarc2 && !debcas1 && !debobst2
+         && IntoEndFace(aNextFirst1, F2, Data->VertexFirstOnS1(), Data->VertexFirstOnS2(), debcas2, aVFirst, false))
+     {
+       debcas1 = true;
+@@ -4740,7 +4913,11 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+     }
+     // (A side whose edge goes on tangentially into the face the other
+     // side's sharp edge leads to: that face is the face at the end.)
+-    if (finarc1 && finarc2 && !fincas1 && !finobst2
++    if (((finarc1 && !fincas1) || (finarc2 && !fincas2)) && !finobst1 && !finobst2 && RestsAtVertex(false))
++    {
++      finarc1 = finarc2 = fincas1 = fincas2 = true;
++    }
++    else if (finarc1 && finarc2 && !fincas1 && !finobst2
+         && IntoEndFace(aNextLast1, F2, Data->VertexLastOnS1(), Data->VertexLastOnS2(), fincas2, aVLast, true))
+     {
+       fincas1 = true;
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index 99a5bdf7..9877c71d 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -32,6 +32,7 @@
+ #include <BRepExtrema_ExtCC.hxx>
+ #include <BRepLib_MakeEdge.hxx>
+ #include <BRepTools.hxx>
++#include <BRepTopAdaptor_FClass2d.hxx>
+ #include <BRepTopAdaptor_TopolTool.hxx>
+ #include <ChFi3d.hxx>
+ #include <ChFi3d_Builder.hxx>
+@@ -3860,8 +3861,13 @@ static bool ChFi3d_EndSectionOnFace(const TopOpeBRepDS_DataStructure&   DStr,
+       {
+         double u = 0., v = 0.;
+         aPr.LowerDistanceParameters(u, v);
+-        BRepClass_FaceClassifier aCl(F, gp_Pnt2d(u, v), tol);
+-        on = aCl.State() == TopAbs_IN || aCl.State() == TopAbs_ON;
++        // (By the face's outline: a ray to an edge no longer than the
++        // tolerance beside the section, where the earlier rounding leaves a
++        // hair of its edge at the vertex, told a point in F to be outside,
++        // mitcad#7273.)
++        const TopAbs_State aState =
++          BRepTopAdaptor_FClass2d(F, Precision::PConfusion()).Perform(gp_Pnt2d(u, v));
++        on = aState == TopAbs_IN || aState == TopAbs_ON;
+       }
+     }
+     if (!on)
+@@ -3988,6 +3994,47 @@ static bool ChFi3d_EndSectionOnFace(const TopOpeBRepDS_DataStructure&   DStr,
+   return false;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_EndsAtRestInFace
++// purpose  : Whether the stripe ends with its ball at rest in a face at the
++//            corner's vertex Vtx other than its own two: one contact at Vtx,
++//            the other at no vertex, the whole end section on that face and
++//            the two tangent along it (ChFi3d_EndSectionOnFace,
++//            ChFi3d_SectionTangentToSurface). That section is then the cap,
++//            whatever the edges at Vtx make of its state: a ledge narrower
++//            than the tolerance beside Vtx made an OnSame end of it, whose
++//            corner looks for the edge the contact runs on to beyond
++//            (mitcad#7273).
++//=======================================================================
++
++static bool ChFi3d_EndsAtRestInFace(const TopOpeBRepDS_DataStructure&   DStr,
++                                    const occ::handle<ChFiDS_SurfData>& Fd,
++                                    const bool                          isfirst,
++                                    const TopoDS_Vertex&                Vtx,
++                                    const ChFiDS_CommonPoint&           CV1,
++                                    const ChFiDS_CommonPoint&           CV2,
++                                    const ChFiDS_Map&                   VFMap,
++                                    const double                        tol)
++{
++  if (CV1.IsVertex() == CV2.IsVertex() || !(CV1.IsVertex() ? CV1 : CV2).Vertex().IsSame(Vtx))
++  {
++    return false;
++  }
++  ChFiDS_CommonPoint aCV1(CV1), aCV2(CV2);
++  TopoDS_Face        aFend;
++  int                aSide = 0;
++  if (!ChFi3d_EndSectionOnFace(DStr, Fd, isfirst, Vtx, aCV1, aCV2, VFMap, tol, aFend, aSide))
++  {
++    return false;
++  }
++  return ChFi3d_SectionTangentToSurface(
++    GeomAdaptor_Surface(DStr.Surface(Fd->Surf()).Surface()),
++    Fd->InterferenceOnS1().PCurveOnSurf()->Value(Fd->InterferenceOnS1().Parameter(isfirst)),
++    Fd->InterferenceOnS2().PCurveOnSurf()->Value(Fd->InterferenceOnS2().Parameter(isfirst)),
++    BRep_Tool::Surface(aFend),
++    tol);
++}
++
+ //=======================================================================
+ // function : ChFi3d_EndSectionAlongEdge
+ // purpose  : OnSame end of a stripe whose end section is the edge Arcprol
+@@ -16321,6 +16368,13 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+       onsame = false;
+     }
+   }
++  // (OnSame, but the ball at rest in a face at the vertex, its whole end
++  // section on that face: ChFi3d_EndsAtRestInFace, mitcad#7273.)
++  if (onsame && aRideSide == 0 && !thePrepareOnSame
++      && ChFi3d_EndsAtRestInFace(DStr, Fd, isfirst, Vtx, CV1, CV2, myVFMap, 10. * tolapp3d))
++  {
++    onsame = false;
++  }
+   // (The ball riding on the far edge of a face narrower than its reach, the
+   // face at the end a ledge below a step up narrower than the reach too:
+   // the rounding goes on over the step, ChFi3d_RideEndOverStep,
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx
+index d080c1b8..32a625bb 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx
+@@ -1796,6 +1796,46 @@ static void DomainsIntoPeriod(Geom2dHatch_Hatcher&                  H,
+   FI.ChangePCurveOnFace() = C;
+ }
+ 
++//=======================================================================
++// function : HatchLostACrossing
++// purpose  : Whether a domain of the hatching iH along the contact line C ends
++//            nowhere at one end only: an unbounded straight line leaves its
++//            face again, and a closed one that is cut once is cut at both ends
++//            of what is left (the domain over its start in two, open there).
++//            The hatcher missed where the line meets the face's edges: all but
++//            tangent to one, or along one shorter than its tolerance
++//            (mitcad#7273).
++//=======================================================================
++
++static bool HatchLostACrossing(const Geom2dHatch_Hatcher& H, const int iH, const occ::handle<Geom2d_Curve>& C)
++{
++  const double f = C->FirstParameter(), l = C->LastParameter();
++  const bool   isClosed = C->IsPeriodic() && std::abs(l - f - C->Period()) <= Precision::PConfusion();
++  bool         isOpenFirst = false, isOpenLast = false, isWhole = false, isLost = false;
++  for (int i = 1; i <= H.NbDomains(iH); i++)
++  {
++    const HatchGen_Domain& aDom = H.Domain(iH, i);
++    if (!aDom.HasFirstPoint() && !aDom.HasSecondPoint())
++    {
++      isWhole = true;
++    }
++    else if (!aDom.HasFirstPoint())
++    {
++      isOpenFirst = true;
++      isLost      = isLost || (!isClosed && Precision::IsInfinite(f));
++    }
++    else if (!aDom.HasSecondPoint())
++    {
++      // (One of no length at a closed line's start is the end of the domain
++      // from there.)
++      isOpenLast = isOpenLast || !isClosed || l - aDom.FirstPoint().Parameter() > Precision::PConfusion()
++                   || isOpenFirst;
++      isLost     = isLost || (!isClosed && Precision::IsInfinite(l));
++    }
++  }
++  return !isWhole && (isClosed ? isOpenFirst != isOpenLast : isLost);
++}
++
+ //=======================================================================
+ // function : SplitKPart
+ // purpose  : Reconstruct SurfData depending on restrictions of faces.
+@@ -2004,6 +2044,11 @@ bool ChFi3d_Builder::SplitKPart(const occ::handle<ChFiDS_SurfData>&
+     }
+   }
+ 
++  if ((!C1.IsNull() && HatchLostACrossing(H1, iH1, C1)) || (!C2.IsNull() && HatchLostACrossing(H2, iH2, C2)))
++  {
++    // (No split to go by: the edge's rounding is walked.)
++    return false;
++  }
+   if (touch1 != touch2)
+   {
+     // (A blend touching one face at a point, its contact on the other

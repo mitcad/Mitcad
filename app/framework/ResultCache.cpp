@@ -16,6 +16,7 @@
 #include <QThreadPool>
 #include <QtLogging>
 
+#include "../mcp/LogNames.hpp"
 #include "Json.hpp"
 #include "mitcad/geometry/persist.hpp"
 #include "mitcad_bridge/lib.h"
@@ -113,7 +114,7 @@ void reportLinkedDesigns(const QJsonObject& followed, const QString& label) {
                            .arg(work.value(QStringLiteral("bytes")).toInteger())
                            .arg(work.value(QStringLiteral("ms")).toDouble(), 0, 'f', 1);
   for (const QJsonValue& failure : work.value(QStringLiteral("errors")).toArray()) {
-    qWarning().noquote() << "Result store:" << failure.toString();
+    qWarning().noquote() << "Result store:" << logname::text(failure.toString());
   }
   if (stored > 0) {
     collectResultStoreGarbage();

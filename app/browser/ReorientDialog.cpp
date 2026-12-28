@@ -16,6 +16,8 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../mcp/LogNames.hpp"
+
 namespace mitcad {
 namespace {
 
@@ -180,7 +182,8 @@ void ReorientDialog::preview() {
     const QString reason = m_lastError();
     m_details->setText(reason);
     m_buttons->button(QDialogButtonBox::Ok)->setEnabled(false);
-    qDebug().noquote() << QStringLiteral("Reorient Design preview refused: %1: %2").arg(describe(turn), reason);
+    qDebug().noquote() << QStringLiteral("Reorient Design preview refused: %1: %2")
+                              .arg(describe(turn), logname::text(reason));
     return;
   }
   m_turned = true;

@@ -18,12 +18,13 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use super::hole::HoleThread;
+use super::hole::{HoleThread, scaled_thread_size};
 use super::joint::{MountText, MountValue, param_number};
 use super::pattern::none;
 use super::thread::CustomSize;
 use super::thread_table::{self, ThreadData, ThreadStandard};
 use super::{CheckContext, FeatureDef, FeatureEntry, ThreadDef, ValueInput, is_false};
+use crate::body_history::{defined_scale, size_factor};
 use crate::ids::FeatureUid;
 use crate::parameters::{ParamId, Parameters};
 
@@ -383,16 +384,64 @@ impl MountThread {
 
     /// Takes the size of the first of its thread features that is not
     /// suppressed, in place of the features; none known where they give
-    /// none.
+    /// none. In a body that later features scale it is the size it has there
+    /// (mitcad#7249); none known where they scale it more one way than
+    /// another, or to where its series has no size.
     pub fn read(&mut self, features: &[Arc<FeatureEntry>], params: &Parameters) {
+        let Some(by) = self.read_given(features, params) else {
+            return;
+        };
+        match defined_scale(features, params, by) {
+            Some(scale) => self.resize(size_factor(scale)),
+            None => self.forget_size(),
+        }
+    }
+
+    /// Takes the thread at the size of its series that one scaled by `factor`
+    /// has, a custom one's major diameter times it (mitcad#7249).
+    pub(crate) fn resize(&mut self, factor: f64) {
+        if factor == 1.0 {
+            return;
+        }
+        let own = |v: &Option<MountValue>| v.as_ref().and_then(MountValue::number);
+        if let (Some(major), Some(_)) = (own(&self.major), own(&self.pitch)) {
+            self.major = Some(MountValue::Number(major * factor));
+            return;
+        }
+        let sized = self
+            .designation_name()
+            .and_then(|name| size_named(self.standard, name).ok())
+            .and_then(|data| {
+                scaled_thread_size(data.standard, None::<&CustomSize>, &data, factor).ok()
+            });
+        match sized {
+            Some(data) => {
+                self.standard = Some(data.standard);
+                self.designation = Some(MountText::Name(data.designation));
+            }
+            None => self.forget_size(),
+        }
+    }
+
+    fn forget_size(&mut self) {
+        self.designation = None;
+        self.major = None;
+        self.pitch = None;
+    }
+
+    /// [`Self::read`] of the size the feature was given, whatever scaled its
+    /// body since; the feature.
+    pub(crate) fn read_given(
+        &mut self,
+        features: &[Arc<FeatureEntry>],
+        params: &Parameters,
+    ) -> Option<FeatureUid> {
         let wanted = std::mem::take(&mut self.features);
         let found = wanted
             .iter()
             .filter_map(|uid| features.iter().find(|entry| entry.uid == *uid))
             .find(|entry| !entry.suppressed && has_thread(&entry.def));
-        let Some(entry) = found else {
-            return;
-        };
+        let entry = found?;
         match &entry.def {
             FeatureDef::Thread(ThreadDef {
                 thread,
@@ -414,7 +463,7 @@ impl MountThread {
                     ..
                 }) = &hole.thread
                 else {
-                    return;
+                    return None;
                 };
                 self.standard = Some(*standard);
                 self.right_handed = *right_handed;
@@ -422,6 +471,7 @@ impl MountThread {
             }
             _ => {}
         }
+        Some(entry.uid)
     }
 
     /// The size of a feature: the table's by its designation, or a custom

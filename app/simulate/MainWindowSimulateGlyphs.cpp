@@ -13,6 +13,7 @@
 #include "../MainWindow.hpp"
 #include "../framework/Command.hpp"
 #include "../framework/Json.hpp"
+#include "../mcp/LogNames.hpp"
 #include "SimulationGlyphs.hpp"
 
 #include <algorithm>
@@ -33,6 +34,7 @@ void MainWindow::followSimulationGlyphs() {
   // states are read again (the buttons' checks, mitcad#5947).
   m_simulationSolvedKnown.clear();
   m_simulationMeshedKnown.clear(); // and whether they have a mesh (mitcad#6149)
+  m_dropMotion.reset();            // and a drop study's pictures (mitcad#7011)
   showSimulationGlyphs();
 }
 
@@ -61,7 +63,7 @@ void MainWindow::showSimulationGlyphs() {
     try {
       glyphs = simulate::GlyphSet::of(queryObject(request));
     } catch (const std::exception& e) {
-      qWarning().noquote() << QStringLiteral("Simulation glyphs not read: %1").arg(errorText(e));
+      qWarning().noquote() << QStringLiteral("Simulation glyphs not read: %1").arg(logname::text(errorText(e)));
     }
   }
   if (draft) {
@@ -149,7 +151,7 @@ bool MainWindow::acceptSimulationItem(const CommandState& state, const QJsonObje
                          support || !edited.isEmpty() ? QString() : state.choice(QStringLiteral("load_case")))) {
     qInfo().noquote() << QStringLiteral("Simulation %1 refused: %2").arg(support ? QStringLiteral("support")
                                                                                 : QStringLiteral("load"),
-                                                                        m_lastError);
+                                                                        logname::text(m_lastError));
     previewSimulationItem(shown);
     return false;
   }

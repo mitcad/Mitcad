@@ -14,6 +14,9 @@
 #     bodies and why. Off, every part comes in as its stored bodies, one
 #     base feature per part. The components' bodies have the same volume
 #     both ways; the choice is remembered (the next dialog shows it off).
+#     The Missing Files dialog (mitcad#2658) lists the project's missing
+#     part, which is left missing; the report has the occurrences, how the
+#     files were found and the checks against the file (mitcad#60).
 #   - with the test files' assembly 1dc60c2a (seven parts; never committed):
 #     MITCAD_IAM_UI_ASSEMBLY, else found by its content id under the
 #     folders of MITCAD_IPT_CORPUS (an INDEX.tsv or index.tsv of a folder
@@ -109,6 +112,27 @@ import_assembly "$WORK/iam/top.iam" on test-on
 grep -q "Import Assembly dialog opened: top.iam, parts with their design history on" "$WORK/test-on.log" ||
   ui_fail "the history is not on by default"
 echo "ok   on by default"
+# test_on_has "text" "description": the import logged that text.
+test_on_has() {
+  grep -qF -- "$1" "$WORK/test-on.log" || ui_fail "$2: '$1' not in the import's log"
+  echo "ok   $2"
+}
+test_on_has "Missing Files dialog opened: top.iam, 1 missing: missing.ipt" \
+  "the Missing Files dialog lists the missing part"
+test_on_has "Missing Files: import of top.iam: 0 chosen, 0 found by search, 0 skipped, 1 missing" "the part left missing"
+test_on_has "Import report: top.iam: 7 occurrences placed, 1 suppressed, 3 part files imported, 1 missing, 0 failed" \
+  "the occurrences placed, the parts imported, the missing one reported"
+test_on_has "Import report summary: top.iam (assembly) 7 occurrences placed, 1 suppressed, 3 part files imported, 1 missing, 0 failed; 1 sub-assemblies. Files found: 1 by name, 1 missing, 3 relative to the assembly. Checked against the file: 7 of 7 placements agree with the displayed ones, 5 of 5 parts' bodies lie within their range boxes." \
+  "the report: how the files were found and the checks against the file"
+test_on_has "Imported top.iam: 5 bodies" "a new document with the parts' bodies in their components"
+title=""
+for _ in $(seq 1 25); do
+  title=$(ui_window_title)
+  [ "$title" = "top* - MitCad" ] && break
+  sleep 0.2
+done
+[ "$title" = "top* - MitCad" ] || ui_fail "window title is '$title', expected 'top* - MitCad'"
+echo "ok   title 'top* - MitCad'"
 grep -q "Import of top.iam: part [123] of 3: cube.ipt: replayed in " "$WORK/test-on.log" ||
   ui_fail "the progress did not follow the parts: $(grep 'Import of top.iam: part' "$WORK/test-on.log")"
 echo "ok   the progress followed the parts (of 3)"

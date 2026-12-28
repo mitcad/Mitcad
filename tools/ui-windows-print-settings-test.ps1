@@ -3,13 +3,13 @@
 # check-all sources: app/browser/LibraryPicker.cpp app/files/MainWindowPrint.cpp core/print-keys core/model/src/print_files core/model-leaves/src/print_files tools/cli
 # Input-driven Windows UI test of 3D Print's Import from Slicer... and its
 # Details... (mitcad#654, mitcad#655) in the build VM
-# (tools/ui-windows-lib.ps1 says how the input is posted), as the last part
-# of tools/ui-print-settings-test.sh does on Linux. mitcad-cli writes a
+# (tools/ui-windows-lib.ps1 says how the input is posted), as
+# tools/ui-print-settings-test.sh does in the Processes manager on Linux. mitcad-cli writes a
 # Bambu Studio project of two boxes of two materials whose filaments are
 # slowed for cooling on overhangs from 95%; a design of one box opens.
 #   0. The design's process Shop Fine is saved in My library, where another
 #      design changed it: 3D Print asks once ("Shop Fine was changed in
-#      another design."), Keep this design's settings keeps the design's values (one undo
+#      another design."), Keep This Design's Settings keeps the design's values (one undo
 #      step), and the panel opened again does not ask.
 #   1. 3D Print (a shortcut of the test's), its format 3MF, Import
 #      from slicer... of the project into the design: the printer and the
@@ -151,7 +151,7 @@ Write-Host 'ok   not asked again'
 Ui-Mark
 Ui-Step 'Import from Slicer...'            { Ui-ClickLogged 'Panel Send to Slicer action import.0' }
 Ui-FocusDialog '^Import from Slicer$'
-Ui-Step 'type the path'                  { Ui-Key 'ctrl+a'; Ui-Type $project; Start-Sleep -Milliseconds 300; Ui-Key 'Return' }
+Ui-Step 'type the path'                  { Ui-TypePath $project }
 Ui-FocusMain
 Ui-ExpectNew 'Imported print settings from mount.3mf: printers: Bench Mini 0.4 nozzle; processes: Extra Fine' `
   'the printer and the process came in'

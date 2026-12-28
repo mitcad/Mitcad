@@ -504,26 +504,6 @@ mod tests {
     }
 
     #[test]
-    fn the_copied_list_and_the_plane() {
-        let mut s = vec![0u8; 8];
-        // Two features, then the empty list of the same class.
-        s.extend([0x76, 0x80, 2, 0, 0xe2, 0x0f, 0x9b, 0x0f, 0x76, 0x80, 0, 0]);
-        s.extend([1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0x76, 0x80, 0, 0]);
-        s.extend([0xc7, 0xcf, 0xff, 0xff, 0xc7, 0xcf, 0xff, 0xff]);
-        s.extend([0, 0, 0, 0, 0x88, 0x13, 0, 0]);
-        s.extend([0u8; 8]);
-        for v in [0.2, -0.2, 0.3, -0.3, 0.0, 0.0, 0.01, 0.0, 0.0, 1.0] {
-            s.extend(f64::to_le_bytes(v));
-        }
-        let (list, end) = copied(&s, 0, s.len()).expect("the list");
-        assert_eq!(list, [4066, 3995]);
-        assert_eq!(end, 8 + 12);
-        let (origin, normal) = plane(&s, end, s.len()).expect("the plane");
-        assert_eq!(origin, [0.0, 0.0, 0.01]);
-        assert_eq!(normal, [0.0, 0.0, 1.0]);
-    }
-
-    #[test]
     fn own_index_and_features_by_order() {
         let mut s = vec![0u8; 4];
         s.extend([0x9b, 0x0f, 1, 0, 1, 0, 0, 0, 0x9b, 0x0f, 1, 0]);

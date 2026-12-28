@@ -25,7 +25,6 @@ command file.import
 focus-dialog '^Import$'
 key ctrl+a
 type "${MITCAD_TEST_WORK}/sample.kicad_pcb"
-sleep 300
 key Return
 wait-log '^Insert Board dialog opened: sample\.kicad_pcb$'
 focus-dialog '^Insert Board$'
@@ -51,7 +50,6 @@ command file.save_as
 focus-dialog '^Save As$'
 key ctrl+a
 type '${MITCAD_TEST_WORK}/holder.mitcad'
-sleep 300
 key Return
 focus-main
 wait-log '^Saved ${MITCAD_TEST_WORK:re}/holder[.]mitcad$' 30

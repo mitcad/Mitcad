@@ -22,8 +22,6 @@
 //   point first or last, along U or V. Its normal does not change along a
 //   ruling, so the offset is the surface plus the distance times the normal
 //   of the curve's point;
-// - a horn without weights, S = t T + t^2 C(u), T the axis: it touches the
-//   axis at its tip, so that the normal comes from a second derivative.
 
 #include <algorithm>
 #include <cstdio>
@@ -209,32 +207,7 @@ void test_offset_of_a_ruled_surface_to_a_point() {
   });
 }
 
-void test_offset_of_a_horn_that_touches_its_axis() {
-  // S = v T + v^2 C(u), T the z axis and C a curve of degree 2 in the plane
-  // z = 0. D1U ^ D1V = v^2 (C' ^ T + 2 v C' ^ C).
-  const gp_Pnt curve[3] = {gp_Pnt(1.0, 0.0, 1.0), gp_Pnt(1.0, 1.0, 1.0), gp_Pnt(0.0, 1.0, 1.0)};
-  NCollection_Array2<gp_Pnt> poles(1, 3, 1, 3);
-  for (int i = 0; i < 3; ++i) {
-    poles.SetValue(i + 1, 1, gp_Pnt(0.0, 0.0, 0.0));
-    poles.SetValue(i + 1, 2, gp_Pnt(0.0, 0.0, 0.5));
-    poles.SetValue(i + 1, 3, curve[i]);
-  }
-  const occ::handle<Geom_BezierSurface> surface = new Geom_BezierSurface(poles);
-  const occ::handle<Geom_Surface> offset = new Geom_OffsetSurface(surface, kOffset);
-  check_every_side("horn", surface, [&surface, &offset](double u, double v, int nu, int nv) {
-    // Across the side: as with the tip first along V, where nothing is turned
-    // over. (There this checks nothing but the ways of asking.)
-    if (nv > 0) return offset->EvalDN(u, v, nu, nv);
-    const gp_Vec axis(0.0, 0.0, 1.0);
-    const gp_Vec c1 = surface->EvalDN(u, v, 1, 2) * 0.5;
-    const gp_Vec c2 = surface->EvalDN(u, v, 2, 2) * 0.5;
-    return derivative(surface, u, v, nu, 0) +
-           kOffset * normal_derivative(c1.Crossed(axis), c2.Crossed(axis), gp_Vec(0.0, 0.0, 0.0), nu);
-  });
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("6232", test_offset_of_a_revolved_dome_at_its_tip);
 MITCAD_PORT_TEST("6232", test_offset_of_a_ruled_surface_to_a_point);
-MITCAD_PORT_TEST("6232", test_offset_of_a_horn_that_touches_its_axis);

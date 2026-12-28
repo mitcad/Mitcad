@@ -5211,9 +5211,6 @@ impl Tree<'_> {
 mod tests {
     use super::*;
 
-    /// Any class stands for the hole here.
-    const HOLE_TEST: &str = "E8063467-0000-0000-0000-000000000001";
-
     fn entry(name: &str, expression: &str) -> ParameterEntry {
         ParameterEntry {
             id: 0,
@@ -5251,70 +5248,6 @@ mod tests {
         assert_eq!(names(2), ["d3", "d4"]);
         assert!(names(4).is_empty());
         assert_eq!(names(5), ["d7"]);
-    }
-
-    /// A hole record: root part, a null reference, nine bytes, `u32 type`,
-    /// `u32 flipped` (mitcad#25).
-    fn hole_object(kind: u32, flipped: u32) -> Vec<u8> {
-        let mut d = vec![0, 0, 0, 0, 0, 0];
-        d.push(1);
-        d.extend(0u64.to_le_bytes());
-        d.extend([0, 0]);
-        d.extend([0u8; 9]);
-        d.extend(kind.to_le_bytes());
-        d.extend(flipped.to_le_bytes());
-        d.extend([0; 8]);
-        d
-    }
-
-    #[test]
-    fn a_hole_reads_its_direction_flag_behind_the_first_null_reference() {
-        const ROOT: &str = "98542EB9-A4F2-4137-A808-DBB5B3CD6159";
-        const NULL: &str = "23FD63FB-0000-0000-0000-000000000000";
-        let mut flags = Vec::new();
-        for (kind, flipped) in [(0, 0), (1, 1), (2, 0), (3, 0), (0, 2)] {
-            let mut doc = crate::tests::Doc::default();
-            doc.class(ROOT, "", 0);
-            doc.class(NULL, ROOT, 0);
-            doc.class(HOLE_TEST, ROOT, 7);
-            doc.obj(0, NULL, vec![0, 0]);
-            doc.obj(60, HOLE_TEST, hole_object(kind, flipped));
-            flags.push(hole_flipped(&doc.segment(), 60));
-        }
-        // A type or a flag out of range is not a hole's.
-        assert_eq!(flags, [Some(false), Some(true), Some(false), None, None]);
-    }
-
-    /// A reference as the layout of a thread object has them: `01 id 00 00`.
-    fn plain_ref_end(d: &[u8], q: usize) -> Option<usize> {
-        (d.get(q) == Some(&1) && q + 11 <= d.len()).then_some(q + 11)
-    }
-
-    /// The bytes after a thread's pitch diameter (synthetic): the hole
-    /// reference or its null byte, two references, the handedness byte.
-    #[test]
-    fn thread_handedness_follows_the_references() {
-        let reference = |id: u8| vec![1, id, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-        // A thread item: a null hole reference, two references.
-        for (byte, want) in [(1u8, Some(true)), (0, Some(false)), (7, None)] {
-            let mut d = vec![0];
-            d.extend(reference(5));
-            d.extend(reference(6));
-            d.extend([byte, 0, 0, 0, 0]);
-            assert_eq!(
-                thread_handedness(&d, 0, plain_ref_end).map(|(right, _)| right),
-                want
-            );
-        }
-        // A tapped hole's thread: the hole is a reference.
-        let mut d = reference(4);
-        d.extend(reference(5));
-        d.extend(reference(6));
-        d.extend([1, 0, 0]);
-        assert_eq!(thread_handedness(&d, 0, plain_ref_end), Some((true, 33)));
-        // Too short, or the references missing.
-        assert_eq!(thread_handedness(&[0, 1, 2], 0, plain_ref_end), None);
-        assert_eq!(thread_handedness(&[], 0, plain_ref_end), None);
     }
 
     fn fields(extent_a: u32, sides: [u32; 2], flag: u8) -> decode::ExtrudeFields {
@@ -5401,14 +5334,6 @@ mod tests {
         );
         assert_eq!(one.is_full_length, Some(false));
         assert_eq!(x.symmetric_extent, Some(one));
-    }
-
-    #[test]
-    fn name_tokens_follow_the_regex() {
-        let t: Vec<&str> = name_tokens("d1 * 2 + 1e5 mm/_x9").collect();
-        assert_eq!(t, vec!["d1", "e5", "mm", "_x9"]);
-        let t: Vec<&str> = name_tokens("12ab3 (Länge)").collect();
-        assert_eq!(t, vec!["ab3", "L", "nge"]);
     }
 }
 

@@ -1,0 +1,11 @@
+{
+  "format": "solidcraft/102",
+  "name": "Triangular coils",
+  "units": "mm",
+  "params": [{"name": "side", "expr": "6 mm", "unit": "mm"}],
+  "features": [
+    {"id": 1, "name": "On", "type": "coil", "body_names": ["On"], "base": [0, 0, 0], "axis": [0, 0, 1], "diameter": "20", "pitch": "10", "turns": "2", "section": "triangle", "section_size": "side", "position": 0, "operation": "new_body"},
+    {"id": 2, "name": "Inside", "type": "coil", "body_names": ["Inside"], "base": [60, 0, 0], "axis": [0, 0, 1], "diameter": "20", "pitch": "10", "turns": "2", "section": "triangle", "section_size": "side", "position": -1, "operation": "new_body"}
+  ],
+  "next_id": 3
+}

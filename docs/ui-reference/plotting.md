@@ -38,10 +38,17 @@ the command line with the established command, **Convert Plot Styles**
 color-dependent drawing asks for the color-dependent table whose colors
 become the named styles, without a default (the choice changes the
 drawing's every layer); a named drawing asks whether to convert back,
-No by Enter, as a command that may change much of a drawing does. The
-Plot Style Table editor's layout is the owner's to decide (asked in
-mitcad#5225); until then tables are made and edited through the
-model's commands.
+No by Enter, as a command that may change much of a drawing does.
+**Plot Style Tables…** (the Drawing tab's Sheet group) and *Edit…*, the
+last of a sheet's Plot Style Table choices, open the Plot Style Table
+editor on the table the shown sheet plots with. The table is chosen on
+top, with New Table… beside it and its description below. The table's
+styles are listed on the left, by color or by name, with Add Style…,
+Rename… and Delete Style under the list; the chosen style's settings are
+on the right. A narrow window stacks the styles above the settings, which
+scroll. Each change is one command and one undo step, run as it is made,
+so the editor ends with Close; Save As… writes the table's file. A refusal
+is said in the editor's own message line.
 
 **Purge, Audit and Overkill** (mitcad#4757). The cleanup commands keep
 the established drafting names and their short form (`PU`), since the

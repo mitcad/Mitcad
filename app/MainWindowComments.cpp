@@ -17,9 +17,11 @@
 // Comment's panel, Add Comment… and Reply… attach images (mitcad#2011): a
 // file, or a capture of the view marked up (view/CommentImages); the
 // panel's details show them as thumbnails, read with the
-// `comment_attachment` query.
+// `comment_attachment` query. Add Comment's OK and Share with AI
+// (mitcad#7113) also approves what it added for the AI assistants.
 #include "MainWindow.hpp"
 #include "framework/ModelMessages.hpp"
+#include "framework/ShortcutBindings.hpp"
 
 #include <array>
 #include <exception>
@@ -28,15 +30,19 @@
 #include <vector>
 
 #include <QAction>
+#include <QByteArray>
+#include <QCryptographicHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QKeySequence>
 #include <QPainter>
+#include <QStringList>
 #include <QtLogging>
 
 #include "OcctViewer.hpp"
+#include "browser/BrowserController.hpp"
 #include "framework/Command.hpp"
 #include "framework/CommandRegistry.hpp"
 #include "framework/DesignWindows.hpp"
@@ -200,12 +206,27 @@ CommandDef MainWindow::commentTargetCommand(bool retarget) {
         },
         tr("Images")).withPrivateFromAgents());
     def.init = [this](CommandState&, const CommandContext&) { m_commentImages.clear(); };
+    // The user's own words approved for the AI assistants as they are added
+    // (mitcad#7113), as with the check box of the comment dialogs. OK adds
+    // the comment as before: it waits for the review.
+    def.okThen.label = tr("OK and Share with AI");
+    def.okThen.tooltip = tr("Lets the AI assistants on this computer read this comment and its images");
+    def.okThen.keys = shareCommentKeys();
+    def.okThen.changedHint =
+        tr("An AI assistant just changed this panel. Look at the comment, then press the button again.");
+    def.okThen.agentRefusal =
+        QStringLiteral("is for the user alone: only the user reviews and approves what AI assistants may read. OK "
+                       "adds the comment, which then waits for the user's review.");
+    def.okThen.done = [this](const QJsonObject& command, const QJsonObject& answer) {
+      shareAddedComment(command, answer);
+    };
   }
   def.build = [this, retarget](const CommandState& state, const CommandContext&) -> Built {
     if (!retarget && state.checked(QStringLiteral("whole_design"))) {
       const QString text = state.text(QStringLiteral("text")).trimmed();
       if (text.isEmpty()) {
-        return Built::failure(tr("Write the comment: what should change in the design."), QStringLiteral("text"));
+        // Nothing written yet: a hint, no failure (mitcad#7113).
+        return Built::asking(tr("Write the comment: what should change in the design."), QStringLiteral("text"));
       }
       QJsonArray commands;
       commands.append(withImages({{QStringLiteral("cmd"), QStringLiteral("add_comment")},
@@ -249,7 +270,7 @@ CommandDef MainWindow::commentTargetCommand(bool retarget) {
     } else {
       const QString text = state.text(QStringLiteral("text")).trimmed();
       if (text.isEmpty()) {
-        return Built::failure(tr("Write the comment: what should change there."), QStringLiteral("text"));
+        return Built::asking(tr("Write the comment: what should change there."), QStringLiteral("text"));
       }
       command = withImages({{QStringLiteral("cmd"), QStringLiteral("add_comment")},
                             {QStringLiteral("text"), text},
@@ -336,7 +357,7 @@ void MainWindow::followComments() {
     const QString why = QStringLiteral("Comments not read: %1").arg(mitcad::modelMessage(error.what()));
     if (why != m_loggedCommentsError) {
       m_loggedCommentsError = why;
-      qDebug().noquote() << why;
+      qDebug().noquote() << logname::text(why);
     }
   }
   m_commentsAnswer = answer;
@@ -350,6 +371,18 @@ void MainWindow::followComments() {
     for (const QString& line : lines) {
       qDebug().noquote() << line;
     }
+  }
+  // The marks on the Browser's setups, operations and toolpath patterns
+  // (mitcad#7223): those not resolved, as the pins. They have no place, so
+  // no pin.
+  QVector<std::pair<QJsonObject, QString>> onRows;
+  for (const CommentShown& comment : comments) {
+    if (comment.status != QLatin1String("resolved") && !comment.orphaned) {
+      onRows.append({comment.target, commentTip(comment)});
+    }
+  }
+  if (m_controller != nullptr) {
+    m_controller->setCamComments(onRows);
   }
   // The pins, once there is something to pin.
   if (m_commentPins == nullptr && !comments.isEmpty()) {
@@ -396,14 +429,14 @@ bool MainWindow::runCommentCommand(const QJsonObject& command, const QString& wh
     const QString readOnly = readOnlyReason();
     const QString why = readOnly.isEmpty() ? changeBlockedReason() : readOnly;
     showHint(why);
-    qDebug().noquote() << QStringLiteral("Comment command refused: %1").arg(why);
+    qDebug().noquote() << QStringLiteral("Comment command refused: %1").arg(logname::text(why));
     return false;
   }
   qDebug().noquote() << QStringLiteral("Comment command: %1").arg(loggedCommand(command));
   QJsonArray commands;
   commands.append(command);
   if (!runVisibilityCommands(commands, what)) {
-    qDebug().noquote() << QStringLiteral("Comment command refused: %1").arg(lastError());
+    qDebug().noquote() << QStringLiteral("Comment command refused: %1").arg(logname::text(lastError()));
     return false;
   }
   return true;
@@ -445,7 +478,7 @@ QByteArray MainWindow::commentImageBytes(const QString& comment, const QString& 
     bytes = QByteArray::fromBase64(answer.value(QStringLiteral("data")).toString().toLatin1());
   } catch (const std::exception& error) {
     qDebug().noquote() << QStringLiteral("Comment image not read: %1 %2: %3")
-                              .arg(comment, image, mitcad::modelMessage(error.what()));
+                              .arg(comment, image, logname::text(mitcad::modelMessage(error.what())));
     return QByteArray();
   }
   if (!listed->sha256.isEmpty() && !bytes.isEmpty()) {
@@ -454,7 +487,7 @@ QByteArray MainWindow::commentImageBytes(const QString& comment, const QString& 
   return bytes;
 }
 
-void MainWindow::addCommentOn(const QJsonObject& target, const QString& label) {
+void MainWindow::addCommentOn(const QJsonObject& target, const QString& label, const QString& logged) {
   QWidget* parent = m_commentsWindow && m_commentsWindow->isVisible() ? m_commentsWindow.data()
                                                                       : static_cast<QWidget*>(this);
   CommentImageChoice images;
@@ -472,12 +505,50 @@ void MainWindow::addCommentOn(const QJsonObject& target, const QString& label) {
                                     {QStringLiteral("author"), QStringLiteral("user")}},
                                    images.chosen),
                         tr("Add Comment"))) {
-    qDebug().noquote() << QStringLiteral("Comment added on %1").arg(label);
+    qDebug().noquote() << QStringLiteral("Comment added on %1").arg(logged.isEmpty() ? label : logged);
     // Shared as written (mitcad#5776): the comment just added is the last.
     const QJsonArray all = agentCommentsAnswer().value(QStringLiteral("comments")).toArray();
     if (share && !all.isEmpty()) {
       shareOwnComment(QStringLiteral("comment:") + all.last().toObject().value(QStringLiteral("id")).toString());
     }
+  }
+}
+
+void MainWindow::shareAddedComment(const QJsonObject& command, const QJsonObject& answer) {
+  const QString id = answer.value(QStringLiteral("id")).toString();
+  QStringList images;
+  for (const QJsonValue& image : command.value(QStringLiteral("attachments")).toArray()) {
+    const QByteArray bytes =
+        QByteArray::fromBase64(image.toObject().value(QStringLiteral("data")).toString().toLatin1());
+    images << QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+  }
+  const auto share = [this, id, images, text = command.value(QStringLiteral("text")).toString()] {
+    // What the press showed and sent, nothing else: the comment by its id,
+    // with that text and those images (an agent may edit comments too).
+    for (const QJsonValue& value : agentCommentsAnswer().value(QStringLiteral("comments")).toArray()) {
+      const QJsonObject comment = value.toObject();
+      if (id.isEmpty() || comment.value(QStringLiteral("id")).toString() != id) {
+        continue;
+      }
+      QStringList now;
+      for (const QJsonValue& image : comment.value(QStringLiteral("attachments")).toArray()) {
+        now << image.toObject().value(QStringLiteral("sha256")).toString();
+      }
+      if (comment.value(QStringLiteral("text")).toString() == text && now == images) {
+        if (shareOwnComment(QStringLiteral("comment:") + id)) { // else it said why
+          qDebug().noquote() << QStringLiteral("Comment %1 shared with AI assistants as added").arg(id);
+        }
+        return;
+      }
+      break;
+    }
+    qInfo().noquote() << QStringLiteral("Comment %1 not shared with AI assistants: it is not as it was added").arg(id);
+    showWarning(tr("The comment was added but not shared with AI assistants. It waits for your review."));
+  };
+  if (modelBusy()) {
+    afterEventWhenIdle(*this, this, share); // the comments cannot be read now
+  } else {
+    share();
   }
 }
 
@@ -488,7 +559,7 @@ void MainWindow::addChatPictureToComment(const QByteArray& bytes, const QString&
     CommentImageFile image;
     const QString problem = commentImageProblem(bytes, &image);
     if (!problem.isEmpty()) {
-      qInfo().noquote() << QStringLiteral("Chat picture not added to a comment: %1").arg(problem);
+      qInfo().noquote() << QStringLiteral("Chat picture not added to a comment: %1").arg(logname::text(problem));
       showWarning(tr("The picture cannot go on a comment: %1.").arg(problem));
       return;
     }
@@ -758,6 +829,13 @@ void MainWindow::showCommentTarget(const QString& id) {
   }
   // Selected and framed only outside commands and sketches.
   if (m_mode != Mode::Idle || m_session) {
+    return;
+  }
+  // A setup, an operation or a toolpath pattern (mitcad#7223): its row in
+  // the Browser; the view has nothing of it to frame.
+  if (const QString row = m_controller != nullptr ? m_controller->camTargetName(target) : QString();
+      !comment->orphaned && !row.isEmpty() && m_controller->revealCam(target)) {
+    qDebug().noquote() << QStringLiteral("Comment target shown: %1: %2 (in the Browser)").arg(id, row);
     return;
   }
   std::vector<gp_Pnt> places;

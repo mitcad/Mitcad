@@ -30,6 +30,7 @@ use serde::{Deserialize, Serialize};
 use super::construction::datum_kind;
 use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
+use super::mount_port::MountPort;
 use super::mount_thread::{MountThread, MountThreadSide};
 use super::pattern::none;
 use super::{
@@ -37,7 +38,7 @@ use super::{
     References, ValueInput, is_false,
 };
 use crate::datum::{Datum, DatumPlane, Vec3};
-use crate::ids::OccurrenceUid;
+use crate::ids::{FeatureUid, OccurrenceUid};
 use crate::joints::{self, JointKind, Motion, SlideAxis};
 use crate::kernel::Kernel;
 use crate::parameters::{ParamId, Parameters};
@@ -172,7 +173,7 @@ impl OriginDirection {
     /// linked design read again no longer has its face, and marked it on a
     /// face no face is ([`crate::topo::FaceName::replaced`]).
     pub(crate) fn kept(&self) -> Result<(), String> {
-        if marked(&self.geometry) {
+        if self.geometry.is_marked() {
             return Err(
                 "the geometry its direction was along is gone: its component was \
                         replaced or its file changed, and nothing there matches it; pick a new \
@@ -181,19 +182,6 @@ impl OriginDirection {
             );
         }
         Ok(())
-    }
-}
-
-/// Geometry on a face no face is, as Replace Component and a linked
-/// design read again mark what they find no match for (mitcad#3388).
-fn marked(geometry: &GeomRef) -> bool {
-    use crate::topo::{FaceName, REPLACED_ROLE};
-    let marked = |face: &FaceName| face.role == REPLACED_ROLE;
-    match geometry {
-        GeomRef::Face { face, .. } => marked(face),
-        GeomRef::Edge { edge, .. } => edge.faces().iter().any(marked),
-        GeomRef::Vertex { vertex, .. } => vertex.faces().iter().any(marked),
-        _ => false,
     }
 }
 
@@ -254,7 +242,7 @@ fn check_direction(
         // A point Replace Component found no match for, marked on a face
         // no face is (mitcad#3388): the joint keeps its direction and
         // fails on the point until it is given a new one.
-        GeomRef::Face { .. } => marked(origin),
+        GeomRef::Face { .. } => origin.is_marked(),
         _ => false,
     };
     if !on_point {
@@ -267,7 +255,11 @@ fn check_direction(
     // A fixed point (a link's, mitcad#3480) takes a plane only where the
     // plane goes along with it when its link comes back whole: a fixed or
     // an origin plane (`deepen_fixed_origins`); another plane would stay
-    // behind with the link's component and the direction be lost.
+    // behind with the link's component and the direction be lost. A joint
+    // origin, which is a line too, it takes as it takes a part's mount
+    // frame, in whose place Convert to Features puts one (mitcad#7218); a
+    // joint made on one of a linked design is refused where the design's
+    // components are known (`DocState::check_fixed_point_frames`).
     let takes_plane = !matches!(origin, GeomRef::FixedPoint(_))
         || matches!(direction, GeomRef::FixedPlane { .. } | GeomRef::Origin(_));
     direction
@@ -280,6 +272,24 @@ fn check_direction(
             }
         })
         .map_err(|e| format!("direction: {e}"))
+}
+
+/// The construction features that the fixed points of a joint or an
+/// as-built joint are aimed along (mitcad#7218); none for other features.
+pub(crate) fn fixed_point_directions(def: &super::FeatureDef) -> Vec<FeatureUid> {
+    let origins: Vec<&JointOrigin> = match def {
+        super::FeatureDef::Joint(joint) => vec![&joint.a, &joint.b],
+        super::FeatureDef::AsBuiltJoint(joint) => joint.origins().collect(),
+        _ => Vec::new(),
+    };
+    origins
+        .into_iter()
+        .filter(|origin| matches!(origin.geometry, GeomRef::FixedPoint(_)))
+        .filter_map(|origin| match origin.direction.as_ref()?.geometry {
+            GeomRef::Datum(uid) => Some(uid),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The references an offset of a joint is measured between (mitcad#5789):
@@ -405,7 +415,7 @@ impl OffsetFrom {
     pub(crate) fn kept(&self) -> Result<(), String> {
         for (field, _, reference) in self.rows() {
             if let Some(r) = reference
-                && (marked(&r.a.geometry) || marked(&r.b.geometry))
+                && (r.a.geometry.is_marked() || r.b.geometry.is_marked())
             {
                 return Err(format!(
                     "{}: the geometry the offset is measured from is gone: its component was \
@@ -889,7 +899,7 @@ impl<P> AsBuiltJointDef<P> {
     /// matches it and marked it on a face no face is (mitcad#3388).
     pub(crate) fn slide_direction_kept(&self) -> Result<(), String> {
         match &self.slide_direction {
-            Some(d) if marked(&d.geometry) => Err(SLIDE_DIRECTION_GONE.to_owned()),
+            Some(d) if d.geometry.is_marked() => Err(SLIDE_DIRECTION_GONE.to_owned()),
             _ => Ok(()),
         }
     }
@@ -925,7 +935,7 @@ fn check_slide_direction(
     if direction.frame_override.is_some() {
         return Err("slide_direction: a line takes no frame override".to_owned());
     }
-    if marked(&direction.geometry) {
+    if direction.geometry.is_marked() {
         // Gone (Replace Component, a linked design read again): kept so
         // that the joint fails saying so until a new line is picked.
         return Ok(());
@@ -1382,6 +1392,11 @@ pub struct MountSpec<P = ValueInput> {
     /// the groove's size and length.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub groove: Option<MountGroove>,
+    // Pipe ends (mitcad#7161).
+    /// The frame is at an end of a piping component: how it is joined, its
+    /// size, its diameter and what the joint needs.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub port: Option<MountPort<P>>,
 }
 
 /// What a frame of a retaining ring or a key says of its groove
@@ -1448,6 +1463,7 @@ impl MountSpec {
             diameter: self.diameter.as_ref().map(one),
             thread: self.thread.as_ref().map(MountThread::numbers),
             groove: self.groove.clone(),
+            port: self.port.as_ref().map(MountPort::numbers),
         }
     }
 }
@@ -1468,6 +1484,7 @@ impl<P> MountSpec<P> {
             diameter: None,
             thread: None,
             groove: None,
+            port: None,
         }
     }
 
@@ -1534,6 +1551,7 @@ impl<P> MountSpec<P> {
             .chain(&self.diameter)
             .any(|v| matches!(v, MountValue::Param(_)))
             || self.thread.as_ref().is_some_and(MountThread::has_params)
+            || self.port.as_ref().is_some_and(MountPort::has_params)
             || self
                 .system
                 .iter()
@@ -1588,6 +1606,8 @@ impl<P> MountSpec<P> {
             // A threaded end's values (mitcad#6756).
             thread: self.thread.as_ref().map(|t| t.map_params(f)).transpose()?,
             groove: self.groove.clone(),
+            // A pipe end's values (mitcad#7161).
+            port: self.port.as_ref().map(|p| p.map_params(f)).transpose()?,
         })
     }
 
@@ -1636,6 +1656,10 @@ impl<P> MountSpec<P> {
                 Some(thread) => Some(thread.values(value, text)?),
             },
             groove: self.groove.clone(),
+            port: match &self.port {
+                None => None,
+                Some(port) => Some(port.values(value, text)?),
+            },
         })
     }
 
@@ -1767,6 +1791,10 @@ impl<P> MountSpec<P> {
                 return Err("the groove's options are names of the part's parameters".to_owned());
             }
         }
+        // A pipe end (mitcad#7161), its thread the frame's.
+        if let Some(port) = &self.port {
+            port.check(self.kind, self.thread.as_ref().map(|t| t.side))?;
+        }
         match (self.kind, &self.footprint) {
             (MountKind::Foot, None) => Err("a foot gives its footprint in cells".to_owned()),
             (MountKind::Foot, Some(footprint)) => check_counts(self.kind, footprint),
@@ -1862,7 +1890,20 @@ pub fn settle_mount_texts(
         .as_ref()
         .and_then(|t| t.designation.as_ref())
         .and_then(settle);
-    if system.is_none() && designation.is_none() && systems.iter().all(Option::is_none) {
+    // A pipe end's size, class, standard and bolts (mitcad#7161).
+    let mut port = mount.port.clone();
+    let mut port_follows = false;
+    for text in port.iter_mut().flat_map(MountPort::texts_mut) {
+        if let Some(settled) = settle(text) {
+            *text = settled;
+            port_follows = true;
+        }
+    }
+    if system.is_none()
+        && designation.is_none()
+        && !port_follows
+        && systems.iter().all(Option::is_none)
+    {
         return None;
     }
     let mut settled = origin.clone();
@@ -1873,6 +1914,7 @@ pub fn settle_mount_texts(
     if let (Some(thread), Some(designation)) = (spec.thread.as_mut(), designation) {
         thread.designation = Some(designation);
     }
+    spec.port = port;
     if let Some(list) = spec.systems.as_mut() {
         for (slot, new) in list.iter_mut().zip(systems) {
             if let Some(new) = new {

@@ -59,7 +59,6 @@ use mitcad_model::ids::ComponentUid;
 use mitcad_model::internal::fingerprint::Fingerprint;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::{Document, MassTarget};
-use mitcad_model_commands::SUMMARY_SET;
 use mitcad_model_drawing::compose::TitleInfo;
 use mitcad_model_drawing::def::{Drawing, DrawingSheet};
 use mitcad_model_drawing::template::{
@@ -776,12 +775,9 @@ impl<K: Kernel> DrawingTemplatesLocal<K> for Document<K> {
             component
                 .and_then(|component| self.component_property_for_title(component, key, separator))
         };
-        let property = |key: &str| stored(key).filter(|v| !v.trim().is_empty());
-        // The design's summary (mitcad#1088): the root's set Summary.
-        let summary = |key: &str| {
-            self.component_stored_property(ComponentUid::ROOT, &format!("{SUMMARY_SET}/{key}"))
-                .filter(|v| !v.trim().is_empty())
-        };
+        // One with a value, or the design's summary's in its place
+        // (mitcad#1088), as the CNC setup sheet reads it (mitcad#7224).
+        let property = |key: &str| self.title_text(component, key, separator);
         let value = match key {
             // A component's own Title (the root's: the summary's), else
             // its name: the design's summary names the design, not each
@@ -802,15 +798,11 @@ impl<K: Kernel> DrawingTemplatesLocal<K> for Document<K> {
             // be told.
             "part_number" | "description" if component.is_none() => return None,
             "part_number" => property("Part number").unwrap_or_default(),
-            "description" => property("Description")
-                .or_else(|| property(&format!("{SUMMARY_SET}/Comments")))
-                .or_else(|| summary("Comments"))
-                .unwrap_or_default(),
+            "description" => property("Description").unwrap_or_default(),
             "author" => block
                 .author
                 .clone()
                 .or_else(|| property("Author"))
-                .or_else(|| summary("Author"))
                 .unwrap_or_default(),
             "date" => block.date.clone().unwrap_or_else(today),
             // An architectural scale as it was chosen (mitcad#5022).
@@ -900,7 +892,9 @@ impl<K: Kernel> DrawingTemplatesLocal<K> for Document<K> {
         // What its views show (mitcad#1293), not what the 3D view shows.
         let shown = self.drawing_shown(drawing);
         let mut names: Vec<String> = Vec::new();
-        for s in &shown {
+        // As the parts list, without a wing that is only its structure's
+        // reference (mitcad#7196).
+        for s in shown.iter().filter(|s| !self.is_reference_body(s.body)) {
             // A body without a material names none (mitcad#1817), never steel.
             let (material, source) = self.body_material_under(s.body, drawing.component, &s.path);
             if source == mitcad_model::MaterialSource::Default {
@@ -929,7 +923,8 @@ impl<K: Kernel> DrawingTemplatesLocal<K> for Document<K> {
         // an occurrence's override once for the bodies it covers.
         let mut overridden: std::collections::BTreeSet<Vec<mitcad_model::ids::OccurrenceUid>> =
             std::collections::BTreeSet::new();
-        for s in &shown {
+        // (Not a wing that is only its structure's reference, mitcad#7196.)
+        for s in shown.iter().filter(|s| !self.is_reference_body(s.body)) {
             if let Some(manual) =
                 self.applied_mass_override_under(s.body, drawing.component, &s.path)
             {

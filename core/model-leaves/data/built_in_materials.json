@@ -8,6 +8,11 @@
     {"id": "brass", "name": "Brass", "class": "metal", "density": 8.525, "reference": {"source": "MitCad material data", "material": "C26000 cartridge brass 70/30, annealed"}},
     {"id": "glass", "name": "Glass", "class": "other", "density": 2.5, "reference": {"source": "MitCad material data", "material": "Soda-lime float glass, annealed"}},
     {"id": "water", "name": "Water", "class": "other", "density": 0.99821, "reference": {"source": "MitCad material data", "material": "Liquid water at 20 C"}},
-    {"id": "resin_standard", "name": "Resin - Standard", "class": "resin", "density": 1.15, "reference": {"source": "MitCad material data", "material": "Standard photopolymer resin, post-cured"}}
+    {"id": "resin_standard", "name": "Resin - Standard", "class": "resin", "density": 1.15, "reference": {"source": "MitCad material data", "material": "Standard photopolymer resin, post-cured"}},
+    {"id": "carbon_fiber", "name": "Carbon Fiber", "class": "other", "density": 1.6, "reference": {"source": "MitCad material data", "material": "Laminate of carbon fiber and epoxy, typical density"}},
+    {"id": "wood_balsa", "name": "Wood - Balsa", "class": "wood", "density": 0.16, "reference": {"source": "MitCad material data", "material": "Balsa (Ochroma pyramidale), typical density"}},
+    {"id": "wood_spruce", "name": "Wood - Spruce", "class": "wood", "density": 0.45, "reference": {"source": "MitCad material data", "material": "Spruce (Picea), typical density"}},
+    {"id": "steel_1040", "name": "Steel 1040", "class": "metal", "density": 7.845, "reference": {"source": "MitCad material data", "material": "AISI 1040 carbon steel"}},
+    {"id": "pom", "name": "POM", "class": "plastic", "density": 1.41, "reference": {"source": "MitCad material data", "material": "Acetal copolymer (POM-C)"}}
   ]
 }

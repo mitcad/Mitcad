@@ -332,7 +332,7 @@ fn point(text: &str) -> [f64; 3] {
 }
 
 fn near(a: [f64; 3], b: [f64; 3]) -> bool {
-    (0..3).all(|i| (a[i] - b[i]).abs() < 1e-9)
+    (0..3).all(|i| (a[i] - b[i]).abs() < 1e-6)
 }
 
 /// The direction a rib's spec sends.

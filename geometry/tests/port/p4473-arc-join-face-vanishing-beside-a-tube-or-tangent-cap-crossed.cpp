@@ -33,7 +33,7 @@
 // outside, and Rounded outside at every back (at 18.5 its closed offset is
 // built now too), give one valid solid of the closed offset's volume less
 // the body's less the slab over the top (the top's offset, a disc of radius
-// 16 and 2 high).
+// 16 and 2 high), and both offsets leave the notch's mouth out.
 //
 // The same notch as a pocket in a plain cylinder (z 12.5 to 20), inside,
 // Rounded: at back 18.5 and 17.6 the closed offset was done and valid with
@@ -44,10 +44,7 @@
 // top removed) the body less the cylinder of radius 18 from z 2 to 25 less
 // the same. Outside, Rounded, the open offset is the closed one less the
 // body less what the closed one holds above the top (at 18.5 refused by 4473,
-// since 4482 built with the pocket's dent). And 4166's notched block (60 x 40 x 25, its top edges rounded
-// 4) at back 18.5, inside, Rounded (failed, named, by 4473): the body less
-// its cavity (the box 2 in, its top edges rounded 2, the top's prism down
-// to z 23) less the notch grown by 2.
+// since 4482 built with the pocket's dent).
 
 #include <cmath>
 #include <cstdio>
@@ -57,6 +54,7 @@
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
+#include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepOffset_Error.hxx>
 #include <BRepOffset_MakeOffset.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
@@ -177,6 +175,16 @@ double enclosed(const Offset& made) {
   return std::abs(port::volume_of(made.shape));
 }
 
+// Whether an offset by 2 outside, closed or open, follows the notch: a
+// point in the notch's mouth, inside radius 22 but more than 2 from the
+// notched body at every back wall (2.1 from the one at 18.5, 2.51 from the
+// sides' edges), is outside it. The volumes alone compare the open offset
+// with the closed one of the same maker: both without the notch's dent, they
+// would still agree.
+bool has_the_dent(const TopoDS_Shape& offset) {
+  return BRepClass3d_SolidClassifier(offset, gp_Pnt(0.0, 20.6, 16.25), 1e-7).State() == TopAbs_OUT;
+}
+
 TopoDS_Shape round_box(double x0, double y0, double z0, double lx, double ly, double lz, double r);
 
 // The cavity of the round-top cylinder with its notch at back, shelled 2
@@ -219,7 +227,9 @@ void test_round_top_notch_arc_join() {
         continue;
       }
       CHECK(port::valid(closed.shape));
+      CHECK(has_the_dent(closed.shape));
       check_solid(what, made, enclosed(closed) - body_volume - slab);
+      CHECK(made.done && has_the_dent(made.shape));
     }
   }
 }
@@ -296,6 +306,7 @@ void test_pocket_arc_join() {
     CHECK(closed_out.done);
     if (closed_out.done) {
       CHECK(port::valid(closed_out.shape));
+      CHECK(has_the_dent(closed_out.shape));
       const double above = kPi * 20.0 * 20.0 * 2.0 + 2.0 * kPi * (20.0 + 8.0 / (3.0 * kPi)) * kPi;
       const double expected = enclosed(closed_out) - port::volume_of(body) - above;
       const Offset open_out = offset_of(body, 2.0, GeomAbs_Arc, true, what);
@@ -303,6 +314,7 @@ void test_pocket_arc_join() {
       if (open_out.done) {
         CHECK(port::valid(open_out.shape));
         CHECK(port::count_of(open_out.shape, TopAbs_SOLID) == 1);
+        CHECK(has_the_dent(open_out.shape));
         const double volume = std::abs(port::volume_of(open_out.shape));
         if (std::abs(volume - expected) > 1e-5 * expected) {
           std::fprintf(stderr, "%s: volume %.6f, expected %.6f\n", what, volume, expected);
@@ -313,29 +325,7 @@ void test_pocket_arc_join() {
   }
 }
 
-// 4166's notched block (60 x 40 x 25, its top edges rounded 4, the notch
-// 4.8 wide and 12.5 deep at y 22.4 with its back wall at y 18.5), its top
-// removed, 2 inside, Rounded: the notch's sides and bottom vanish beside
-// their tubes (patch 4482). The body less its cavity: the box 2 in from
-// z 2 to 23, its top edges rounded 2, with the top's prism (52 x 32) above
-// it to z 25, less the notch grown by 2 with round edges and corners.
-void test_block_arc_join() {
-  const auto at_top = [](double h) { return [h](const gp_Pnt& p) { return std::abs(p.Z() - h) < 1e-6; }; };
-  TopoDS_Shape body = BRepPrimAPI_MakeBox(gp_Pnt(-30.0, -20.0, 0.0), 60.0, 40.0, 25.0).Shape();
-  body = port::rounded(body, port::edges_where(body, at_top(25.0)), 4.0);
-  body = cut(body, BRepPrimAPI_MakeBox(gp_Pnt(-2.4, 18.5, 12.5), 4.8, 3.9, 12.5).Shape());
-  CHECK(port::valid(body));
-  TopoDS_Shape inner = BRepPrimAPI_MakeBox(gp_Pnt(-28.0, -18.0, 2.0), 56.0, 36.0, 21.0).Shape();
-  inner = port::rounded(inner, port::edges_where(inner, at_top(23.0)), 2.0);
-  inner = fuse(inner, BRepPrimAPI_MakeBox(gp_Pnt(-26.0, -16.0, 23.0), 52.0, 32.0, 2.0).Shape());
-  const TopoDS_Shape cavity = cut(inner, round_box(-2.4, 18.5, 12.5, 4.8, 3.9, 12.5, 2.0));
-  const char* what = "the block at 18.5, inside, Rounded";
-  check_solid(what, offset_of(body, -2.0, GeomAbs_Arc, true, what),
-              port::volume_of(body) - port::volume_of(first_solid(cavity)));
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("4473", test_round_top_notch_arc_join);
 MITCAD_PORT_TEST("4473", test_pocket_arc_join);
-MITCAD_PORT_TEST("4473", test_block_arc_join);

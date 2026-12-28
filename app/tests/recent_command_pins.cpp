@@ -7,12 +7,15 @@
 // used with the ties in the order of use; the starts counted; the rows a
 // grid shows and the popup kept in a small work area.
 #include "UnitTests.hpp"
+#include "framework/CommandSearchRank.hpp"
 #include "framework/RecentCommandGrid.hpp"
 
 #include <cstdio>
 
 #include <QCoreApplication>
+#include <QDataStream>
 #include <QHash>
+#include <QIODevice>
 #include <QRect>
 #include <QSettings>
 #include <QString>
@@ -107,6 +110,52 @@ void rowTests() {
   CHECK(iconToolTip(QStringLiteral("Extrude"), QString()) == QStringLiteral("Extrude"));
 }
 
+int writes = 0; // of the settings file, by countedWrite
+
+bool countedRead(QIODevice& device, QSettings::SettingsMap& map) {
+  QDataStream stream(&device);
+  stream >> map;
+  return stream.status() == QDataStream::Ok;
+}
+
+bool countedWrite(QIODevice& device, const QSettings::SettingsMap& map) {
+  ++writes;
+  QDataStream stream(&device);
+  stream << map;
+  return stream.status() == QDataStream::Ok;
+}
+
+// A command's start writes the settings file once, whatever it records
+// (mitcad#7590): each write waits for the disk before the command opens.
+void startWritesOnce(const QString& folder) {
+  namespace search = mitcad::search;
+  const QSettings::Format before = QSettings::defaultFormat();
+  const QSettings::Format counted =
+      QSettings::registerFormat(QStringLiteral("counted"), countedRead, countedWrite);
+  CHECK(counted != QSettings::InvalidFormat);
+  QSettings::setPath(counted, QSettings::UserScope, folder);
+  QSettings::setDefaultFormat(counted);
+  writes = 0;
+  search::rememberStart(extrude, false);
+  CHECK(writes == 1);
+  CHECK(search::recentCommands() == QStringList{extrude});
+  CHECK(search::recentCommandList() == QStringList{extrude});
+  CHECK(search::recentCommandCounts().value(extrude) == 1);
+  CHECK(search::recentSketchCommandList().isEmpty() && search::recentSketchCommandCounts().isEmpty());
+  // In a sketch its own list and count, the model's as they were.
+  const QString line = QStringLiteral("sketch.line");
+  search::rememberStart(line, true);
+  CHECK(writes == 2);
+  CHECK(search::recentCommands() == (QStringList{line, extrude}));
+  CHECK(search::recentSketchCommandList() == QStringList{line});
+  CHECK(search::recentSketchCommandCounts().value(line) == 1);
+  CHECK(search::recentCommandList() == QStringList{extrude} && search::recentCommandCounts().size() == 1);
+  // The search itself is no command to find again.
+  search::rememberStart(QStringLiteral("tools.search"), false);
+  CHECK(writes == 2);
+  QSettings::setDefaultFormat(before);
+}
+
 void settingsTests() {
   using mitcad::RecentCommandPins;
   using mitcad::search::RecentOrder;
@@ -184,19 +233,20 @@ void settingsTests() {
     CHECK(mitcad::search::recentCommandOrder() == RecentOrder::Newest);
     CHECK(!QSettings().contains(mitcad::search::recentCommandOrderKey()));
     // The starts counted, apart from the history and the search's list.
+    QSettings settings;
     CHECK(mitcad::search::recentCommandCounts().isEmpty());
-    mitcad::search::countRecentStart(extrude);
-    mitcad::search::countRecentStart(fillet);
-    mitcad::search::countRecentStart(extrude);
-    mitcad::search::countRecentStart(QString());
+    mitcad::search::countRecentStart(extrude, settings);
+    mitcad::search::countRecentStart(fillet, settings);
+    mitcad::search::countRecentStart(extrude, settings);
+    mitcad::search::countRecentStart(QString(), settings);
     const QHash<QString, int> counts = mitcad::search::recentCommandCounts();
     CHECK(counts.size() == 2);
     CHECK(counts.value(extrude) == 2 && counts.value(fillet) == 1);
     // The sketch's starts counted apart (mitcad#4127).
     CHECK(mitcad::search::recentSketchCommandCounts().isEmpty());
-    mitcad::search::countRecentSketchStart(QStringLiteral("sketch.rectangle"));
-    mitcad::search::countRecentSketchStart(QStringLiteral("sketch.rectangle"));
-    mitcad::search::countRecentSketchStart(extrude);
+    mitcad::search::countRecentSketchStart(QStringLiteral("sketch.rectangle"), settings);
+    mitcad::search::countRecentSketchStart(QStringLiteral("sketch.rectangle"), settings);
+    mitcad::search::countRecentSketchStart(extrude, settings);
     const QHash<QString, int> sketchCounts = mitcad::search::recentSketchCommandCounts();
     CHECK(sketchCounts.size() == 2);
     CHECK(sketchCounts.value(QStringLiteral("sketch.rectangle")) == 2 && sketchCounts.value(extrude) == 1);
@@ -204,6 +254,7 @@ void settingsTests() {
     CHECK(!QSettings().contains(QStringLiteral("recentCommands")));
     CHECK(!QSettings().contains(QStringLiteral("commands/recent")));
   }
+  startWritesOnce(directory.path());
   QCoreApplication::setOrganizationName(organization);
   QCoreApplication::setApplicationName(application);
   QSettings::setDefaultFormat(format);

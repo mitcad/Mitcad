@@ -46,13 +46,22 @@ use mitcad_model_leaves::exchange::edges;
 
 // STEP assemblies as components and occurrences (mitcad#1274).
 mod assembly_import;
-pub use assembly_import::{ImportStructure, ImportedComponent, ImportedFile, file_has_assembly};
+pub use assembly_import::{
+    ImportStructure, ImportedComponent, ImportedFile, StepContents, file_has_assembly,
+    step_contents,
+};
 // An import into a design with content wrapped in a component named after
 // the file (mitcad#1629).
 pub use assembly_import::ImportWrapper;
 
 // STEP files of the design's component tree (mitcad#1915).
 mod step_tree;
+// 3D annotations in STEP AP242 files (mitcad#7236).
+mod step_annotations;
+pub use step_annotations::{
+    AnnotationGap, AnnotationsWritten, ExportAnnotation, FileAnnotations, ImportedAnnotation,
+    ImportedAnnotations,
+};
 
 // glTF files as mesh bodies and components (mitcad#1826).
 mod gltf_import;
@@ -195,6 +204,10 @@ pub struct ExportPlacement {
     /// on their meshes (`print_textures.rs`); false writes them smooth, as
     /// every other format does.
     pub print_textures: bool,
+    /// STEP AP242 (mitcad#7236): the design's annotations, laid out by
+    /// the API, with the design's named views; none written when empty,
+    /// and the file is then the one written before them.
+    pub annotations: Vec<ExportAnnotation>,
 }
 
 /// A 3MF model before its slicer's settings (mitcad#1050,
@@ -320,6 +333,8 @@ pub struct Exported {
     /// 3MF and STL of the bodies as one part (mitcad#5564): what the merge
     /// joined and what went in as it is.
     pub merged: Option<MergedPart>,
+    /// STEP AP242 (mitcad#7236): what became of the annotations given.
+    pub annotations: AnnotationsWritten,
 }
 
 /// A body's mesh in a 3MF file: its triangles and the volume they enclose
@@ -535,6 +550,8 @@ impl<K: Kernel> Document<K> {
                 appearance: None,
                 face_appearances: BTreeMap::new(),
                 source: None,
+                reference: false,
+                wing: None,
             });
         }
         Ok(out)
@@ -883,7 +900,7 @@ impl<K: Kernel> Document<K> {
         // Print colours by height (mitcad#1596): a USDZ file's.
         if placement.print_colors && format != ExportFormat::Usdz {
             return Err(invalid(
-                "print colours by height are written into USDZ files (and drawn by model_render)",
+                "print colors by height are written into USDZ files (and drawn by model_render)",
             ));
         }
         // An animation (mitcad#1597): USDZ only, where the design places
@@ -1013,7 +1030,10 @@ impl<K: Kernel> Document<K> {
         }
         let all = self.bodies();
         let mut chosen: Vec<_> = if bodies.is_empty() {
-            all.iter().collect()
+            // Without the wings that are only references (mitcad#7196).
+            all.iter()
+                .filter(|b| !self.is_reference_body(b.uid))
+                .collect()
         } else {
             let mut chosen = Vec::new();
             for (i, uid) in bodies.iter().enumerate() {
@@ -1424,7 +1444,10 @@ impl<K: Kernel> Document<K> {
         // STEP keeps the design's components as its assemblies
         // (mitcad#1915, `step_tree`): each body at the occurrences written;
         // a design of its own bodies only as the design alone (mitcad#2861).
-        if format == ExportFormat::Step && design {
+        // With annotations (mitcad#7236) one in the components'
+        // coordinates is a tree too, of the bodies once each.
+        let annotated = !placement.annotations.is_empty();
+        if format == ExportFormat::Step && (design || annotated) {
             let paths: Vec<Vec<Vec<OccurrenceUid>>> = chosen
                 .iter()
                 .map(|b| instances_of(b.uid).iter().map(|i| i.path.clone()).collect())
@@ -1438,11 +1461,46 @@ impl<K: Kernel> Document<K> {
                         .is_some_and(|f| matches!(f.def, FeatureDef::ReferenceFaces(_)))
                 })
                 .collect();
-            if self.write_step_tree(path, &out, &own_products, &paths, frame, options)? {
+            let mut report = AnnotationsWritten::default();
+            let placed = if annotated {
+                let shapes: Vec<(BodyUid, &K::Shape)> =
+                    chosen.iter().map(|b| (b.uid, b.shape)).collect();
+                self.placed_annotations(
+                    &placement.annotations,
+                    &shapes,
+                    &paths,
+                    !design,
+                    &mut report,
+                )
+            } else {
+                Vec::new()
+            };
+            let annotations = step_tree::TreeAnnotations {
+                given: &placement.annotations,
+                placed: &placed,
+                views: design,
+                report: &mut report,
+            };
+            let written = self.write_step_tree(
+                path,
+                &out,
+                &own_products,
+                &paths,
+                frame,
+                options,
+                annotations,
+            )?;
+            if written {
                 return Ok(Exported {
                     bodies: chosen.iter().map(|b| b.uid).collect(),
+                    annotations: report,
                     ..Exported::default()
                 });
+            }
+            if annotated {
+                return Err(invalid(
+                    "this geometry kernel writes no annotations: export without them",
+                ));
             }
         }
         self.kernel()

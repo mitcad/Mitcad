@@ -686,6 +686,8 @@ impl<K: Kernel> Document<K> {
                 // The link settings of where the features were (mitcad#220).
                 let policy = state.assembly.policy(source).for_moved_content();
                 state.assembly.set_policy(made, policy);
+                // The features' joins stay as they are (mitcad#7119).
+                state.keep_join_tolerance(made, state.join_tolerance_in(source));
                 let occurrence = state.assembly.place(made, source, Transform::IDENTITY);
                 // The root's modelled part stays put, as the root did.
                 state

@@ -96,6 +96,7 @@ impl CadBackend {
             .preview_camera(&args)
             .map_err(|e| e.to_string())?;
         let camera = plan.camera.to_json();
+        let not_drawn = opened.document.0.images_not_drawn(&plan.instances);
         let Some(raytracer) = self.raytracer.as_ref() else {
             return Ok(refused(
                 id,
@@ -162,6 +163,9 @@ impl CadBackend {
             }
         }
         let mut warnings = plan.warnings;
+        // The scene is the bodies: what the fast mode draws of images is
+        // named (mitcad#7204).
+        warnings.extend(not_drawn);
         if let Some(more) = answer.get("warnings").and_then(Value::as_array) {
             warnings.extend(more.iter().filter_map(Value::as_str).map(str::to_owned));
         }

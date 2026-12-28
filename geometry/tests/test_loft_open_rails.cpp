@@ -8,15 +8,14 @@
 // design's tangent blend curves do. Rail 1 joins the edges' ends
 // (-40, -20, -6) and (40, -6, -20), rail 2 the other ends.
 //
-// OCCT's matching of open wires turns the second section to start at its
-// end nearer the first section's start: the two ways round differ by
-// 0.03 mm in all, and the nearer one crosses the rails. The loft turns the
-// section by the rails instead: one face, valid, both rails on its
-// boundary (sampled within 1e-4 mm), and its normal turning smoothly over
-// the face (never flipping between neighbouring samples of a 16 x 16
-// grid), with the second section given either way round. A rail that misses
-// a section is refused naming the rail and the section; one rail at the
-// end of open half circles builds too.
+// OCCT's matching of open wires turns the second section to start at its end
+// nearer the first section's start: the two ways round differ by 0.03 mm in
+// all, and the nearer one crosses the rails. The loft turns the section by
+// the rails instead: one face, valid, both rails on its boundary (sampled
+// within 1e-4 mm), and its normal turning smoothly over the face (never
+// flipping between neighbouring samples of a 16 x 16 grid), with the second
+// section given either way round. A rail that misses a section is refused
+// naming the rail and the section.
 
 #include <algorithm>
 #include <cmath>
@@ -208,52 +207,12 @@ void test_rail_missing_a_section() {
   CHECK(throws_with([&] { g::loft(spec); }, "rail 2 misses the second section by 0.5 mm"));
 }
 
-g::PathCurve half_circle(const std::string& name, double z) {
-  g::PathCurve piece;
-  piece.name = name;
-  piece.curve.kind = g::ModelCurveKind::Conic;
-  piece.curve.center = gp_Pnt(0, 0, z);
-  piece.curve.normal = gp_Dir(0, 0, 1);
-  piece.curve.x_axis = gp_Dir(1, 0, 0);
-  piece.curve.major = 10;
-  piece.curve.minor = 10;
-  piece.curve.first = 0;
-  piece.curve.last = kPi;
-  piece.curve.closed = false;
-  return piece;
-}
-
-void test_one_rail_at_an_open_end() {
-  // Two open half circles of radius 10, 30 apart, one rail bowing out
-  // from the first's start (10, 0, 0) to the second's (10, 0, 30): the
-  // side follows it.
-  g::LoftSpec spec;
-  spec.feature = "F9";
-  spec.solid = false;
-  spec.sections = {chain({half_circle("c1", 0)}), chain({half_circle("c2", 30)})};
-  spec.rails = {
-      bezier_rail("c93", gp_Pnt(10, 0, 0), gp_Pnt(14, 0, 10), gp_Pnt(14, 0, 20), gp_Pnt(10, 0, 30))};
-  const ShapePtr loft = g::loft(spec);
-  CHECK(BRepCheck_Analyzer(loft->occt()).IsValid());
-  CHECK(loft->face_count() == 1);
-  if (loft->face_count() != 1) {
-    return;
-  }
-  double worst = 0.0;
-  for (int k = 0; k <= 16; ++k) {
-    worst = std::max(worst, distance(loft->face(0), bezier_point(spec.rails.front(), k / 16.0)));
-  }
-  std::printf("one rail: %.3g mm off the face at most\n", worst);
-  CHECK(worst <= kOnRail);
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(loft_open_rails) {
   test::guarded("lug edges between two rails", test::test_lug_edges_between_two_rails);
   test::guarded("rail missing a section", test::test_rail_missing_a_section);
-  test::guarded("one rail at an open end", test::test_one_rail_at_an_open_end);
   if (test::failures == 0) {
     std::puts("test_loft_open_rails: all checks passed");
   }

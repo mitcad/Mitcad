@@ -457,7 +457,11 @@ ui_crash_report() {
 }
 
 # ui_run_app name arguments...: runs the app until it exits, or ends it
-# after UI_TIMEOUT seconds (macOS has no GNU timeout), with stdout and stderr in
+# after UI_TIMEOUT seconds (macOS has no GNU timeout), or 30 s before ctest's
+# own limit of the whole test (MITCAD_TEST_TIMEOUT, which
+# cmake/MacTestScheduling.cmake gives each test) when that comes first, so
+# that a hang is this script's failure, with its picture and log, and not
+# a script that ctest ended; with stdout and stderr in
 # <out>/<name>.log (Qt messages go to stderr with QT_FORCE_STDERR_LOGGING).
 # Sets UI_EXIT (the exit code; 128 + n after signal n), UI_SIGNAL,
 # UI_TIMED_OUT, UI_ASSERTION_FAILED and UI_LOG_FILE. Records an assertion,
@@ -500,7 +504,11 @@ ui_run_app() {
     "$run_app" -ApplePersistenceIgnoreState YES "$@" > "$UI_LOG_FILE" 2>&1 &
   fi
   UI_PID=$!
-  local ticks=0 limit=$((UI_TIMEOUT * 5)) assertion_tick=-1
+  local ticks=0 limit=$((UI_TIMEOUT * 5)) assertion_tick=-1 started=$SECONDS waited=0 deadline=0
+  if [ "${MITCAD_TEST_TIMEOUT:-0}" -gt 0 ]; then
+    deadline=$((MITCAD_TEST_TIMEOUT - 30))
+    if [ "$deadline" -lt "$((SECONDS + 5))" ]; then deadline=$((SECONDS + 5)); fi
+  fi
   while kill -0 "$UI_PID" 2> /dev/null; do
     if [ "${MITCAD_UI_LLDB:-0}" != 1 ]; then
       # A native modal loop can outlive the driver's failed assertion and
@@ -516,10 +524,11 @@ ui_run_app() {
         break
       fi
     fi
-    if [ "$ticks" -ge "$limit" ]; then
+    if [ "$ticks" -ge "$limit" ] || { [ "$deadline" -gt 0 ] && [ "$SECONDS" -ge "$deadline" ]; }; then
       # Keep the outer deadline even when the assertion arrived just now;
       # the recorded assertion is still the reason this run failed.
       if [ "$assertion_tick" -ge 0 ]; then UI_ASSERTION_FAILED=1; else UI_TIMED_OUT=1; fi
+      waited=$((SECONDS - started))
       # What it showed, while it is up (nothing after an assertion).
       ui_failure_picture
       ui_stop_app
@@ -555,7 +564,11 @@ ui_run_app() {
     ui_fail "$name: TestDriver assertion failed; stopped its lingering app (exit code $UI_EXIT)"
     ui_log_tail
   elif [ "$UI_TIMED_OUT" = 1 ]; then
-    ui_fail "$name: Mitcad did not exit within $UI_TIMEOUT s"
+    if [ "$ticks" -ge "$limit" ]; then
+      ui_fail "$name: Mitcad did not exit within $UI_TIMEOUT s"
+    else
+      ui_fail "$name: Mitcad did not exit within $waited s, stopped before ctest's limit of $MITCAD_TEST_TIMEOUT s"
+    fi
     ui_log_tail
   elif [ -n "$UI_SIGNAL" ]; then
     ui_crash_report "$name"
@@ -572,6 +585,49 @@ ui_run_app() {
     fi
   fi
   ui_expect_presented "$name"
+  # The application logs a view operation that OCCT refused and goes on, so
+  # neither its exit code nor the driver's steps show it (as Ui-Finish and
+  # ui_finish of the other platforms' libraries).
+  if grep -Eq '^OCCT view event failed:' "$UI_LOG_FILE"; then
+    ui_fail "$name: OCCT reported a failed view operation"
+    grep -E '^OCCT view event failed:' "$UI_LOG_FILE" | head -n 5 | sed 's/^/     | /'
+  fi
+}
+
+# ui_later_start pattern log second arguments...: once the log of the running
+# MitCad has a line with the pattern, starts MitCad again with the arguments
+# (it hands them over and ends) and writes what that start printed and
+# "exit <code>" into the file second. Runs beside ui_run_app, in the
+# background: ends without a start when the first MitCad failed a step, or
+# when the file <second>.ended has a text (the caller writes it once the
+# first is gone), and ends a start that has not ended itself in 60 s, so
+# that a failure of the first never leaves a second one open until ctest's
+# time limit. The caller empties log and <second>.ended before.
+ui_later_start() {
+  local pattern=$1 log=$2 second=$3 app
+  shift 3
+  for _ in $(seq 1 1200); do
+    grep -q -- "$pattern" "$log" 2> /dev/null && break
+    grep -Eq '^TestDriver: FAIL([[:space:]]|$)' "$log" 2> /dev/null && break
+    [ -s "$second.ended" ] && break
+    sleep 0.2
+  done
+  if ! grep -q -- "$pattern" "$log" 2> /dev/null; then
+    echo "not started: '$pattern' not in $log" > "$second"
+    return
+  fi
+  env -u MITCAD_TEST_INPUT -u MITCAD_TEST_STEP_MS "$UI_APP" -ApplePersistenceIgnoreState YES "$@" > "$second" 2>&1 &
+  app=$!
+  for _ in $(seq 1 300); do
+    kill -0 "$app" 2> /dev/null || break
+    sleep 0.2
+  done
+  if kill -0 "$app" 2> /dev/null; then
+    echo 'the later start was still running after 60 s' >> "$second"
+    kill -KILL "$app" 2> /dev/null
+  fi
+  wait "$app" 2> /dev/null
+  echo "exit $?" >> "$second"
 }
 
 # ui_expect_presented name: the AppKit presenter of the last run showed every
@@ -653,7 +709,7 @@ ui_update_test_hooks() {
 }
 
 # ui_check_shot name: checks the screenshot <out>/<name>.png as the Windows
-# test does (tools/ui-windows-test.ps1, Check-Shot): the light background,
+# test does (tools/ui-windows-shots-lib.ps1, Check-Shot): the light background,
 # the body filling 20 % of the image or more in two lit faces at least, in
 # the bluish grey of the body, and not a blank image. Sets UI_SHOT_OK (1 or
 # 0), UI_SHOT_SHADES (the number of face shades) and UI_SHOT_RATIO (side

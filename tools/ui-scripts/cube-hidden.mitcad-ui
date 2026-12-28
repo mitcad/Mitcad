@@ -65,7 +65,6 @@ wait-idle
 expect-setting view/orientationCube false
 expect-cube-shown false
 expect-ever '^Floating cube corner: hidden$'
-screenshot '${MITCAD_TEST_WORK}/cube-hidden-second.png'
 
 # 3. The first window follows; the view still turns without the cube.
 focus-document-window first
@@ -93,7 +92,6 @@ key Home
 expect-log '^View home$'
 wait-log '^Camera direction ' 30
 expect-cube-shown false
-screenshot '${MITCAD_TEST_WORK}/cube-hidden-first.png'
 
 # 4. Selected again from the first window: back where it was moved.
 mark

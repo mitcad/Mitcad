@@ -7,7 +7,10 @@
 //!   Lanczos ([`crate::eigen`]). Free bodies are allowed: their rigid
 //!   motions come out as modes of about 0 Hz and are marked. An optional
 //!   prestress adds the geometric stiffness of a static load case
-//!   (`K + K_G`), its pressures turning with the walls they press.
+//!   (`K + K_G`), its pressures turning with the walls they press, and
+//!   takes away what a rotation among its loads does to a mass that moves
+//!   off its circle (`− ω² M` across the axis; the Coriolis force is left
+//!   out).
 //!   Results: the frequencies, the mode shapes, and per mode
 //!   its participation factors and effective masses along and about the
 //!   axes.
@@ -54,7 +57,7 @@ use crate::linalg::symmetric_eigen;
 use crate::loads;
 use crate::material::Elastic;
 use crate::mesh::Mesh;
-use crate::point_mass::{Pencil, PointMasses};
+use crate::point_mass::{Pencil, PointMasses, Turning};
 use crate::pressure_stiffness;
 use crate::rigid;
 use crate::setup::{LoadCase, LoadKind, StaticProblem};
@@ -111,6 +114,9 @@ pub struct BucklingSettings {
     pub load_case: usize,
 }
 
+/// The bytes of a mode's strain and stress at an element's ten nodes.
+pub(crate) const MODE_BYTES_PER_ELEMENT: usize = 2 * 10 * size_of::<SymTensor>();
+
 /// The analysis an eigen solution comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EigenKind {
@@ -126,7 +132,8 @@ pub struct ModeInfo {
     /// Modal: ω² (1/s² with millimetres, newtons and tonnes); buckling:
     /// the load multiplier λ.
     pub eigenvalue: f64,
-    /// Modal: a rigid-body motion of a free body (about 0 Hz).
+    /// Modal: a rigid-body motion nothing holds (about 0 Hz). A held body
+    /// that bounces on an elastic support without bending is not one.
     pub rigid: bool,
     /// Modal: the participation factors `Γ = φᵀ M r` of the
     /// mass-normalised mode for the unit translations along X, Y, Z and
@@ -166,6 +173,10 @@ pub struct EigenSummary {
     pub centre: Vec3,
     /// The prestress (modal) or the buckling load case, by name.
     pub load_case: Option<String>,
+    /// Buckling: each body's largest von Mises stress under the load case
+    /// (averaged at the nodes); empty for a modal analysis. The loads times
+    /// `yield strength / stress` make the body yield there.
+    pub stress: Vec<f64>,
 }
 
 impl EigenSummary {
@@ -213,12 +224,18 @@ pub fn solve_modal(
     let measure = Participation::of(problem, &model, &masses, control)?;
     let mut modes = Vec::with_capacity(pairs.len());
     let mut shapes = Vec::with_capacity(pairs.len());
-    for (lambda, vector) in pairs {
+    // The free motions are the lowest modes, below a range that starts over
+    // 0 Hz.
+    let free_below = match settings.modes {
+        ModeRequest::Range { min, .. } if min > 0.0 => (2.0 * PI * min).powi(2),
+        _ => f64::INFINITY,
+    };
+    for (index, (lambda, vector)) in pairs.into_iter().enumerate() {
         // Mass-normalised: vᵀ M v = 1 in the free components, the held ones
         // zero.
         let phi = system.global(&vector);
         let (participation, rigid_fraction) = measure.of_mode(problem, &model, &phi);
-        let rigid = rigid_fraction > 1.0 - 1e-3;
+        let rigid = index < model.free && lambda < free_below && rigid_fraction > 1.0 - 1e-3;
         modes.push(ModeInfo {
             eigenvalue: if rigid { lambda.max(0.0) } else { lambda },
             rigid,
@@ -236,6 +253,7 @@ pub fn solve_modal(
             total_mass: measure.total,
             centre: measure.centre,
             load_case: case_name,
+            stress: Vec::new(),
         },
         shapes: StaticSolution {
             cases: shapes,
@@ -244,6 +262,7 @@ pub fn solve_modal(
             memory: system.memory.get(),
             // The eigen solver factorises directly, on the CPU.
             device: "CPU".to_owned(),
+            gpu_full: None,
         },
     })
 }
@@ -263,8 +282,9 @@ struct Modes {
     case_name: Option<String>,
 }
 
-/// The modes `settings` ask for; with `held` a body that can still move
-/// freely is refused by the motions it can make.
+/// The modes `settings` ask for; with `held` (a vibration study, which
+/// keeps no mode's strains and stresses) a body that can still move freely
+/// is refused by the motions it can make.
 fn modes_of(
     problem: &StaticProblem,
     settings: &ModalSettings,
@@ -274,7 +294,7 @@ fn modes_of(
 ) -> Result<Modes, FeaError> {
     control.report(Stage::Check, 0.0);
     let model = Model::check(problem, true, settings.prestress)?;
-    if held && !model.held {
+    if held && !model.held() {
         let names: Vec<String> = problem.bodies.iter().map(|b| b.name.clone()).collect();
         rigid::check_joined(
             &problem.mesh,
@@ -315,12 +335,27 @@ fn modes_of(
             .ok_or_else(|| flat(index))
     })?;
     // The point masses' part of it (mitcad#6151).
-    let masses = PointMasses::of(&problem.mesh, &problem.loads, &|field| {
+    let mut masses = PointMasses::of(&problem.mesh, &problem.loads, &|field| {
         system.on_equations(field)
     })?;
+    let turning = settings
+        .prestress
+        .and_then(|case| Turning::of(&problem.loads, &model.cases[case].loads));
+    if let Some(turning) = &turning {
+        masses.soften(&problem.mesh, &problem.loads, turning, &|field| {
+            system.on_equations(field)
+        })?;
+    }
     control.report(Stage::Assembly, 1.0);
     let block = model.block();
-    system.check_memory(&stiffness.0, solver, block, settings_count(settings))?;
+    let kept = if held { None } else { Some(&problem.mesh) };
+    // A range's modes are counted first, with one factor at a time, and
+    // checked again below.
+    let (count, factors) = match settings.modes {
+        ModeRequest::Lowest(count) => (count, 2),
+        ModeRequest::Range { .. } => (1, 1),
+    };
+    system.check_memory(&stiffness.0, solver, block, (count, factors), kept)?;
     // K + K_G of the prestress, or K.
     let (stiffness, case_name) = match settings.prestress {
         Some(case) => {
@@ -328,6 +363,16 @@ fn modes_of(
             let geometric = system.geometric(problem, &model, &state, case, control)?;
             let mut sum = stiffness.0.clone();
             add_scaled(&mut sum, &geometric, 1.0);
+            if let Some(turning) = &turning {
+                let (softening, _) = system.assemble(&problem.mesh, control, &mut |index| {
+                    let points = problem.mesh.element_points(index);
+                    let density = model.density[problem.mesh.elements[index].body];
+                    dynamics::mass(&points, density)
+                        .map(|m| turning.element(&m))
+                        .ok_or_else(|| flat(index))
+                })?;
+                add_scaled(&mut sum, &softening, 1.0);
+            }
             (sum, Some(model.cases[case].name.clone()))
         }
         None => (stiffness.0, None),
@@ -340,6 +385,9 @@ fn modes_of(
         if m > 0.0 { k / m } else { 1.0 }
     };
     let unstable = |e: FeaError| match (&e, &case_name) {
+        (FeaError::Singular { .. }, Some(name)) if turning.is_some() => FeaError::Setup(format!(
+            "the prestress of load case {name} reaches the model's buckling load or its critical speed: it has no stable state to vibrate about"
+        )),
         (FeaError::Singular { .. }, Some(name)) => FeaError::Setup(format!(
             "the prestress of load case {name} reaches the model's buckling load: it has no stable state to vibrate about"
         )),
@@ -363,10 +411,22 @@ fn modes_of(
         let negative = pencil.negative(negative);
         Ok((pencil, negative))
     };
+    // The pencil at a shift that no eigenvalue may lie below.
+    let definite = |shift: f64| -> Result<Pencil, FeaError> {
+        let factor = system.factor(&shifted(shift), control)?;
+        let pencil = Pencil::new(factor, shift, &masses, control)?;
+        if pencil.negative(0) > 0 {
+            return Err(FeaError::Singular {
+                node: 0,
+                component: 0,
+            });
+        }
+        Ok(pencil)
+    };
     // How many eigenvalues lie below λ: the negative pivots of K − λ M
     // (a shift on an eigenvalue moved a little).
     let count_below = |lambda: f64| -> Result<usize, FeaError> {
-        if lambda <= 0.0 && model.held {
+        if lambda <= 0.0 && model.held() {
             return Ok(0);
         }
         let mut shift = lambda;
@@ -385,9 +445,8 @@ fn modes_of(
     let mut eigenpairs: Pairs = match settings.modes {
         ModeRequest::Lowest(wanted) => {
             // Shift-invert about σ ≤ 0: the lowest modes are the largest θ.
-            let shift = if model.held { 0.0 } else { -1e-9 * scale };
-            let factor = system.factor(&shifted(shift), control).map_err(unstable)?;
-            let factor = Pencil::new(factor, shift, &masses, control)?;
+            let shift = if model.held() { 0.0 } else { -1e-9 * scale };
+            let factor = definite(shift).map_err(unstable)?;
             let mut run = |count: usize| -> Result<Pairs, FeaError> {
                 let lanczos = LanczosSettings::new(count, block);
                 let pairs = eigen::largest(
@@ -415,7 +474,7 @@ fn modes_of(
             // instead of vibrating: refused, since the count below would
             // take them for modes under the range.
             if case_name.is_some() {
-                system.factor(&stiffness, control).map_err(unstable)?;
+                definite(0.0).map_err(unstable)?;
             }
             let low = (2.0 * PI * min).powi(2);
             let high = (2.0 * PI * max).powi(2);
@@ -430,6 +489,7 @@ fn modes_of(
             if count == 0 {
                 Vec::new()
             } else {
+                system.check_memory(&stiffness, solver, block, (count, 1), kept)?;
                 let mut centre = 0.5 * (low + high);
                 let mut factored = None;
                 for _ in 0..4 {
@@ -509,7 +569,13 @@ pub fn solve_buckling(
     })?;
     control.report(Stage::Assembly, 1.0);
     let block = model.block();
-    system.check_memory(&stiffness.0, solver, block, settings.modes)?;
+    system.check_memory(
+        &stiffness.0,
+        solver,
+        block,
+        (settings.modes, 2),
+        Some(&problem.mesh),
+    )?;
     let case = settings.load_case;
     let case_name = model.cases[case].name.clone();
     let factor = system.factor(&stiffness.0, control)?;
@@ -520,6 +586,7 @@ pub fn solve_buckling(
         )));
     }
     let geometric = system.geometric(problem, &model, &state, case, control)?;
+    let stress = largest_stress(problem, &model, state)?;
     let k = &stiffness.0;
     let n = system.count;
     // K φ = −λ K_G φ ⇔ K⁻¹ K_G φ = μ φ with μ = −1/λ, self-adjoint in K's
@@ -635,6 +702,7 @@ pub fn solve_buckling(
             total_mass: [0.0; 6],
             centre: [0.0; 3],
             load_case: Some(case_name),
+            stress,
         },
         shapes: StaticSolution {
             cases: shapes,
@@ -642,15 +710,9 @@ pub fn solve_buckling(
             dofs: n,
             memory: system.memory.get(),
             device: "CPU".to_owned(),
+            gpu_full: None,
         },
     })
-}
-
-fn settings_count(settings: &ModalSettings) -> usize {
-    match settings.modes {
-        ModeRequest::Lowest(count) => count,
-        ModeRequest::Range { .. } => 8,
-    }
 }
 
 fn flat(index: usize) -> FeaError {
@@ -711,7 +773,7 @@ fn add_scaled(a: &mut CsrMatrix, b: &CsrMatrix, factor: f64) {
 
 /// What the check gives: the elastic constants and densities per body,
 /// the supports' constraints, the bonded contacts' ties, the load cases,
-/// whether every body is held.
+/// how many rigid motions nothing holds.
 struct Model {
     elastic: Vec<Elastic>,
     density: Vec<f64>,
@@ -722,7 +784,8 @@ struct Model {
     /// How many wholes there are.
     wholes: usize,
     cases: Vec<LoadCase>,
-    held: bool,
+    /// The rigid motions the supports leave free (0: every body is held).
+    free: usize,
 }
 
 impl Model {
@@ -815,10 +878,12 @@ impl Model {
                 whole[first]
             };
         }
-        let held = match rigid::check_joined(mesh, &constraints, &names, &ties.joined) {
-            Ok(()) => true,
+        let free = match rigid::check_joined(mesh, &constraints, &names, &ties.joined) {
+            Ok(()) => 0,
             // A modal analysis without a static state allows free bodies.
-            Err(FeaError::Unconstrained { .. }) if mass && case.is_none() => false,
+            Err(FeaError::Unconstrained { .. }) if mass && case.is_none() => {
+                rigid::free_count(mesh, &constraints, names.len(), &ties.joined)
+            }
             Err(e) => return Err(e),
         };
         Ok(Self {
@@ -829,15 +894,20 @@ impl Model {
             whole,
             wholes,
             cases,
-            held,
+            free,
         })
+    }
+
+    /// Whether every body is held.
+    fn held(&self) -> bool {
+        self.free == 0
     }
 
     /// The Lanczos block: room for every free body's six rigid motions
     /// (bodies bonded together have them as one), else for a triple
     /// eigenvalue.
     fn block(&self) -> usize {
-        if self.held {
+        if self.held() {
             3
         } else {
             (6 * self.wholes + 2).min(26)
@@ -990,15 +1060,17 @@ impl System {
         Ok((matrix, prescribed))
     }
 
-    /// Refuses a model whose factor and Lanczos basis do not fit in the
-    /// memory allowed, and the iterative solver (eigen analyses need the
-    /// direct one).
+    /// Refuses a model whose factors (`modes`: how many modes and how many
+    /// factors at a time) and Lanczos basis, or the modes' results on the
+    /// mesh `kept`, do not fit in the memory allowed, and the iterative
+    /// solver (eigen analyses need the direct one).
     fn check_memory(
         &self,
         stiffness: &CsrMatrix,
         solver: &SolverSettings,
         block: usize,
-        count: usize,
+        (count, factors): (usize, u64),
+        kept: Option<&Mesh>,
     ) -> Result<(), FeaError> {
         if solver.choice == SolverChoice::Iterative {
             return Err(FeaError::Setup(
@@ -1012,9 +1084,18 @@ impl System {
         // Two factors (the shift-invert one stays while the Sturm sequence
         // check factorises another), the basis and its B-products, the
         // matrices.
-        let needed = 2 * symbolic.factor_memory()
-            + 2 * vectors * self.count as u64 * 8
-            + 3 * stiffness.nnz() as u64 * 16;
+        let matrices = 3 * stiffness.nnz() as u64 * 16;
+        let iteration =
+            factors * symbolic.factor_memory() + 2 * vectors * self.count as u64 * 8 + matrices;
+        // Afterwards every mode's vector, displacements, strains and
+        // stresses.
+        let results = kept.map_or(0, |mesh| {
+            let mode = self.count * 8
+                + mesh.nodes.len() * size_of::<Vec3>()
+                + mesh.elements.len() * MODE_BYTES_PER_ELEMENT;
+            matrices + count as u64 * mode as u64
+        });
+        let needed = iteration.max(results);
         self.memory.set(needed);
         if needed > solver.memory_limit {
             return Err(FeaError::TooLarge {
@@ -1441,7 +1522,6 @@ fn shape_results(
     shapes: Vec<Vec<Vec3>>,
     control: &Control,
 ) -> Result<Vec<StaticResult>, FeaError> {
-    let mesh = &problem.mesh;
     let mut results = Vec::with_capacity(shapes.len());
     for (index, mut shape) in shapes.into_iter().enumerate() {
         control.check()?;
@@ -1462,24 +1542,53 @@ fn shape_results(
                 *u = v3::scale(*u, factor);
             }
         }
-        let mut strain = Vec::with_capacity(mesh.elements.len());
-        let mut stress = Vec::with_capacity(mesh.elements.len());
-        for (element_index, tet) in mesh.elements.iter().enumerate() {
-            let points = mesh.element_points(element_index);
-            let u = tet.nodes.map(|node| shape[node]);
-            let nodal = element::nodal_strain(&points, &u).ok_or_else(|| flat(element_index))?;
-            strain.push(nodal.map(SymTensor));
-            stress.push(nodal.map(|e| SymTensor(element::stress_of(e, model.elastic[tet.body]))));
-        }
-        results.push(StaticResult {
-            load_case: mode_name(index),
-            displacement: shape,
-            strain,
-            stress,
-            reactions: Vec::new(),
-            iterations: 0,
-            applied: Applied::default(),
-        });
+        results.push(displaced(problem, model, mode_name(index), shape)?);
     }
     Ok(results)
+}
+
+/// The displacement `shape` as a case, with its strain and stress at the
+/// elements' nodes.
+fn displaced(
+    problem: &StaticProblem,
+    model: &Model,
+    name: String,
+    shape: Vec<Vec3>,
+) -> Result<StaticResult, FeaError> {
+    let mesh = &problem.mesh;
+    let mut strain = Vec::with_capacity(mesh.elements.len());
+    let mut stress = Vec::with_capacity(mesh.elements.len());
+    for (index, tet) in mesh.elements.iter().enumerate() {
+        let points = mesh.element_points(index);
+        let u = tet.nodes.map(|node| shape[node]);
+        let nodal = element::nodal_strain(&points, &u).ok_or_else(|| flat(index))?;
+        strain.push(nodal.map(SymTensor));
+        stress.push(nodal.map(|e| SymTensor(element::stress_of(e, model.elastic[tet.body]))));
+    }
+    Ok(StaticResult {
+        load_case: name,
+        displacement: shape,
+        strain,
+        stress,
+        reactions: Vec::new(),
+        iterations: 0,
+        applied: Applied::default(),
+    })
+}
+
+/// Each body's largest von Mises stress in the static state `state`.
+fn largest_stress(
+    problem: &StaticProblem,
+    model: &Model,
+    state: Vec<Vec3>,
+) -> Result<Vec<f64>, FeaError> {
+    let result = displaced(problem, model, String::new(), state)?;
+    let mut largest = vec![0.0_f64; problem.bodies.len()];
+    let bodies = problem.mesh.node_bodies();
+    for (stress, body) in result.nodal_stress(&problem.mesh).iter().zip(bodies) {
+        if let Some(most) = largest.get_mut(body) {
+            *most = most.max(stress.von_mises());
+        }
+    }
+    Ok(largest)
 }

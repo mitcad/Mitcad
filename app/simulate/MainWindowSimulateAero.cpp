@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The aircraft of an aerodynamics study in the Simulate workspace
-// (mitcad#6073, app/COMMANDS.md "The Simulate workspace: Aerodynamics"):
+// (mitcad#6073, app/COMMANDS.md "The Simulate workspace: Aircraft"):
 // Surfaces (the wing, tailplane, fin and fuselage by their bodies, and what
 // was read off them, each section's chord and twist to correct), Control
 // Surfaces, Mass and Balance and Flight Conditions. Every panel shows the
@@ -15,7 +15,9 @@
 #include "../framework/ModelMessages.hpp"
 #include "AircraftSections.hpp"
 #include "FlowStudy.hpp"
+#include "KeptInUnit.hpp"
 #include "SimulationUnits.hpp"
+#include "mcp/LogNames.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -198,7 +200,7 @@ QJsonObject MainWindow::aircraftRead(const QString& study, QString* why) {
     if (why != nullptr) {
       *why = errorText(e);
     }
-    qInfo().noquote() << QStringLiteral("Aircraft of %1 not read: %2").arg(study, modelText(e));
+    qInfo().noquote() << QStringLiteral("Aircraft of %1 not read: %2").arg(study, logname::text(modelText(e)));
     return QJsonObject();
   }
 }
@@ -208,7 +210,8 @@ bool MainWindow::putAircraft(const QString& study, const QJsonObject& aircraft, 
                             {QStringLiteral("name"), study},
                             {QStringLiteral("aerodynamics"), aircraft}};
   if (!runModelCommand(command)) {
-    qInfo().noquote() << QStringLiteral("Aircraft %1 of %2 refused: %3").arg(QLatin1String(what), study, m_lastError);
+    qInfo().noquote() << QStringLiteral("Aircraft %1 of %2 refused: %3")
+                             .arg(QLatin1String(what), study, logname::text(m_lastError));
     return false;
   }
   qInfo().noquote() << QStringLiteral("Aircraft %1 of %2: %3")
@@ -791,6 +794,7 @@ CommandDef MainWindow::aircraftBalanceCommand() {
   };
   def.inputs.append(valueInput(QStringLiteral("mass"), tr("Mass (kg)"), ValueKind::Unitless, QString())
                         .withLabel(massLabel)
+                        .withKept(simulate::keptIn([massUnit](const CommandState&) { return massUnit(); }))
                         .withAutoFromModel([massUnit](const CommandState& state, const CommandContext&) {
                           const QJsonValue mass = state.object(QStringLiteral("balance")).value(QStringLiteral("mass"));
                           return mass.isDouble() ? shownNumber(simulate::toShown(mass.toDouble(), massUnit()), 3)
@@ -970,21 +974,29 @@ CommandDef MainWindow::aircraftConditionsCommand() {
   const auto unitOf = [this](const char* unit) {
     return simulate::flowUnit(QString::fromUtf8(unit), simulate::unitsFor(lengthUnit()));
   };
+  // Its text as Repeat takes it to another design (mitcad#7325).
+  const auto kept = [unitOf](const char* unit) {
+    return simulate::keptIn([unitOf, unit](const CommandState&) { return unitOf(unit); });
+  };
   def.inputs = {
       valueInput(QStringLiteral("speed"), tr("Speed (m/s)"), ValueKind::Unitless, QString())
           .withLabel([unitOf](const CommandState&) { return tr("Speed (%1)").arg(unitOf("m/s").name); })
+          .withKept(kept("m/s"))
           .withPlaceholder(tr("Best glide"))
           .withTooltip(tr("The flight of the results; empty: the one with the highest lift-to-drag ratio")),
       valueInput(QStringLiteral("height"), tr("Height (m)"), ValueKind::Unitless, QStringLiteral("0"))
           .withLabel([unitOf](const CommandState&) { return tr("Height (%1)").arg(unitOf("m").name); })
+          .withKept(kept("m"))
           .withTooltip(tr("The flying place's height above the sea")),
       valueInput(QStringLiteral("temperature"), tr("Temperature (°C)"), ValueKind::Unitless, QStringLiteral("15"))
           .withLabel([unitOf](const CommandState&) { return tr("Temperature (%1)").arg(unitOf("°C").name); })
+          .withKept(kept("°C"))
           .withTooltip(tr("The air's temperature there")),
       checkInput(QStringLiteral("rough"), tr("Rough Surface"))
           .withTooltip(tr("Rough from the nose on, as a 3D printed skin: more drag; the stall speed stays a smooth skin's")),
       valueInput(QStringLiteral("extra"), tr("Extra Drag Area (mm²)"), ValueKind::Unitless, QStringLiteral("0"))
           .withLabel([unitOf](const CommandState&) { return tr("Extra Drag Area (%1)").arg(unitOf("mm²").name); })
+          .withKept(kept("mm²"))
           .withTooltip(tr("The drag of a landing gear or wires that are not modeled, as an area")),
       choiceInput(QStringLiteral("forward"), tr("Forward"), directionChoices(), kFound)
           .withHeading(tr("Directions"))

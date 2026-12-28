@@ -5,12 +5,14 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <exception>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <Message_ProgressIndicator.hxx>
 #include <Message_ProgressScope.hxx>
+#include <Standard_Failure.hxx>
 
 #include "util.hpp"
 
@@ -19,6 +21,10 @@ namespace {
 
 // What tells this thread's operations to stop, if anything does.
 thread_local const CancelSource* t_source = nullptr;
+
+// Whether a failure of this thread's operation is told and not taken back
+// (note_failure).
+thread_local bool t_failure_told = false;
 
 // A progress indicator that shows nothing: OCCT's algorithms ask its user
 // break as they go (from their own worker threads too) and stop when the
@@ -84,6 +90,13 @@ void throw_if_cancelled() {
   }
 }
 
+void note_failure(const std::string& failure) noexcept {
+  t_failure_told = t_source != nullptr && !failure.empty();
+  if (t_source != nullptr) {
+    t_source->failed_so_far(failure);
+  }
+}
+
 // The indicator of a CancelRange made under a CancelScope.
 struct CancelRange::State {
   occ::handle<Message_ProgressIndicator> indicator;
@@ -122,6 +135,35 @@ void BreakWatch::asked(bool broken, double position) noexcept {
 
 double BreakWatch::elapsed() const noexcept {
   return std::chrono::duration<double>(std::chrono::steady_clock::now() - m_start).count();
+}
+
+FailureSoFar::FailureSoFar(const std::exception_ptr& failure) {
+  try {
+    if (failure != nullptr) {
+      std::rethrow_exception(failure);
+    }
+  } catch (const Standard_Failure&) {
+    // (The kernel's own text, no words for a person.)
+  } catch (const std::exception& error) {
+    tell(error.what());
+  } catch (...) {
+  }
+}
+
+FailureSoFar::FailureSoFar(const std::string& failure) { tell(failure); }
+
+FailureSoFar::~FailureSoFar() {
+  if (m_told) {
+    note_failure(std::string());
+  }
+}
+
+void FailureSoFar::tell(const std::string& failure) {
+  if (t_source == nullptr || t_failure_told || failure.empty()) {
+    return;
+  }
+  note_failure(failure);
+  m_told = true;
 }
 
 Interrupt::Interrupt(BreakWatch* watch, StepWatch* steps) {

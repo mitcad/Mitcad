@@ -11,7 +11,7 @@ use super::problem::{
 };
 use super::*;
 use mitcad_fea::mesh::{TET10_EDGES, TET10_FACES};
-use mitcad_fea::{BoundaryFace, Control, FeaError, Material, Mesh, Tet10};
+use mitcad_fea::{BoundaryFace, Control, FeaError, GpuFailure, Material, Mesh, Tet10};
 
 /// The six faces of a block: their names in the order of the mesh's tags
 /// (x = 0, x = max, y = 0, y = max, z = 0, z = max).
@@ -355,6 +355,14 @@ fn a_too_large_error_names_the_size_to_change() {
         infill.ends_with("allowed; a larger Voxel Size in Optimize Infill needs less"),
         "{infill}"
     );
+    // Neither the GPU nor the computer holds it (mitcad#7295).
+    let neither = |sized_by| solve_error(FeaError::Gpu(GpuFailure::NeitherFits), sized_by);
+    assert_eq!(
+        neither(SizedBy::Elements),
+        "the model fits neither in the GPU's memory nor in the computer's free memory; a larger Element Size in Mesh Settings needs less"
+    );
+    assert!(neither(SizedBy::TopologyVoxels).ends_with("in Topology Settings needs less"));
+    assert!(neither(SizedBy::InfillVoxels).ends_with("in Optimize Infill needs less"));
     // Every other error is the solver's own.
     assert_eq!(
         solve_error(FeaError::Cancelled, SizedBy::Elements),
@@ -382,6 +390,53 @@ fn the_key_follows_every_input() {
     assert_ne!(key, results_key(&finer, &[body(7)]));
 }
 
+/// What is not solved leaves the key alone (mitcad#7419): the study's name,
+/// contacts and bolts that are suppressed, how the others were found, and
+/// the name of the study the temperatures come from, whose own key counts.
+#[test]
+fn the_key_leaves_out_what_is_not_solved() {
+    fn changed(mut value: serde_json::Value, changes: serde_json::Value) -> serde_json::Value {
+        for (field, change) in changes.as_object().expect("fields") {
+            value[field] = change.clone();
+        }
+        value
+    }
+    let with = |changes: serde_json::Value| {
+        let study: SimulationStudy =
+            serde_json::from_value(changed(study_json(), changes)).expect("a study");
+        results_key(&study, &[])
+    };
+    let contact = |more: serde_json::Value| {
+        let contact = json!({"name": "Glue", "sides": [["F1:top"], ["F2:bottom"]]});
+        with(json!({"contacts": [changed(contact, more)]}))
+    };
+    let bolt = |more: serde_json::Value| {
+        let bolt = json!({"name": "Bolt1", "bolt": "body", "body": "F1.b0",
+                          "preload": "force", "force": 1.0});
+        with(json!({"bolts": [changed(bolt, more)]}))
+    };
+    let plain = with(json!({}));
+    assert_eq!(with(json!({"name": "Arm"})), plain);
+    assert_eq!(with(json!({"auto_contacts": false})), plain);
+
+    let glued = contact(json!({}));
+    assert_ne!(glued, plain);
+    assert_eq!(contact(json!({"suppressed": true})), plain);
+    // The friction of a type that has none.
+    assert_eq!(contact(json!({"automatic": true, "friction": 0.2})), glued);
+    let rubbing = |friction: f64| contact(json!({"type": "friction", "friction": friction}));
+    assert_ne!(rubbing(0.2), rubbing(0.3));
+
+    let bolted = bolt(json!({}));
+    assert_ne!(bolted, plain);
+    assert_eq!(bolt(json!({"suppressed": true})), plain);
+    assert_eq!(bolt(json!({"automatic": true})), bolted);
+
+    let heated = with(json!({"temperatures": {"study": "Heat"}}));
+    assert_eq!(with(json!({"temperatures": {"study": "Oven"}})), heated);
+    assert_ne!(with(json!({"temperatures": {"uniform": 120.0}})), heated);
+}
+
 /// The code the results come from is part of the key: the build script's
 /// fingerprint of the mesher's and the solver's sources is there, so a
 /// cache folder's results of an earlier mesher are out of date.
@@ -392,7 +447,7 @@ fn the_key_has_the_fingerprint_of_the_mesher_and_the_solver() {
     assert!(source.bytes().all(|b| b.is_ascii_hexdigit()), "{source}");
     let mut fingerprint = crate::fingerprint::Fingerprint::new("simulation study");
     fingerprint.u64(u64::from(mitcad_fea::store::VERSION));
-    let definition = serde_json::to_string(&study()).unwrap();
+    let definition = serde_json::to_string(&study().solved_part()).unwrap();
     fingerprint.str(&definition);
     fingerprint.u64(0);
     let without = format!("{:032x}", fingerprint.finish());
@@ -431,14 +486,110 @@ fn the_results_folder_keeps_files_by_key() {
     assert_eq!(folder.size().unwrap(), 0);
 }
 
+/// Results are written in blocks (mitcad#6426): stopped before any of them,
+/// or before the file takes its place, the write leaves no part of itself
+/// and the earlier results of the key as they were.
+#[test]
+fn a_stopped_write_keeps_the_earlier_results() {
+    use mitcad_fea::store::BLOCK;
+    use std::cell::Cell;
+    let folder = ResultsFolder::new(crate::testing::unique_temp_dir("simulation-stopped"));
+    let results = solve_meshed(
+        &study(),
+        "0123abcd".to_owned(),
+        vec![body_input("Bracket", [40.0, 10.0, 10.0])],
+        String::new(),
+        &Control::none(),
+    )
+    .unwrap();
+    folder.write(&results).unwrap();
+    let mut larger = results.clone();
+    larger.mesh.nodes.resize(2 * BLOCK / 24, [0.0; 3]);
+    let mut stops = 0;
+    loop {
+        let looks = Cell::new(0);
+        let stop = || {
+            looks.set(looks.get() + 1);
+            looks.get() > stops
+        };
+        if folder.write_until(&larger, &stop).unwrap().is_some() {
+            break;
+        }
+        assert_eq!(folder.read("0123abcd").unwrap().as_ref(), Some(&results));
+        assert_eq!(std::fs::read_dir(folder.folder()).unwrap().count(), 1);
+        stops += 1;
+    }
+    // Its blocks, of which the last is a part, and the file's place.
+    assert_eq!(stops, 4);
+}
+
+/// A cancel that comes once a study is solved, before its results are kept,
+/// leaves the study its earlier ones (mitcad#6426).
+#[test]
+fn a_cancel_before_the_results_are_kept_leaves_the_earlier_ones() {
+    use crate::testing::MockKernel;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let mut doc = crate::Document::new(MockKernel::default());
+    doc.kernel().box_faces.set(true);
+    doc.kernel().box_face_outlines.set(true);
+    let block: crate::features::FeatureDef<crate::ValueInput> = serde_json::from_value(json!({
+        "type": "box", "plane": {"type": "origin", "plane": "xy"},
+        "corner": [0, 0], "length": 10, "width": 10, "height": 10, "operation": "new_body"
+    }))
+    .unwrap();
+    doc.add_feature(&block, None).unwrap();
+    let study: SimulationStudy = serde_json::from_value(json!({
+        "name": "Static1", "bodies": [{"body": doc.bodies()[0].uid}],
+        "supports": [{"name": "Floor", "faces": ["F1:bottom"], "type": "fixed"}],
+        "loads": [{"name": "Push", "faces": ["F1:top"], "type": "force", "force": [0, 0, -100]}],
+        "mesh": {"max_size": 5}
+    }))
+    .unwrap();
+    doc.add_simulation_study(study).unwrap();
+    let folder = ResultsFolder::new(crate::testing::unique_temp_dir("simulation-late-cancel"));
+    let first = doc
+        .solve_simulation_study("Static1", Some(&folder), &Control::none())
+        .expect("solved");
+
+    let mut finer = doc.simulation_study("Static1").unwrap().clone();
+    finer.mesh.max_size = Some(4.0);
+    doc.edit_simulation_study("Static1", finer).unwrap();
+    let cancel = AtomicBool::new(false);
+    let at_the_end = |stage: mitcad_fea::Stage, fraction: f64| {
+        if stage == mitcad_fea::Stage::Recovery && fraction >= 1.0 {
+            cancel.store(true, Ordering::Relaxed);
+        }
+    };
+    let control = Control::none()
+        .with_cancel(&cancel)
+        .with_progress(&at_the_end);
+    let said = doc
+        .solve_simulation_study("Static1", Some(&folder), &control)
+        .expect_err("cancelled")
+        .to_string();
+    assert!(
+        said.ends_with("Static1: the analysis was canceled"),
+        "{said}"
+    );
+    assert!(cancel.load(Ordering::Relaxed), "it was solved");
+    let kept = doc.simulation_results("Static1").expect("the earlier ones");
+    assert_eq!(kept.key, first.results.key);
+    let files = folder.files().unwrap();
+    assert_eq!(files.len(), 1);
+    assert_eq!(Some(&files[0].0), first.file.as_ref());
+    assert_eq!(std::fs::read_dir(folder.folder()).unwrap().count(), 1);
+}
+
 #[test]
 fn a_solve_job_reports_progress_cancels_and_keeps_its_results() {
     use crate::document::{SimulationResults, SimulationSolveJob};
     use std::sync::Arc;
     let results = Arc::new(SimulationResults::default());
     let folder = ResultsFolder::new(crate::testing::unique_temp_dir("simulation-job"));
+    let bracket = study();
+    let id = bracket.identity.id();
     let job = SimulationSolveJob::new(
-        study(),
+        bracket,
         "a1b2".to_owned(),
         vec![body_input("Bracket", [40.0, 10.0, 10.0])],
         Some(folder.clone()),
@@ -452,7 +603,7 @@ fn a_solve_job_reports_progress_cancels_and_keeps_its_results() {
     assert_eq!(job.progress(), (Some(mitcad_fea::Stage::Recovery), 1.0));
     // Kept in the session and in the folder under its key.
     assert_eq!(
-        results.get("Bracket").map(|r| r.key.clone()),
+        results.get(id).map(|r| r.key.clone()),
         Some("a1b2".to_owned())
     );
     assert!(folder.read("a1b2").unwrap().is_some());
@@ -464,8 +615,10 @@ fn a_solve_job_reports_progress_cancels_and_keeps_its_results() {
     // Cancelled before it starts: it stops with the solver's words and
     // keeps nothing.
     let other = Arc::new(SimulationResults::default());
+    let bracket = study();
+    let id = bracket.identity.id();
     let cancelled = SimulationSolveJob::new(
-        study(),
+        bracket,
         "c3".to_owned(),
         vec![body_input("Bracket", [40.0, 10.0, 10.0])],
         None,
@@ -474,9 +627,9 @@ fn a_solve_job_reports_progress_cancels_and_keeps_its_results() {
     cancelled.cancel();
     assert_eq!(
         cancelled.run().unwrap_err(),
-        "Bracket: the analysis was cancelled"
+        "Bracket: the analysis was canceled"
     );
-    assert!(other.get("Bracket").is_none());
+    assert!(other.get(id).is_none());
 }
 
 /// A box's body for the mesher as the kernel would give it: two triangles
@@ -597,7 +750,7 @@ fn a_solve_job_meshes_its_bodies_then_solves() {
         vec![JobBody::ToMesh {
             name: "Bracket".to_owned(),
             material: steel(),
-            body: Box::new(box_analysis(size, 2.5)),
+            body: Box::new(box_analysis(size, 5.0)),
             kept: None,
         }],
         None,
@@ -704,16 +857,13 @@ fn probes_leave_the_key_alone_and_are_checked() {
         version: 7,
         material: steel(),
     };
-    let key = results_key(&study.solved_part(), std::slice::from_ref(&body));
+    let key = results_key(&study, std::slice::from_ref(&body));
     let mut probed = study.clone();
     probed.probes.push(StudyProbe {
         name: "P1".to_owned(),
         at: [50.0, 5.0, 5.0],
     });
-    assert_eq!(
-        key,
-        results_key(&probed.solved_part(), std::slice::from_ref(&body))
-    );
+    assert_eq!(key, results_key(&probed, std::slice::from_ref(&body)));
     assert!(probed.check().is_ok());
     assert!(
         serde_json::to_value(&study)

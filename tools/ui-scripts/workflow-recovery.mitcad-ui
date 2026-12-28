@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # The workflow test's second script (see workflow.mitcad-ui), the counterpart
-# of the middle of tools/ui-windows-workflow-test.ps1:
+# of the second half of tools/ui-windows-workflow-test.ps1:
 #   5. Recovery: the application, started again after the first script ended
 #      it with `kill`, offers the design; Restore brings it back, and the new
 #      session takes over its files.

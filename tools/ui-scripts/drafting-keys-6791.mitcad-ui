@@ -147,7 +147,9 @@ key Backspace
 expect-widget-property draft_command_field text 77
 key ctrl+z
 expect-widget-property draft_command_field text 778
-key Home
+# Move to the first digit without depending on Home's platform shortcut.
+key Left Left Left
+expect-widget-property draft_command_field cursorPosition 0
 key Delete
 expect-widget-property draft_command_field text 78
 expect-no-log '^Drafting Delete: '

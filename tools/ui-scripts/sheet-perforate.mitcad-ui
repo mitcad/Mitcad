@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: MIT
 # A contour-flanged plate with an outline on its broad panel. Add a
-# staggered field, then edit to square and select the outline.
+# staggered field, then edit to square and select the outline: first the two
+# letters of a text one by one, which are the text (mitcad#7533), then the
+# plate's own outline.
 expect-ever 'View area'
 command view.back
 wait-idle
@@ -30,6 +32,20 @@ wait-idle
 mark
 click-logged '^Panel Perforate input outline at '
 wait-log '^Pick places:' 30
+click-pick 'profile F4/r[{]t[0-9]+[.]g0[.]c0[}]'
+wait-log '^Perforate Outline: 1 profile [[]profile r[{]t[0-9]+[.]g0[.]c0[}] of F4[]]' 30
+wait-idle 30
+mark
+click-pick 'profile F4/r[{]t[0-9]+[.]g1[.]c0[}]'
+wait-log '^Perforate Outline: 1 profile [[]profile r[{]t[0-9]+[}] of F4[]]' 30
+wait-idle 30
+mark
+button '.*' clear_outline
+wait-log '^Perforate Outline: nothing$' 20
+wait-idle 30
+mark
+click-logged '^Panel Perforate input outline at '
+wait-idle 30
 click-pick 'profile F4/r[{]c[0-9]+[[]'
 wait-log '^Preview Perforate: ok.*The perforation cuts 11 holes[.]$' 60
 mark

@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: MIT
+# The CNC Libraries window with no design open (mitcad#7226), on the library
+# cam-libraries.json leaves: My library and Built-in alone. Run by
+# tools/ui-cam-libraries-no-design-test.sh and, on Windows and macOS, by
+# tools/ui-windows-cam-libraries-test.ps1 and
+# tools/ui-macos-cam-libraries-test.sh.
+#   1. Machine Library… opens it on Machines: no This design; a built-in
+#      machine is found by the search, hidden (nothing is selected then, its
+#      page is gone), shown again and copied to My library.
+#   2. The other tabs have My library's items; a machine's tools in Tools.
+wait-idle
+
+# 1. Machines.
+mark
+command tools.cam_machine_library
+focus-dialog '^CNC Libraries$'
+wait-log '^CAM libraries opened on machines$'
+wait-log '^CNC Machines groups: My library 1 [|] Built-in 2$'
+wait-log '^CNC Machines folded: Built-in$'
+wait-log '^CNC Machines selected: Shop Router [(]user[)]$'
+mark
+focus-widget camMachinesSearch
+type 'tormach'
+wait-log '^CNC Machines groups: My library 0 [|] Built-in 1$'
+click-row camMachineList 1/0
+wait-log '^CNC Machines selected: Tormach 1100M [(]mitcad[)]$'
+expect-widget-property camMachinesBuiltIn visible true
+expect-widget-property camMachinesDelete enabled false
+mark
+button '.*' camMachinesHide
+wait-log '^CNC Machines hidden: Tormach 1100M$'
+wait-log '^CNC Machines groups: My library 0 [|] Built-in 0$'
+wait-idle
+expect-no-log '^CNC Machines selected: '
+expect-widget-property camMachinesName visible false
+expect-widget-property camMachinesHide visible false
+mark
+focus-widget camMachinesShowHidden
+key space
+wait-log '^CNC Machines show hidden: on$'
+wait-log '^CNC Machines grayed: Tormach 1100M$'
+expect-widget-property camMachinesName visible false
+click-row camMachineList 1/0
+wait-log '^CNC Machines selected: Tormach 1100M [(]mitcad[)]$'
+button '.*' camMachinesHide
+wait-log '^CNC Machines unhidden: Tormach 1100M$'
+wait-log '^CNC Machines grayed: none$'
+mark
+button '.*' camMachinesCopyTo
+wait-log '^CNC Machines copied to user: Tormach 1100M$'
+wait-log '^CNC Machines groups: My library 1 [|] Built-in 1$'
+
+# 2. The others.
+mark
+focus-widget camLibrariesTabs
+key Right
+wait-log '^CNC Holders groups: My library 1 [|] Built-in [0-9]+$'
+wait-log '^CNC Holders selected: Shop ER16 [(]user[)]$'
+mark
+key Right
+wait-log '^CNC Fixtures groups: My library 1$'
+expect-widget-property camInsertFixture visible false
+mark
+key Right
+wait-log '^CNC Templates groups: My library 1$'
+mark
+key Right
+wait-log '^CNC Cutting Data groups: My library 2 [|] Built-in 1$'
+wait-log '^CAM cutting data shown: user mill_materials, 2 materials, 1 of its own, 0 from user$'
+mark
+key Left Left Left Left Left
+wait-log '^CAM libraries tab: tools$'
+wait-log '^CNC Tools groups: My library 3 [|] Built-in 2$'
+key Escape
+wait-log '^CAM machine library closed: user$'
+expect-never 'TestDriver: FAIL|CNC [A-Za-z ]+: [a-z_]+ refused: '

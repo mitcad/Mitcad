@@ -154,6 +154,27 @@ impl DocState {
             }
         }
     }
+
+    /// The components whose properties taking `linked` changes
+    /// ([`DocState::take_linked_properties`]).
+    pub(super) fn properties_changing(
+        &self,
+        linked: &[(ComponentUid, Vec<PropertyGroup>)],
+    ) -> Vec<ComponentUid> {
+        if linked.is_empty() {
+            return Vec::new();
+        }
+        let mut next = self.clone();
+        next.take_linked_properties(linked.to_vec());
+        linked
+            .iter()
+            .map(|(c, _)| *c)
+            .filter(|c| {
+                let owner = PropertyOwner::Component(*c);
+                next.properties.sets(owner) != self.properties.sets(owner)
+            })
+            .collect()
+    }
 }
 
 #[cfg(test)]
@@ -250,5 +271,24 @@ mod tests {
         let mark = state.properties.get(owner, "Identity", "Mark").unwrap();
         assert_eq!(mark.source, Source::Linked);
         assert!(!mark.edited());
+    }
+
+    #[test]
+    fn only_components_whose_properties_differ_are_changing() {
+        let mut state = DocState::default();
+        let c = state.assembly.create(Some("Part"), None);
+        // Nothing read, a design that gives none, and a component that is
+        // not linked (it takes none).
+        assert!(state.properties_changing(&[]).is_empty());
+        assert!(state.properties_changing(&[(c, Vec::new())]).is_empty());
+        let given = group(vec![text("Part number", "P-1", Source::Linked)]);
+        assert!(state.properties_changing(&[(c, given.clone())]).is_empty());
+        // Linked: until it has taken them.
+        let link = serde_json::json!({"path": "part.mitcad", "digest": "", "feature": "F1"});
+        let link: crate::assembly::ExternalLink = serde_json::from_value(link).unwrap();
+        state.assembly.component_mut(c).unwrap().link = Some(link);
+        assert_eq!(state.properties_changing(&[(c, given.clone())]), [c]);
+        state.take_linked_properties(vec![(c, given.clone())]);
+        assert!(state.properties_changing(&[(c, given)]).is_empty());
     }
 }

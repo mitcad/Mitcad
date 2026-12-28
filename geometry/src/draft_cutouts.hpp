@@ -28,6 +28,10 @@
 #include <string>
 #include <vector>
 
+#include <TopoDS_Shape.hxx>
+#include <gp_Dir.hxx>
+#include <gp_Pln.hxx>
+
 #include "mitcad/geometry/shape.hpp"
 
 namespace mitcad::geometry::detail {
@@ -81,6 +85,20 @@ std::optional<ShapePtr> draft_past_cutouts(const Shape& body, const std::vector<
 // With MITCAD_DRAFT_TRACE set, writes the line to stderr: where the draft's
 // ways past features and roundings stop.
 void draft_trace(const std::string& line);
+// Whether MITCAD_DRAFT_TRACE is set.
+bool draft_tracing();
+
+// A draft the geometry kernel could not make, or made invalid (mitcad#6526),
+// with MITCAD_DRAFT_TRACE set, on stderr: `why` with the shape it is about
+// (`at`, may be null: its kind, its box and the faces of the body that hold
+// it), the pull direction and the angle, and each drafted face with its
+// neutral plane, numbered as DRAW's `explode <body> f` numbers it. With
+// MITCAD_DRAFT_DUMP naming a folder as well, the body and the invalid result
+// (`made`, may be null) go there as draft-<stamp>-<n>-input.brep and
+// -result.brep, so that the draft can be made again alone in DRAW.
+void trace_failed_draft(const Shape& body, const std::vector<int>& faces, const std::vector<gp_Pln>& neutrals,
+                        const gp_Dir& pull, double angle, const std::string& why, const TopoDS_Shape& at,
+                        const TopoDS_Shape& made);
 
 struct DraftRefused : std::runtime_error {
   using std::runtime_error::runtime_error;

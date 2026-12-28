@@ -20,9 +20,9 @@
 #   5. A design that uses Bambu Lab A1 (its copy, made with mitcad-cli)
 #      still shows it as its own: This design's, the design's printer; its
 #      Printer box lists it.
-#   6. With a printer in My library (Bench X), the Printers manager opens
-#      with Built-in folded, and the Printer picker lists the built-ins
-#      last, under Built-in.
+#   6. In the same start, with a printer in My library (Bench X), the
+#      Printers manager opens with Built-in folded, and the Printer picker
+#      lists the built-ins last, under Built-in.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-hide-built-ins-test.sh
@@ -32,7 +32,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-hide-built-ins.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-hide-built-ins.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 FILE=$WORK/box.mitcad
 USED=$WORK/used.mitcad
@@ -191,14 +191,25 @@ ui_mark
 ui_step "close (Esc)"                      ui_key Escape
 ui_expect_new "Printers closed" "closed"
 
-echo "--- 5. A design that uses it keeps it as its own"
+echo "--- 5 and 6. A design that uses it keeps it as its own; a printer of My library"
 ui_stop_app
+cat > "$WORK/library.json" << 'EOF'
+[
+  {"cmd": "create_print_profile", "library": "user", "kind": "printer", "name": "Bench X 0.4 nozzle",
+   "values": {"nozzle_diameter": 0.4}}
+]
+EOF
+cli "$WORK/library.json" --save "$WORK/scratch.mitcad"
 ui_start_app --open "$USED" --no-native-dialogs
 ui_mark
 ui_command "Printers"
 ui_expect_new "Printers opened" "the Printers manager opened"
-ui_expect_new "Printers groups: This design 1 | My library 0 | Built-in 1" "This design's copy, the built-in hidden"
+ui_expect_new "Printers groups: This design 1 | My library 1 | Built-in 1" \
+  "This design's copy, My library's Bench X, the built-in hidden"
 ui_expect_new "$A1 (design), the design's" "This design's printer"
+ui_expect_new "Printers folded: Built-in" "Built-in starts folded"
+ui_expect_new "Printers user item Bench X 0.4 nozzle at" "My library's printer in sight"
+not_logged_after "Printers mitcad item " "no built-in row in sight"
 ui_focus_dialog '^Printers$'
 ui_step "close (Esc)"                      ui_key Escape
 ui_focus_main
@@ -216,32 +227,6 @@ case "$shown" in
   *"A1 "*) echo "ok   ${shown#*Panel }" ;;
   *) ui_fail "the field shows '${shown#*shows: }'" ;;
 esac
-ui_mark
-ui_step "close the panel (Esc)"            ui_key Escape
-ui_expect_new "Command Send to Slicer cancelled" "the panel closed"
-
-echo "--- 6. A printer of My library: Built-in folded, the built-ins last"
-ui_stop_app
-cat > "$WORK/library.json" << 'EOF'
-[
-  {"cmd": "create_print_profile", "library": "user", "kind": "printer", "name": "Bench X 0.4 nozzle",
-   "values": {"nozzle_diameter": 0.4}}
-]
-EOF
-cli "$WORK/library.json" --save "$WORK/scratch.mitcad"
-ui_start_app --open "$FILE" --no-native-dialogs
-ui_mark
-ui_command "Printers"
-ui_expect_new "Printers opened" "the Printers manager opened"
-ui_expect_new "Printers groups: This design 0 | My library 1 | Built-in 1" "My library's Bench X"
-ui_expect_new "Printers folded: Built-in" "Built-in starts folded"
-ui_expect_new "Printers user item Bench X 0.4 nozzle at" "My library's printer in sight"
-not_logged_after "Printers mitcad item " "no built-in row in sight"
-ui_focus_dialog '^Printers$'
-ui_step "close (Esc)"                      ui_key Escape
-ui_focus_main
-ui_mark
-ui_command "Send to Slicer"
 ui_expect_new "Panel Send to Slicer input printer at" "the Printer row"
 ui_mark
 ui_step "open Printer"                     ui_click_logged "Panel Send to Slicer input printer"

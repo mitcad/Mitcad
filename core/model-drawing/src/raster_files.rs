@@ -530,7 +530,7 @@ pub(crate) fn gif(bytes: &[u8]) -> Result<Raster, String> {
         at += size;
     }
     if table.is_empty() {
-        return Err("the GIF image has no colour table".to_owned());
+        return Err("the GIF image has no color table".to_owned());
     }
     let min = byte_at(at)?;
     let (data, _) = gif_sub_blocks(bytes, at + 1);
@@ -1116,7 +1116,7 @@ fn jpeg_blocks(
     (bps, spp): (usize, usize),
     tiled: bool,
 ) -> Result<TiffJpeg, String> {
-    const OTHER_COLOURS: &str = "the TIFF image's JPEG data has other colours than the file names";
+    const OTHER_COLOURS: &str = "the TIFF image's JPEG data has other colors than the file names";
     let (components, ycbcr) = match photometric {
         1 => (1u8, false),
         2 => (3, false),
@@ -1129,7 +1129,7 @@ fn jpeg_blocks(
         }
     };
     if bps != 8 || spp != usize::from(components) {
-        return Err("a JPEG-coded TIFF image of other samples than its colours' 8 bits".to_owned());
+        return Err("a JPEG-coded TIFF image of other samples than its colors' 8 bits".to_owned());
     }
     let streams: Vec<&[u8]> = blocks
         .iter()

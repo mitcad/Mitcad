@@ -173,7 +173,7 @@ pub fn hole_frame_problems<K: Kernel>(
                 Ok(HoleFit::On(off)) if off[0].hypot(off[1]) <= ON_HOLE => {}
                 Ok(HoleFit::On(off)) => out.push(format!(
                     "build.connector.fasteners[{i}]: the hole frame {name} lies {:.2} mm from its hole's \
-                     centre (at most {ON_HOLE} mm)",
+                     center (at most {ON_HOLE} mm)",
                     off[0].hypot(off[1])
                 )),
                 Ok(HoleFit::NoHole) => out.push(format!(

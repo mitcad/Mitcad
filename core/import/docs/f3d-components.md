@@ -5,6 +5,9 @@ sketches on other components' faces, joints, assembly relationships and the
 items without a translation. Part of the [.f3d import](f3d.md) notes; the
 [import documents](../README.md#documents) list the other topics.
 
+Tests named below that no longer run (taken out on 27.12.2026, their reasons
+in that change's commit): `cli.f3d_reported_context_texts`.
+
 ## Components
 
 `components.rs` makes the dump's components and places them by the
@@ -595,8 +598,8 @@ occurrence a component, make it unique, or place another one, and a
 construction plane between faces of components, and
 `cli.import_f3d_references*` the import from the folder, without it (the
 documents missing), from a folder given (found by their GUIDs) and
-with the documents beside the assembly (mitcad#3539,
-`cli.import_f3d_references_beside`; `app.import_f3d_references_beside_worker`
+with the documents beside the assembly (mitcad#3539;
+`app.import_f3d_references_beside_worker`
 the application's listing and import of it agreeing on the files;
 `core.import` the files of the folder that are not the document), and
 `app.ui-windows-references` the application's dialogs (skipped, then a
@@ -773,7 +776,7 @@ volume and places the electronics stack (1473 of 3534 solids within
   document's own occurrences (a path through the shell into the lift
   arm's parts) are not resolved: their object ids are another document's.
   Test: `core.import`
-  (`the_paths_through_an_occurrence_place_the_levels_inside_its_copy`).
+  (`the_paths_more_than_one_document_deep_place_the_levels_there`).
 
 The joints the top design keeps as as-built joints (31) do not hold
 although its own occurrences are where the STEP export has them (offset
@@ -1017,8 +1020,7 @@ mitcad#2731's first round; the third mitcad#2731):
   placements (an older layout keeps no transform on the occurrence's
   node). The outer occurrence's own placement worked out from the paths
   still uses the stored transforms. Tests: `core.import`
-  (`a_path_to_a_level_the_other_document_moves_from_its_stored_place_places_it`,
-  `a_copy_placed_otherwise_than_its_paths_say_keeps_the_stored_test`).
+  (`a_path_to_a_level_the_other_document_moves_from_its_stored_place_places_it`).
 - **A level the design's own captured position moves inside a copy.**
   The input gears (the first deviation of item 2 of mitcad#2731, read from
   the decoded design streams): the planetary assembly inserts the gear's
@@ -1478,8 +1480,7 @@ parts of the cone face (the line the shared edge cut in two) into one
 face built wrong (the fused solid alone was 1077.658 mm³, its centre of
 mass off the axis). Regions that touch are now united as one planar face
 before the turn (`geometry/src/revolve.cpp`; the straddling profiles did
-so already), so no shared face is left for the fuse to merge; geometry
-test `test_touching_regions`.
+so already), so no shared face is left for the fuse to merge.
 
 The snap (`snap.rs`) now follows the ticket's rules:
 
@@ -2782,9 +2783,8 @@ package test's run shows.
 and the two-face delete's input on the file's own state. Both are cases of
 `MITCAD_GEOMETRY_CASES` (`chamfer-far-edge-touch-at-once`,
 `delete-two-face-gap`: the input with its face names, the stored states
-before and after, the edge or face names), with the tests
-`geometry.chamfer_far_edge_touch_case` and `geometry.delete_faces_gap_case`.
-Each keeps its case: while the operation fails, its error must name the
+before and after, the edge or face names), the second with the test
+`geometry.delete_faces_gap_case`. While an operation failed, its error had to name the
 cause (the chamfer's contact touching the far edge of its face in a point
 at (34.51, 0, -47.24): an unsound result, MitCad's `overflow_tangent` and
 `sound_at_tangent` in `geometry/src/dressup.cpp`; the defeaturing's gap,
@@ -2815,19 +2815,19 @@ one synthetic case and with an exact expectation:
 
 | Fix | Narrow test |
 |---|---|
-| copies show and hide their sketches as their documents do (mitcad#2449) | `core.model.assembly`'s `copy_light_bulbs_tests.rs` (`a_filled_copy_shows_and_hides_the_sketches_as_the_source_does`, `a_component_copied_into_the_design_keeps_its_hidden_sketches`); `mitcad-import`'s `the_copies_of_a_document_show_its_sketches_as_its_import_does` |
+| copies show and hide their sketches as their documents do (mitcad#2449) | `core.model.assembly`'s `copy_light_bulbs_tests.rs` (`a_filled_copy_shows_and_hides_the_sketches_as_the_source_does`); `mitcad-import`'s `a_sketches_folder_the_file_hides_is_hidden_in_the_import_and_its_copies` |
 | the light bulbs of sketch classes 15 to 17 and of loose sketches (mitcad#2449, mitcad#2493) | `mitcad-f3d-decode`'s `reads_the_light_bulb_of_older_sketch_classes`, `reads_the_light_bulb_of_a_loose_sketch` |
 | a grounded occurrence placed along the paths inside it (mitcad#2449) | `mitcad-import`'s `a_grounded_occurrence_placed_along_paths_inside_it_takes_their_placement` |
-| the documents imported side by side, the same design as one after another (mitcad#2449) | `mitcad-ffi-bridges`' reference cache tests (`a_document_is_imported_once`, `a_document_another_thread_imports_is_waited_for`, `documents_that_refer_to_each_other_do_not_wait_for_ever`); `cli.import_f3d_references_threads` (the synthetic package with four threads and with one: `mitcad-cli diff` finds no difference, the part imported once) |
-| the older layout of references into other documents (mitcad#2492) | `mitcad-f3d-design`'s `older_references_into_other_documents_through_the_redirections`; `mitcad-import`'s `an_occurrence_below_a_component_placed_twice_keeps_its_place_in_its_parent`, `the_paths_through_an_occurrence_place_the_levels_inside_its_copy` |
+| the documents imported side by side, the same design as one after another (mitcad#2449) | `mitcad-ffi-bridges`' reference cache tests (`a_document_another_thread_imports_is_waited_for`, `documents_that_refer_to_each_other_do_not_wait_for_ever`); `cli.import_f3d_references_threads` (the synthetic package with four threads and with one: `mitcad-cli diff` finds no difference, the part imported once) |
+| the older layout of references into other documents (mitcad#2492) | `mitcad-f3d-design`'s `older_references_into_other_documents_through_the_redirections`; `mitcad-import`'s `an_occurrence_below_a_component_placed_twice_keeps_its_place_in_its_parent`, `the_paths_more_than_one_document_deep_place_the_levels_there` |
 | board holes' flat bottoms, a derived body at two placements (mitcad#2493) | `mitcad-f3d-design`'s `board_hole_reads_as_a_hole`; `mitcad-import-replay`'s `a_body_at_two_placements_takes_a_derive_each` |
 | paths more than one document deep (mitcad#2528) | `mitcad-import`'s `the_paths_more_than_one_document_deep_place_the_levels_there` |
-| a pattern of a pattern, a mirror up to an object, a derive at two placements (mitcad#2529) | `mitcad-import`'s `a_pattern_of_a_pattern_also_tries_the_inner_patterns_features_once`, `a_mirror_of_an_extrusion_up_to_an_object_also_tries_it_mirrored_as_it_is`; `mitcad-f3d-design`'s `a_derive_at_two_placements_ends_at_its_last_base_feature` |
-| joints of class version 5, older joint states, path levels with text keys (mitcad#2530) | `mitcad-f3d-design`'s `joints_and_ground_items`, `joints_of_other_class_versions`, `joint_state_types_by_slots`, `path_levels_with_text_keys` |
+| a pattern of a pattern, a mirror up to an object, a derive at two placements (mitcad#2529) | `mitcad-import`'s `a_path_pattern_of_a_pattern_copies_the_element_the_file_copies`, `a_mirror_of_an_extrusion_up_to_an_object_also_tries_it_mirrored_as_it_is`; `mitcad-f3d-design`'s `a_derive_at_two_placements_ends_at_its_last_base_feature` |
+| joints of class version 5, older joint states, path levels with text keys (mitcad#2530) | `mitcad-f3d-design`'s `joints_of_other_class_versions`, `joint_state_types_by_slots`, `path_levels_with_text_keys` |
 | the body key of symmetric bodies of one height (mitcad#2556) | `mitcad-import-replay`'s `f3d_stored::tests::the_body_key_tells_symmetric_bodies_of_one_height_apart` (moved from the bridges' crate, where it never ran, mitcad#4444) |
 | sketch regions at the designs' resolution (mitcad#2557) | `mitcad-sketch`'s `pattern_lines_a_nanometre_short_of_a_circle_still_cut_the_ring`, `a_line_short_of_a_circle_by_more_than_the_resolution_dangles` |
-| grounded levels inside copies, a path's level the other document moves (mitcad#2597) | `mitcad-import`'s `a_grounded_level_inside_a_copy_stays_where_its_document_has_it`, `a_path_to_a_level_the_other_document_moves_from_its_stored_place_places_it`, `a_copy_placed_otherwise_than_its_paths_say_keeps_the_stored_test` |
-| the progress total of a package (mitcad#2635) | `app.unit`'s `import_item_progress`; `cli.import_f3d_count_items_references`, `_package`, `_dump` |
+| grounded levels inside copies, a path's level the other document moves (mitcad#2597) | `mitcad-import`'s `a_grounded_level_inside_a_copy_stays_where_its_document_has_it`, `a_path_to_a_level_the_other_document_moves_from_its_stored_place_places_it` |
+| the progress total of a package (mitcad#2635) | `app.unit`'s `import_item_progress`; `cli.import_f3d_count_items_package` |
 
 The fixes still on their way to the package (the base's Fillet8, Chamfer3
 and the two-face delete, the one-face offset, the joints of mitcad#2705 and
@@ -2953,8 +2953,7 @@ is the kernel, not upstream noise. Port patch 2714
 OCCT lab the 31 edges at once on the dumped input build in 0.2 s, one
 valid solid of 157512.96032 mm³ against the stored state's 157512.96061
 (2e-9 relative), the same 782 faces, both boolean differences with the
-stored state empty. `geometry.chamfer_far_edge_touch_case` now requires
-the chamfer at once to build with the stored state's volume (1e-6).
+stored state empty. `geometry.port.2714` has such a rim on a synthetic body.
 Measured on the package in the bundle check, not here.
 
 ### The one-face offset, kept read (mitcad#2716)
@@ -3177,9 +3176,8 @@ start. A design that copies every inner element keeps the read objects
 first; with three or more elements all copied the middle one is not
 told from all of them, and the order stays as before.
 
-Tests: `mitcad-import-replay`'s `ops::inner_element_tests` (the choice
-from the history's centre, with the cases that keep the read objects
-first) and `mitcad-import`'s
+Tests: `mitcad-import-replay`'s `ops::inner_element_tests` (copies of
+every inner element keep the read objects first) and `mitcad-import`'s
 `a_rectangular_pattern_of_one_inner_element_tries_it_first_from_its_own_start`
 (the item's two operations in the history, one attempt allowed: the
 inner element's definition gives the item's state from its own start).
@@ -3263,17 +3261,14 @@ component of the file); otherwise the item falls back as before
 (`core/import-replay/src/mirror_component.rs`; unit test
 `a_mirrored_assembly_s_occurrences_pair_by_their_reflected_origins`).
 
-Tests: `geometry.transform` (`test_tools_of_faces_on_a_round_body`: a
-slot capped by the bar's cylinder, a notch along the bar's length by its
-faces extended), `mitcad-f3d-design`'s
+Tests: `geometry.suite.transform` (`test_tools_of_faces`), `mitcad-f3d-design`'s
 `a_board_item_comes_as_its_boards_extrusion` and
 `a_component_mirror_reads_its_plane_occurrences_and_new_component`,
 `mitcad-import`'s
 `a_mirror_of_an_extrusion_that_changed_nothing_mirrors_the_tool_that_holds_it`
 (the join flag set), `mitcad-import-replay`'s `mirror_component::tests`,
 and the narrow tests on the package's documents
-`cli.f3d_reported_package_mirror_held_tool`, `_face_pattern_notch`,
-`_board` and `_component_mirror`
+`cli.f3d_reported_package_face_pattern_notch` and `_component_mirror`
 (`tools/cli/f3d-reported-package-items-test.py`). `FALLBACKS_AT_MOST` is
 0, for the package's run to confirm.
 
@@ -3289,8 +3284,8 @@ points (a spline's inner control points) after the highest number among
 the entities only, so the first new point took the first text's number.
 Now the new points are numbered after the texts too. The unit test
 `new_points_of_a_linked_spline_take_no_text_s_number`
-(`core/import-replay/src/linked.rs`) builds the case: the spline of
-`a_linked_spline_on_a_chain_of_edges_becomes_one_projection` beside a
+(`core/import-replay/src/linked.rs`) builds the case: a spline on two
+edges end to end beside a
 text numbered after it, its new control points numbered after the text.
 
 ### The vise's stored screw, its texts and its groove (mitcad#3358, second round)
@@ -3386,8 +3381,7 @@ Still open:
   size is the file's own). The base's changes are moreover overwritten by
   `Base1` while it stays.
 
-The narrow test `cli.f3d_reported_context_texts`
-(`tools/cli/f3d-reported-context-texts-test.py`) imports the design from
+The narrow test `cli.f3d_reported_context_texts` imports the design from
 `MITCAD_F3D_REPORTED`: no item falls back, the stored bodies do not
 replace the replay, each body within 1e-6 of the file's volume, the
 screw's text sketches and the groove with every linked curve a

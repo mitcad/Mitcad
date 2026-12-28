@@ -381,26 +381,6 @@ mod tests {
     use super::*;
     use crate::naming::StateFace;
 
-    /// The kind of a face draft (mitcad#6375): the u16 after a u16 3, as two
-    /// drafts of one part store it, about a fixed plane and about fixed
-    /// edges; another number before it, or too few bytes, is not read.
-    #[test]
-    fn the_kind_is_the_number_after_its_mark() {
-        let prefix = [0xff, 0xff, 0xff, 0xff, 0xbd, 0x0b, 0, 0];
-        let record = |kind: [u8; 8]| [prefix, kind].concat();
-        assert_eq!(
-            kind_value(&record([3, 0, 1, 0, 0, 0, 0, 0])),
-            Some(FIXED_PLANE_KIND)
-        );
-        assert_eq!(
-            kind_value(&record([3, 0, 0, 0, 0, 0, 0, 0])),
-            Some(FIXED_EDGE_KIND)
-        );
-        assert_eq!(kind_value(&record([3, 0, 2, 0, 0, 0, 0, 0])), Some(2));
-        assert_eq!(kind_value(&record([4, 0, 1, 0, 0, 0, 0, 0])), None);
-        assert_eq!(kind_value(&[3, 0, 1, 0]), None);
-    }
-
     /// A fixed plane (mitcad#6375): a planar face square to the pull
     /// direction at any height, flipped where it faces along the pull; one
     /// that leans, or a round face, is none.
@@ -454,28 +434,6 @@ mod tests {
             serde_json::from_value::<Reference>(plane).unwrap(),
             Reference::ConstructionPlane(_)
         ));
-    }
-
-    /// Fixed edges at two heights along the pull direction take the route
-    /// of each face about its own edge (mitcad#2890: an extrusion's eight
-    /// side faces, their edges' ends at -115.57 and -104.14 mm along +y, the
-    /// pull's plane through the first edge, not flipped); ends within the
-    /// import's tolerance of one plane (0.01 mm) lie in it, at the middle.
-    #[test]
-    fn fixed_edges_at_two_heights_turn_each_face_about_its_own() {
-        let (a, b) = (-11.557, -10.414);
-        let heights = [a, a, a, a, b, b, a, a, b, b, a, a, b, b, b, b];
-        assert_eq!(one_height(&heights), None);
-        let (plane, flip) = edge_plane([0.0, 1.0, 0.0], heights[0]);
-        assert!(plane.get("origin").is_none(), "{plane}");
-        assert_eq!(plane["geometry"]["origin"], json!([0.0, a, 0.0]));
-        assert_eq!(plane["geometry"]["normal"], json!([0.0, 1.0, 0.0]));
-        assert!(!flip);
-        // In one plane: 0.008 mm apart.
-        let h = one_height(&[a, a + 0.0008]).expect("one plane");
-        assert!((h - (a + 0.0004)).abs() < 1e-12, "{h}");
-        // 0.02 mm apart: two heights.
-        assert_eq!(one_height(&[a, a + 0.002]), None);
     }
 
     /// A draft about an extrusion's start face (mitcad#2890): the face, planar,

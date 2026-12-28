@@ -8,12 +8,12 @@ taken out of `core/model` so that the two compile apart.
 |---|---|
 | `mesh_tools`, `exchange` (`stl`, `edges`, `orient`), `features::mesh_convert`, `features::envelope` | Triangle meshes: repair, decimation, offsets, sections, regions, surface fits, relief, print orientation, STL, meshes turned into faces, the shrink wrap |
 | `point_cloud_files`, `point_cloud_store`, `point_cloud_tools` | Point cloud files and their chunks, filters, matching, reconstruction, terrain |
-| `material`, `material_rubber`, `material_dataset`, `material_exchange`, `material_units` | Materials, a rubber's law, the bundled data (`data/`), their files and units |
+| `material`, `material_rubber`, `material_dataset`, `european_materials`, `material_exchange`, `material_units` | Materials, a rubber's law, the bundled data (`data/`), their files and units |
 | `print_profile`, `print_library`, `print_purge`, `print_fits`, `print_analysis`, `print_files` (`installed`, `filaments`, `source`), `print_colour` | Print profiles and libraries, purge volumes, printed fits, the print analysis, and what of the slicers' files needs no design |
 | `tables`, `tables_csv`, `parameters_csv`, `parameter_groups`, `parameter_forms`, `order_list`, `supplier_shops`, `supplier_part` | Stored tables and parameter tables, order lists, suppliers' articles |
 | `features` (`gear_profile`, `pulley_profile`, `drives`, `shaft_spline::profile`, `shaft_groove::tables`, `bearing_sizes`, `hole_sizes`, `thread_table`, ...), `thread_library`, `thread_recognition` | Tooth profiles, belt and chain drives, sizes of holes, bearings, threads, ring grooves and keyways |
 | `sheet` (`allowance_table`, `bead`, `process`, `punch`), `sheet_side` | Sheet metal's tables and stamped shapes |
-| `curvature_comb`, `surface_analysis`, `accessibility`, `assembly_path`, `assembly_cut`, `measure_axes` | Analyses on curves, samples and meshes |
+| `curvature_comb`, `surface_analysis`, `accessibility`, `assembly_path`, `motion_search`, `assembly_cut`, `measure_axes` | Analyses on curves, samples and meshes |
 | `drawing` (table, hatch, edge break and text style definitions), `file::part_numbering`, `dressup_record`, `length_text` | Small stored definitions, a length as messages write it |
 
 `mitcad-model` re-exports every module at its old path

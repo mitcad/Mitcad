@@ -85,7 +85,9 @@ struct LoftSection {
 //   within 1e-6 rad all along the section. With rails (mitcad#2377) the
 //   takeoff is as long as each rail's speed at its point (the rail's
 //   point's derivative by the loft's parameter) and in between shared out
-//   as the rails' bends are, the weight setting nothing; every rail must
+//   as the rails' bends are, the weight setting nothing (a side between two
+//   points the sections share, with different edges between them, turns with
+//   the rails about the line through the points, mitcad#7078); every rail must
 //   leave the section along the face's normal (within 5e-7 rad), else the
 //   loft is refused in words ("rail 1 leaves the start section 36.9
 //   degrees off the face's normal; ...").
@@ -131,6 +133,16 @@ struct LoftEnd {
 // loft without a centre line; rails need sections that are not points.
 // Open chains take rails too (mitcad#3822): each rail meets every chain at
 // the same vertex (an end too), the chains turned round to match.
+// Along rails the loft stays at the points all its sections share
+// (mitcad#7061: a wingtip's tip profile standing on the airfoil's trailing
+// edge): the rails' bends fade out towards them, and an edge that all the
+// sections share has no side face, the caps meeting along it. A point or an
+// edge that only some neighbouring sections share holds the loft between
+// those (mitcad#7066): the side along such an edge starts (or ends) at the
+// last section that has it, and every side face is cut at that section, its
+// pieces going on with one tangent plane. Between two shared points whose
+// sections' edges differ the side has a face, which runs through every inner
+// section with one tangent plane too (mitcad#7072).
 struct LoftSpec {
   std::string feature;
   std::vector<LoftSection> sections;
@@ -189,6 +201,9 @@ struct LoftSpec {
   // an opening that runs through the outer wall between the sections.
   // False: a face section lofts its outer boundary (mitcad#1183).
   bool keep_opening = false;
+  // Empty, without rails or a centre line: the sections say themselves which
+  // points meet; closed ones the kernel cannot match from their centres (thin
+  // curved strips) meet at their corners (loft_corners.hpp, mitcad#7369).
   // Matching points (mitcad#4669): each match one point per section, in
   // the sections' order (a point section's own point), the points of one
   // match meeting along one line of the loft. Each section that is not a

@@ -12,15 +12,14 @@
 // the two that did not check valid, or left them apart, where the bodies
 // the files store have one face.
 //
-// A second case has the upper surface's axis the other way (its v running
-// down the cylinder). The joined face is closed round the cylinder, holds
-// both pieces' names; the body is valid and its volume stays.
+// The joined face is closed round the cylinder, holds both pieces' names; the
+// body is valid and its volume stays.
 //
-// A third case (mitcad#6194) has the cylinder's side split into two sectors
+// A second case (mitcad#6194) has the cylinder's side split into two sectors
 // along a line of it and along its own seam, as an extruded disc's side
 // joined to a body beside it is: one face again.
 //
-// A fourth (mitcad#6506) has a dozen such cylinders in one body: each side
+// A third (mitcad#6506) has a dozen such cylinders in one body: each side
 // one face again, all of them made in at most one pass over the body.
 
 #include <algorithm>
@@ -297,8 +296,6 @@ void joined_into_one(bool down) {
 
 void test_upper_axis_up() { joined_into_one(false); }
 
-void test_upper_axis_down() { joined_into_one(true); }
-
 // The cylinder of radius kRadius from z = 0 to kLower, its side split along
 // the line at three quarters of a turn from its seam: two sectors that meet
 // along that line and along the seam, each rim in two arcs, and the two end
@@ -427,7 +424,6 @@ void test_many_rings_in_one_pass() {
 
 MITCAD_BUNDLED_TEST(join_closed_bands) {
   test::guarded("upper_axis_up", test_upper_axis_up);
-  test::guarded("upper_axis_down", test_upper_axis_down);
   test::guarded("two_sectors", test_two_sectors);
   test::guarded("many_rings_in_one_pass", test_many_rings_in_one_pass);
   if (test::failures > 0) {

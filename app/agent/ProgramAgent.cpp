@@ -14,6 +14,7 @@
 #include <QtLogging>
 
 #include "../framework/ShutdownSteps.hpp"
+#include "../mcp/LogNames.hpp"
 #include "ChatSettings.hpp"
 
 namespace mitcad::agent {
@@ -206,7 +207,8 @@ bool ProgramAgent::carryOut(const QJsonObject& event) {
   if (kind == QStringLiteral("end")) {
     // The conversation cannot go on: the process ends with this reason.
     const QString text = event.value(QStringLiteral("text")).toString();
-    qInfo().noquote() << QStringLiteral("Chat: %1's conversation cannot go on: %2").arg(m_words.program, text);
+    qInfo().noquote() << QStringLiteral("Chat: %1's conversation cannot go on: %2")
+                             .arg(m_words.program, logname::text(text));
     m_errors = text.toUtf8();
     m_process->closeWriteChannel();
     m_process->kill();
@@ -302,7 +304,7 @@ void ProgramAgent::processEnded(int code) {
                            .arg(m_words.first)
                            .arg(code)
                            .arg(stopped ? QStringLiteral(", stopped") : QString())
-                           .arg(errors.isEmpty() ? QString() : QStringLiteral(": ") + errors);
+                           .arg(errors.isEmpty() ? QString() : QStringLiteral(": ") + logname::text(errors));
   emit exited(code, errors, stopped);
 }
 

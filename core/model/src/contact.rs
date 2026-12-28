@@ -5,8 +5,9 @@
 //! The bodies of a set are the visible bodies placed in the design whose
 //! occurrence paths start with one of the set's occurrences (a body belongs
 //! to the innermost one); bodies of different occurrences of one set are
-//! the pairs to check, once each however many sets hold them. Suppressed
-//! sets do nothing.
+//! the pairs to check, once each however many sets hold them. A wing that
+//! is only its structure's reference touches nothing: the structure does
+//! (mitcad#7196). Suppressed sets do nothing.
 //!
 //! A pair passes through when the kernel finds more than [`MIN_OVERLAP`]
 //! of common volume ([`Kernel::overlap_volumes`]); pairs whose boxes, moved
@@ -26,7 +27,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::document::DocState;
+use crate::document::{DocState, is_reference};
 use crate::ids::{BodyUid, ComponentUid, OccurrenceUid};
 use crate::joints::path_placement;
 use crate::kernel::{BoundingBox, Kernel, KernelError, PlacedPair};
@@ -107,7 +108,9 @@ impl<S: Clone> ContactPairs<S> {
             .into_iter()
             .filter(|i| {
                 let source = machined.replaced_by(i.body).unwrap_or(i.body);
-                i.visible && state.body_attributes.get(&source).is_none_or(|a| a.visible)
+                i.visible
+                    && state.body_attributes.get(&source).is_none_or(|a| a.visible)
+                    && !is_reference(state, result, source)
             })
             .collect();
         let mut index: BTreeMap<(Vec<OccurrenceUid>, BodyUid), usize> = BTreeMap::new();

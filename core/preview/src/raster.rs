@@ -26,10 +26,13 @@
 //!   behind other faces does not.
 //! - Pictures of at most [`SUPERSAMPLE_PIXELS`] pixels are drawn at twice
 //!   the size and averaged, which smooths the edges.
-//! - Transparent bodies are blended over the rest without writing depth.
+//! - Transparent bodies are blended over the rest without writing depth; on
+//!   a transparent background they keep their colour, at their own cover.
 //! - A section's cut and caps and highlighted edges (mitcad#1487): `cut`.
 //! - An overlay's triangles (mitcad#1488) are drawn flat after the opaque
 //!   bodies, a little off their surface, without changing their depth.
+//! - Images (mitcad#7204: image references and decals) are blended over the
+//!   finished bodies and edges, behind what lies in front of them: `images`.
 //! - Triangles and edges are clipped in the camera's frame, before they are
 //!   projected, to what is drawn (mitcad#1606): in front of the near plane
 //!   (perspective) and inside the picture widened by `GUARD_BAND`. So a
@@ -48,6 +51,12 @@ use crate::camera::{Camera, Projection};
 
 // model_render's overlay drawn over the bodies (mitcad#1488).
 mod overlay;
+
+// Image references and decals (mitcad#7204).
+mod images;
+#[cfg(test)]
+mod images_tests;
+pub use images::{ImageMesh, Texture};
 
 /// The largest picture (pixels) drawn with 2x2 samples a pixel.
 pub const SUPERSAMPLE_PIXELS: u64 = 2_100_000;
@@ -122,6 +131,10 @@ pub use cut::{ACCENT, ACCENT_RGB, Inspection};
 #[cfg(test)]
 mod clip_tests;
 
+// Transparent bodies on a transparent background (mitcad#7210).
+#[cfg(test)]
+mod blend_tests;
+
 /// How a triangle's samples are written.
 #[derive(Clone, Copy)]
 enum Paint {
@@ -140,6 +153,9 @@ pub struct Scene {
     /// Drawn flat over the opaque meshes (`model_render`'s overlay,
     /// mitcad#1488).
     pub overlays: Vec<crate::overlay::OverlayMesh>,
+    /// Image references and decals (mitcad#7204), in the order they are
+    /// laid over one another where they lie on one plane.
+    pub images: Vec<ImageMesh>,
 }
 
 /// A side between two triangles of a face: a silhouette where one faces
@@ -538,15 +554,27 @@ impl Projector {
         }
     }
 
-    /// The shaded colour (sRGB, 0 to 1) of `base` with this normal.
-    fn shade(&self, base: [f64; 3], normal: Vec3) -> [f64; 3] {
+    /// The light on a surface with this normal: what its colour (linear)
+    /// is multiplied by, and what is added to it.
+    fn lighting(&self, normal: Vec3) -> (f64, f64) {
         let diffuse = (-dot(normal, self.light)).max(0.0);
         let specular = dot(normal, self.half).max(0.0).powi(SHININESS);
-        base.map(|c| {
-            let lit = srgb_to_linear(c) * (AMBIENT + DIFFUSE * diffuse) + SPECULAR * specular;
-            linear_to_srgb(lit.clamp(0.0, 1.0))
-        })
+        (AMBIENT + DIFFUSE * diffuse, SPECULAR * specular)
     }
+
+    /// The shaded colour (sRGB, 0 to 1) of `base` with this normal.
+    fn shade(&self, base: [f64; 3], normal: Vec3) -> [f64; 3] {
+        lit(base, self.lighting(normal))
+    }
+}
+
+/// The colour (sRGB, 0 to 1) of `base` under a light
+/// ([`Projector::lighting`]).
+fn lit(base: [f64; 3], (light, shine): (f64, f64)) -> [f64; 3] {
+    base.map(|c| {
+        let lit = srgb_to_linear(c) * light + shine;
+        linear_to_srgb(lit.clamp(0.0, 1.0))
+    })
 }
 
 /// An sRGB component (0 to 1) as linear light.
@@ -573,17 +601,18 @@ fn byte(c: f64) -> u8 {
     (c.clamp(0.0, 1.0) * 255.0).round() as u8
 }
 
-/// A vertex being drawn: its place in the camera's frame and its colour.
+/// A vertex being drawn: its place in the camera's frame and its colour (or
+/// the `N` values an image's sample is found from, `images`).
 #[derive(Clone, Copy)]
-struct Corner {
+struct Corner<const N: usize = 3> {
     c: Vec3,
-    color: [f64; 3],
+    color: [f64; N],
 }
 
-fn lerp_corner(a: Corner, b: Corner, t: f64) -> Corner {
+fn lerp_corner<const N: usize>(a: Corner<N>, b: Corner<N>, t: f64) -> Corner<N> {
     Corner {
         c: [0, 1, 2].map(|i| a.c[i] + (b.c[i] - a.c[i]) * t),
-        color: [0, 1, 2].map(|i| a.color[i] + (b.color[i] - a.color[i]) * t),
+        color: std::array::from_fn(|i| a.color[i] + (b.color[i] - a.color[i]) * t),
     }
 }
 
@@ -591,11 +620,17 @@ fn lerp_corner(a: Corner, b: Corner, t: f64) -> Corner {
 struct Target {
     width: usize,
     height: usize,
+    /// Red, green, blue (sRGB) and alpha (the sample's cover), the colours
+    /// not multiplied by the alpha.
     color: Vec<[u8; 4]>,
     depth: Vec<f32>,
     slack: Vec<f32>,
     /// The sample shows a solid's cut face (mitcad#1487).
     cap: Vec<bool>,
+    /// The depth of what is drawn over the bodies without changing `depth`:
+    /// edges and the overlay (mitcad#7204). Empty unless an image is to be
+    /// drawn behind them.
+    cover: Vec<f32>,
     /// Samples a pixel along each side.
     samples: usize,
 }
@@ -623,6 +658,9 @@ pub fn render_with(
     let projector = Projector::new(&prepared.scene.meshes, camera, sw, sh);
     let mut target = Target::new(sw, sh, s);
     fill_background(&mut target, style.background, s);
+    if prepared.scene.images.iter().any(|image| !image.through) {
+        target.cover = vec![f32::NEG_INFINITY; sw * sh];
+    }
     let clip = inspection
         .section
         .map(|section| cut::Clip::new(section, &projector));
@@ -693,6 +731,17 @@ pub fn render_with(
             }
         }
     }
+    // Image references and decals behind what lies in front of them, then
+    // those drawn through the bodies (mitcad#7204).
+    for through in [false, true] {
+        images::draw(
+            &mut target,
+            &projector,
+            prepared.scene,
+            clip.as_ref(),
+            through,
+        );
+    }
     for line in &inspection.accent_lines {
         for pair in line.windows(2) {
             cut::draw_on_top(&mut target, &projector, pair[0], pair[1], s);
@@ -722,6 +771,7 @@ impl Target {
             depth: vec![f32::NEG_INFINITY; width * height],
             slack: vec![0.0; width * height],
             cap: vec![false; width * height],
+            cover: Vec::new(),
             samples,
         }
     }
@@ -818,6 +868,20 @@ fn draw_mesh(
     blend: bool,
     clip: Option<&cut::Clip>,
 ) -> usize {
+    shaded_triangles(projector, mesh, blend, clip, &mut |part, paint| {
+        draw_triangle(target, projector, part, paint);
+    })
+}
+
+/// A mesh's triangles that are not culled, shaded and cut by a section,
+/// each given to `draw` with its paint; how many were not culled.
+fn shaded_triangles(
+    projector: &Projector,
+    mesh: &Mesh,
+    blend: bool,
+    clip: Option<&cut::Clip>,
+    draw: &mut dyn FnMut([Corner; 3], Paint),
+) -> usize {
     // Each face's corners' colours, lit per vertex.
     let mut face_of = vec![0usize; mesh.triangles.len()];
     let mut t = 0usize;
@@ -884,31 +948,37 @@ fn draw_mesh(
         match clip {
             Some(clip) => {
                 for part in cut::clip_triangle(clip, corners) {
-                    draw_triangle(target, projector, part, paint);
+                    draw(part, paint);
                 }
             }
-            None => draw_triangle(target, projector, corners, paint),
+            None => draw(corners, paint),
         }
     }
     drawn
 }
 
-/// Clips a triangle to what is drawn (the near plane and the picture's
-/// guard band, mitcad#1606) and fills it.
+/// Clips a triangle to what is drawn and fills it.
 fn draw_triangle(target: &mut Target, projector: &Projector, corners: [Corner; 3], paint: Paint) {
-    let inside = |c: &Corner| projector.bounds.iter().all(|b| b.value(c.c) <= 0.0);
+    within(projector, corners, |part| {
+        fill(target, projector, part, paint);
+    });
+}
+
+/// The part of a triangle in what is drawn (the near plane and the
+/// picture's guard band, mitcad#1606), as triangles given to `draw`.
+fn within<const N: usize>(
+    projector: &Projector,
+    corners: [Corner<N>; 3],
+    mut draw: impl FnMut([Corner<N>; 3]),
+) {
+    let inside = |c: &Corner<N>| projector.bounds.iter().all(|b| b.value(c.c) <= 0.0);
     if corners.iter().all(inside) {
-        fill(target, projector, corners, paint);
+        draw(corners);
         return;
     }
     let polygon = clip_polygon(&projector.bounds, corners.to_vec());
     for k in 1..polygon.len().saturating_sub(1) {
-        fill(
-            target,
-            projector,
-            [polygon[0], polygon[k], polygon[k + 1]],
-            paint,
-        );
+        draw([polygon[0], polygon[k], polygon[k + 1]]);
     }
 }
 
@@ -916,14 +986,14 @@ fn draw_triangle(target: &mut Target, projector: &Projector, corners: [Corner; 3
 /// inside every bound, one bound after another. A side that crosses a
 /// bound is cut at the point measured from its inside end, so that two
 /// triangles sharing that side cut it at the same point, bit for bit.
-fn clip_polygon(bounds: &[Bound], mut polygon: Vec<Corner>) -> Vec<Corner> {
+fn clip_polygon<const N: usize>(bounds: &[Bound], mut polygon: Vec<Corner<N>>) -> Vec<Corner<N>> {
     for bound in bounds {
         let values: Vec<f64> = polygon.iter().map(|c| bound.value(c.c)).collect();
         if values.iter().all(|v| *v <= 0.0) {
             continue;
         }
         let n = polygon.len();
-        let mut kept: Vec<Corner> = Vec::with_capacity(n + 1);
+        let mut kept: Vec<Corner<N>> = Vec::with_capacity(n + 1);
         for k in 0..n {
             let j = (k + 1) % n;
             let (p, q) = (polygon[k], polygon[j]);
@@ -946,9 +1016,74 @@ fn clip_polygon(bounds: &[Bound], mut polygon: Vec<Corner>) -> Vec<Corner> {
     polygon
 }
 
+/// A sample a triangle covers.
+struct Sample<'a, const N: usize> {
+    x: usize,
+    y: usize,
+    /// Its place in the target's buffers.
+    index: usize,
+    /// Its depth key (larger: nearer).
+    key: f64,
+    /// The slope of the triangle's depth over two samples.
+    slack: f32,
+    /// The corners' shares of it, and their colours with their weights.
+    shares: [f64; 3],
+    weights: &'a [f64; 3],
+    colors: &'a [[f64; N]; 3],
+}
+
+impl<const N: usize> Sample<'_, N> {
+    /// The colour there, perspective-correct.
+    fn color(&self) -> [f64; N] {
+        let m = [0, 1, 2].map(|k| self.shares[k] * self.weights[k]);
+        let total = m[0] + m[1] + m[2];
+        let c = self.colors;
+        std::array::from_fn(|i| (m[0] * c[0][i] + m[1] * c[1][i] + m[2] * c[2][i]) / total)
+    }
+}
+
 /// Fills a triangle whose corners are inside the bounds (in front of the
 /// eye and near the picture).
 fn fill(target: &mut Target, projector: &Projector, corners: [Corner; 3], paint: Paint) {
+    let (width, rows) = (target.width, 0..target.height);
+    scan(width, rows, projector, corners, |sample| {
+        let (index, key) = (sample.index, sample.key as f32);
+        if key > target.depth[index] {
+            let color = sample.color();
+            let pixel = &mut target.color[index];
+            match paint {
+                Paint::Blend => blend(pixel, color, TRANSPARENT_OPACITY),
+                Paint::Opaque => {
+                    *pixel = [byte(color[0]), byte(color[1]), byte(color[2]), 255];
+                    target.depth[index] = key;
+                    target.slack[index] = sample.slack;
+                    target.cap[index] = false;
+                }
+                Paint::Cap { base, line } => {
+                    let [r, g, b] = if cut::hatched(sample.x, sample.y, target.samples) {
+                        line
+                    } else {
+                        base
+                    };
+                    *pixel = [r, g, b, 255];
+                    target.depth[index] = key;
+                    target.slack[index] = sample.slack;
+                    target.cap[index] = true;
+                }
+            }
+        }
+    });
+}
+
+/// Gives `draw` each sample in `rows` of a grid `width` wide that a
+/// triangle covers, its corners inside the bounds.
+fn scan<const N: usize>(
+    width: usize,
+    rows: std::ops::Range<usize>,
+    projector: &Projector,
+    corners: [Corner<N>; 3],
+    mut draw: impl FnMut(Sample<'_, N>),
+) {
     let screen = corners.map(|c| projector.screen(c.c));
     let mut fixed = screen.map(|(x, y, _)| {
         (
@@ -1000,9 +1135,11 @@ fn fill(target: &mut Target, projector: &Projector, corners: [Corner; 3], paint:
     let max_y = fixed.iter().map(|p| p.1).max().unwrap_or(0);
     let half = SUB / 2;
     let first_x = ((min_x - half) + SUB - 1).div_euclid(SUB).max(0);
-    let last_x = (max_x - half).div_euclid(SUB).min(target.width as i64 - 1);
-    let first_y = ((min_y - half) + SUB - 1).div_euclid(SUB).max(0);
-    let last_y = (max_y - half).div_euclid(SUB).min(target.height as i64 - 1);
+    let last_x = (max_x - half).div_euclid(SUB).min(width as i64 - 1);
+    let first_y = ((min_y - half) + SUB - 1)
+        .div_euclid(SUB)
+        .max(rows.start as i64);
+    let last_y = (max_y - half).div_euclid(SUB).min(rows.end as i64 - 1);
     if first_x > last_x || first_y > last_y {
         return;
     }
@@ -1029,45 +1166,17 @@ fn fill(target: &mut Target, projector: &Projector, corners: [Corner; 3], paint:
         let mut w = [0, 1, 2].map(|k| start[k] + step_y[k] * row);
         for px in first_x..=last_x {
             if w[0] >= 0 && w[1] >= 0 && w[2] >= 0 {
-                let l = [0, 1, 2].map(|k| w[k] as f64 / area);
-                let key = l[0] * keys[0] + l[1] * keys[1] + l[2] * keys[2];
-                let index = py as usize * target.width + px as usize;
-                if key as f32 > target.depth[index] {
-                    let m = [0, 1, 2].map(|k| l[k] * weights[k]);
-                    let total = m[0] + m[1] + m[2];
-                    let color = [0, 1, 2].map(|i| {
-                        (m[0] * colors[0][i] + m[1] * colors[1][i] + m[2] * colors[2][i]) / total
-                    });
-                    let pixel = &mut target.color[index];
-                    match paint {
-                        Paint::Blend => {
-                            let o = TRANSPARENT_OPACITY;
-                            for i in 0..3 {
-                                pixel[i] =
-                                    byte(color[i] * o + f64::from(pixel[i]) / 255.0 * (1.0 - o));
-                            }
-                            pixel[3] = byte(o + f64::from(pixel[3]) / 255.0 * (1.0 - o));
-                        }
-                        Paint::Opaque => {
-                            *pixel = [byte(color[0]), byte(color[1]), byte(color[2]), 255];
-                            target.depth[index] = key as f32;
-                            target.slack[index] = slack;
-                            target.cap[index] = false;
-                        }
-                        Paint::Cap { base, line } => {
-                            let [r, g, b] =
-                                if cut::hatched(px as usize, py as usize, target.samples) {
-                                    line
-                                } else {
-                                    base
-                                };
-                            *pixel = [r, g, b, 255];
-                            target.depth[index] = key as f32;
-                            target.slack[index] = slack;
-                            target.cap[index] = true;
-                        }
-                    }
-                }
+                let shares = [0, 1, 2].map(|k| w[k] as f64 / area);
+                draw(Sample {
+                    x: px as usize,
+                    y: py as usize,
+                    index: py as usize * width + px as usize,
+                    key: shares[0] * keys[0] + shares[1] * keys[1] + shares[2] * keys[2],
+                    slack,
+                    shares,
+                    weights: &weights,
+                    colors: &colors,
+                });
             }
             for k in 0..3 {
                 w[k] += step_x[k];
@@ -1117,12 +1226,28 @@ fn draw_line(
                 let index = sy as usize * target.width + sx as usize;
                 if k >= f64::from(target.depth[index]) - f64::from(target.slack[index]) {
                     target.color[index] = rgba;
+                    if let Some(cover) = target.cover.get_mut(index) {
+                        *cover = cover.max(k as f32);
+                    }
                     any = true;
                 }
             }
         }
     }
     any
+}
+
+/// Lays a colour (sRGB, 0 to 1) over a sample, covering `cover` of it (above
+/// 0, to 1). A sample's colour is not multiplied by its own cover, so what is
+/// behind counts by the cover it has and the sum is divided by the new cover:
+/// over an empty sample the colour stays as it is (mitcad#7210).
+fn blend(pixel: &mut [u8; 4], color: [f64; 3], cover: f64) {
+    let behind = f64::from(pixel[3]) / 255.0 * (1.0 - cover);
+    let total = cover + behind;
+    for (p, c) in pixel.iter_mut().zip(color) {
+        *p = byte((c * cover + f64::from(*p) / 255.0 * behind) / total);
+    }
+    pixel[3] = byte(total);
 }
 
 /// The picture from the samples: each pixel the mean of its s x s samples

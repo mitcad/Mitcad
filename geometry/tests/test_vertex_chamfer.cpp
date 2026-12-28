@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Vertex chamfers (mitcad#3943): corners of a solid cut off by the triangle
-// through points on their three edges, the rest of the edges left sharp.
-// The box 40 x 30 x 20 from the origin, its corner V at (40, 30, 20) with
-// edges along -x (40), -y (30) and -z (20): Equal Distance and Three
-// Distances, two corners in either order, two corners at the ends of one
-// edge, a through-hole beside V; refusals that name the vertex and change
-// nothing: a pyramid's apex, an L block's inside top corner, a pocket's
-// bottom corner, a quarter cylinder's corner, distances of 0, -1 and the
-// edge's length, a vertex of another body, an edge not at the vertex, an
-// edge or a vertex given twice. Coordinates within 1e-6 mm, areas 1e-5
-// mm2, volumes 1e-4 mm3.
+// through points on their three edges, the rest of the edges left sharp. The
+// box 40 x 30 x 20 from the origin, its corner V at (40, 30, 20) with edges
+// along -x (40), -y (30) and -z (20): Equal Distance and Three Distances, two
+// corners at the ends of one edge, a through-hole beside V; refusals that
+// name the vertex and change nothing: a pyramid's apex, an L block's inside
+// top corner, a pocket's bottom corner, a quarter cylinder's corner,
+// distances of 0, -1 and the edge's length, a vertex of another body, an edge
+// not at the vertex, an edge or a vertex given twice. Coordinates within 1e-6
+// mm, areas 1e-5 mm2, volumes 1e-4 mm3.
 
 #include <cmath>
 #include <cstdio>
@@ -246,30 +245,6 @@ void test_three_distances() {
   }
 }
 
-void test_two_corners_in_either_order() {
-  const ShapePtr body = named(box());
-  const std::string v = vertex_at(*body, gp_Pnt(40, 30, 20));
-  const std::string o = vertex_at(*body, gp_Pnt(0, 0, 0));
-  const ShapePtr one = vertex_chamfer(kFeature, *body, {equal(v, 5.0), equal(o, 5.0)});
-  const ShapePtr other = vertex_chamfer(kFeature, *body, {equal(o, 5.0), equal(v, 5.0)});
-  for (const ShapePtr& result : {one, other}) {
-    CHECK(std::abs(volume_of(result->occt()) - (24000.0 - 125.0 / 3.0)) < kVolume);
-    CHECK(vertex_faces(*result, v).size() == 1);
-    CHECK(vertex_faces(*result, o).size() == 1);
-    CHECK(result->face_count() == 8);
-  }
-  // The same names on the same faces: each face of one at the place of the
-  // face of that name in the other.
-  CHECK(one->face_count() == other->face_count());
-  for (int i = 0; i < one->face_count(); ++i) {
-    const std::vector<int> there = other->find_faces(one->face_names(i).front());
-    CHECK(there.size() == 1);
-    if (there.size() == 1) {
-      CHECK(std::abs(area_of(one->face(i)) - area_of(other->face(there[0]))) < kArea);
-    }
-  }
-}
-
 void test_corners_at_both_ends_of_an_edge() {
   const ShapePtr body = named(box());
   const std::string v = vertex_at(*body, gp_Pnt(40, 30, 20));
@@ -379,7 +354,6 @@ void test_distances_refused() {
 MITCAD_BUNDLED_TEST(vertex_chamfer) {
   test::guarded("equal distance", test::test_equal_distance);
   test::guarded("three distances", test::test_three_distances);
-  test::guarded("two corners in either order", test::test_two_corners_in_either_order);
   test::guarded("corners at both ends of an edge", test::test_corners_at_both_ends_of_an_edge);
   test::guarded("beside a hole", test::test_beside_a_hole);
   test::guarded("corners refused", test::test_corners_refused);

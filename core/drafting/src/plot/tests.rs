@@ -398,7 +398,9 @@ fn a_named_table_chooses_by_the_plot_style_name() {
         .unwrap()
         .plot_style = Handle(0x32);
     let groups = plotted(&d, &PlotPens::new(&d, Some(table), true, 1.0));
+    assert!(!groups.is_empty());
     assert!(groups.iter().all(|g| g.color.as_deref() == Some("#ff0000")));
+    assert!(groups.iter().all(|g| g.weight == Some(1.00)));
 }
 
 #[test]
@@ -422,6 +424,8 @@ fn layers_not_plotted_are_left_out_and_locked_ones_not_faded() {
         .unwrap()
         .locked = true;
     let g = plotted(&d, &pens);
+    let lines: usize = g.iter().map(|g| g.lines.len()).sum();
+    assert_eq!(lines, 1, "the locked layer is plotted");
     assert!(g.iter().all(|g| g.alpha.is_none()), "{g:?}");
 }
 

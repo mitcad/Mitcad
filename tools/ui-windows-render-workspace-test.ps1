@@ -10,9 +10,7 @@
 # actions under it as the toolbar's groups, each stage its own list at the left and card at the right; Light's list chooses the environment's or a light's settings,
 # an appearance goes to a body, two shots are saved, renamed and looked
 # through, and Render All Shots renders both with 4 samples. Cycles renders
-# on the CPU. A picture of each stage in a 1024 x 768 window
-# (render-look.png, render-light.png, render-frame.png, render-output.png)
-# is kept in -Out's pictures folder.
+# on the CPU.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-render-workspace-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -26,9 +24,6 @@ Add-Content -Encoding ascii (Join-Path $script:UiSettings 'Mitcad\Mitcad.ini') @
 $env:MITCAD_RENDER_SAMPLES = '16'
 $env:MITCAD_TEST_STEP_MS = '80'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/render-workspace.mitcad-ui'
-$pictures = Join-Path $script:UiOut 'pictures'
-New-Item -ItemType Directory -Force $pictures | Out-Null
-$env:MITCAD_TEST_PICTURES = $pictures
 
 # The shared script in one layout, on a fresh design.
 function Run-Layout([string]$Layout) {
@@ -57,11 +52,6 @@ function Run-Layout([string]$Layout) {
     $image = Join-Path $work "render-workspace-$shot.png"
     if (-not (Test-Path $image) -or (Get-Item $image).Length -eq 0) { Ui-Fail "no image of $shot ($Layout)" }
   }
-  foreach ($picture in @('look', 'light', 'frame', 'output')) {
-    $path = Join-Path $pictures "render-$picture.png"
-    if (-not (Test-Path $path) -or (Get-Item $path).Length -eq 0) { Ui-Fail "no picture render-$picture.png in $pictures" }
-  }
-  Write-Host "ok   the pictures in $pictures"
   Ui-StopApp
 }
 

@@ -118,7 +118,7 @@ ui_focus_main
 ui_mark
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Edited F7" "edited"
-tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "F7.*error" && ui_fail "the edited joined face failed"
+grep -q "Recompute failed" < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "the edited joined face failed"
 echo "ok   the joined face still evaluates"
 
 echo "--- 3. A block as the target"

@@ -173,7 +173,7 @@ fn a_material_s_variants_resolve_per_printer_and_nozzle() {
         )
         .unwrap_err()
         .to_string();
-    assert!(refused.contains("colour"), "{refused}");
+    assert!(refused.contains("color"), "{refused}");
 }
 
 #[test]

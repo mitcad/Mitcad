@@ -702,7 +702,7 @@ void ProjectSettingsDialog::showKind() {
     m_probed = true;
     m_host.probeLocks(this, [this](bool accepted, const QString& message) {
       qInfo().noquote() << (accepted ? QStringLiteral("Project Settings: edit locks accepted by the remote")
-                                     : QStringLiteral("Project Settings: edit locks: %1").arg(message));
+                                     : QStringLiteral("Project Settings: edit locks: %1").arg(logname::text(message)));
       for (QWidget* widget : std::initializer_list<QWidget*>{m_fields->m_locks, m_fields->m_idle, m_fields->m_poll}) {
         widget->setEnabled(accepted);
       }
@@ -827,7 +827,8 @@ void ProjectSettingsDialog::stopSyncing() {
   const QJsonObject removed = projectCommand(m_root, named("remote_remove"));
   if (!errorClassOf(removed).isEmpty()) {
     m_problem->setText(errorMessageOf(removed));
-    qInfo().noquote() << QStringLiteral("Project Settings: stop syncing failed: %1").arg(errorMessageOf(removed));
+    qInfo().noquote() << QStringLiteral("Project Settings: stop syncing failed: %1")
+                             .arg(logname::text(errorMessageOf(removed)));
     showKind();
     return;
   }
@@ -941,7 +942,8 @@ void ProjectSettingsDialog::shareFinished(RemoteTask* done, const QString& url, 
   }
   const bool set = answer.value(QStringLiteral("set")).isObject() && !answer.value(QStringLiteral("undone")).toBool();
   if (!set) {
-    qInfo().noquote() << QStringLiteral("Project Settings: share failed (%1): %2").arg(cls, errorMessageOf(answer));
+    qInfo().noquote() << QStringLiteral("Project Settings: share failed (%1): %2")
+                             .arg(cls, logname::text(errorMessageOf(answer)));
     m_problem->setText(cls == QLatin1String("cancelled") ? Text::tr("Canceled: nothing changed.")
                                                          : errorMessageOf(answer));
     m_share->setEnabled(true);
@@ -976,7 +978,8 @@ void ProjectSettingsDialog::changeAddress() {
                {QStringLiteral("author"), author()}});
   if (!errorClassOf(answer).isEmpty()) {
     m_problem->setText(errorMessageOf(answer));
-    qInfo().noquote() << QStringLiteral("Project Settings: change address failed: %1").arg(errorMessageOf(answer));
+    qInfo().noquote() << QStringLiteral("Project Settings: change address failed: %1")
+                             .arg(logname::text(errorMessageOf(answer)));
     return;
   }
   qInfo().noquote() << QStringLiteral("Project Settings: address changed to %1").arg(*url);
@@ -1000,7 +1003,7 @@ void ProjectSettingsDialog::followRemote() {
   if (!errorClassOf(answer).isEmpty()) {
     m_problem->setText(errorMessageOf(answer));
     qInfo().noquote() << QStringLiteral("Project Settings: follow %1 failed: %2")
-                             .arg(logname::project(name), errorMessageOf(answer));
+                             .arg(logname::project(name), logname::text(errorMessageOf(answer)));
     return;
   }
   qInfo().noquote() << QStringLiteral("Project Settings: following %1 (%2), %3")
@@ -1046,7 +1049,8 @@ void ProjectSettingsDialog::writeShared() {
                               {QStringLiteral("author"), author()}});
   if (!errorClassOf(answer).isEmpty()) {
     m_problem->setText(errorMessageOf(answer));
-    qInfo().noquote() << QStringLiteral("Project Settings: shared settings refused: %1").arg(errorMessageOf(answer));
+    qInfo().noquote() << QStringLiteral("Project Settings: shared settings refused: %1")
+                             .arg(logname::text(errorMessageOf(answer)));
     return;
   }
   m_problem->clear();
@@ -1085,7 +1089,8 @@ void ProjectSettingsDialog::writeLocal() {
   const QJsonObject answer = projectCommand(m_root, command);
   if (!errorClassOf(answer).isEmpty()) {
     m_problem->setText(errorMessageOf(answer));
-    qInfo().noquote() << QStringLiteral("Project Settings: settings here refused: %1").arg(errorMessageOf(answer));
+    qInfo().noquote() << QStringLiteral("Project Settings: settings here refused: %1")
+                             .arg(logname::text(errorMessageOf(answer)));
     return;
   }
   m_problem->clear();
@@ -1117,7 +1122,8 @@ void ProjectSettingsDialog::writeDisplayName() {
   const QJsonObject answer = setProjectDisplayName(m_root, name);
   if (!errorClassOf(answer).isEmpty()) {
     m_problem->setText(errorMessageOf(answer));
-    qInfo().noquote() << QStringLiteral("Project Settings: display name refused: %1").arg(errorMessageOf(answer));
+    qInfo().noquote() << QStringLiteral("Project Settings: display name refused: %1")
+                             .arg(logname::text(errorMessageOf(answer)));
     return;
   }
   m_problem->clear();
@@ -1155,7 +1161,8 @@ void ProjectSettingsDialog::writePartNumbering() {
                               {QStringLiteral("shared"), QJsonObject{{QStringLiteral("part_numbering"), numbering}}},
                               {QStringLiteral("author"), author()}});
   if (!errorClassOf(answer).isEmpty()) {
-    qInfo().noquote() << QStringLiteral("Project Settings: part numbering refused: %1").arg(errorMessageOf(answer));
+    qInfo().noquote() << QStringLiteral("Project Settings: part numbering refused: %1")
+                             .arg(logname::text(errorMessageOf(answer)));
     back(errorMessageOf(answer));
     return;
   }
@@ -1196,7 +1203,8 @@ void ProjectSettingsDialog::writeWebViewer() {
                 QJsonObject{{QStringLiteral("web_viewer"), QJsonObject{{QStringLiteral("update_on_save"), on}}}}},
                {QStringLiteral("author"), author()}});
   if (!errorClassOf(answer).isEmpty()) {
-    qInfo().noquote() << QStringLiteral("Project Settings: web viewer refused: %1").arg(errorMessageOf(answer));
+    qInfo().noquote() << QStringLiteral("Project Settings: web viewer refused: %1")
+                             .arg(logname::text(errorMessageOf(answer)));
     back(errorMessageOf(answer));
     return;
   }

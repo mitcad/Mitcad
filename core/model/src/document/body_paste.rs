@@ -21,6 +21,11 @@
 //! name, and its material and appearances, brought into the design as a
 //! linked design's are (the same definition is reused, another one gets a
 //! free id and name). The design copied from is never read again.
+//!
+//! A wing that a Wing Structure stands in the place of is only a reference
+//! ([`Document::is_reference_body`]). Pasted with a body of that structure it
+//! is one here too, so that the same volume does not count twice; pasted
+//! without one it is a body as any other (mitcad#7391).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::str::FromStr;
@@ -70,6 +75,15 @@ pub struct CopiedBody {
     /// the body's faces (`F0:import(<place>)`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub print_appearance: Option<PrintAppearance>,
+    /// The outer shape of a wing whose structure was copied with it: only a
+    /// reference there, and here when it is pasted with that structure
+    /// (mitcad#7391).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub reference: bool,
+    /// The number, in this copy, of the wing and structure it belongs to;
+    /// None for a body of neither, and where only one of them was copied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wing: Option<u32>,
 }
 
 /// What Copy took of a design ([`Document::copy_bodies`]): the bodies, in
@@ -92,6 +106,27 @@ pub struct PastedBodies {
     pub name: String,
     /// Its bodies, one per copied body, in their order.
     pub bodies: Vec<BodyUid>,
+}
+
+/// Per body with the mark (its wing, whether it is that wing), the wing when
+/// both the wing and a body of its structure are among them.
+fn complete<T: Ord + Clone>(marks: &[Option<(T, bool)>]) -> Vec<Option<T>> {
+    let of = |reference: bool| -> BTreeSet<_> {
+        marks
+            .iter()
+            .flatten()
+            .filter(|(_, is)| *is == reference)
+            .map(|(wing, _)| wing)
+            .collect()
+    };
+    let (wings, structures) = (of(true), of(false));
+    marks
+        .iter()
+        .map(|mark| {
+            let (wing, _) = mark.as_ref()?;
+            (wings.contains(wing) && structures.contains(wing)).then(|| wing.clone())
+        })
+        .collect()
 }
 
 impl<K: Kernel> Document<K> {
@@ -148,9 +183,14 @@ impl<K: Kernel> Document<K> {
         }
         let kernel = self.kernel();
         let made = super::made_from::made_from_map(&self.result);
+        // With the materials the Wing Structures give (mitcad#7196).
+        let with_materials = super::wing_structures::with_materials(&self.state, &self.result);
+        let source: &super::DocState = &with_materials;
         let directory = self.source_directory();
         let origin = CopySource::Document(directory.as_deref());
         let mut copied = Vec::with_capacity(chosen.len());
+        // Per copied body, what it is to a wing's structure (mitcad#7391).
+        let mut marks = Vec::with_capacity(chosen.len());
         for view in chosen {
             let Some(shape) = self.body_shape(view.body) else {
                 continue;
@@ -168,12 +208,13 @@ impl<K: Kernel> Document<K> {
                 transform: view.transform,
                 visible: view.visible,
             };
-            let mut look = source_look(&self.state, &made, &instance, &origin);
+            let mut look = source_look(source, &made, &instance, &origin);
             add_face_looks(kernel, &self.state, view.body, shape, &origin, &mut look);
             // Its print appearance (mitcad#6169), the faces by their place.
             add_print_appearance(
                 kernel,
                 &self.state,
+                &self.result,
                 &super::made_from::made_chain_in(&made, view.body),
                 shape,
                 &mut look,
@@ -188,6 +229,10 @@ impl<K: Kernel> Document<K> {
             let data = kernel
                 .brep_data(&placed)
                 .map_err(|e| invalid(format!("a body could not be copied: {e}")))?;
+            marks.push(
+                super::wing_structures::wing_mark(&self.state, &self.result, view.body, &view.path)
+                    .map(|mark| (mark.wing, mark.reference)),
+            );
             copied.push(CopiedBody {
                 name: view.name.clone(),
                 brep: Brep::new(data),
@@ -199,7 +244,22 @@ impl<K: Kernel> Document<K> {
                 print_appearance: look
                     .print_appearance
                     .map(|print| print.named(|face| Some(linked_face(FeatureUid(0), face)))),
+                reference: false,
+                wing: None,
             });
+        }
+        let wings = complete(&marks);
+        let mut numbers = BTreeMap::new();
+        let mut last = 0u32;
+        for ((body, wing), mark) in copied.iter_mut().zip(wings).zip(&marks) {
+            if let Some(wing) = wing {
+                let number = numbers.entry(wing).or_insert_with(|| {
+                    last += 1;
+                    last
+                });
+                body.wing = Some(*number);
+                body.reference = mark.as_ref().is_some_and(|(_, reference)| *reference);
+            }
         }
         if copied.is_empty() {
             return Err(invalid(
@@ -251,11 +311,20 @@ impl<K: Kernel> Document<K> {
         let mut taken: BTreeSet<String> = super::display_names(&self.state, &self.result)
             .into_values()
             .collect();
+        // A wing is only a reference beside a body of its structure, also
+        // where not all that was copied is given (mitcad#7391).
+        let marks: Vec<Option<(u32, bool)>> = copied
+            .bodies
+            .iter()
+            .map(|body| Some((body.wing?, body.reference)))
+            .collect();
+        let wings = complete(&marks);
         self.apply(|state| {
             let bodies: Vec<BaseBody> = copied
                 .bodies
                 .iter()
-                .map(|b| BaseBody {
+                .zip(&wings)
+                .map(|(b, wing)| BaseBody {
                     name: Some(b.name.trim().to_owned()).filter(|n| !n.is_empty()),
                     color: None,
                     mesh: b.mesh,
@@ -267,6 +336,8 @@ impl<K: Kernel> Document<K> {
                     appearance: None,
                     face_appearances: BTreeMap::new(),
                     source: None,
+                    reference: b.reference && wing.is_some(),
+                    wing: wing.map(|wing| wing.to_string()),
                 })
                 .collect();
             let source = Some(copied.source.trim().to_owned()).filter(|s| !s.is_empty());
@@ -290,10 +361,12 @@ impl<K: Kernel> Document<K> {
                     material_look: body.material_appearance.clone(),
                     appearance: body.appearance.clone(),
                     print_down: None,
+                    root_print_down: None,
                     print_appearance: None,
                     faces: *count,
                     face_looks: BTreeMap::new(),
                     named_looks: Vec::new(),
+                    made_at: None,
                 };
                 let (material, appearance) = state.take_source_look(&given);
                 let mut attributes = state.body_attributes.get(&uid).cloned().unwrap_or_default();

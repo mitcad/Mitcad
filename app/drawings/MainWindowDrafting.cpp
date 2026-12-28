@@ -248,6 +248,7 @@ void MainWindow::registerDraftingCommands() {
     def.tooltip = tr(entry.tooltip);
     def.kind = CommandDef::Kind::Action;
     def.mode = CommandDef::Mode::Model;
+    def.inDrawing = CommandDef::InDrawing::Only; // its keys (mitcad#6800)
     def.shortLabel = draftingShortLabel(command);
     // The command search finds it by its command word and its alias too.
     def.keywords = {command, QStringLiteral("drafting"), QStringLiteral("2d")};
@@ -285,6 +286,7 @@ void MainWindow::registerDraftingCommands() {
     plot.tooltip = tr("Puts an area of the model space on a sheet as a model space view (alias PTS)");
     plot.kind = CommandDef::Kind::Action;
     plot.mode = CommandDef::Mode::Model;
+    plot.inDrawing = CommandDef::InDrawing::Only; // its keys (mitcad#6800)
     plot.keywords = {QStringLiteral("plottosheet"), QStringLiteral("pts"), QStringLiteral("viewport"),
                      QStringLiteral("layout"), QStringLiteral("drafting"), QStringLiteral("2d")};
     plot.enabled = [this] {
@@ -309,6 +311,7 @@ void MainWindow::registerDraftingCommands() {
     view.tooltip = tr("Shows the drawing's model space in a frame drawn on the sheet (alias MSV)");
     view.kind = CommandDef::Kind::Action;
     view.mode = CommandDef::Mode::Model;
+    view.inDrawing = CommandDef::InDrawing::Only; // its keys (mitcad#6800)
     view.keywords = {QStringLiteral("modelspaceview"), QStringLiteral("msv"), QStringLiteral("viewport"),
                      QStringLiteral("mview"), QStringLiteral("drafting"), QStringLiteral("2d")};
     view.enabled = [this] {
@@ -340,6 +343,7 @@ void MainWindow::registerDraftingCommands() {
     const auto addLinkCommand = [this](CommandDef def, int tool) {
       def.kind = CommandDef::Kind::Action;
       def.mode = CommandDef::Mode::Model;
+      def.inDrawing = CommandDef::InDrawing::Only; // its keys (mitcad#6800)
       def.enabled = [this] {
         return drawingOpen() && !m_drawingWorkspace->isCutSheet() && !m_drawingWorkspace->modelTabShown();
       };
@@ -418,6 +422,7 @@ void MainWindow::registerDraftingCommands() {
     mode.tooltip = tr("Draws, constrains and dimensions the model space with the sketch tools");
     mode.kind = CommandDef::Kind::Action;
     mode.mode = CommandDef::Mode::Model;
+    mode.inDrawing = CommandDef::InDrawing::Only; // its keys (mitcad#6800)
     mode.keywords = {QStringLiteral("sketch"), QStringLiteral("constraint"), QStringLiteral("drafting"),
                      QStringLiteral("2d")};
     mode.enabled = [this] {
@@ -446,6 +451,7 @@ void MainWindow::registerDraftingCommands() {
     finish.tooltip = tr("Leaves Sketch Mode for the Drafting tab; what was drawn stays");
     finish.kind = CommandDef::Kind::Action;
     finish.mode = CommandDef::Mode::Model;
+    finish.inDrawing = CommandDef::InDrawing::Only; // its keys (mitcad#6800)
     finish.keywords = {QStringLiteral("sketch"), QStringLiteral("drafting")};
     finish.enabled = [this] { return drawingOpen() && m_drawingWorkspace->draftSketchMode(); };
     finish.run = [this] {
@@ -465,6 +471,7 @@ void MainWindow::registerDraftingCommands() {
       def.tooltip = tr(entry.tooltip);
       def.kind = CommandDef::Kind::Action;
       def.mode = CommandDef::Mode::Model;
+      def.inDrawing = CommandDef::InDrawing::Only; // its keys (mitcad#6800)
       if (entry.label[0] != '\0') {
         def.shortLabel = QCoreApplication::translate("RibbonLabel", entry.label);
       }
@@ -499,6 +506,7 @@ void MainWindow::registerDraftingCommands() {
     quick.tooltip = tr("Selects the entities of a type whose property matches a value (typed QSELECT)");
     quick.kind = CommandDef::Kind::Action;
     quick.mode = CommandDef::Mode::Model;
+    quick.inDrawing = CommandDef::InDrawing::Only; // its keys (mitcad#6800)
     quick.keywords = {QStringLiteral("qselect"), QStringLiteral("select"), QStringLiteral("filter"),
                       QStringLiteral("drafting"), QStringLiteral("2d")};
     quick.enabled = [this] { return drawingOpen() && !m_drawingWorkspace->isCutSheet(); };

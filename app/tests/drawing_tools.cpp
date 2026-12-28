@@ -84,7 +84,9 @@ int drawingToolsTests() {
                               QStringLiteral("Datum Label"), QStringLiteral("Feature Control Frame"),
                               QStringLiteral("Surface Finish"), QStringLiteral("Hole Table"),
                               QStringLiteral("Bill of Materials"), QStringLiteral("Bend Table"),
-                              QStringLiteral("Balloon"), QStringLiteral("Custom Table"),
+                              QStringLiteral("Balloon"), QStringLiteral("Inspection Balloon"),
+                              QStringLiteral("Inspection Table"), QStringLiteral("Fiducial"),
+                              QStringLiteral("Custom Table"),
                               QStringLiteral("Weld Symbol"), QStringLiteral("Propose Welds"),
                               QStringLiteral("Edge Break Symbol"),
                               // Drawing sketches (mitcad#5811): what the
@@ -100,11 +102,14 @@ int drawingToolsTests() {
     const bool picking = tool.pick == SheetPick::Picks;
     CHECK(picking == (tool.pickCount != nullptr));
     CHECK(picking == (tool.annotationType != nullptr));
-    // Hatch (mitcad#3323) and Custom Table (mitcad#5430) are placed by a
-    // click as Text is.
+    // Hatch (mitcad#3323), Custom Table (mitcad#5430) and an inspection
+    // report's tools (mitcad#6963) are placed by a click as Text is.
     CHECK(tool.iconOnly == (picking || tool.id == QStringLiteral("drawing.text") ||
                             tool.id == QStringLiteral("drawing.hatch") ||
                             tool.id == QStringLiteral("drawing.custom_table") ||
+                            tool.id == QStringLiteral("drawing.inspection_balloon") ||
+                            tool.id == QStringLiteral("drawing.inspection_table") ||
+                            tool.id == QStringLiteral("drawing.fiducial") ||
                             tool.pick == SheetPick::ViewThenPlace ||
                             drawsOutside(tool.pick) ||
                             // The open sketch's tools (mitcad#5811), all
@@ -120,9 +125,10 @@ int drawingToolsTests() {
   // (mitcad#3793); Tables with Bend Table (mitcad#3124); Geometry with
   // Hatch (mitcad#3323), Circle and Rectangle (mitcad#4685); Create with
   // Auxiliary View (mitcad#5184); Geometry with Drawing Sketch and the
-  // open sketch's six tools (mitcad#5811, mitcad#6816).
+  // open sketch's six tools (mitcad#5811, mitcad#6816); Tables with
+  // Inspection Balloon, Inspection Table and Fiducial (mitcad#6963).
   CHECK(groups.count(0) == 7 && groups.count(1) == 16 && groups.count(2) == 4 && groups.count(3) == 3 &&
-        groups.count(4) == 6 && groups.count(5) == 5);
+        groups.count(4) == 6 && groups.count(5) == 8);
   // The open sketch's tools (mitcad#6816): one edit of it at the click, and
   // none without an open sketch or with options that ask for nothing.
   {
@@ -697,6 +703,17 @@ int drawingToolsTests() {
   CHECK(scaleChoices().first().first == QStringLiteral("auto"));
   CHECK(scaleChoices().first().second == QStringLiteral("Its Parent's"));
   CHECK(scaleChoices(true).first().first == QStringLiteral("fit"));
+  // The sheet's scale second, where the view can follow it (mitcad#6965),
+  // sent to the model as "sheet".
+  for (const bool fit : {true, false}) {
+    const QList<QPair<QString, QString>> choices = scaleChoices(fit, false, QStringLiteral("1:2"));
+    CHECK(choices.size() == scaleChoices(fit).size() + 1);
+    CHECK(choices.at(1).first == QStringLiteral("sheet"));
+    CHECK(choices.at(1).second == QStringLiteral("The Sheet's (1:2)"));
+    CHECK(scaleEntry(QStringLiteral("the sheet's (1:2)"), choices) == QStringLiteral("sheet"));
+  }
+  command = viewEdit(QStringLiteral("D1"), 2, QStringLiteral("scale"), QStringLiteral("sheet"), style);
+  CHECK(command.value(QStringLiteral("scale")).toString() == QStringLiteral("sheet"));
   // Any ratio typed into a scale field (mitcad#1169), as the model takes it.
   {
     QString ratio;
@@ -1300,6 +1317,32 @@ int drawingToolsTests() {
     CHECK(plainLook && plainLook->color == QStringLiteral("auto") && plainLook->shown);
     CHECK(lineStylesText(looked) ==
           QStringLiteral("edge E{a|b} of F2.b0 in O1 thick phantom blue hidden; occurrence O1 thin chain"));
+    // Hide Edge and Show Edge… (mitcad#6952): only whether the edges are
+    // drawn, an edge given twice once; the hidden ones by name.
+    const QJsonObject hideEdges = edgesShown(QStringLiteral("D1"), 2, {pick, second, pick}, false);
+    CHECK(hideEdges.value(QStringLiteral("cmd")).toString() == QStringLiteral("edit_drawing_line") &&
+          hideEdges.value(QStringLiteral("shown")).isBool() && !hideEdges.value(QStringLiteral("shown")).toBool(true));
+    CHECK(hideEdges.value(QStringLiteral("edges")).toArray() == (QJsonArray{pick, second}) &&
+          !hideEdges.contains(QStringLiteral("width")) && !hideEdges.contains(QStringLiteral("color")));
+    CHECK(edgesShown(QStringLiteral("D1"), 2, {pick}, true).value(QStringLiteral("shown")).toBool());
+    CHECK(edgesShown(QStringLiteral("D1"), 2, {QJsonObject()}, false).isEmpty());
+    QJsonObject hiddenLine = pick;
+    hiddenLine.insert(QStringLiteral("kind"), QStringLiteral("line"));
+    hiddenLine.insert(QStringLiteral("size"), QStringLiteral("40"));
+    hiddenLine.insert(QStringLiteral("name"), QStringLiteral("Body1"));
+    hiddenLine.insert(QStringLiteral("occurrence_name"), QStringLiteral("Bracket:1"));
+    QJsonObject hiddenCurve = second;
+    hiddenCurve.insert(QStringLiteral("kind"), QStringLiteral("curve"));
+    hiddenCurve.insert(QStringLiteral("size"), QJsonValue());
+    hiddenCurve.insert(QStringLiteral("name"), QStringLiteral("Body2"));
+    hiddenCurve.insert(QStringLiteral("occurrence_name"), QJsonValue());
+    const auto hiddenOnes =
+        hiddenEdges(QJsonObject{{QStringLiteral("hidden_edges"), QJsonArray{hiddenLine, hiddenCurve}}});
+    CHECK(hiddenOnes.size() == 2);
+    CHECK(hiddenOnes.value(0).first == QStringLiteral("Line 40, Body1 (Bracket:1)") &&
+          hiddenOnes.value(0).second == pick);
+    CHECK(hiddenOnes.value(1).first == QStringLiteral("Curve, Body2") && hiddenOnes.value(1).second == second);
+    CHECK(hiddenEdges(QJsonObject()).isEmpty());
     // Hide on an automatic centre mark (mitcad#5933).
     const QJsonObject hide = centerMarkHide(
         QStringLiteral("D1"), 2,
@@ -1615,6 +1658,13 @@ int drawingToolsTests() {
     CHECK(bodyEdgesChosen(edgeChoices, QString(), QStringLiteral("O1")));
     CHECK(bodyEdgesChosen(edgeChoices, QString(), QStringLiteral("O1/O4")));
     CHECK(!bodyEdgesChosen(edgeChoices, QString(), QStringLiteral("O2")));
+  }
+  // Convert to Base View and Convert to Projected View… (mitcad#6966).
+  CHECK(viewConversion(QStringLiteral("projected"), true) == QStringLiteral("base"));
+  CHECK(viewConversion(QStringLiteral("base"), true) == QStringLiteral("projected"));
+  CHECK(viewConversion(QStringLiteral("base"), false).isEmpty());
+  for (const char* other : {"section", "detail", "auxiliary", "linked"}) {
+    CHECK(viewConversion(QString::fromLatin1(other), true).isEmpty());
   }
   return failures;
 }

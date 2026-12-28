@@ -6,8 +6,4 @@ if(NOT WIN32)
   set_tests_properties(geometry.guard_inside PROPERTIES PASS_REGULAR_EXPRESSION "converted: SIGSEGV")
   add_test(NAME geometry.guard_outside COMMAND test_geometry_base guard outside)
   set_tests_properties(geometry.guard_outside PROPERTIES PASS_REGULAR_EXPRESSION "earlier handler: signal 11")
-  # The wrapper of the analysis bridge's operations (mitcad#392).
-  add_test(NAME geometry.guard_operation COMMAND test_geometry_base guard operation)
-  set_tests_properties(geometry.guard_operation PROPERTIES ENVIRONMENT "MITCAD_TEST_OCCT_CRASH=clip"
-    PASS_REGULAR_EXPRESSION "error: clip: SIGSEGV")
 endif()

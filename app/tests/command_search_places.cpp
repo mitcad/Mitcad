@@ -86,12 +86,15 @@ void keywordTests() {
   add(registry, "assemble.animate_joint", "Animate Joint");
   add(registry, "assemble.contact_set", "Contact Set");
   add(registry, "inspect.interference", "Interference");
+  add(registry, "inspect.manufacturing_check", "Manufacturing Check");
   add(registry, "manage.recompute_all", "Recompute All", {QStringLiteral("rebuild")});
   add(registry, "solid.form", "Form");
 
   // The names users know these functions by find them first.
   CHECK(first(registry, "change parameters") == QStringLiteral("solid.parameters"));
   CHECK(first(registry, "Change Parameters...") == QStringLiteral("solid.parameters"));
+  CHECK(first(registry, "design for manufacturing") == QStringLiteral("inspect.manufacturing_check"));
+  CHECK(first(registry, "dfm") == QStringLiteral("inspect.manufacturing_check"));
   CHECK(first(registry, "manage materials") == QStringLiteral("solid.materials"));
   CHECK(first(registry, "canvas") == QStringLiteral("insert.image_reference"));
   CHECK(first(registry, "derive") == QStringLiteral("assemble.derived_component"));
@@ -180,6 +183,9 @@ void placeTests() {
   // Assemble group again (mitcad#2859), after its home.
   CHECK(search::placeLine(base, QStringLiteral("assemble.joint"), captions) ==
         QStringLiteral("ASSEMBLY › ASSEMBLE, SOLID › ASSEMBLE"));
+  // Motion Study at home on the Assembly tab too, in Inspect (mitcad#7585).
+  CHECK(search::placeLine(base, QStringLiteral("assemble.motion_study"), captions) ==
+        QStringLiteral("ASSEMBLY › INSPECT, SOLID › INSPECT"));
   // Material: a tool at home in Solid › Modify, also on the Make
   // workspace's three tabs (the owner, 18.11.2026); Edit Materials… in
   // Manage (the owner, 17.11.2026).

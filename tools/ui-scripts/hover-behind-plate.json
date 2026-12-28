@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#7106, tools/ui-hover-behind-plate-test.sh: the plate of selection-behind-plate.json (Extrude1, F2, Body1 F2.b0 from (0, 0, 0) to (2000, 1500, 5), 15000000 mm3) and a stiffener under it that goes on beside it (Extrude2, F4, Body2 F4.b0 from (0, 700, -400) to (3000, 710, 0), 12000000 mm3), so that its side face can be pointed at beyond the plate while the rest of it lies behind the plate."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 2000, "height": 1500},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 5}, "operation": "new_body"}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [0, 700], "width": 3000, "height": 10},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F3", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": -400}, "operation": "new_body"}}
+]

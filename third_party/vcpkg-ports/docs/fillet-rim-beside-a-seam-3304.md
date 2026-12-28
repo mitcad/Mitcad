@@ -289,12 +289,6 @@ small tori left, are in
   spheres' rim and loop, and the torus' notch's edge and loop, beside the
   seam, one valid solid each, the volumes within 5e-4 of the notch turned
   0.3 rad away (the torus' notch's edge alone against its own volume).
-- `cli.fillet_rim_beside_sphere_and_torus_seam`: the sphere's loop and the
-  torus' notch's edge and loop with MitCad's commands, ok, with the
-  volumes.
-- `cli.chamfer_rim_beside_sphere_seam`: the sphere of 50's loop
-  chamfered 4 across and 2 down with the notch 1e-5 clear of the seam,
-  with MitCad's commands, ok, taking the lab's 412.257.
 - OCCT lab case `3304-sphere-and-torus-rim-rounded-beside-the-seam`; the
   before/after proof is in
   [opencascade-patch-tests.md](opencascade-patch-tests.md#3304).

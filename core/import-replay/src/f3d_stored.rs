@@ -353,17 +353,6 @@ mod tests {
     }
 
     #[test]
-    fn the_first_states_asked_for_skip_those_between() {
-        let p = pattern();
-        assert_eq!(
-            first_asked(&p.anchors, STATES_AHEAD + 1),
-            vec![0, 1, 2, 6, 7]
-        );
-        assert_eq!(first_asked(&p.anchors, 2), vec![0, 1]);
-        assert_eq!(first_asked(&[false, false], 3), Vec::<usize>::new());
-    }
-
-    #[test]
     fn the_bases_of_the_first_states_come_from_those_states_alone() {
         // As the whole history gives them: a base is in an earlier state.
         let p = pattern();

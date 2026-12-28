@@ -1,0 +1,25 @@
+{
+  "format": "mitcad-library", "version": 1, "id": "test-profiles", "name": "Test profiles",
+  "description": "The side-middle UI test's profile, a screw Mount Component can hold and one that sits in a slot, of the Mount Component UI test (mitcad#4345, mitcad#4533).",
+  "library_version": "1.0.0", "license": "MIT", "authors": ["Mitcad UI test"], "units": "mm",
+  "categories": [{"id": "profiles", "name": "Profiles"}, {"id": "fasteners", "name": "Fasteners"}],
+  "components": [
+    {"id": "p-two-slot-test", "path": "profiles/p-two-slot-test.mitcad", "name": "Two-slot profile test", "category": "profiles",
+     "designation": "Two-slot profile test L={L}",
+     "build": {"role": "profile", "system": {"type": "I", "slot": 5, "grid": 20},
+       "length": {"parameter": "L", "min": "10 mm", "max": "3000 mm", "default": "500 mm", "stock": ["1000 mm"]},
+       "section": {"width": "20 mm", "height": "40 mm"},
+       "slot": {"depth": "5 mm", "opening": "5 mm"},
+       "frames": [{"name": "end_a", "kind": "end"}, {"name": "end_b", "kind": "end"},
+                  {"name": "slot_x+_1", "kind": "slot"}, {"name": "slot_x+_2", "kind": "slot"},
+                  {"name": "slot_x-_1", "kind": "slot"}, {"name": "slot_x-_2", "kind": "slot"},
+                  {"name": "slot_y+_1", "kind": "slot"}, {"name": "slot_y-_1", "kind": "slot"}]}},
+    {"id": "cap-screw-test", "path": "fasteners/cap-screw-test.mitcad", "name": "Cap screw test M5x16", "category": "fasteners",
+     "mounts": [{"name": "axis", "kind": "shaft", "diameter": 5, "height": 16}],
+     "build": {"role": "fastener", "frames": [{"name": "axis", "kind": "shaft"}]}},
+    {"id": "slot-screw-test", "path": "fasteners/slot-screw-test.mitcad", "name": "Slot screw test M5x16", "category": "fasteners",
+     "mounts": [{"name": "axis", "kind": "shaft", "diameter": 5, "height": 16}],
+     "build": {"role": "fastener", "systems": [{"type": "B", "slot": 8}],
+       "frames": [{"name": "axis", "kind": "shaft"}, {"name": "slot", "kind": "slot"}]}}
+  ]
+}

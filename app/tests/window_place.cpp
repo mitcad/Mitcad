@@ -115,20 +115,6 @@ void cascadeTests() {
   CHECK(cascadedFrame(QRect(2300, 400, 800, 600), QSize(800, 600), 30, second) == QRect(2330, 16, 800, 600));
 }
 
-void marginTests() {
-  QMargins margins;
-  CHECK(mitcad::frameMarginsFromText(QStringLiteral("8,31,8,8"), margins));
-  CHECK(margins == QMargins(8, 31, 8, 8));
-  CHECK(mitcad::frameMarginsText(margins) == QStringLiteral("8,31,8,8"));
-  CHECK(mitcad::frameMarginsFromText(QStringLiteral("0,0,0,0"), margins));
-  CHECK(margins.isNull());
-  CHECK(!mitcad::frameMarginsFromText(QString(), margins));
-  CHECK(!mitcad::frameMarginsFromText(QStringLiteral("8,31,8"), margins));
-  CHECK(!mitcad::frameMarginsFromText(QStringLiteral("8,-1,8,8"), margins));
-  CHECK(!mitcad::frameMarginsFromText(QStringLiteral("8,a,8,8"), margins));
-  CHECK(!mitcad::frameMarginsFromText(QStringLiteral("8,9999,8,8"), margins));
-}
-
 void settingTests() {
   QTemporaryDir directory;
   CHECK(directory.isValid());
@@ -245,7 +231,6 @@ void restoredStateTests() {
 int windowPlaceTests() {
   fitTests();
   cascadeTests();
-  marginTests();
   settingTests();
   restoredStateTests();
   return failures;

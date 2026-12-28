@@ -13,12 +13,11 @@
 #     captioned Corner at the corner, near an edge's middle Edge midpoint;
 #     a click picks the corner with the face as its direction.
 #   - X Offset's arrow dragged to where a face of each component lies
-#     flush: the row takes the two faces as its reference at 0 mm; its ×
-#     makes it a plain value again. The X, Y and Z arrows and the Angle
-#     ring in the axis colors.
-#   - Y Offset at 5 mm from two faces (mitcad#5927): its arrow dragged to
-#     where another pair of the faces lies 5 mm apart, the row takes that
-#     pair at 5 mm.
+#     flush: the row takes the two faces as its reference at 0 mm. The X, Y
+#     and Z arrows and the Angle ring in the axis colors.
+#   - X Offset at 5 mm from the two faces (mitcad#5927): its arrow dragged
+#     to where another pair of the faces lies 5 mm apart, the row takes that
+#     pair at 5 mm; its × makes it a plain value again.
 #   - Type and Slide Along as icon buttons in Joint and As-Built Joint;
 #     Joint's Animate: Play only for Revolute and Slider, icon buttons for
 #     Cylindrical, Pin-Slot, Planar and Ball; Play plays. Constraint Set's
@@ -59,6 +58,7 @@ printf '\n[view]\nanimate=false\n' >> "$UI_CONFIG/Mitcad/Mitcad.conf"
 ui_start_display
 
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   echo "=== $layout"
   export MITCAD_TEST_WORK=$work/$layout
   mkdir -p "$MITCAD_TEST_WORK"
@@ -73,7 +73,7 @@ for layout in floating docked; do
   UI_RUNNER=""
   ui_expect_log 'Joint X Offset snapped flush: face of Box:1 to face of Plate:1' \
     "$layout: the drag snapped flush and the row took the faces"
-  ui_expect_log 'Joint Y Offset snapped at 5 mm: face of Box:1 to face of Plate:1' \
+  ui_expect_log 'Joint X Offset snapped at 5 mm: face of Box:1 to face of Plate:1' \
     "$layout: the drag of a row at 5 mm snapped to another pair 5 mm apart (mitcad#5927)"
   ui_expect_log 'TestDriver: done' "$layout: face points, offsets from faces and the icon rows"
 done

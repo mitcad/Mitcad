@@ -9,11 +9,13 @@
 # that mitcad-cli makes (tools/ui-scripts/drawing-sheet-selection.json: a
 # drawing with a front view, a view projected from it, a note and a line
 # on its first sheet and an empty second sheet, and a second drawing of
-# one view), run twice: in the Docked layout and in the Floating one. A
-# window takes the views and annotations inside it, Shift+click adds and
-# takes out, Delete deletes the selection in one step and one Undo brings
-# it back; Ctrl+C copies, and Ctrl+V pastes the copies on the second sheet
-# and into the second drawing.
+# one view, a text and a Bill of Materials), run twice: in the Docked
+# layout and in the Floating one. A window takes the views and annotations
+# inside it, Shift+click adds and takes out, Delete deletes the selection
+# in one step and one Undo brings it back; Ctrl+C copies, and Ctrl+V pastes
+# the copies on the second sheet and into the second drawing, where a text
+# and a table are dragged from beside a short line and from an empty cell
+# (mitcad#7454).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drawing-sheet-selection-test.sh
@@ -49,10 +51,14 @@ run_layout() {
   ui_expect_log 'Drawing box selection: crossing, 4 items' "$layout: the deleted items came back in one undo step"
   ui_expect_log 'Drawing items copied: 2 views, 2 annotations' "$layout: the selection was copied"
   ui_expect_log '"cmd":"paste_drawing_items","drawing":"D2"' "$layout: the copies were pasted into the other drawing"
+  ui_expect_log 'Drawing annotation 1 dragged by ' "$layout: the text was dragged from beside its short line"
+  ui_expect_log 'Drawing annotation 2 dragged by ' "$layout: the table was dragged from an empty cell"
   ui_expect_log 'TestDriver: done' "$layout: the script ran to its end"
 }
 
 # Docked (ui_start_app's default for tests), then Floating.
-run_layout docked
+if ui_layout_part docked; then
+  run_layout docked
+fi
 run_layout floating --chrome=floating
 ui_finish 'UI drawing sheet selection'

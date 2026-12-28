@@ -345,6 +345,67 @@ pub fn fillet_at(corner: P2, a: &Leg, b: &Leg, r: f64) -> Option<Fillet> {
         .min_by(|p, q| (p.along[0] + p.along[1]).total_cmp(&(q.along[0] + q.along[1])))
 }
 
+/// A curve of any kind between a corner and its far end, by its parameters
+/// there.
+#[derive(Debug, Clone, Copy)]
+pub struct Side<'a> {
+    pub curve: &'a Curve2,
+    pub corner: f64,
+    pub far: f64,
+}
+
+/// The circle that rounds a corner of two curves of any kind.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Rounding {
+    pub center: P2,
+    /// Where it touches the first and the second curve.
+    pub touch: [P2; 2],
+    /// Those places as the curves' parameters.
+    pub at: [f64; 2],
+}
+
+/// The circle of radius `r` that rounds the corner two curves of any kind
+/// share (a spline too, mitcad#6926): tangent to both between the corner and
+/// their far ends, on the corner's inner side, the nearest to the corner.
+/// None where none fits: a curve too short or, on its concave side, bent
+/// tighter than `r` where the circle would touch it, or no corner there.
+pub fn rounding_between(a: Side<'_>, b: Side<'_>, r: f64) -> Option<Rounding> {
+    let leaves = |s: &Side<'_>| {
+        let d = unit(s.curve.eval(s.corner)[1]);
+        if s.far < s.corner { scale(d, -1.0) } else { d }
+    };
+    let turn = cross(leaves(&a), leaves(&b));
+    if turn.abs() <= TANGENT {
+        return None;
+    }
+    let leg = |s: &Side<'_>| {
+        let span = (s.corner.min(s.far), s.corner.max(s.far));
+        // (An arc's own radius says whether the circle fits inside it.)
+        let curve = match *s.curve {
+            Curve2::Circle { center, radius, .. } => Curve2::Arc {
+                center,
+                radius,
+                start: span.0,
+                end: span.1,
+            },
+            _ => s.curve.clone(),
+        };
+        (span, curve, s.corner < s.far)
+    };
+    super::offset::fillets_between(leg(&a), leg(&b), turn, r)
+        .into_iter()
+        .filter(|f| f.within)
+        .min_by(|p, q| p.setback.total_cmp(&q.setback))
+        .map(|f| {
+            let at = |s: &Side<'_>, u: f64| s.corner + u * (s.far - s.corner);
+            Rounding {
+                center: f.center,
+                touch: f.touch,
+                at: [at(&a, f.along[0]), at(&b, f.along[1])],
+            }
+        })
+}
+
 /// Where two centre paths cross.
 fn crossings(a: CenterPath, b: CenterPath) -> Vec<P2> {
     use CenterPath::{Circle, Line};
@@ -621,6 +682,75 @@ mod tests {
         // vertex; one of 0.02 touches near y = -0.77, ahead of the corner.
         let f = fillet_at(from, &chord, &leg, 0.02).expect("a fillet of 0.02");
         assert!(f.center[1] < 0.0 && f.along[0] < chord.length(), "{f:?}");
+    }
+
+    /// A corner of a line and a spline, and of the same spline and an arc,
+    /// each run either way round: the circle touches both at its radius,
+    /// square to them, between the corner and their far ends.
+    #[test]
+    fn any_two_curves_are_rounded_tangent_to_both() {
+        use crate::geometry::Nurbs;
+        let spline = Curve2::Nurbs(Nurbs {
+            degree: 3,
+            control: vec![[0.0, 0.0], [10.0, 12.0], [30.0, 12.0], [40.0, 30.0]],
+            weights: Vec::new(),
+            knots: vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+        });
+        let line = Curve2::Line {
+            a: [-50.0, 0.0],
+            b: [0.0, 0.0],
+        };
+        // Through (0, 0), its centre at (0, 40).
+        let circle = Curve2::Circle {
+            center: [0.0, 40.0],
+            radius: 40.0,
+            start: 0.0,
+        };
+        let on_line = Side {
+            curve: &line,
+            corner: 1.0,
+            far: 0.0,
+        };
+        let on_arc = Side {
+            curve: &circle,
+            corner: -std::f64::consts::FRAC_PI_2,
+            far: -std::f64::consts::PI,
+        };
+        let on_spline = Side {
+            curve: &spline,
+            corner: 0.0,
+            far: 1.0,
+        };
+        for beside in [on_line, on_arc] {
+            for r in [2.0, 6.0] {
+                let f = rounding_between(beside, on_spline, r).expect("a circle");
+                for (side, i) in [(beside, 0), (on_spline, 1)] {
+                    let [point, along, _] = side.curve.eval(f.at[i]);
+                    assert!(close(point, f.touch[i]), "{f:?}");
+                    assert!((dist(point, f.center) - r).abs() < 1e-9, "{f:?}");
+                    let radial = sub(point, f.center);
+                    assert!(dot(unit(along), radial).abs() < 1e-8, "{f:?}");
+                    let way = (f.at[i] - side.corner) / (side.far - side.corner);
+                    assert!(way > 0.0 && way < 1.0, "{f:?}");
+                }
+                // The other way round it is the same circle.
+                let g = rounding_between(on_spline, beside, r).expect("a circle");
+                assert!(close(g.center, f.center), "{g:?} {f:?}");
+            }
+            // One the curves are too short for.
+            assert!(rounding_between(beside, on_spline, 400.0).is_none());
+        }
+        // Inside a circle of 40 there is no room for one of 41.
+        let chord = Curve2::Line {
+            a: [0.0, 0.0],
+            b: [-30.0, 40.0 - 700.0_f64.sqrt()],
+        };
+        let on_chord = Side {
+            curve: &chord,
+            corner: 0.0,
+            far: 1.0,
+        };
+        assert!(rounding_between(on_chord, on_arc, 41.0).is_none());
     }
 
     #[test]

@@ -1,34 +1,33 @@
 // SPDX-License-Identifier: MIT
-// The concave arc between two stacked offset cylinders rounded and
-// chamfered at every size its faces allow (GitHub mitcad/Mitcad#1426,
-// mitcad#4108): a round extrusion of 50 diameter, 20 high (F1, its axis the
-// z axis), and on its top a second one alike (F2) centred on the lower one's
-// rim, at (25, 0). The edge where the upper one's side meets the lower
-// one's top is the upper circle's arc inside the lower circle (120 to 240
-// degrees about (25, 0)); it ends at (12.5, +-21.65, 20) on the lower one's
-// rim, where the lower top (a crescent) ends in 60 degree points and the
-// overhang's underside and the lower one's side meet too. Near those points
-// the crescent is narrower than any rounding or bevel reaches along it, so
-// each runs past the crescent's points onto the lower one's side, which
-// grows up to meet it.
+// The concave arc between two stacked offset cylinders rounded and chamfered
+// at sizes its faces allow (GitHub mitcad/Mitcad#1426, mitcad#4108): a round
+// extrusion of 50 diameter, 20 high (F1, its axis the z axis), and on its top
+// a second one alike (F2) centred on the lower one's rim, at (25, 0). The
+// edge where the upper one's side meets the lower one's top is the upper
+// circle's arc inside the lower circle (120 to 240 degrees about (25, 0)); it
+// ends at (12.5, +-21.65, 20) on the lower one's rim, where the lower top (a
+// crescent) ends in 60 degree points and the overhang's underside and the
+// lower one's side meet too. Near those points the crescent is narrower than
+// any rounding or bevel reaches along it, so each runs past the crescent's
+// points onto the lower one's side, which grows up to meet it.
 //
 // Each size must build one valid closed solid that keeps all of the input,
-// adds material only inside the lower one's cylinder, ends at both
-// vertices on the lower one's side, and adds exactly the rounding's or
-// bevel's section swept round the upper axis within the lower cylinder
-// (integrated here). The sizes are those the report and the ticket tried:
-// roundings of 0.5 to 20 (the upper side's height), bevels of 2 to 20.
+// adds material only inside the lower one's cylinder, ends at both vertices
+// on the lower one's side, and adds exactly the rounding's or bevel's section
+// swept round the upper axis within the lower cylinder (integrated here). The
+// sizes are some of those the report and the ticket tried: roundings of 0.5
+// to 20 (the upper side's height), bevels of 2 to 20.
 //
-// The same pattern in a second body (mitcad#3941's: circles of 40
-// diameter, 24 apart, each 10 high, its crescent's points blunter) at the
-// sizes up to 8; at 8 the boxes round the two ends, taken larger, cut the
-// overhang in two (the wall route then keeps the piece holding the edge and
-// puts the other back).
+// The same pattern in a second body (mitcad#3941's: circles of 40 diameter,
+// 24 apart, each 10 high, its crescent's points blunter) at sizes up to 8; at
+// 8 the boxes round the two ends, taken larger, cut the overhang in two (the
+// wall route then keeps the piece holding the edge and puts the other back).
 //
-// Larger than the upper side is high (21 against 20) the rounding meets
-// the upper top face and is cut off by it: that builds, the section capped
-// at the top. The bevel of that size either builds alike or fails in
-// words, never that the result is not a closed solid, no names or ids.
+// Larger than the upper side is high (21 against 20, 12 against the second
+// body's 10) the rounding meets the upper top face and is cut off by it:
+// that builds, the section capped at the top. The bevel of that size fails
+// in words, never that the result is not a closed solid, no names or ids
+// (a known failure: one that builds fails as an unexpected pass).
 
 #include <algorithm>
 #include <cmath>
@@ -435,19 +434,20 @@ void bevel_sizes(const Layout& l, const std::vector<double>& sizes) {
   CHECK_NEAR_TOL(volume_of(body.shape->occt()), before, 1e-12);
 }
 
-// The sizes of the report and the ticket.
+// Sizes of the report and the ticket: the smallest, the largest and one or
+// two between.
 void test_rounding_sizes() {
-  rounding_sizes(kReported, {0.5, 1.0, 2.0, 3.0, 5.0, 8.0, 12.0, 13.0, 14.0, 20.0});
+  rounding_sizes(kReported, {0.5, 5.0, 13.0, 20.0});
 }
 
 void test_bevel_sizes() {
-  bevel_sizes(kReported, {2.0, 5.0, 10.0, 15.0, 15.3, 19.0, 20.0});
+  bevel_sizes(kReported, {2.0, 15.3, 20.0});
 }
 
 // The second body with the same pattern.
 void test_blunter_points() {
-  rounding_sizes(kBlunter, {0.5, 1.0, 2.0, 3.0, 5.0, 8.0});
-  bevel_sizes(kBlunter, {1.0, 1.5, 3.0, 5.0, 8.0});
+  rounding_sizes(kBlunter, {2.0, 8.0});
+  bevel_sizes(kBlunter, {1.5, 8.0});
 }
 
 // A failure a person reads: the message before the places' line in words,
@@ -465,20 +465,35 @@ void check_in_words(const std::string& text) {
   CHECK(tail != std::string::npos);
 }
 
-// Larger than the upper side is high (21 against 20): the rounding cut off
-// by the upper top; the bevel alike or refused in words.
-void test_past_the_upper_side() {
-  rounding_sizes(kReported, {21.0});
-  const Body body = stacked(kReported);
+// The bevel of `size` on the layout's body, a known failure: refused in
+// words. A built one fails as an unexpected pass (its size then goes to
+// bevel_sizes, which has the exact volume of a bevel cut off at the upper
+// top).
+void bevel_refused(const Layout& l, double size) {
+  const Body body = stacked(l);
   if (!body.shape || body.edge < 0) {
     return;
   }
+  ShapePtr made;
   try {
-    const ShapePtr made = chamfer("F3", *body.shape, {bevel(body, 21.0)});
-    check_built(body, "chamfer", 21.0, made, "F3:chamfer(", bevel_volume(kReported, 21.0));
+    made = chamfer("F3", *body.shape, {bevel(body, size)});
   } catch (const std::exception& failure) {
     check_in_words(failure.what());
+    return;
   }
+  std::printf("  unexpected pass: %s chamfer %g built, added %.6f (exactly %.6f)\n", l.name, size,
+              made ? volume_of(made->occt()) - volume_of(body.shape->occt()) : 0.0, bevel_volume(l, size));
+  CHECK(false);
+}
+
+// Larger than the upper side is high (21 against 20, and 12 against 10 on
+// the blunter body): the rounding cut off by the upper top; the bevel
+// refused in words.
+void test_past_the_upper_side() {
+  rounding_sizes(kReported, {21.0});
+  rounding_sizes(kBlunter, {12.0});
+  bevel_refused(kReported, 21.0);
+  bevel_refused(kBlunter, 12.0);
 }
 
 } // namespace

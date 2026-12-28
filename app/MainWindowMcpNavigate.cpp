@@ -27,6 +27,7 @@
 #include "OcctViewer.hpp"
 #include "framework/UserText.hpp"
 #include "mcp/EndpointLimits.hpp"
+#include "mcp/LogNames.hpp"
 #include "platform/SpaceMouseDevice.hpp"
 #include "view/SpaceMouseController.hpp"
 
@@ -34,7 +35,8 @@ namespace mitcad {
 namespace {
 
 [[noreturn]] void refuse(const QString& reason) {
-  qInfo().noquote() << QStringLiteral("MCP refused: %1").arg(mcp::echoed(agentText(reason), mcp::kRefusalLogChars));
+  qInfo().noquote() << QStringLiteral("MCP refused: %1")
+                           .arg(logname::text(mcp::echoed(agentText(reason), mcp::kRefusalLogChars)));
   throw std::runtime_error(reason.toStdString());
 }
 

@@ -10,7 +10,8 @@
 # (mitcad#5705, GitHub mitcad/Mitcad#1787) through the real UI, in the
 # Docked and the Floating layout, on the block with a free rectangle beside
 # it of tools/ui-scripts/extrude-icon-rows.json:
-#   - off by default: Extrude's Start, Direction and Extent are icon buttons;
+#   - off by default (the first layout starts without the setting; the icon
+#     buttons then: tools/ui-extrude-icon-rows-test.sh);
 #   - switched on in Preferences › Display: a new Extrude's Start,
 #     Direction, Extent and Extent 2 are drop-downs named by their labels,
 #     chosen by the keyboard (Tab, the arrow keys) and the mouse, with
@@ -60,6 +61,7 @@ run() {
 }
 
 for layout in docked floating; do
+  ui_layout_pass "$layout" || continue
   echo "--- The $layout layout"
   design=$work/$layout.mitcad
   "$cli" run "$here/ui-scripts/extrude-icon-rows.json" --save "$design" > "$work/cli.log" 2>&1 ||
@@ -113,6 +115,7 @@ unset QT_SCALE_FACTOR MITCAD_USER_QT_SCALE_FACTOR GTK_THEME MITCAD_TEST_COLOR_SC
 export QT_QPA_PLATFORMTHEME=generic
 conf=$XDG_CONFIG_HOME/Mitcad/Mitcad.conf
 for layout in docked floating; do
+  ui_layout_pass "$layout" || continue
   echo "--- The $layout layout: dark, text and icons 200%, the narrow panel"
   export MITCAD_TEST_LAYOUT=$layout
   design=$work/look-$layout.mitcad

@@ -16,7 +16,9 @@
 #   4. One Undo takes the pin and its joint back.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh). Its files stay in
-# build/ui-mount-pin.*, for a look after a failure.
+# build/ui-mount-pin.* in a run by hand, for a look after a failure (a pass
+# removes them); a check's run has them in its temporary folder (TMPDIR),
+# which goes with the test.
 # Usage: tools/ui-mount-pin-test.sh
 
 source "$(dirname "$0")/ui-test-lib.sh"
@@ -24,7 +26,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-mount-pin.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-mount-pin.XXXXXX") || exit 2
 trap ui_cleanup EXIT
 export MITCAD_LIBRARIES_DIR=$WORK/cache
 LIB=$WORK/pins
@@ -170,3 +172,4 @@ check "one Undo took the pin and its joint back" \
 
 ui_stop_app
 ui_finish "a pin placed in another component's hole"
+rm -rf -- "${WORK:?}"

@@ -1,0 +1,148 @@
+# SPDX-License-Identifier: MIT
+# Living Hinge (mitcad#7214; app/command-notes/living-hinge.md), on
+# living-hinge.json: a plate 100 x 60 x 3 about the origin (F1.b0,
+# 18000 mm3), its bottom on XY.
+#   1. A sketch on XY (Sketch1, F2): a rectangle from (-20, -30) to
+#      (20, 30), across the plate from edge to edge.
+#   2. Living Hinge, found as "lattice hinge" by the command search, takes
+#      it by itself; its longer side runs along Y, so Angle is 90. Slits of
+#      20 x 0.2, gaps of 3: with the Row Pitch of 1.5 27 rows of 95 slits,
+#      with 2 mm 20 rows: 40 whole slits and 20 that run out, 1015 mm inside
+#      the plate, 204.570796 mm2 through 3 mm. They close at
+#      3 x 2 / 0.4 - 1.5 = 13.5 mm and 2 x 20 x 0.2 / 3 = 152.8 degrees.
+#      Extent Distance shows Depth, Direction and Flip. Edge Slits Shortened:
+#      40 whole and 20 shortened, and Whole: the 40, each with a warning
+#      of the border left. A Row Pitch below the Slit Width is refused in
+#      words. OK: 17386.287611 mm3.
+#   3. LivingHinge1 edited from the timeline to a printed plate's slits of
+#      0.8 with rows 2.5 apart: 48 slits in 16 rows, 650.506193 mm2:
+#      16048.481421 mm3; undone: as it was.
+# Pictures for tools/ui-living-hinge-look.sh: the panel with its preview and
+# the finished plate.
+# Run by tools/ui-living-hinge-test.sh (Linux, Floating and Docked),
+# tools/ui-windows-living-hinge-test.ps1 (Windows) and
+# tools/ui-macos-living-hinge-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+expect-command-icon solid.living_hinge living-hinge solid.cell_grid
+
+# 1. The area.
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane$'
+wait-log '^Datum xy at ' 20
+wait-idle
+click-logged '^Datum xy at '
+wait-log '^Sketch started on xy' 30
+wait-log '^Sketch view -?[0-9.]+,'
+wait-idle
+mark
+key r
+sketch-click -20 -30
+sketch-move 0 0
+type 40
+key Tab
+type 60
+key Return
+wait-log '^Added rectangle 40 x 60 mm at '
+key Escape
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle 30
+command view.fit
+wait-idle 30
+
+# 2. The hinge, by its other name from the command search (without a sketch
+# the command cannot start, nor the search choose it).
+command tools.search
+focus-widget commandSearchInput
+type 'lattice hinge'
+expect-command-search 'lattice hinge' solid.living_hinge
+mark
+key Return
+wait-log '^Command search chose solid[.]living_hinge$' 20
+focus-main
+wait-log '^Command Living Hinge started' 30
+wait-log '^Living Hinge Profiles: 1 profile ' 30
+wait-log '^Preview Living Hinge: ok, remark: 95 slits [(]rows: 27, whole: 41, shortened: 26, run out: 28[)]; the slits close at an inside radius of 9[.]75 mm and an angle of 206[.]3°' 60
+# Logged when it changes: with the first preview only.
+wait-log '^Preview Living Hinge tool drawn as: cut' 30
+wait-idle 30
+expect-input-text angle '^90'
+expect-choice-text extent '^Through All$'
+expect-choice-text edge_slits '^Run Out$'
+expect-log '^Panel Living Hinge input depth at .* [(]hidden[)]$'
+expect-log '^Panel Living Hinge input flip at .* [(]hidden[)]$'
+mark
+type-in '^Panel Living Hinge input pitch at ' '2 mm'
+wait-log '^Preview Living Hinge: ok, remark: 60 slits [(]rows: 20, whole: 40, shortened: 0, run out: 20[)]; the slits close at an inside radius of 13[.]50 mm and an angle of 152[.]8°' 60
+wait-idle 30
+screenshot '${MITCAD_TEST_WORK}/living-hinge-preview.png'
+mark
+qt-choice input_extent 'Distance'
+wait-log '^Panel Living Hinge input depth at [-0-9,]+$' 30
+wait-log '^Panel Living Hinge input direction at [-0-9,]+$' 30
+wait-idle 30
+mark
+qt-choice input_extent 'Through All'
+wait-log '^Panel Living Hinge input depth at .* [(]hidden[)]$' 30
+wait-idle 30
+mark
+qt-choice input_edge_slits 'Shortened'
+wait-log '^Preview Living Hinge: ok, warning: a solid border is left .*, remark: 60 slits [(]rows: 20, whole: 40, shortened: 20, run out: 0[)];' 60
+wait-idle 30
+mark
+qt-choice input_edge_slits 'Whole'
+wait-log '^Preview Living Hinge: ok, warning: a solid border is left .*, remark: 40 slits [(]rows: 20, whole: 40, shortened: 0, run out: 0[)];' 60
+wait-idle 30
+mark
+qt-choice input_edge_slits 'Run Out'
+wait-log '^Preview Living Hinge: ok, remark: 60 slits [(]rows: 20,' 60
+wait-idle 30
+mark
+type-in '^Panel Living Hinge input pitch at ' '0.1 mm'
+wait-log '^Preview Living Hinge: failed: .*the row pitch must be larger than the slit width of 0[.]2 mm' 60
+wait-idle 30
+mark
+type-in '^Panel Living Hinge input pitch at ' '2 mm'
+wait-log '^Preview Living Hinge: ok, remark: 60 slits [(]rows: 20,' 60
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Added living hinge [(]edge slits: run out[)] in 1 profile[(]s[)]: slits 20 x 0[.]2, gap 3, pitch 2, through all$' 60
+wait-log '^Feature remark: 60 slits [(]rows: 20, whole: 40, shortened: 0, run out: 20[)]' 60
+wait-idle 60
+capture slit 'Body \S+ [(]F1[.]b0[)]: volume [0-9.]+ -> ([0-9.]+) mm3' 30
+expect-near ${slit} 17386.287611 1e-6 0.01
+wait-log '^Timeline LivingHinge1 at ' 30
+screenshot '${MITCAD_TEST_WORK}/living-hinge-plate.png'
+
+# 3. Edited from the timeline, and undone.
+mark
+dblclick-logged '^Timeline LivingHinge1 at '
+wait-log 'Editing F3 with Living Hinge' 30
+wait-log '^Preview Living Hinge: ok, remark: 60 slits [(]rows: 20,' 60
+wait-idle 30
+expect-input-text angle '^90'
+expect-input-text pitch '^2'
+type-in '^Panel Living Hinge input pitch at ' '2.5 mm'
+wait-idle 60
+mark
+type-in '^Panel Living Hinge input slit_width at ' '0.8 mm'
+wait-log '^Preview Living Hinge: ok, remark: 48 slits [(]rows: 16, whole: 32, shortened: 0, run out: 16[)]' 60
+wait-idle 30
+mark
+button '^OK$'
+wait-idle 60
+capture printed 'Body \S+ [(]F1[.]b0[)]: volume [0-9.]+ -> ([0-9.]+) mm3' 30
+expect-near ${printed} 16048.481421 1e-6 0.01
+mark
+command edit.undo
+wait-idle 60
+capture undone 'Body \S+ [(]F1[.]b0[)]: volume [0-9.]+ -> ([0-9.]+) mm3' 30
+expect-near ${undone} ${slit} 1e-6 0.01
+expect-never 'Failed features: [^n]|Recompute failed|TestDriver: FAIL'

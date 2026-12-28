@@ -5,14 +5,18 @@
 #include "framework/WindowPlace.hpp"
 
 #include <QDockWidget>
+#include <QEvent>
+#include <QGuiApplication>
 #include <QList>
 #include <QPair>
 #include <QMainWindow>
+#include <QObject>
 #include <QScreen>
 #include <QSettings>
 #include <QVariant>
 
 #include <algorithm>
+#include <optional>
 #include <utility>
 
 namespace mitcad {
@@ -36,7 +40,93 @@ QString rectText(const QRect& rect) {
   return QStringLiteral("%1,%2 %3x%4").arg(rect.x()).arg(rect.y()).arg(rect.width()).arg(rect.height());
 }
 
+// The screen a dock with this frame is on. A hidden dock's window may not
+// have been told of its screen yet (hidden in the same moment it was placed)
+// or have none of its own: the screen that holds most of its frame then.
+QString screenNameOf(const QDockWidget& dock, const QRect& frame) {
+  const QScreen* own = dock.screen();
+  if (own != nullptr && (dock.isVisible() || own->geometry().contains(frame))) {
+    return own->name();
+  }
+  const QScreen* best = own;
+  qint64 most = 0;
+  for (const QScreen* screen : QGuiApplication::screens()) {
+    const QRect shared = screen->geometry().intersected(frame);
+    const qint64 area = shared.isEmpty() ? 0 : qint64(shared.width()) * shared.height();
+    if (area > most) {
+      most = area;
+      best = screen;
+    }
+  }
+  return best != nullptr ? best->name() : QString();
+}
+
+// Where Qt has the floating dock now.
+KeptDockState::Floating placeNow(const QDockWidget& dock) {
+  KeptDockState::Floating place;
+  place.frame = dock.frameGeometry();
+  place.geometry = dock.geometry();
+  place.screen = screenNameOf(dock, place.frame);
+  return place;
+}
+
+const QString kHiddenPlaceName = QStringLiteral("hiddenDockPlace");
+
+// rememberPlaceWhileHidden: the dock's place as it is hidden. Its Hide comes
+// before the window system's answer to the hide, which moves it.
+class HiddenPlace final : public QObject {
+public:
+  explicit HiddenPlace(QDockWidget* dock) : QObject(dock), m_dock(dock) {
+    setObjectName(kHiddenPlaceName);
+    dock->installEventFilter(this);
+    // Docked or floated while hidden: the place before is no longer its.
+    connect(dock, &QDockWidget::topLevelChanged, this, [this] { place.reset(); });
+  }
+
+  static HiddenPlace* of(const QDockWidget& dock) {
+    return static_cast<HiddenPlace*>(dock.findChild<QObject*>(kHiddenPlaceName, Qt::FindDirectChildrenOnly));
+  }
+
+  std::optional<KeptDockState::Floating> place;
+
+protected:
+  bool eventFilter(QObject* watched, QEvent* event) override {
+    if (watched == m_dock && !event->spontaneous()) {
+      if (event->type() == QEvent::Hide) {
+        place = m_dock->isFloating() ? std::optional<KeptDockState::Floating>(placeNow(*m_dock)) : std::nullopt;
+      } else if (event->type() == QEvent::Show) {
+        place.reset();
+      }
+    }
+    return QObject::eventFilter(watched, event);
+  }
+
+private:
+  QDockWidget* m_dock;
+};
+
 } // namespace
+
+void rememberPlaceWhileHidden(QDockWidget* dock) {
+  if (dock != nullptr && HiddenPlace::of(*dock) == nullptr) {
+    new HiddenPlace(dock);
+  }
+}
+
+KeptDockState::Floating floatingPlaceOf(const QDockWidget& dock) {
+  const HiddenPlace* hidden = dock.isHidden() ? HiddenPlace::of(dock) : nullptr;
+  return hidden != nullptr && hidden->place.has_value() ? *hidden->place : placeNow(dock);
+}
+
+void placeWhereLastShown(QDockWidget* dock) {
+  if (dock == nullptr || !dock->isFloating() || !dock->isHidden() || dock->isMaximized() || dock->isFullScreen()) {
+    return;
+  }
+  const QRect geometry = floatingPlaceOf(*dock).geometry;
+  if (geometry.isValid() && geometry != dock->geometry()) {
+    dock->setGeometry(geometry);
+  }
+}
 
 KeptDockState savedDockState(const QSettings& settings) {
   return savedDockStateIn(settings, QLatin1String(kGroup));
@@ -108,13 +198,7 @@ KeptDockState dockStateOf(QMainWindow& window, const QStringList& leftOut, const
       kept.shown << name;
     }
     if (dock->isFloating()) {
-      KeptDockState::Floating floating;
-      floating.frame = dock->frameGeometry();
-      floating.geometry = dock->geometry();
-      if (const QScreen* screen = dock->screen()) {
-        floating.screen = screen->name();
-      }
-      kept.floating.insert(name, floating);
+      kept.floating.insert(name, floatingPlaceOf(*dock));
     }
   }
   return kept;
@@ -252,6 +336,10 @@ DockRestore restoreDockState(QMainWindow& window, const KeptDockState& kept,
     }
     if (floating->geometry.isValid()) {
       dock->setGeometry(floating->geometry);
+      // Hidden, it is remembered there, not where restoreState had put it.
+      if (HiddenPlace* hidden = dock->isHidden() ? HiddenPlace::of(*dock) : nullptr) {
+        hidden->place = *floating;
+      }
     }
   }
   // The floating panels kept out of sight: the system's windows at their
@@ -322,9 +410,10 @@ QString dockArrangementDescription(const QMainWindow& window, const QStringList&
     }
     QString part = QStringLiteral("%1 %2").arg(name, dockAreaName(window, *dock));
     if (dock->isFloating()) {
-      part += QStringLiteral(" ") + rectText(dock->frameGeometry());
-      if (const QScreen* screen = dock->screen()) {
-        part += QStringLiteral(" on %1").arg(screen->name());
+      const KeptDockState::Floating place = floatingPlaceOf(*dock);
+      part += QStringLiteral(" ") + rectText(place.frame);
+      if (!place.screen.isEmpty()) {
+        part += QStringLiteral(" on %1").arg(place.screen);
       }
     }
     if (dock->isHidden()) {

@@ -108,6 +108,16 @@ def render_views(client, arguments):
     return content, pngs
 
 
+def png_file(width, height, raw):
+    """An 8-bit RGB PNG of rows with their filter bytes."""
+    import zlib
+    chunk = lambda kind, body: (len(body).to_bytes(4, "big") + kind + body
+                                + zlib.crc32(kind + body).to_bytes(4, "big"))
+    header = width.to_bytes(4, "big") + height.to_bytes(4, "big") + bytes([8, 2, 0, 0, 0])
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(raw))
+            + chunk(b"IEND", b""))
+
+
 def count_pixels(png, test):
     """How many pixels of a PNG pass test((r, g, b))."""
     _, _, channels, rows = png_pixels(png)
@@ -1521,7 +1531,7 @@ class McpTest(unittest.TestCase):
             client.initialize()
             tools = {tool["name"]: tool for tool in client.request("tools/list")["result"]["tools"]}
             self.assertEqual(set(tools["model_import"]["inputSchema"]["properties"]),
-                             {"document", "path", "data", "filename", "name", "unit_mm", "wrap"})
+                             {"document", "path", "data", "filename", "name", "unit_mm", "wrap", "annotations"})
             for arguments, named in (({"path": "parts/ramp.stl"}, None),
                                      ({"data": inline, "filename": "ramp.stl"}, "ramp.stl")):
                 document = client.tool("document_create", {})["document"]
@@ -2475,7 +2485,7 @@ class McpTest(unittest.TestCase):
             self.assertGreater(default["edges"], 12)
             print("model_render default timing_ms:", default["timing_ms"], "bytes:", default["bytes"],
                   file=sys.stderr)
-            self.assertLess(default["timing_ms"]["total"], 10000)
+            self.assertLess(default["timing_ms"]["total"], test_time_scale.limit(10000))
             width, height, channels, rows = png_pixels(png)
             self.assertEqual((width, height, channels), (1024, 768, 3))
             self.assertEqual(rows[0][0:3], bytes([247, 248, 250]))
@@ -2559,6 +2569,62 @@ class McpTest(unittest.TestCase):
             self.assertIn("read-only", refused["error"])
             client.finish()
         self.assertFalse((self.workspace / "ro.png").exists())
+
+    def test_model_render_image_references(self):
+        """mitcad#7204: the reported image, a red rectangle on white on the xy
+        plane, drawn through a box, under it, faded, hidden, and outlined."""
+        rows = [b"\0" + b"".join(b"\xff\0\0" if 60 <= x < 140 and 30 <= y < 70 else b"\xff\xff\xff"
+                                 for x in range(200)) for y in range(100)]
+        image = png_file(200, 100, b"".join(rows))
+        red = lambda pixel: pixel[0] > 240 and pixel[1] < 10 and pixel[2] < 10
+        with Session(self.workspace) as client:
+            client.initialize()
+            document = client.tool("document_create", {})["document"]
+
+            def command(value):
+                client.tool("model_command", {"document": document, "command": value})
+
+            box = {"cmd": "add_feature", "def": {
+                "type": "box", "plane": "xy", "corner": [-10, -10], "length": 20, "width": 20, "height": 10,
+                "symmetric": False, "operation": "new_body", "participants": []}}
+            arguments = {"document": document, "views": ["top", "iso"],
+                         "fit": {"min": [-55, -30, 0], "max": [55, 30, 10]}, "size": [640, 400]}
+            command(box)
+            _, plain = render_views(client, arguments)
+            command({"cmd": "insert_image_reference", "data": base64.b64encode(image).decode(),
+                     "file_name": "test_image.png", "plane": "xy", "width": 100, "opacity": 1, "through": True})
+            found, through = render_views(client, arguments)
+            for view in found["views"]:
+                self.assertEqual(view["bodies"], ["F1.b0"])
+                self.assertEqual(view["warnings"], [])
+            # From the top the rectangle is twice as wide as high, whole over
+            # the box; under the box its two ends, about half of it, are left.
+            whole = count_pixels(through[0], red)
+            self.assertGreater(whole, 5000)
+            self.assertGreater(count_pixels(through[1], red), 2000)
+            self.assertEqual([count_pixels(png, red) for png in plain], [0, 0])
+            _, again = render_views(client, arguments)
+            self.assertEqual(again, through)
+            command({"cmd": "edit_image_reference", "name": "Image1", "through": False})
+            _, under = render_views(client, arguments)
+            self.assertGreater(count_pixels(under[0], red), whole * 0.3)
+            self.assertLess(count_pixels(under[0], red), whole * 0.55)
+            self.assertGreater(count_pixels(under[1], red), 500)
+            # Half opaque: the red faded toward the white of the background.
+            command({"cmd": "edit_image_reference", "name": "Image1", "opacity": 0.5})
+            _, faded = render(client, {"document": document, "view": "top", "background": "white",
+                                       "fit": arguments["fit"], "size": [320, 200]})
+            self.assertGreater(count_pixels(faded, lambda pixel: tuple(pixel) == (255, 127, 127)), 500)
+            # The line art: its outline.
+            answer = client.request("tools/call", {"name": "model_render", "arguments": {
+                "document": document, "view": "top", "format": "svg"}})["result"]["structuredContent"]
+            self.assertEqual(answer["paths"]["images"], 1)
+            self.assertIn('id="images"', answer["svg"])
+            # Its light bulb off: the pictures as they were before it.
+            command({"cmd": "set_image_reference_visible", "name": "Image1", "visible": False})
+            _, hidden = render_views(client, arguments)
+            self.assertEqual(hidden, plain)
+            client.finish()
 
     def test_model_render_inspection_options(self):
         """mitcad#1487: colors, highlight, section, explode and views."""

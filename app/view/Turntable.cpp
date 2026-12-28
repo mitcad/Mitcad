@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "view/Turntable.hpp"
 
+#include "framework/ProgramFile.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -9,7 +11,6 @@
 #include <vector>
 
 #include <QByteArray>
-#include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
 #include <QIODevice>
@@ -408,7 +409,7 @@ QString findFfmpeg(const QString& chosen) {
   if (const QString path = QStandardPaths::findExecutable(name); !path.isEmpty()) {
     return path;
   }
-  QStringList folders{QCoreApplication::applicationDirPath()};
+  QStringList folders{runningProgramFolder()};
 #ifndef Q_OS_WIN
   // Homebrew and MacPorts on macOS (an application started from the
   // Finder or the Dock gets no shell PATH), /usr/local on Linux.

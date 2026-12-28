@@ -30,14 +30,11 @@
 #      hover ends and Body1 is revealed again.
 #   8. A click on Body1's top face selects it as in the other styles.
 #   9. Body1 revealed, then Shaded with Visible Edges Only again: the reveal
-#      ends with the style.
-#  10. The look with other colors (mitcad#5425): the style again, a light
-#      Hover color (#ffc8ff) chosen in Preferences › Appearance, Body1
-#      revealed (4-light-hover.png); the dark background, Body1 revealed
-#      (5-dark-light-hover.png); the default Hover color again, Body1
-#      revealed on the dark background (6-dark.png). The background, the
-#      Hover color and Shaded with Visible Edges Only are put back, so that
-#      the next layout's run starts as this one did.
+#      ends with the style, and the next layout's run starts as this one
+#      did.
+# The edges behind the faces with other Hover colors and on the dark
+# background are app.unit's (app/tests/hover_hidden_edge_role.cpp), choosing
+# a Hover color tools/ui-hover-color-test.sh's.
 expect-ever 'View area' 600
 wait-idle 600
 command view.fit
@@ -146,92 +143,6 @@ mark
 command view.style.visible_edges
 wait-log '^Visual style Shaded with Visible Edges Only$' 20
 wait-log '^View hover reveal: hidden$' 20
-expect-setting view/style 1
-wait-idle
-
-# 10. The look with a light Hover color and on the dark background
-# (mitcad#5425), then the colors and the style put back. The pointer off
-# the bodies first (the style change of step 9 may already have ended the
-# face's hover, so no new "Idle hover: nothing" is waited for).
-mark
-view-pointer move 50 50 none
-wait-idle
-mark
-command view.style.hidden_edges_hover
-wait-log '^Visual style Shaded with Hidden Edges on Hover$' 20
-expect-setting view/style 7
-wait-idle
-mark
-command tools.preferences.appearance
-focus-dialog '^(Preferences|Settings)$'
-focus-widget hoverColor
-key space
-focus-dialog '^Hover Color$'
-key alt+h
-type '#ffc8ff'
-key Return
-focus-dialog '^(Preferences|Settings)$'
-wait-log '^Preferences hover color chosen: #ffc8ff$'
-focus-widget selectedLineWidth
-key Return
-expect-dialog-gone '^(Preferences|Settings)$'
-focus-main
-wait-log '^Preferences: hover color #ffc8ff$'
-wait-idle
-mark
-expect-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top of F1[.]b0$'
-wait-log '^View hover reveal: F1[.]b0 shown$' 20
-wait-idle
-screenshot '${MITCAD_TEST_WORK}/4-light-hover.png'
-mark
-view-pointer move 50 50 none
-wait-log '^View hover reveal: hidden$' 20
-wait-idle
-mark
-command view.environment.dark
-expect-view-background dark
-wait-idle
-mark
-expect-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top of F1[.]b0$'
-wait-log '^View hover reveal: F1[.]b0 shown$' 20
-wait-idle
-screenshot '${MITCAD_TEST_WORK}/5-dark-light-hover.png'
-mark
-view-pointer move 50 50 none
-wait-log '^View hover reveal: hidden$' 20
-wait-idle
-mark
-command tools.preferences.appearance
-focus-dialog '^(Preferences|Settings)$'
-focus-widget hoverColor
-key space
-focus-dialog '^Hover Color$'
-key alt+h
-type '#e040e0'
-key Return
-focus-dialog '^(Preferences|Settings)$'
-wait-log '^Preferences hover color chosen: #e040e0$'
-focus-widget selectedLineWidth
-key Return
-expect-dialog-gone '^(Preferences|Settings)$'
-focus-main
-wait-log '^Preferences: hover color #e040e0$'
-wait-idle
-mark
-expect-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top of F1[.]b0$'
-wait-log '^View hover reveal: F1[.]b0 shown$' 20
-wait-idle
-screenshot '${MITCAD_TEST_WORK}/6-dark.png'
-mark
-view-pointer move 50 50 none
-wait-log '^View hover reveal: hidden$' 20
-wait-idle
-mark
-command view.environment.automatic
-wait-idle
-mark
-command view.style.visible_edges
-wait-log '^Visual style Shaded with Visible Edges Only$' 20
 expect-setting view/style 1
 wait-idle
 expect-never 'Recompute failed|TestDriver: FAIL|OCCT view event failed'

@@ -20,6 +20,7 @@
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QKeySequence>
 #include <QPointer>
 #include <QtLogging>
 
@@ -37,6 +38,7 @@
 #include "Commands.hpp"
 #include "FlexRoute.hpp"
 #include "SketchNormal.hpp"
+#include "mcp/LogNames.hpp"
 
 // The labels of this file's fixed choices for the catalogues: the panel
 // looks them up in the context Choice (mitcad#2737).
@@ -183,7 +185,8 @@ void readTypes(Shared& shared, const CommandContext& context, bool told) {
     }
   } catch (const std::exception& error) {
     if (told) {
-      qWarning().noquote() << QStringLiteral("Flex: no types from the library: %1").arg(modelText(error));
+      qWarning().noquote() << QStringLiteral("Flex: no types from the library: %1")
+                                  .arg(logname::text(modelText(error)));
     }
   }
 }
@@ -196,7 +199,7 @@ void readModel(Shared& shared, const CommandContext& context) {
   try {
     shared.ports = flexPorts(context.queryArray(QStringLiteral("end_ports")));
   } catch (const std::exception& error) {
-    qWarning().noquote() << QStringLiteral("Flex: no end ports: %1").arg(modelText(error));
+    qWarning().noquote() << QStringLiteral("Flex: no end ports: %1").arg(logname::text(modelText(error)));
   }
   shared.appearances.clear();
   try {
@@ -319,7 +322,8 @@ void placedPorts(Shared& shared, const SelectionItem& item, const CommandContext
     shared.placed.insert(key, flexPorts(context.query(query).toArray()));
   } catch (const std::exception& error) {
     // The ports in the body's own coordinates then, moved by its occurrence.
-    qWarning().noquote() << QStringLiteral("Flex: no placed end ports of %1: %2").arg(item.owner, modelText(error));
+    qWarning().noquote() << QStringLiteral("Flex: no placed end ports of %1: %2")
+                                .arg(item.owner, logname::text(modelText(error)));
   }
 }
 
@@ -534,7 +538,7 @@ QJsonObject portFeature(Shared& shared, const QString& uid, const CommandContext
   try {
     answer = model.queryObject({{QStringLiteral("query"), QStringLiteral("feature")}, {QStringLiteral("uid"), uid}});
   } catch (const std::exception& error) {
-    qWarning().noquote() << QStringLiteral("Flex: no definition of %1: %2").arg(uid, modelText(error));
+    qWarning().noquote() << QStringLiteral("Flex: no definition of %1: %2").arg(uid, logname::text(modelText(error)));
   }
   shared.portFeatures.insert(uid, answer);
   return answer;
@@ -1086,7 +1090,9 @@ CommandDef flexCommand(const CommandContext& /*context*/, DocumentHost& host) {
                    {kPlaneYz, QStringLiteral("YZ Plane")},
                    {kPlaneZx, QStringLiteral("ZX Plane")}},
                   kPlaneAuto)
-          .withTooltip(QObject::tr("The plane, through the last node, that clicks beside the model land on (Tab)"))
+          //: %1 a key's name: "… that clicks beside the model land on (Tab)".
+          .withTooltip(QObject::tr("The plane, through the last node, that clicks beside the model land on (%1)")
+                           .arg(QKeySequence(Qt::Key_Tab).toString(QKeySequence::NativeText)))
           .withTabCycle({kPlaneAuto, kPlaneXy, kPlaneYz, kPlaneZx})
           .withOnChange([shared](CommandState& state, const CommandContext& model) {
             updatePlane(state, model, *shared);
@@ -1455,7 +1461,8 @@ CommandDef flexCommand(const CommandContext& /*context*/, DocumentHost& host) {
           length = lengthText(std::round(routed->length * 10.0) / 10.0, model);
         }
       } catch (const std::exception& failure) {
-        qWarning().noquote() << QStringLiteral("Flex: the route under the pointer was not read: %1").arg(modelText(failure));
+        qWarning().noquote() << QStringLiteral("Flex: the route under the pointer was not read: %1")
+                                    .arg(logname::text(modelText(failure)));
       }
     }
     if (!shared->rope && routed) {

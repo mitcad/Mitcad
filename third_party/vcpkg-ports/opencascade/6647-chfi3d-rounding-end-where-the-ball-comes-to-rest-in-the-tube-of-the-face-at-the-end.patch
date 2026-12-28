@@ -1,0 +1,368 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a rounding ends where its ball comes to rest in the tube of the
+face at the end, whichever way it is walked (mitcad#6647).
+
+A rounding of radius r along an edge that runs out tangentially into an
+earlier rounding of radius r ends with its ball at rest in that one's tube:
+the two surfaces are tangent along the whole end section. One contact is
+then at the vertex where the edge ends. The other is on the earlier
+rounding's edge with the blend's face, a line it touches there without
+crossing it, so that the walk finds it on that edge or just short of it by
+the last digits, and mostly by the way it runs. Just short of it, the
+rounding was built. On it, two things went wrong:
+
+- The walk (ChFi3d_Builder::ComputeData) went on into the earlier rounding,
+  the first contact's edge leading into it smoothly: the ball turned about
+  the vertex, a piece of no width, which was dropped again or failed the
+  rounding ("Weights values too small"). TangentIntoEndFace (0450), by which
+  a walk ends where one side's edge goes on tangentially into the face at
+  the end that the other side's sharp edge bounds, now holds too where the
+  other side's contact is at the spine's end vertex and that face is tangent
+  to its face there (ChFi3d_TangentAtVertex): the edge between the two runs
+  out at the vertex, and there is nothing left to roll along. Not where the
+  first contact is at the vertex too: that rounding vanishes in a point, and
+  is walked as before.
+
+- The corner (ChFi3d_Builder::PerformOneCorner) found the face at the end by
+  the two contacts' edges and looked for the curve where it cuts the
+  rounding. Two surfaces tangent along the section have none ("echec calcul
+  intersection"). Where the end section lies in that face, the two tangent
+  along it, and one contact is at the corner's vertex, the end is now taken
+  as ChFi3d_EndSectionOnFace takes it where the contact stopped just short:
+  the cap is the section itself. The test of the section is that of 0540, in
+  a function of its own (ChFi3d_SectionTangentToSurface).
+
+The limit of ChFi3d_TangentAtVertex (mitcad#7181), t the walk's tolerance
+(tolapp3d, 1e-4 mm as MitCad builds): where the two faces meet at the vertex at
+an angle a, the ball turns by a about it before it rests, and its other contact
+moves by a times the end section's width b, the distance of its two contacts.
+Below 2 t that is less than a step the walk halves (it takes none shorter than
+twice its guide tolerance), and the walk ends there. For a rounding of 1 between
+square faces, b = sqrt(2), a is 1.4e-4 rad. Measured in the lab on the test's
+body with roundings of 0.5 to 10, the foot leaving the tube at an angle to
+either side: without the rule bodies fail up to 1.2 t, a margin of 1.7; from
+there to 10 t it changes none, at 12 t one is gained and one lost. With 10 t a
+rounding of 0.1 ended short of where it could roll. The angle is never over 0.01 rad, within which the corner takes
+the end section for tangent (0540's, ChFi3d_SectionTangentToSurface); that is
+the less only for sections narrower than 200 t, 0.02 mm. The test has an angle
+inside and one outside 2 t, to both sides.
+
+Upstream: new.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6647.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+index 16c097e3..062dc74b 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+@@ -40,6 +40,7 @@
+ #include <BRepBlend_SurfRstLineBuilder.hxx>
+ #include <BRepBlend_Walking.hxx>
+ #include <BRepAdaptor_Curve2d.hxx>
++#include <BRepAdaptor_Surface.hxx>
+ #include <BRep_Tool.hxx>
+ #include <BRepTopAdaptor_HVertex.hxx>
+ #include <BRepTopAdaptor_TopolTool.hxx>
+@@ -606,6 +607,46 @@ static bool IsObst(const ChFiDS_CommonPoint& CP, const TopoDS_Vertex& Vref, cons
+   return !IsVois(E, Vref, VEMap, DONE, 0, prof);
+ }
+ 
++//=======================================================================
++// function : ChFi3d_TangentAtVertex
++// purpose  : Whether two faces that both hold vertex V are tangent to each
++//            other there, their normals along one line within TolAng.
++//=======================================================================
++
++static bool ChFi3d_TangentAtVertex(const TopoDS_Face&   F1,
++                                   const TopoDS_Face&   F2,
++                                   const TopoDS_Vertex& V,
++                                   const double         TolAng)
++{
++  gp_Vec aN[2];
++  for (int k = 0; k < 2; k++)
++  {
++    const TopoDS_Face& F     = k == 0 ? F1 : F2;
++    bool               holds = false;
++    if (!F.IsNull())
++    {
++      for (TopExp_Explorer ex(F, TopAbs_VERTEX); ex.More() && !holds; ex.Next())
++      {
++        holds = ex.Current().IsSame(V);
++      }
++    }
++    if (!holds)
++    {
++      return false;
++    }
++    const gp_Pnt2d uv = BRep_Tool::Parameters(V, F);
++    gp_Pnt         aP;
++    gp_Vec         aDu, aDv;
++    BRepAdaptor_Surface(F, false).D1(uv.X(), uv.Y(), aP, aDu, aDv);
++    aN[k] = aDu.Crossed(aDv);
++    if (aN[k].Magnitude() <= gp::Resolution())
++    {
++      return false;
++    }
++  }
++  return aN[0].IsParallel(aN[1], TolAng);
++}
++
+ //=======================================================================
+ // function : TangentIntoEndFace
+ // purpose  : At an end of the walk both contacts reached an edge of their
+@@ -614,18 +655,32 @@ static bool IsObst(const ChFiDS_CommonPoint& CP, const TopoDS_Vertex& Vref, cons
+ //            bounds the same face Fvoi. Fvoi is then the face at the end on
+ //            both sides (a rounding along an edge of a face that turns
+ //            tangentially into the face at the end): the walk ends there,
+-//            not on that face.
++//            not on that face. Or the other side's contact reached the
++//            spine's end vertex itself, where Fvoi is tangent to its face
++//            Fother, and this side's contact Own lies away from it: the edge
++//            between the two faces runs out there, and the ball touches Fvoi
++//            all along its section, at rest in it. (The walk went on into
++//            Fvoi, the ball turning about the vertex, mitcad#6647. Both
++//            contacts at the vertex are a rounding that vanishes there.)
++//            Tangent: the ball, turned about the vertex by the angle between
++//            the two faces, takes Own no farther than twice the walk's
++//            tolerance Tol, less than a step the walk halves, and by no more
++//            than the angle within which the corner takes the two for tangent
++//            (ChFi3d_SectionTangentToSurface).
+ //=======================================================================
+ 
+ static bool TangentIntoEndFace(const TopoDS_Face&        Fvoi,
++                               const TopoDS_Face&        Fother,
++                               const ChFiDS_CommonPoint& Own,
+                                const ChFiDS_CommonPoint& Other,
+                                const bool                otherEnds,
+                                const TopoDS_Vertex&      Vend,
+                                const ChFiDS_Map&         EFMap,
+-                               const ChFiDS_Map&         VFMap)
++                               const ChFiDS_Map&         VFMap,
++                               const double              Tol)
+ {
+-  if (Fvoi.IsNull() || !otherEnds || !Other.IsOnArc() || Other.IsVertex() || Vend.IsNull()
+-      || !EFMap.Contains(Other.Arc()) || !VFMap.Contains(Vend))
++  if (Fvoi.IsNull() || !otherEnds || !Other.IsOnArc() || Vend.IsNull() || !EFMap.Contains(Other.Arc())
++      || !VFMap.Contains(Vend) || (Other.IsVertex() && !Other.Vertex().IsSame(Vend)))
+   {
+     return false;
+   }
+@@ -639,6 +694,12 @@ static bool TangentIntoEndFace(const TopoDS_Face&        Fvoi,
+   {
+     return false;
+   }
++  if (Other.IsVertex())
++  {
++    const double aWidth = Own.Point().Distance(Other.Point());
++    return !Own.IsVertex() && aWidth > 2. * Tol
++           && ChFi3d_TangentAtVertex(Fvoi, Fother, Vend, std::min(2. * Tol / aWidth, 0.01));
++  }
+   for (const TopoDS_Shape& aFace : EFMap.FindFromKey(Other.Arc()))
+   {
+     if (aFace.IsSame(Fvoi))
+@@ -4138,11 +4199,14 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+   // sections may get singular before the contact reaches its edge, and no
+   // surface approximates them.)
+   const auto IntoEndFace = [this, &Lin, &Spine](const TopoDS_Face&        theNext,
++                                                const TopoDS_Face&        theOtherFace,
++                                                const ChFiDS_CommonPoint& theOwn,
+                                                 const ChFiDS_CommonPoint& theOther,
+                                                 const bool                theOtherEnds,
+                                                 const TopoDS_Vertex&      theEnd,
+                                                 const bool                theAtEnd) {
+-    return TangentIntoEndFace(theNext, theOther, theOtherEnds, theEnd, myEFMap, myVFMap)
++    return TangentIntoEndFace(theNext, theOtherFace, theOwn, theOther, theOtherEnds, theEnd, myEFMap, myVFMap,
++                              tolapp3d)
+            && ChFi3d_RegularUpToArc(Lin, Spine, theAtEnd);
+   };
+   // A contact ending on the spine's own edge near the vertex where the
+@@ -4405,12 +4469,12 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+     // (A side whose edge goes on tangentially into the face the other
+     // side's sharp edge leads to: that face is the face at the end.)
+     if (debarc1 && debarc2 && !debcas1 && !debobst2
+-        && IntoEndFace(aNextFirst1, Data->VertexFirstOnS2(), debcas2, aVFirst, false))
++        && IntoEndFace(aNextFirst1, F2, Data->VertexFirstOnS1(), Data->VertexFirstOnS2(), debcas2, aVFirst, false))
+     {
+       debcas1 = true;
+     }
+     else if (debarc1 && debarc2 && !debcas2 && !debobst1
+-             && IntoEndFace(aNextFirst2, Data->VertexFirstOnS1(), debcas1, aVFirst, false))
++             && IntoEndFace(aNextFirst2, F1, Data->VertexFirstOnS2(), Data->VertexFirstOnS1(), debcas1, aVFirst, false))
+     {
+       debcas2 = true;
+     }
+@@ -4482,7 +4546,7 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+             // 	    }
+           }
+           else if (debcas2
+-                   && IntoEndFace(bif, Data->VertexFirstOnS2(), debcas2, aVFirst, false))
++                   && IntoEndFace(bif, F2, Data->VertexFirstOnS1(), Data->VertexFirstOnS2(), debcas2, aVFirst, false))
+           {
+             // (The edge goes on tangentially into the face at the end.)
+             debcas1 = true;
+@@ -4520,7 +4584,7 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+             //             }
+           }
+           else if (debcas1
+-                   && IntoEndFace(bif, Data->VertexFirstOnS1(), debcas1, aVFirst, false))
++                   && IntoEndFace(bif, F1, Data->VertexFirstOnS2(), Data->VertexFirstOnS1(), debcas1, aVFirst, false))
+           {
+             debcas2 = true;
+           }
+@@ -4674,12 +4738,12 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+     // (A side whose edge goes on tangentially into the face the other
+     // side's sharp edge leads to: that face is the face at the end.)
+     if (finarc1 && finarc2 && !fincas1 && !finobst2
+-        && IntoEndFace(aNextLast1, Data->VertexLastOnS2(), fincas2, aVLast, true))
++        && IntoEndFace(aNextLast1, F2, Data->VertexLastOnS1(), Data->VertexLastOnS2(), fincas2, aVLast, true))
+     {
+       fincas1 = true;
+     }
+     else if (finarc1 && finarc2 && !fincas2 && !finobst1
+-             && IntoEndFace(aNextLast2, Data->VertexLastOnS1(), fincas1, aVLast, true))
++             && IntoEndFace(aNextLast2, F1, Data->VertexLastOnS2(), Data->VertexLastOnS1(), fincas1, aVLast, true))
+     {
+       fincas2 = true;
+     }
+@@ -4746,7 +4810,7 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+             // 	    }
+           }
+           else if (fincas2
+-                   && IntoEndFace(bif, Data->VertexLastOnS2(), fincas2, aVLast, true))
++                   && IntoEndFace(bif, F2, Data->VertexLastOnS1(), Data->VertexLastOnS2(), fincas2, aVLast, true))
+           {
+             // (The edge goes on tangentially into the face at the end.)
+             fincas1 = true;
+@@ -4779,7 +4843,7 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+             // 	    }
+           }
+           else if (fincas1
+-                   && IntoEndFace(bif, Data->VertexLastOnS1(), fincas1, aVLast, true))
++                   && IntoEndFace(bif, F1, Data->VertexLastOnS2(), Data->VertexLastOnS1(), fincas1, aVLast, true))
+           {
+             fincas2 = true;
+           }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index 36e12f46..99a5bdf7 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -3752,6 +3752,49 @@ static void ChFi3d_CurveFromVertexToContact(TopOpeBRepDS_DataStructure&
+   box.Add(zob3d->Value(Ufin));
+ }
+ 
++//=======================================================================
++// function : ChFi3d_SectionTangentToSurface
++// purpose  : Whether the section of a blend's surface S between two points
++//            of it lies in the surface SF, the two tangent along it: the
++//            ball at rest there in SF (an earlier rounding of its radius,
++//            say). No intersection of the two gives that section.
++//=======================================================================
++
++static bool ChFi3d_SectionTangentToSurface(const Adaptor3d_Surface&         S,
++                                           const gp_Pnt2d&                  UV1,
++                                           const gp_Pnt2d&                  UV2,
++                                           const occ::handle<Geom_Surface>& SF,
++                                           const double                     tol)
++{
++  if (SF.IsNull())
++  {
++    return false;
++  }
++  for (int k = 1; k <= 3; k++)
++  {
++    const gp_Pnt2d             uv = UV1.XY() + (UV2.XY() - UV1.XY()) * (0.25 * k);
++    GeomAPI_ProjectPointOnSurf aPr(S.Value(uv.X(), uv.Y()), SF);
++    if (aPr.NbPoints() == 0 || aPr.LowerDistance() > tol)
++    {
++      return false;
++    }
++    // Tangent there: the normals along one line.
++    double u = 0., v = 0.;
++    aPr.LowerDistanceParameters(u, v);
++    gp_Pnt pB, pV;
++    gp_Vec duB, dvB, duV, dvV;
++    S.D1(uv.X(), uv.Y(), pB, duB, dvB);
++    SF->D1(u, v, pV, duV, dvV);
++    const gp_Vec nB = duB.Crossed(dvB), nV = duV.Crossed(dvV);
++    if (nB.Magnitude() <= gp::Resolution() || nV.Magnitude() <= gp::Resolution()
++        || std::min(nB.Angle(nV), M_PI - nB.Angle(nV)) > 0.01)
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
+ //=======================================================================
+ // function : ChFi3d_EndSectionOnFace
+ // purpose  : The end section of a stripe that lies in a face at the
+@@ -16966,6 +17009,36 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+         inters = FindFace(Vtx, CV1, CV2, Fv, Fop);
+       }
+     }
++    // (mitcad#6647) The ball comes to rest in the face at the end, tangent to
++    // it along its whole end section, with one contact at the corner's vertex
++    // and the other on that face's edge with its own face (a rounding that
++    // ends in the tube of an earlier one). That edge touches the contact's
++    // line without crossing it, so the walk finds the contact on it or just
++    // short of it, by the last digits: on it, the face at the end is found
++    // here, and it cuts nothing, being tangent to the blend. The cap is the
++    // end section then too.
++    if (inters && Fd->Surf() > 0 && CV1.IsVertex() != CV2.IsVertex()
++        && (CV1.IsVertex() ? CV1 : CV2).Vertex().IsSame(Vtx))
++    {
++      const occ::handle<Geom2d_Curve>& aPc1 = Fd->InterferenceOnS1().PCurveOnSurf();
++      const occ::handle<Geom2d_Curve>& aPc2 = Fd->InterferenceOnS2().PCurveOnSurf();
++      if (!aPc1.IsNull() && !aPc2.IsNull()
++          && ChFi3d_SectionTangentToSurface(*HGs,
++                                            aPc1->Value(Fd->InterferenceOnS1().Parameter(isfirst)),
++                                            aPc2->Value(Fd->InterferenceOnS2().Parameter(isfirst)),
++                                            BRep_Tool::Surface(Fv),
++                                            10. * tolapp3d))
++      {
++        TopoDS_Face aFend;
++        int         aSide = 0;
++        if (ChFi3d_EndSectionOnFace(DStr, Fd, isfirst, Vtx, CV1, CV2, myVFMap, 10. * tolapp3d, aFend, aSide))
++        {
++          isEndOnFace = true;
++          EndArcSide  = aSide;
++          Fv          = aFend;
++        }
++      }
++    }
+     if (!inters)
+     {
+       inters =
+@@ -17162,27 +17235,8 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+     bool isSectionInFv = false;
+     if (onsame && !isEndAlongEdge && !isEndOnFace && !isRolledEnd && !isRolledPast)
+     {
+-      const occ::handle<Geom_Surface> aSv = BRep_Tool::Surface(Bs.Face());
+-      isSectionInFv                       = !aSv.IsNull();
+-      for (int k = 1; k <= 3 && isSectionInFv; k++)
+-      {
+-        const gp_Pnt2d             uv = pfil1.XY() + (pfil2.XY() - pfil1.XY()) * (0.25 * k);
+-        GeomAPI_ProjectPointOnSurf aPr(HGs->Value(uv.X(), uv.Y()), aSv);
+-        isSectionInFv = aPr.NbPoints() > 0 && aPr.LowerDistance() <= 10. * tolapp3d;
+-        if (isSectionInFv)
+-        {
+-          // Tangent there: the normals along one line.
+-          double u = 0., v = 0.;
+-          aPr.LowerDistanceParameters(u, v);
+-          gp_Pnt pB, pV;
+-          gp_Vec duB, dvB, duV, dvV;
+-          HGs->D1(uv.X(), uv.Y(), pB, duB, dvB);
+-          aSv->D1(u, v, pV, duV, dvV);
+-          const gp_Vec nB = duB.Crossed(dvB), nV = duV.Crossed(dvV);
+-          isSectionInFv = nB.Magnitude() > gp::Resolution() && nV.Magnitude() > gp::Resolution()
+-                          && std::min(nB.Angle(nV), M_PI - nB.Angle(nV)) <= 0.01;
+-        }
+-      }
++      isSectionInFv =
++        ChFi3d_SectionTangentToSurface(*HGs, pfil1, pfil2, BRep_Tool::Surface(Bs.Face()), 10. * tolapp3d);
+     }
+ 
+     if (isEndAlongEdge)

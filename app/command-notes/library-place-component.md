@@ -23,7 +23,8 @@ sizes and options for every component, with the component in the view.
 - **With mount frames** the card is as before.
 - **The options** (`library/PlacingOptions.*`): the design's form or the
   table's choosers with the Standard and Supplier filters, and under them the
-  designation (`placingDesignation`) and Supplier Articles (n)…
+  designation (`placingDesignation`; not where the design's form shows it,
+  mitcad#7050) and Supplier Articles (n)…
   (`supplierPartsButton`), also for a component of one size whose row gives
   them. `library/RowDetails.*` asks for these (`library_configure`), for the
   card and for the window that Replace Component opens. A card with nothing
@@ -84,7 +85,7 @@ the same way.
   shown at the origin with options <options>, Enter drops it in`, `Placed
   component <name> with options <options>`. With the places logged for the UI
   tests, `Placing options <label> at x,y` for each chooser and `Placing
-  options articles at x,y`.
+  options articles at x,y`, again when the panel scrolls.
 
 ## Tests
 
@@ -93,8 +94,7 @@ the same way.
   without options and a copy, none with a mount frame; Esc; a size found by
   its article number; the window's size kept; a size chosen in Replace
   Component's window.
-- `app.unit`: `library_window_size` (the opening size on three screens, at
-  200 %, and kept) and `row_details` (the size of a search and of a star, the
+- `app.unit`: `row_details` (the size of a search and of a star, the
   designation and the articles).
 - `tools/ui-library-test.sh`, `tools/ui-library-threads-test.sh`,
   `tools/ui-library-link-test.sh`, `tools/ui-library-form-test.sh`,

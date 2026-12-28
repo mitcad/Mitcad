@@ -34,6 +34,7 @@ export MITCAD_TEST_INPUT=$here/ui-scripts/turntable-playback.mitcad-ui
 ui_start_display
 settings_root=$XDG_CONFIG_HOME
 for chrome in floating docked; do
+  ui_layout_pass "$chrome" || continue
   echo "=== View › Turntable while an assembly plays ($chrome)"
   # Settings of the round's own: the default pins and speed each time.
   export XDG_CONFIG_HOME=$settings_root/$chrome

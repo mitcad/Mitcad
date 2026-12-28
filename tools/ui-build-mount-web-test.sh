@@ -6,6 +6,8 @@
 # check-all sources: app/framework/MessageBand.cpp app/framework/TestDriver.cpp app/framework/TestDriverModel.cpp
 # check-all sources: app/framework/TestDriverOrbitCenter.cpp app/framework/TestDriverViewCamera.cpp
 # check-all sources: app/framework/TestDriverViewPixels.cpp app/MainWindow.cpp
+# check-all sources: app/build/MainWindowMountView.cpp app/view/PickFaceView.cpp app/view/PickFaceView.hpp
+# check-all sources: app/view/PickFaceGlide.cpp
 # check-all sources: core/model-api/src/build.rs core/model-api/src/components.rs tools/cli
 # check-all sources: tools/ui-scripts/build-mount-web.mitcad-ui tools/ui-scripts/build-mount-web.json
 # check-all sources: tools/ui-scripts/build-mount-web-plate.json tools/ui-scripts/build-mount-web-reported.mitcad-ui
@@ -16,7 +18,9 @@
 # face and holes are picked the rest of the design is hidden, the panel asks
 # for the component's own face and the message band says why the rest is
 # hidden and that it comes back; a download whose name the design has comes
-# in as `<name> (2)` with no error.
+# in as `<name> (2)` with no error. The view goes to the component's largest
+# flat face for the pick, 45 degrees to it and 60 % of the free view large,
+# and back to exactly where it was (mitcad#7326).
 #   1. tools/ui-scripts/build-mount-web.mitcad-ui on a synthetic profile and
 #      plate (a test library made here with mitcad-cli and fetched from a
 #      local git repository), in the Docked layout: From Web, mounted; the
@@ -35,7 +39,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-build-mount-web.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-build-mount-web.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_LIBRARIES_DIR=$work/cache
 export MITCAD_WEB_DOWNLOADS_DIR=$work/downloads

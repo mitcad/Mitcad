@@ -584,13 +584,17 @@ at corners sharper than 0.6 rad.
 
 Round edges are not fitted (mitcad#4961): each segment is traced back to
 the algorithm's chord it is a piece of, and so to the edge (its index among
-the loaded shapes' edges, as the outline flags of mitcad#2510 find it; the
+the loaded shapes' edges, as the outline flags of mitcad#2510 find it, also
+where the algorithm has pushed the chord off its edge, mitcad#7031; the
 chords by their ends, and a piece between two points where the chord goes
 out of sight and back by a grid of the chords' boxes), and
 each run of a round edge's segments is drawn as that edge's own projected
 curve between the run's ends, as the exact path draws it: a circle seen
 square as an arc of it (and any edge whose projection lies on a circle
-within the fitting's tolerance as arcs through its runs' ends), any other round edge (a
+within the fitting's tolerance as arcs through its runs' ends; a closed
+run is the whole circle only when its points go once round it, and one that
+turns back, a hole's edge where it leaves through a round, is drawn once as
+the arc it covers, mitcad#6952), any other round edge (a
 circle seen at an angle, an ellipse, a B-spline) as the B-spline of its
 projection (the edge's curve
 converted, its poles taken into the view's plane). Fitted, a circle seen at
@@ -776,16 +780,25 @@ once, `… ring_cut_checked=… band=… band_volume=… joined=… whole=…
 total=…` when the band is glued in (`pieces` the faces of one column,
 `faces` the knurled surface's). `skin_built` is the knurled surface's
 faces and edges, `rims` its rims, `ring_cut` the ring taken out of the
-body (with `ring_cut_checked` its volume check), `assembled` the knurled
+body (with `ring_cut_checked` its volume check, below), `assembled` the knurled
 body built and named, `band` the band alone (the preview), `band_volume`
 the check that the closed band has material and `joined` the glued join
 of the band into the body, whose own phases `MITCAD_BOOLEAN_TRACE` prints as
 `boolean-trace: glued-join total=… glued=… overlaps=… volumes=…
 same_surfaces=…` (`glued` the join it runs, whose own line
 `boolean-trace: join …` comes before it with its validity check and its
-merge of faces on one surface). Both tests set the variables, and
-`cli.knurl_thread_time` prints each timed step's milliseconds too, so
-their logs show where the time goes.
+merge of faces on one surface). `cli.knurl_thread_time` sets both
+variables and prints each timed step's milliseconds too, so its log shows
+where the time goes.
+
+Between `ring_cut` and `ring_cut_checked` the line also has what the check
+of the material under the face saw (mitcad#7290): `band_radius` and
+`band_length` (mm), `touched` (1 when the cut took part of the body), `left`
+(the pieces it left), `ring_volume` (the whole ring's, mm³) and `ring_off`
+(what the cut took by the faces it changed, less that). `whole_off` is the
+same by the whole body's volumes before and after with the kernel's
+fixed-point rule, worked out only for the trace: the check used it until a
+modelled thread elsewhere on the body made it refuse a whole head.
 
 The first measurement (a check of a bundle, in milliseconds of the
 knurl's 20 × 30 band): faces built 18, one column sewn 50, the columns

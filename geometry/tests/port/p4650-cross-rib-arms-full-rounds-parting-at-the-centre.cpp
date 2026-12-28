@@ -250,13 +250,15 @@ void test_pivoting_ball_fans_over_small_roundings() {
   }
   const TopoDS_Shape made = port::rounded(body, wall, kBall);
   const bool ok = !made.IsNull() && port::valid(made) && port::count_of(made, TopAbs_SOLID) == 1;
+  const double removed = ok ? port::volume_of(body) - port::volume_of(made) : -1.0;
   std::printf("the wall's chain rounded: %s, removed %.6f\n",
-              made.IsNull() ? "not built" : ok ? "valid" : "not valid",
-              ok ? port::volume_of(body) - port::volume_of(made) : -1.0);
+              made.IsNull() ? "not built" : ok ? "valid" : "not valid", removed);
   CHECK(ok);
   if (!ok) {
     return;
   }
+  // (47.57 with the fillings that sagged into the material.)
+  CHECK(std::abs(removed - 47.5207) < 1e-3); // mm3
   // The closed forms: each cylinder from its plain end (the floor, or the
   // pivot at the other end of a bevel) to the planes through the pivots, W
   // and the arcs' ends, which lie the given distances along its axis past

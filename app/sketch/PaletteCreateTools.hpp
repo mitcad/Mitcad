@@ -122,8 +122,9 @@ PaletteGridCell paletteMoreCell(int buttons, int columns = kPaletteCreateColumns
 // that the section shows no button for: neither a button's command nor a
 // variant of a family whose button the section shows (its corner reaches
 // them). Each once, sorted by its label from A to Z in `locale`'s
-// collation as Sort menus sorts (menuSortOrder: case-insensitive; the same
-// label in the layout's order). Empty: the section shows no "…" button.
+// collation as Sort menus sorts (menuSortOrder: case-insensitive, numbers
+// by their value; the same label in the layout's order). Empty: the
+// section shows no "…" button.
 QStringList paletteMoreCommands(const QList<PaletteMoreEntry>& group, const PaletteSectionPlan& section,
                                 const QLocale& locale);
 

@@ -34,6 +34,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use serde::{Deserialize, Serialize};
 
 use super::extrude::Operation;
+use super::wing_structure::record::WingMark;
 use super::{
     BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, Extras, FeatureInfo,
     FeatureOutput,
@@ -423,6 +424,9 @@ pub struct Evaluated<S> {
     /// Each body as a design that links the source records it
     /// (`Instance::source_key`, mitcad#6301).
     pub sources: Vec<String>,
+    /// What each body is to a wing's structure in the source (mitcad#7196,
+    /// `Document::is_reference_body`): None for most.
+    pub wings: Vec<Option<WingMark>>,
     pub mounts: BTreeMap<String, Transform>,
     /// The frames of the source's joints that hold, in its coordinates,
     /// by [`joint_frame_name`] (mitcad#2948): a part of a library design
@@ -532,6 +536,8 @@ impl<S> Evaluated<S> {
         self.names.retain(|_| *flags.next().unwrap_or(&false));
         let mut flags = keep.iter();
         self.sources.retain(|_| *flags.next().unwrap_or(&false));
+        let mut flags = keep.iter();
+        self.wings.retain(|_| *flags.next().unwrap_or(&false));
         names.iter().filter(|n| !self.names.contains(n)).count()
     }
 }
@@ -596,6 +602,7 @@ fn evaluated_as<K: Kernel>(
     let mut ids = Vec::new();
     let mut names = Vec::new();
     let mut sources = Vec::new();
+    let mut wings = Vec::new();
     // Named as the design names them (its stored names, else `Body<n>`).
     let display = crate::document::display_names(state, result);
     for instance in assembly.instances(&placement, &owned) {
@@ -614,6 +621,12 @@ fn evaluated_as<K: Kernel>(
         );
         names.push(display.get(&instance.body).cloned().unwrap_or_default());
         sources.push(instance.source_key());
+        wings.push(crate::document::wing_mark(
+            state,
+            result,
+            instance.body,
+            &instance.path,
+        ));
         bodies.push(if instance.transform.is_identity() {
             shape.value.clone()
         } else {
@@ -702,6 +715,7 @@ fn evaluated_as<K: Kernel>(
         ids,
         names,
         sources,
+        wings,
         mounts,
         joints,
     })
@@ -1029,6 +1043,11 @@ impl<K: Kernel> Evaluate<K> for DerivedPartDef {
         // (mitcad#6305).
         let numbers = ctx.part_numbers(&at_length.sources);
         at_length.list_by_number(&numbers);
+        let wing_bodies = numbers
+            .iter()
+            .zip(&at_length.wings)
+            .filter_map(|(number, mark)| Some((*number, mark.clone()?)))
+            .collect();
         let tilts = [false, true].map(|end| {
             self.ends.end(end).map(|cut| {
                 shared_mitre_tilt(ctx, &at_length.mounts, cut.angle, end)
@@ -1111,6 +1130,7 @@ impl<K: Kernel> Evaluate<K> for DerivedPartDef {
                 source_bodies: at_length.sources,
                 end_tilts: tilts,
                 source_names: at_length.names,
+                wing_bodies,
                 ..Extras::of_mounts(at_length.mounts)
             },
             ..FeatureOutput::default()

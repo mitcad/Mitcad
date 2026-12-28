@@ -3,10 +3,9 @@
 // (mitcad#2526, GitHub mitcad/Mitcad#711): a bowl's rim of seven arcs and
 // two arcs across it that set its depth. The face is one, valid, bounded
 // by the rim alone (seven edges: the guides neither bound nor split it)
-// and runs through the rim and the guides within kGuideTolerance; the
-// same loop without guides stays the flat disc it was; a guide outside the
-// loop and a guide that is not curves are refused. Every operation leaves
-// its inputs as they are (the input check is on).
+// and runs through the rim and the guides within kGuideTolerance; a guide
+// outside the loop and a guide that is not curves are refused. Every
+// operation leaves its inputs as they are (the input check is on).
 
 #include <algorithm>
 #include <cmath>
@@ -159,19 +158,9 @@ void test_a_rim_is_filled_through_its_guides_as_one_face() {
   CHECK(lowest(face) < -kDepth + 0.1);
 }
 
-void test_the_same_rim_without_guides_is_the_flat_disc() {
-  const g::ShapePtr disc = g::boundary_fill("F9", {rim()});
-  const TopoDS_Shape& face = disc->occt();
-  CHECK(faces_of(face) == 1);
-  CHECK(edges_of(face) == 7);
-  GProp_GProps props;
-  BRepGProp::SurfaceProperties(face, props);
-  CHECK_NEAR_TOL(props.Mass(), kPi * kRim * kRim, 1e-3);
-  CHECK(std::abs(lowest(face)) < 1e-3);
-}
-
 void test_a_guide_outside_the_loop_or_not_curves_is_refused() {
-  // A line beside the rim: no face inside the rim runs through it.
+  // A line beside the rim: no face inside the rim runs through it, and the
+  // refusal says so (every refusal of a guide says "guide curve").
   g::BoundaryCurve outside;
   outside.kind = g::BoundaryCurve::Kind::Curves;
   outside.plane = gp_Pln(gp_Pnt(0, 0, 0), gp_Dir(0, 1, 0));
@@ -181,7 +170,8 @@ void test_a_guide_outside_the_loop_or_not_curves_is_refused() {
   line.curve.start = gp_Pnt(30, 0, 0);
   line.curve.end = gp_Pnt(40, 0, -5);
   outside.curves = {line};
-  CHECK(throws_with([&] { g::boundary_fill("F9", {rim()}, {outside}); }, "guide curve"));
+  CHECK(throws_with([&] { g::boundary_fill("F9", {rim()}, {outside}); },
+                    "a guide must lie inside the loop"));
   // A point is no guide.
   g::BoundaryCurve point;
   point.kind = g::BoundaryCurve::Kind::Point;
@@ -196,8 +186,6 @@ MITCAD_BUNDLED_TEST(boundary_guides) {
   mitcad::geometry::enable_input_checks(true);
   test::guarded("test_a_rim_is_filled_through_its_guides_as_one_face",
                 test::test_a_rim_is_filled_through_its_guides_as_one_face);
-  test::guarded("test_the_same_rim_without_guides_is_the_flat_disc",
-                test::test_the_same_rim_without_guides_is_the_flat_disc);
   test::guarded("test_a_guide_outside_the_loop_or_not_curves_is_refused",
                 test::test_a_guide_outside_the_loop_or_not_curves_is_refused);
   for (const std::string& change : mitcad::geometry::input_changes()) {

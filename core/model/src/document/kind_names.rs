@@ -46,6 +46,19 @@ pub fn coupling_word<P>(coupling: &Coupling<P>) -> &'static str {
     }
 }
 
+/// [`coupling_word`] by the coupling's type name, for a definition still
+/// incomplete (mitcad#6699); None for no such type.
+pub(crate) fn coupling_type_word(type_name: &str) -> Option<&'static str> {
+    match type_name {
+        "gear" => Some("Gears"),
+        "rack_pinion" => Some("RackPinion"),
+        "screw" => Some("Screw"),
+        "ratio" => Some("Ratio"),
+        "cam" => Some("Cam"),
+        _ => None,
+    }
+}
+
 /// The word a Joint or a Motion Link is named after by its type; None
 /// for every other feature.
 pub fn kind_word<P>(def: &FeatureDef<P>) -> Option<&'static str> {
@@ -57,7 +70,7 @@ pub fn kind_word<P>(def: &FeatureDef<P>) -> Option<&'static str> {
 }
 
 /// Whether `name` is `word` followed by a number (`Revolute3`): the digits.
-fn numbered<'a>(name: &'a str, word: &str) -> Option<&'a str> {
+pub(super) fn numbered<'a>(name: &'a str, word: &str) -> Option<&'a str> {
     name.strip_prefix(word)
         .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
@@ -101,25 +114,35 @@ impl DocState {
         let Some(position) = self.position(uid) else {
             return;
         };
-        let entry = &self.features[position];
-        let (Some(old), Some(new)) = (old_word, kind_word(&entry.def)) else {
-            return;
-        };
-        if old == new {
-            return;
+        let new_word = kind_word(&self.features[position].def);
+        if let Some(name) = self.followed_kind_name(uid, old_word, new_word) {
+            Arc::make_mut(&mut self.features[position]).name = name;
         }
-        let Some(number) =
-            numbered(&entry.name, entry.def.base_name()).or_else(|| numbered(&entry.name, old))
-        else {
-            return;
-        };
+    }
+
+    /// The name [`DocState::follow_kind_name`] gives `uid` when its type's
+    /// word goes from `old_word` to `new_word`; None: its name stays.
+    pub(crate) fn followed_kind_name(
+        &self,
+        uid: FeatureUid,
+        old_word: Option<&str>,
+        new_word: Option<&str>,
+    ) -> Option<String> {
+        let entry = self.entry(uid)?;
+        let (old, new) = (old_word?, new_word?);
+        if old == new {
+            return None;
+        }
+        let number =
+            numbered(&entry.name, entry.def.base_name()).or_else(|| numbered(&entry.name, old))?;
         let kept = format!("{new}{number}");
-        let name = if self.features.iter().all(|f| f.uid == uid || f.name != kept) {
-            kept
-        } else {
-            self.kind_default_name(new, Some(uid))
-        };
-        Arc::make_mut(&mut self.features[position]).name = name;
+        Some(
+            if self.features.iter().all(|f| f.uid == uid || f.name != kept) {
+                kept
+            } else {
+                self.kind_default_name(new, Some(uid))
+            },
+        )
     }
 }
 

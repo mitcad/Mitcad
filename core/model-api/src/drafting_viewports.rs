@@ -11,7 +11,8 @@
 //! A viewport's scale is the sheet's ratio, sheet millimetres per model
 //! millimetre (0.1 is 1:10), as the view keeps it; its frame on the sheet
 //! is its window times the scale and the drawing's millimetres per unit,
-//! about its place.
+//! about its place, turned with the view (mitcad#6837,
+//! [`ModelSpaceLook`]).
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -19,14 +20,15 @@ use serde_json::{Value, json};
 use super::ApiError;
 use super::dispatch::named_enum;
 use super::drafting_dxf::model_space_view;
+use super::drawings::align_followers;
 use mitcad_model::Document;
-use mitcad_model::drafting::dxf::show_middle;
 use mitcad_model::drafting::kinds::Viewport;
 use mitcad_model::drafting::properties::palette::VIEWPORT_LOCKED;
-use mitcad_model::drafting::{EntityKind, Handle, Rect, SpaceId};
+use mitcad_model::drafting::{Common, EntityKind, Handle, Rect, SpaceId, Turn};
 use mitcad_model::kernel::Kernel;
 use mitcad_model_drawing::def::{Drawing, Subject};
 use mitcad_model_drawing::drafting_def::check_viewport;
+use mitcad_model_drawing::model_space_look::ModelSpaceLook;
 use mitcad_model_drawing::view_frames_def::framed_views;
 
 named_enum! {
@@ -45,9 +47,11 @@ named_enum! {
             /// `scale`; the sheet's middle when left out.
             #[serde(default)]
             place: Option<[f64; 2]>,
-            /// Sheet millimetres per model millimetre (0.1 is 1:10).
+            /// Sheet millimetres per model millimetre (0.1 is 1:10), or
+            /// `"sheet"`: the sheet's scale, followed as it changes
+            /// (mitcad#6965).
             #[serde(default)]
-            scale: Option<f64>,
+            scale: Option<Value>,
             /// Or two opposite corners of a frame on the sheet: the window
             /// fitted into it at the largest scale, in its middle.
             #[serde(default)]
@@ -79,16 +83,17 @@ named_enum! {
             #[serde(default)]
             place: Option<[f64; 2]>,
             /// A new scale, the window kept: the frame follows about the
-            /// place.
+            /// place; `"sheet"`: the sheet's, followed as it changes
+            /// (mitcad#6965).
             #[serde(default)]
-            scale: Option<f64>,
+            scale: Option<Value>,
             /// A new frame on the sheet (two opposite corners), the scale
             /// kept: the window grows or shrinks with it, the model staying
             /// where it is on the sheet.
             #[serde(default)]
             frame: Option<[[f64; 2]; 2]>,
             /// Moves the window by these model units (the model moves the
-            /// other way on the sheet).
+            /// other way on the sheet, turned as the view is).
             #[serde(default)]
             pan: Option<[f64; 2]>,
             /// Zooms about the window's middle by this factor (2 shows half
@@ -121,17 +126,11 @@ pub(crate) struct ViewportAnchor {
 }
 
 impl ViewportAnchor {
-    /// The place of a view of `window` at `scale` that puts the point on
-    /// its sheet point.
-    fn place(&self, window: &Rect, scale: f64, mm: f64) -> Result<[f64; 2], ApiError> {
+    /// The place of a view that puts the point on its sheet point.
+    fn place(&self, look: &ModelSpaceLook) -> Result<[f64; 2], ApiError> {
         let model = point_of(self.model, "anchor's model point")?;
         let at = point_of(self.at, "anchor's sheet point")?;
-        let middle = window.center();
-        let k = scale * mm;
-        Ok([
-            at[0] - (model[0] - middle[0]) * k,
-            at[1] - (model[1] - middle[1]) * k,
-        ])
+        Ok(look.place_putting(model, at))
     }
 }
 
@@ -192,6 +191,28 @@ fn positive(value: f64, what: &str) -> Result<f64, ApiError> {
     }
 }
 
+/// A model space view's scale in a command (mitcad#6965).
+enum ViewportScale {
+    /// Sheet millimetres per model millimetre.
+    Own(f64),
+    /// The sheet's (`"sheet"`), changing with it.
+    Sheet,
+}
+
+/// The scale a command gives; refused in words when it is neither a
+/// positive number nor `"sheet"`.
+fn scale_of(value: &Value) -> Result<ViewportScale, ApiError> {
+    match value {
+        Value::String(s) if s == "sheet" => Ok(ViewportScale::Sheet),
+        Value::Number(n) => {
+            positive(n.as_f64().unwrap_or(f64::NAN), "scale").map(ViewportScale::Own)
+        }
+        _ => Err(err(
+            "a model space view's scale is a positive number, or \"sheet\" for the sheet's",
+        )),
+    }
+}
+
 /// A point; refused in words when a coordinate is not a number.
 fn point_of(p: [f64; 2], what: &str) -> Result<[f64; 2], ApiError> {
     if p.iter().all(|v| v.is_finite()) {
@@ -201,20 +222,15 @@ fn point_of(p: [f64; 2], what: &str) -> Result<[f64; 2], ApiError> {
     }
 }
 
-/// The drawing's millimetres per model unit, as its viewports draw.
-fn mm_of(drawing: &Drawing) -> f64 {
-    let mm = drawing.drafting.units().to_mm(1.0);
-    if mm.is_finite() && mm > 0.0 { mm } else { 1.0 }
-}
-
-/// The frame on the sheet of a window at a scale about its place.
-fn frame_of(window: &Rect, scale: f64, mm: f64, place: [f64; 2]) -> Rect {
-    let k = scale * mm;
-    let half = [window.width() * k / 2.0, window.height() * k / 2.0];
-    Rect::new(
-        [place[0] - half[0], place[1] - half[1]],
-        [place[0] + half[0], place[1] + half[1]],
-    )
+/// A view not turned, of a window at a scale about its place.
+fn upright(window: Rect, scale: f64, mm: f64, place: [f64; 2]) -> ModelSpaceLook {
+    ModelSpaceLook {
+        window,
+        place,
+        scale,
+        mm,
+        turn: Turn::NONE,
+    }
 }
 
 /// The largest scale at which a window fits a frame, and the frame's
@@ -277,25 +293,12 @@ pub(crate) fn locked(drawing: &Drawing, si: usize, view: u32) -> bool {
         )
 }
 
-/// A view's place, window, scale and frozen layers.
-fn geometry(drawing: &Drawing, si: usize, view: u32) -> Option<([f64; 2], Rect, f64, Vec<Handle>)> {
-    let v = drawing.sheets[si].view(view)?;
-    let (window, scale, frozen) = v.subject.as_ref()?.model_space()?;
-    Some((v.place, *window, scale, frozen.to_vec()))
+/// How a view shows the model space.
+fn look_of(drawing: &Drawing, si: usize, view: u32) -> Option<ModelSpaceLook> {
+    drawing.model_space_look(drawing.sheets[si].view(view)?)
 }
 
-/// A `VIEWPORT` shaped as a view's frame shows it.
-fn shape(vp: &mut Viewport, place: [f64; 2], window: &Rect, scale: f64, mm: f64) {
-    let paper = scale * mm;
-    vp.center = place;
-    vp.width = window.width() * paper;
-    vp.height = window.height() * paper;
-    vp.view_height = window.height();
-    // A file's own one keeps its view target (mitcad#6841).
-    show_middle(vp, window.center());
-}
-
-/// Writes a view's place, window and scale into its frame `VIEWPORT`,
+/// Writes a view's place, window, scale and turn into its frame `VIEWPORT`,
 /// made when it has none (`layer` its layer, else the current one; the
 /// sheet's views before it without a frame get theirs first, so that each
 /// view keeps its own); the frame's handle.
@@ -305,7 +308,6 @@ pub(crate) fn set_frame(
     view: u32,
     layer: Option<Handle>,
 ) -> Result<Handle, ApiError> {
-    let mm = mm_of(drawing);
     let views = framed_views(&drawing.sheets[si]);
     let k = views
         .iter()
@@ -317,8 +319,12 @@ pub(crate) fn set_frame(
     let mut frames = plain_frames(drawing, si);
     while frames.len() <= k {
         let id = views[frames.len()];
-        let (place, window, scale, frozen) = geometry(drawing, si, id)
+        let look = look_of(drawing, si, id)
             .ok_or_else(|| err(format!("view {id} is no model space viewport")))?;
+        let frozen = drawing.sheets[si]
+            .subject(id)
+            .model_space()
+            .map_or_else(Vec::new, |(_, _, frozen)| frozen.to_vec());
         let drafting = drawing.drafting_for_commands().map_err(ApiError)?;
         let next = drafting.papers.get(&key).map_or(2, |paper| {
             paper
@@ -345,7 +351,7 @@ pub(crate) fn set_frame(
             clip: None,
             extra: Vec::new(),
         };
-        shape(&mut vp, place, &window, scale, mm);
+        look.shape(&mut vp);
         let mut common = drafting.new_common();
         if id == view
             && let Some(layer) = layer
@@ -358,7 +364,7 @@ pub(crate) fn set_frame(
         frames.push(handle);
     }
     let handle = frames[k];
-    let (place, window, scale, _) = geometry(drawing, si, view)
+    let look = look_of(drawing, si, view)
         .ok_or_else(|| err(format!("view {view} is no model space viewport")))?;
     let drafting = drawing.drafting_mut().map_err(ApiError)?;
     if let Some(paper) = drafting.papers.get_mut(&key) {
@@ -369,38 +375,103 @@ pub(crate) fn set_frame(
                 e.common.layer = layer;
             }
             if let EntityKind::Viewport(vp) = &mut e.kind {
-                shape(vp, place, &window, scale, mm);
+                look.shape(vp);
             }
         });
     }
     Ok(handle)
 }
 
+/// The frames of these model space views taken off their sheets' paper
+/// spaces before the views move to the sheet `to` (mitcad#6961), so that
+/// the views staying keep theirs: each with its view's id. A view without
+/// one (hidden, or not of the model space) and one on `to` already are left
+/// out.
+pub(crate) fn moved_frames(
+    drawing: &mut Drawing,
+    views: &[u32],
+    to: usize,
+) -> Result<Vec<(u32, Common, Viewport)>, ApiError> {
+    let mut out = Vec::new();
+    for si in (0..drawing.sheets.len()).filter(|&si| si != to) {
+        let taken: Vec<(u32, Handle)> = framed_views(&drawing.sheets[si])
+            .into_iter()
+            .zip(plain_frames(drawing, si))
+            .filter(|(id, _)| views.contains(id))
+            .collect();
+        if taken.is_empty() {
+            continue;
+        }
+        if let Some(paper) = drawing.paper(si) {
+            for &(id, handle) in &taken {
+                if let Some(entity) = paper.get(handle)
+                    && let EntityKind::Viewport(vp) = &entity.kind
+                {
+                    out.push((id, entity.common.clone(), Viewport::clone(vp)));
+                }
+            }
+        }
+        let space = SpaceId::Paper(drawing.paper_key(si));
+        let handles: Vec<Handle> = taken.into_iter().map(|(_, handle)| handle).collect();
+        let drafting = drawing.drafting_mut().map_err(ApiError)?;
+        mitcad_model::drafting::modify::erase(drafting, &space, &handles);
+    }
+    Ok(out)
+}
+
+/// Puts frames [`moved_frames`] took on the sheet `si`, which their views
+/// are on now: on the layer and with the style, the lock and the frozen
+/// layers they had, about their views' places there.
+pub(crate) fn put_frames(
+    drawing: &mut Drawing,
+    si: usize,
+    mut frames: Vec<(u32, Common, Viewport)>,
+) -> Result<(), ApiError> {
+    let order = framed_views(&drawing.sheets[si]);
+    frames.sort_by_key(|(id, ..)| order.iter().position(|v| v == id));
+    for (view, common, was) in frames {
+        let handle = set_frame(drawing, si, view, Some(common.layer))?;
+        let key = drawing.paper_key(si);
+        let drafting = drawing.drafting_mut().map_err(ApiError)?;
+        if let Some(paper) = drafting.papers.get_mut(&key) {
+            paper.modify(handle, |e| {
+                e.common = common;
+                if let EntityKind::Viewport(vp) = &mut e.kind {
+                    vp.flags = was.flags;
+                    vp.frozen_layers = was.frozen_layers;
+                }
+            });
+        }
+    }
+    Ok(())
+}
+
 /// What the commands answer of a view.
 fn answer(drawing: &Drawing, si: usize, view: u32) -> Value {
-    let Some((place, window, scale, _)) = geometry(drawing, si, view) else {
+    let Some(look) = look_of(drawing, si, view) else {
         return json!({"drawing": drawing.uid, "sheet": si, "view": view});
     };
-    let frame = frame_of(&window, scale, mm_of(drawing), place);
+    let frame = look.frame();
     json!({
         "drawing": drawing.uid,
         "sheet": si,
         "view": view,
         "handle": frame_entity(drawing, si, view).map(|h| h.to_string()),
-        "window": [window.min, window.max],
-        "scale": scale,
-        "place": place,
+        "window": [look.window.min, look.window.max],
+        "scale": look.scale,
+        "place": look.place,
         "frame": [frame.min, frame.max],
         "locked": locked(drawing, si, view),
         "show_frame": frame_shown(drawing, si, view),
+        "sheet_scale": drawing.sheets[si].follows_sheet_scale(view),
     })
 }
 
 /// Refused in words: a window and scale a viewport cannot keep, a frame
 /// beyond numbers.
-fn check(window: &Rect, scale: f64, mm: f64, place: [f64; 2]) -> Result<(), ApiError> {
-    check_viewport(window, scale, &[]).map_err(ApiError)?;
-    let frame = frame_of(window, scale, mm, place);
+fn check(look: &ModelSpaceLook) -> Result<(), ApiError> {
+    check_viewport(&look.window, look.scale, &[]).map_err(ApiError)?;
+    let frame = look.frame();
     if !(frame.is_finite() && frame.width() > 0.0 && frame.height() > 0.0) {
         return Err(err(
             "the view's frame on the sheet would have no size: choose another scale",
@@ -439,8 +510,10 @@ pub(crate) fn run<K: Kernel>(
                 ));
             }
             let window = rect_of(window, "window")?;
-            let mm = mm_of(old);
-            let (scale, place) = match (scale, fit) {
+            let mm = old.model_space_mm();
+            let asked = scale.as_ref().map(scale_of).transpose()?;
+            let follows = matches!(asked, Some(ViewportScale::Sheet));
+            let (scale, place) = match (asked, fit) {
                 (Some(_), Some(_)) => {
                     return Err(err("give the view's scale or fit, not both"));
                 }
@@ -449,8 +522,16 @@ pub(crate) fn run<K: Kernel>(
                         "give the view's scale (with its place) or fit (a frame on the sheet)",
                     ));
                 }
-                (Some(scale), None) => {
-                    let scale = positive(scale, "scale")?;
+                (Some(asked), None) => {
+                    let scale = match asked {
+                        ViewportScale::Own(scale) => scale,
+                        ViewportScale::Sheet => {
+                            old.sheets[sheet].sheet_scale_for_base().ok_or_else(|| {
+                                err("the sheet has no base view yet whose scale the view could \
+                                     follow: give its scale or fit")
+                            })?
+                        }
+                    };
                     let place = match place {
                         Some(p) => point_of(p, "place")?,
                         None => {
@@ -473,10 +554,10 @@ pub(crate) fn run<K: Kernel>(
             // Placed by a point of it (mitcad#5816), at the scale given or
             // fitted.
             let place = match anchor {
-                Some(anchor) => anchor.place(&window, scale, mm)?,
+                Some(anchor) => anchor.place(&upright(window, scale, mm, place))?,
                 None => place,
             };
-            check(&window, scale, mm, place)?;
+            check(&upright(window, scale, mm, place))?;
             let layer = match layer {
                 Some(text) => {
                     let tables = &old
@@ -494,13 +575,10 @@ pub(crate) fn run<K: Kernel>(
             };
             let mut changed = old.clone();
             let id = changed.next_view_id();
-            changed.sheets[sheet].views.push(model_space_view(
-                id,
-                place,
-                window,
-                scale,
-                Vec::new(),
-            ));
+            let mut added = model_space_view(id, place, window, scale, Vec::new());
+            added.sheet_scale = follows;
+            changed.sheets[sheet].views.push(added);
+            align_followers(&mut changed, old);
             set_frame(&mut changed, sheet, id, layer)?;
             let result = answer(&changed, sheet, id);
             doc.set_drawing(uid, "Add Model Space View".to_owned(), changed)?;
@@ -532,8 +610,7 @@ pub(crate) fn run<K: Kernel>(
                     "view {view} is on sheet {si}, not on sheet {given}"
                 )));
             }
-            let Some((&window0, scale0, _)) = found.subject.as_ref().and_then(Subject::model_space)
-            else {
+            let Some(shown) = old.model_space_look(found) else {
                 return Err(err(format!("view {view} is no model space viewport")));
             };
             if found.hidden {
@@ -565,29 +642,45 @@ pub(crate) fn run<K: Kernel>(
                     "The viewport's display is locked: unlock it first (Display Locked in its Properties).",
                 ));
             }
-            let mm = mm_of(old);
-            let mut w = window0;
-            let mut s = scale0;
-            let mut p = found.place;
+            // The view's turn stays as it is (mitcad#6837).
+            let mut look = shown;
             if let Some(corners) = window {
-                w = rect_of(corners, "window")?;
+                look.window = rect_of(corners, "window")?;
             }
-            if let Some(scale) = scale {
-                s = positive(scale, "scale")?;
+            // The sheet's scale kept, taken or left (mitcad#6965): a zoom
+            // changes the scale, so the view leaves it.
+            let mut follows = found.sheet_scale;
+            match scale.as_ref().map(scale_of).transpose()? {
+                Some(ViewportScale::Own(scale)) => {
+                    look.scale = scale;
+                    follows = false;
+                }
+                Some(ViewportScale::Sheet) => {
+                    let sheet = &old.sheets[si];
+                    sheet.check_sheet_scale(view).map_err(ApiError)?;
+                    look.scale = sheet.sheet_scale().unwrap_or(look.scale);
+                    follows = true;
+                }
+                None => {}
+            }
+            if zoom.is_some() {
+                follows = false;
             }
             if let Some(zoom) = zoom {
                 let z = positive(zoom, "zoom factor")?;
+                let w = look.window;
                 let c = w.center();
                 let half = [w.width() / z / 2.0, w.height() / z / 2.0];
-                w = Rect::new(
+                look.window = Rect::new(
                     [c[0] - half[0], c[1] - half[1]],
                     [c[0] + half[0], c[1] + half[1]],
                 );
-                s *= z;
+                look.scale *= z;
             }
             if let Some(d) = pan {
                 let d = point_of(d, "pan")?;
-                w = Rect::new(
+                let w = look.window;
+                look.window = Rect::new(
                     [w.min[0] + d[0], w.min[1] + d[1]],
                     [w.max[0] + d[0], w.max[1] + d[1]],
                 );
@@ -595,26 +688,22 @@ pub(crate) fn run<K: Kernel>(
             if let Some(corners) = frame {
                 let f = rect_of(corners, "frame")?;
                 // The model point under a sheet point stays under it.
-                let k = s * mm;
-                let middle = w.center();
-                let model =
-                    |q: [f64; 2]| [middle[0] + (q[0] - p[0]) / k, middle[1] + (q[1] - p[1]) / k];
-                w = Rect::new(model(f.min), model(f.max));
-                p = f.center();
+                look.window = look.window_under(&f);
+                look.place = f.center();
             }
             if let Some(q) = place {
-                p = point_of(q, "place")?;
+                look.place = point_of(q, "place")?;
             }
             // Placed by a point of it (mitcad#5816), as it is after the
             // other changes.
             if let Some(anchor) = anchor {
-                p = anchor.place(&w, s, mm)?;
+                look.place = anchor.place(&look)?;
             }
-            check(&w, s, mm, p)?;
+            check(&look)?;
             // Show Frame alone, as it is: nothing changes, no undo step.
-            let shown = frame_shown(old, si, view);
+            let framed = frame_shown(old, si, view);
             let moved = place.is_some() || anchor.is_some();
-            if !reshapes && !moved && show_frame == Some(shown) {
+            if !reshapes && !moved && show_frame == Some(framed) {
                 return Ok(answer(old, si, view));
             }
             let mut changed = old.clone();
@@ -624,7 +713,8 @@ pub(crate) fn run<K: Kernel>(
                     .view_index(view)
                     .ok_or_else(|| err(format!("the drawing has no view {view}")))?;
                 let v = &mut sheet.views[index];
-                v.place = p;
+                v.place = look.place;
+                v.sheet_scale = follows;
                 if let Some(Subject::ModelSpace {
                     window,
                     scale,
@@ -632,16 +722,20 @@ pub(crate) fn run<K: Kernel>(
                     ..
                 }) = &mut v.subject
                 {
-                    *window = w;
-                    *scale = s;
+                    *window = look.window;
+                    *scale = look.scale;
                     if let Some(show) = show_frame {
                         *hide_frame = !show;
                     }
                 }
             }
+            // The sheet's own scale changed (mitcad#6965): the views at it
+            // take it, the views from them in line with them, on whichever
+            // sheets they are (mitcad#6961).
+            align_followers(&mut changed, old);
             // A drawing sketch that follows the drafting stays on it
             // (mitcad#6831).
-            changed.keep_sketches_on_drafting(si, view, &window0);
+            changed.keep_sketches_on_drafting(si, view, &shown.window);
             set_frame(&mut changed, si, view, None)?;
             let result = answer(&changed, si, view);
             // Show Frame alone names its own undo step.
@@ -665,9 +759,9 @@ pub(crate) fn fit<K: Kernel>(
     let drawing = doc.find_drawing(&query.drawing)?;
     let window = rect_of(query.window, "window")?;
     let frame = rect_of(query.frame, "frame to fit")?;
-    let mm = mm_of(drawing);
+    let mm = drawing.model_space_mm();
     let (scale, place) = fitted(&window, &frame, mm)?;
-    let made = frame_of(&window, scale, mm, place);
+    let made = upright(window, scale, mm, place).frame();
     Ok(json!({
         "drawing": drawing.uid,
         "scale": scale,

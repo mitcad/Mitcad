@@ -19,49 +19,34 @@
 #      cancels the preview, which is made again for it; a number typed
 #      while a preview computes replaces the pending value without a
 #      cancel and is previewed after it.
-#   5. --open at start-up: the dialog shows before the window; cancelled,
-#      the window starts with an empty document.
+#   5. --open at start-up, cancelled in the dialog that shows before the
+#      window: the window starts with an empty document.
 #   6. Undo that computes (its results gone from the cache after eight
 #      changes): cancelled, the document stays; undone the next time.
 #   7. The result store (P7d): the design opened twice, the second time
 #      the solid features come from the store (the sketches are evaluated),
 #      and a change computes on them; Help > Diagnostics (Clear Memory,
-#      Export Report); Preferences' Cache: Clear, and the store off.
-#   8. A long kernel operation (P7e), without the test delay: the preview
-#      of a modelled thread, cancelled with Esc while OCCT sweeps and cuts
-#      the groove, stops within a second of the request; OK while its
-#      preview computes makes the thread.
-#   9. The wait cursor (mitcad#268): every wait's "Wait cursor on" has
-#      its "off" (the progress dialog's or the end's), none is left on
-#      once idle; a wait nested in a wait (a test hook) with its progress
-#      dialog; a cursor left on (a test hook) is cleared once idle.
-#  10. A preview interrupted with its panel open (the worker control of
-#      the in-process test driver, tools/ui-scripts/
-#      compute-interrupted-preview.mitcad-ui: the window has no control
-#      that stops only a preview): it shows nothing; OK computes the edit
-#      itself, in its progress dialog, cancelled there inside the kernel;
-#      each cancel stops within a second; then OK computes the thread.
+#      Export Report); Preferences' Cache: Clear, and the store off. The
+#      first of its starts opens the design behind the progress dialog, to
+#      its end.
+# A cancel inside a long kernel operation, and the wait cursor's test hooks,
+# are tools/ui-compute-kernel-test.sh's.
 #
 # The result store is off (ui-test-lib.sh) but in part 7.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh). The app uses Qt's own file
 # dialog (--no-native-dialogs), so a path can be typed into it.
 # Usage: tools/ui-compute-test.sh
-# check-all sources: tools/cli
-# check-all sources: app/framework/CommandSession.cpp app/framework/DocumentSession.cpp app/framework/TestDriver.cpp
-# check-all sources: tools/ui-scripts/compute-interrupted-preview.mitcad-ui
+# check-all sources: app/framework/CommandSession.cpp app/framework/DocumentSession.cpp tools/ui-compute-lib.sh
 
 source "$(dirname "$0")/ui-test-lib.sh"
+source "$(dirname "$0")/ui-compute-lib.sh"
 
-CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 WORK=$(mktemp -d /tmp/mitcad-ui-compute.XXXXXX)
 FILE=$WORK/boss.mitcad
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 # A change of d1 computes five features (3 s), a preview one (1.5 s).
 export MITCAD_TEST_RECOMPUTE_DELAY_MS=400,set_parameter=600,preview=1500
-# The wait cursor's test hooks (mitcad#268): Nested Wait (Test) and Leave
-# Wait Cursor On (Test).
-export MITCAD_TEST_WAIT_CURSOR=1
 
 # Six features: a block, a boss joined onto it, a hole cut, a fillet.
 cat > "$FILE" << 'EOF'
@@ -129,35 +114,6 @@ cancel_job() {
   ui_expect_new "Computing $1 cancelled after" "$1 cancelled" 10
 }
 
-# wait_cursor_balanced description: in this run's log, every "Wait cursor
-# on: <job> (depth N)" has its "Wait cursor off: <job> (depth N)" after it,
-# no wait cursor was left on, and the idle check after them found none
-# (mitcad#268).
-wait_cursor_balanced() {
-  local unbalanced
-  grep -q '^Wait cursor on: ' "$UI_LOG" || ui_fail "$1: no wait cursor logged"
-  unbalanced=$(awk '
-    /^Wait cursor on: / { key = substr($0, 17); open[key]++ }
-    /^Wait cursor off: / { key = substr($0, 18); if (--open[key] < 0) { print "off before on: " key; exit } }
-    END { for (key in open) if (open[key] != 0) print open[key] " unbalanced: " key }' "$UI_LOG")
-  [ -z "$unbalanced" ] || ui_fail "$1: $unbalanced"
-  grep -q "Wait cursor left on after" "$UI_LOG" && ui_fail "$1: $(grep "Wait cursor left on after" "$UI_LOG" | head -1)"
-  local idle=""
-  for _ in $(seq 1 15); do
-    idle=$(awk '/^Wait cursor off: / { seen = 0 } /^Wait cursor at idle: none set$/ { seen = 1 } END { print seen + 0 }' "$UI_LOG")
-    [ "$idle" = 1 ] && break
-    sleep 0.2
-  done
-  [ "$idle" = 1 ] || ui_fail "$1: no idle check found the cursor gone after the last wait"
-  echo "ok   $1: $(grep -c '^Wait cursor on: ' "$UI_LOG") wait cursors, each restored once"
-}
-
-# no_new "text" description: the text was not logged since the mark.
-no_new() {
-  tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qF -- "$1" && ui_fail "$2"
-  echo "ok   $2"
-}
-
 # none_before "text" "later" description: since the mark, the text was not
 # logged before the first line with "later" (which was logged).
 none_before() {
@@ -166,27 +122,6 @@ none_before() {
   [ -n "$lines" ] || ui_fail "$3: '$2' not in the log since the mark"
   tail -n +$((UI_MARK + 1)) "$UI_LOG" | head -n "$lines" | grep -qF -- "$1" && ui_fail "$3"
   echo "ok   $3"
-}
-
-# stopped_soon label: the job named label stopped within a second of its
-# cancel request (both logged since the mark: the progress dialog's Cancel
-# or, for a job without one such as a preview, the cancel itself). Not
-# scaled for a slower host: the kernel calls whose OCCT algorithms do not
-# look at their progress range are given up within 10 ms of the cancel
-# (core/ffi-kernel/src/kernel/abandon.rs). The modelled thread's call (OCCT's pipe
-# shell) was not among them and held the cancel for the rest of the call
-# on the loaded cluster nodes (mitcad#2887).
-stopped_soon() {
-  local requested stopped
-  ui_expect_new "Computing $1 cancelled after" "$1 cancelled" 30
-  requested=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" |
-    sed -n "s/.*Computing $1: cancel requested after \([0-9]*\) ms.*/\1/p" | tail -1)
-  stopped=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" |
-    sed -n "s/.*Computing $1 cancelled after \([0-9]*\) ms.*/\1/p" | tail -1)
-  [ -n "$requested" ] && [ -n "$stopped" ] || ui_fail "$1: no times of the cancel logged"
-  [ $((stopped - requested)) -lt 1000 ] ||
-    ui_fail "$1 stopped $((stopped - requested)) ms after the cancel request (at $requested ms)"
-  echo "ok   $1 stopped $((stopped - requested)) ms after the cancel request (at $requested ms)"
 }
 
 # expect_volume_change mm3 description: Body1's volume changed by that much
@@ -340,9 +275,16 @@ ui_step "distance 31"                    ui_type_in "Panel Extrude input distanc
 ui_expect_new "Computing preview started" "the preview computes"
 ui_type_in "Panel Extrude input distance" "32" # while the preview computes
 ui_expect_new "Preview Extrude: ok" "the latest value previewed" 10
+# The second preview may start a while after the first has ended, the
+# application idle between them (mitcad#7138).
+previews=0
+for i in $(seq 1 65); do
+  previews=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -c 'Computing preview started$')
+  [ "$previews" -ge 2 ] && break
+  ui_poll_pause "$i"
+done
+[ "$previews" -ge 2 ] || ui_fail "the number typed during the preview was not previewed after it"
 ui_wait_idle
-[ "$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -c 'Computing preview started$')" -ge 2 ] ||
-  ui_fail "the number typed during the preview was not previewed after it"
 echo "ok   previewed again after the first one"
 no_new "Computing preview cancelled" "the number did not cancel the preview"
 ui_focus_main
@@ -357,20 +299,13 @@ ui_crashed && ui_fail "crashed"
 wait_cursor_balanced "the jobs with progress dialogs, cancels and previews"
 ui_stop_app
 
-echo "--- --open at start-up: the dialog before the window"
-ui_start_app --open "$FILE"
-ui_expect_log "Progress dialog shown: boss.mitcad" "the progress dialog at start-up"
-ui_expect_log "Opened $FILE" "opened with --open"
-expect_title "boss.mitcad - MitCad"
-ui_stop_app
-
 echo "--- --open at start-up, cancelled"
 # Slower, so that the dialog is still there when Esc comes.
 if [ "${UI_GDB:-0}" = 1 ] && command -v gdb > /dev/null; then
   MITCAD_TEST_RECOMPUTE_DELAY_MS=1500 gdb -q -batch -return-child-result -ex "set debuginfod enabled off" -ex run \
-    -ex "python (gdb.execute('bt') if gdb.selected_inferior().pid else None)" --args "$UI_APP" --no-recovery --chrome=docked --open "$FILE" > "$UI_LOG" 2>&1 &
+    -ex "python (gdb.execute('bt') if gdb.selected_inferior().pid else None)" --args "$UI_APP" --no-recovery --open "$FILE" > "$UI_LOG" 2>&1 &
 else
-  MITCAD_TEST_RECOMPUTE_DELAY_MS=1500 "$UI_APP" --no-recovery --chrome=docked --open "$FILE" > "$UI_LOG" 2>&1 &
+  MITCAD_TEST_RECOMPUTE_DELAY_MS=1500 "$UI_APP" --no-recovery --open "$FILE" > "$UI_LOG" 2>&1 &
 fi
 UI_RUNNER=$!
 ui_focus_dialog '^Computing$'
@@ -407,7 +342,7 @@ echo "ok   d1 changed eight times"
 ui_mark
 for _ in 1 2 3 4 5 6 7; do
   ui_key ctrl+z
-  sleep 0.4
+  ui_sync
 done
 for _ in $(seq 1 25); do
   [ "$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -c 'Undo: ')" -ge 7 ] && break
@@ -433,7 +368,12 @@ echo "--- The result store (P7d): opened again, the solid features come from it"
 # Every result is stored, however quick.
 export MITCAD_TEST_RECOMPUTE_DELAY_MS=0
 export MITCAD_RESULT_STORE=$UI_RESULTS MITCAD_RESULT_STORE_MIN_MS=0
-ui_start_app --open "$FILE"
+# This open's features take 150 ms longer each, so that the progress dialog
+# shows at start-up, before the window, and the open runs to its end.
+MITCAD_TEST_RECOMPUTE_DELAY_MS=0,boss.mitcad=150 ui_start_app --open "$FILE"
+ui_expect_log "Progress dialog shown: boss.mitcad" "the progress dialog at start-up"
+ui_expect_log "Opened $FILE" "opened with --open"
+expect_title "boss.mitcad - MitCad"
 ui_expect_log "Computing boss.mitcad done in" "opened"
 ui_expect_log "(6 evaluated)" "all six features evaluated"
 ui_expect_log "Result store: restored 0, evaluated 6; stored 4 " "the four solid features stored"
@@ -500,126 +440,6 @@ ui_start_app --open "$FILE"
 ui_expect_log "(6 evaluated)" "with the store off, all six evaluated"
 grep -q "Result store:" "$UI_LOG" && ui_fail "the store was used while off"
 echo "ok   no store"
-unset MITCAD_RESULT_STORE_MIN_MS
-export MITCAD_RESULT_STORE=off
-ui_stop_app
-
-echo "--- A long kernel operation (P7e): cancelled inside it"
-# No test delay: the groove of a modelled thread on a 150 mm rod takes
-# seconds (4.5 s with OCCT's release libraries, which the Linux debug
-# build links), in OCCT's sweeps, the grooves' common and the boolean cut,
-# which a cancel stops inside (the common could not be stopped before
-# mitcad#102: a cancel a second and a half into the preview waited for it).
-export MITCAD_TEST_RECOMPUTE_DELAY_MS=0
-cat > "$WORK/rod.json" << 'EOF'
-[
-  {"cmd": "sketch.create"},
-  {"cmd": "sketch.add_circle", "sketch": "F1", "center": [0, 0], "diameter": 10},
-  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1}"}],
-    "extent": {"type": "distance", "distance": 150}, "operation": "new_body"}},
-  {"cmd": "add_feature", "def": {"type": "thread", "faces": [{"body": "F2.b0", "face": "F2:side(c1)"}],
-    "thread": {"designation": "M10x1.5", "class": "6g"}}}
-]
-EOF
-"$CLI" run "$WORK/rod.json" --save "$WORK/rod.mitcad" > "$WORK/cli.log" 2>&1 ||
-  { cat "$WORK/cli.log"; ui_fail "mitcad-cli rod"; }
-
-ui_start_app --open "$WORK/rod.mitcad"
-ui_step "fit (F6)"                       ui_key F6
-ui_step "edit Thread1 (double-click)"    ui_double_click_logged "Timeline Thread1"
-ui_expect_log "Editing F3 with Thread" "editing Thread1"
-ui_wait_idle
-ui_mark
-ui_step "Modeled"                        ui_click_logged "Panel Thread input modeled"
-ui_expect_new "Thread: Modeled = on" "modelled"
-ui_expect_new "Computing preview started" "the preview computes" 30
-sleep 1
-# Not ui_focus_main, which waits for the preview: the panel has the keyboard.
-ui_key Escape # Esc a second into the preview
-stopped_soon preview
-ui_expect_new "Command Thread cancelled" "the command cancelled with it"
-no_new "Progress dialog shown: preview" "no progress dialog for the preview"
-no_new "Preview Thread: ok" "nothing previewed"
-no_new "Edited F3" "Thread1 stays cosmetic"
-ui_step "edit Thread1 (double-click)"    ui_double_click_logged "Timeline Thread1"
-ui_expect_new "Editing F3 with Thread" "editing Thread1 again"
-ui_wait_idle
-ui_mark
-ui_step "Modeled"                        ui_click_logged "Panel Thread input modeled"
-ui_expect_new "Computing preview started" "the preview computes" 30
-ui_key Return # OK while the preview computes
-ui_expect_new "Computing preview done in" "the preview ran to its end" 120
-ui_expect_new "Edited F3" "OK made the thread" 120
-# What the cancel stopped short was not kept: the groove is cut in.
-ui_expect_volume "Body Body1 (F2.b0): volume 11780.972 -> \([0-9.]*\) mm3" 9771.222684120039 \
-  "the groove cut in" 1e-3
-grep -q "The document was read while a job computes it" "$UI_LOG" && ui_fail "the document was read during a job"
 ui_crashed && ui_fail "crashed"
-# The previews take no wait cursor (no job here waits for the worker);
-# the nested waits below check this log's wait cursors.
-
-echo "--- The wait cursor (mitcad#268): a wait nested in a wait, with its progress dialog"
-# Nested Wait (Test): a job of two seconds; 200 ms into its wait, while
-# that holds the cursor, a second wait for it starts inside the first
-# one's loop and shows the progress dialog after its own 400 ms.
-ui_mark
-ui_step "nested wait (search)"            ui_command "Nested Wait"
-ui_expect_new "Wait cursor on: nested wait test (depth 1)" "the wait's cursor"
-ui_expect_new "Wait cursor on: nested wait test (nested) (depth 2)" "the nested wait's cursor"
-ui_expect_new "Progress dialog shown: nested wait test (nested)" "the nested wait's progress dialog"
-ui_expect_new "Wait cursor off: nested wait test (nested) (depth 2)" "its cursor gone with the dialog"
-ui_expect_new "Computing nested wait test done in" "the job done" 10
-ui_expect_new "Wait cursor off: nested wait test (depth 1)" "the first wait's cursor gone at its end"
-lines=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -E '^(Wait cursor (on|off): nested|Progress dialog shown: nested)' |
-  sed -E 's/^(Wait cursor|Progress dialog) //' | tr '\n' ';')
-[ "$lines" = "on: nested wait test (depth 1);on: nested wait test (nested) (depth 2);off: nested wait test (nested) (depth 2);shown: nested wait test (nested);off: nested wait test (depth 1);" ] ||
-  ui_fail "the nested waits in another order: $lines"
-echo "ok   in order: $lines"
-ui_focus_main
-wait_cursor_balanced "the nested waits"
-
-echo "--- The wait cursor (mitcad#268): one left on is cleared once idle"
-ui_mark
-ui_step "leave a wait cursor on (search)" ui_command "Leave Wait Cursor On"
-ui_expect_new "Wait cursor left on for a test: test hook" "an override cursor set and left (the test hook)"
-ui_expect_new "Wait cursor left on after test hook: cleared" "cleared once idle"
-ui_expect_new "Wait cursor at idle: none set" "none left"
-ui_crashed && ui_fail "crashed"
-grep -q "OCCT view event failed" "$UI_LOG" && ui_fail "OCCT reported a failed view operation"
-ui_stop_app
-
-echo "--- A preview interrupted with its panel open: OK computes the edit itself"
-# The window has no control that stops a preview and keeps its panel
-# (mitcad#634: Esc and Cancel end the command, a newer input replaces the
-# preview); the in-process test driver stops it through the worker, as a
-# failed or interrupted computation would. The script: a second into the
-# modelled thread's preview, it is stopped (nothing shown, OK enabled);
-# OK computes the edit itself in its progress dialog, cancelled there a
-# second in; OK again computes the thread.
-MITCAD_TEST_INPUT=$(cd "$(dirname "$0")" && pwd)/ui-scripts/compute-interrupted-preview.mitcad-ui \
-  ui_start_app --open "$WORK/rod.mitcad"
-for _ in $(seq 1 1500); do
-  kill -0 "$UI_RUNNER" 2> /dev/null || break
-  sleep 0.2
-done
-kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "the test script did not end in 300 s"
-wait "$UI_RUNNER"
-status=$?
-UI_RUNNER=""
-grep -q '^TestDriver: done' "$UI_LOG" && [ "$status" = 0 ] ||
-  ui_fail "the test script failed (exit $status): $(grep -m1 'TestDriver: FAIL' "$UI_LOG")"
-echo "ok   the script ran to its end"
-UI_MARK=0
-ui_expect_new "Preview Thread: cancelled" "the interrupted preview showed nothing"
-stopped_soon preview
-ui_expect_new "Progress dialog shown: edit_feature" "OK computed the edit itself, with its progress dialog"
-stopped_soon edit_feature
-ui_expect_new "Thread: OK cancelled" "OK was cancelled"
-ui_expect_new "Computing edit_feature done in" "OK again computed the thread"
-ui_expect_volume "Body Body1 (F2.b0): volume 11780.972 -> \([0-9.]*\) mm3" 9771.222684120039 \
-  "the groove cut in" 1e-3
-no_new "Progress dialog shown: preview" "no progress dialog for the previews"
-grep -q "The document was read while a job computes it" "$UI_LOG" && ui_fail "the document was read during a job"
-grep -qE "SIGSEGV|SIGABRT|terminate called|Aborted|Segmentation fault" "$UI_LOG" && ui_fail "crashed"
 
 ui_finish "UI compute test"

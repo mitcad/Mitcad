@@ -5,12 +5,13 @@
 # check-all sources: tools/ui-scripts/multi-document-frames-script.py
 # Document tabs on Linux (mitcad#1172): the portable document frame's
 # scenario (tools/ui-scripts/multi-document-frames-script.py) in Floating
-# and Docked chrome, then Close All from a tab's context menu. Docked, with
-# one design the frame shows no tab bar and lays the window out as a single
-# document window; a second design shows the tabs, and they go again when
-# one design is left. Floating, the tabs are in the shown design's title
-# row (mitcad#1990), one for each design, the first one too, and the window
-# is laid out as a single document window with any number of them.
+# and Docked chrome, Docked ending with Close All from a tab's context menu,
+# after which MitCad exits by itself. Docked, with one design the frame
+# shows no tab bar and lays the window out as a single document window; a
+# second design shows the tabs, and they go again when one design is left.
+# Floating, the tabs are in the shown design's title row (mitcad#1990), one
+# for each design, the first one too, and the window is laid out as a single
+# document window with any number of them.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-document-frames-test.sh
@@ -67,14 +68,21 @@ expect_line() {
 }
 
 ui_start_display
-for chrome in floating docked; do
-  echo "--- Three designs as tabs, $chrome"
-  run "frames-$chrome" full --chrome="$chrome"
-  expect_line '^TestDriver: (done|quit)' "$chrome: the document frame scenario completed"
-  expect_line '^TestDriver: hidden document quiet: .*0 frameSwapped events' "$chrome: a hidden tab presents no frames"
-done
-echo "--- Close All from a tab"
-run frames-close-all close-all
-expect_line '^TestDriver: observed Close All: 3 accepted document closes, empty process registry$' \
-  'Close All closed all three designs'
+hidden_quiet='^TestDriver: hidden document quiet: .*0 frameSwapped events'
+echo "--- Three designs as tabs, floating"
+run frames-floating full --chrome=floating
+expect_line '^TestDriver: (done|quit)' 'floating: the document frame scenario completed'
+expect_line "$hidden_quiet" 'floating: a hidden tab presents no frames'
+if ui_layout_part docked; then
+  echo "--- Three designs as tabs, docked, then Close All from a tab"
+  run frames-docked full-close-all --chrome=docked
+  expect_line "$hidden_quiet" 'docked: a hidden tab presents no frames'
+  expect_line '^TestDriver: observed Close All: 2 accepted document closes, empty process registry$' \
+    'docked: the document frame scenario completed and Close All closed both designs'
+else
+  echo "--- Close All from a tab"
+  run frames-close-all close-all
+  expect_line '^TestDriver: observed Close All: 3 accepted document closes, empty process registry$' \
+    'Close All closed all three designs'
+fi
 ui_finish 'UI document frames'

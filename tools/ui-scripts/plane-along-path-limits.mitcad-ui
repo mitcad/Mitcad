@@ -17,10 +17,11 @@
 #      the Distance field follows, and the arrow stands where the plane now
 #      is.
 #   4. Physical Distance: the same places read "Length 0 mm" and
-#      "Length 100 mm", and the arrow drags the Length (10 mm: at
-#      (10, 0, 20)). Cancel.
-#   5. Plane2 opened for edit: one mark at the circle's seam,
-#      "Distance 0 and 1", on the circle, and the Distance arrow. Cancel.
+#      "Length 100 mm", and the arrow (10 mm: at (10, 0, 20)) dragged 20 px
+#      towards its head drags the Length, one millimetre a millimetre: the
+#      plane stands at the Length dragged to. Cancel.
+#   5. Plane2 opened for edit: one mark at the circle's seam, (10, 100, 0),
+#      "Distance 0 and 1", and the Distance arrow. Cancel.
 # Run by tools/ui-plane-along-path-limits-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
@@ -126,6 +127,19 @@ expect-near ${ey} 40 0 0.001
 wait-log '^Arrow direction Plane Along Path length[.]0: -1[.]000,0[.]000,0[.]000$' 30
 capture lx '^Handle world Plane Along Path length[.]0: origin ([-0-9.e+]+),'
 expect-near ${lx} 10 0 0.001
+# 20 px are some 4 to 7 mm in this view (step 3: 80 px moved it at most
+# 25 mm). A factor of the path's 100 mm, as Distance has, would leave the
+# Length at some 9.95.
+wait-log '^Manipulator Plane Along Path length[.]0 at ' 30
+mark
+drag-from '^Manipulator Plane Along Path length[.]0 at ' -20 0
+capture length '^Manipulator Plane Along Path length dragged to ([-0-9.e+]+)$' 30
+expect-less ${length} 9.5
+expect-less 0.5 ${length}
+wait-log '^Preview Plane Along Path: ok' 60
+wait-idle 60
+capture px '^Preview datum in the design: origin [(]([-0-9.e+]+), '
+expect-near ${px} ${length} 0 0.01
 mark
 key Escape
 wait-idle 30
@@ -141,8 +155,11 @@ wait-log '^Preview marker Plane Along Path Distance 0 and 1 world ' 30
 wait-log '^Manipulator Plane Along Path distance[.]0 at ' 30
 expect-no-log '^Preview marker Plane Along Path Distance [01] world '
 expect-no-log '^Preview marker (direction|caption) Plane Along Path'
+# A drawn circle starts on its x axis: centre (0, 100), radius 10.
+capture cx '^Preview marker Plane Along Path Distance 0 and 1 world ([-0-9.e+]+),'
 capture cy '^Preview marker Plane Along Path Distance 0 and 1 world [-0-9.e+]+,([-0-9.e+]+),'
-expect-near ${cy} 100 0 10.001
+expect-near ${cx} 10 0 0.001
+expect-near ${cy} 100 0 0.001
 screenshot '${MITCAD_TEST_WORK}/plane-along-path-limits-closed.png'
 mark
 key Escape

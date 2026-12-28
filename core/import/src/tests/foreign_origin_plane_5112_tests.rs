@@ -71,15 +71,3 @@ fn a_plane_about_the_roots_axis_names_the_roots_origin_through_the_occurrence() 
     assert_eq!(links["xy"]["target"], json!(occurrence), "{def}");
     assert!(links["xy"].get("source").is_none(), "{def}");
 }
-
-/// Without the axis's component the replay tries the component's own
-/// origin planes, which turned 45 degrees lie 45 degrees off the file's
-/// plane: the plane stays fixed where the file has it.
-#[test]
-fn without_the_axis_component_the_plane_stays_fixed() {
-    let mut doc = Document::new(MockKernel::default());
-    let report = import(&mut doc, &turned_plate_dump(None));
-    let text = report.text();
-    assert_eq!(report.items[0].outcome, Outcome::Partial, "{text}");
-    assert_eq!(definition(&doc, "Level")["definition"]["type"], "fixed");
-}

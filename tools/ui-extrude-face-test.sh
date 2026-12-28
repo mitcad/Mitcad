@@ -148,7 +148,8 @@ ui_expect_new "Edited F2" "edited"
 ui_expect_volume "Body [^(]* (F1.b0): volume 10000.000 -> \([0-9.]*\) mm3" 11200 "8 mm instead"
 ui_mark
 ui_step "undo (Ctrl+Z)"                    ui_key ctrl+z
-ui_expect_new "Undo: " "the edit undone"
+ui_expect_new "Undo: Edit Extrude1" "the edit undone"
+ui_expect_volume "Body [^(]* (F1.b0): volume 11200.000 -> \([0-9.]*\) mm3" 10000 "back to 5 mm"
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 ui_stop_app
 
@@ -163,7 +164,9 @@ ui_step "extrude (E), nothing selected"   ui_key e
 ui_expect_new "Extrude Profiles: 1 profile" "the unused square is the profile"
 ui_expect_new "Pick refused face F2.b0/$RIGHT at " "the cube's side is not taken beside it"
 ui_mark
-ui_step "click the side x = 20"            ui_click_pick "refused face F2.b0/$RIGHT"
+# The refused places are logged once, as the input starts; the pick places
+# logged again when the Command card comes (mitcad#5991) leave them out.
+ui_step "click the side x = 20"            ui_click_logged "Pick refused face F2.b0/$RIGHT"
 ui_expect_new "Extrude Profiles: face $RIGHT of F2.b0 not taken: Profiles holds sketch profiles" \
   "the click is not taken; the status bar says what to click"
 no_new "Panel Extrude error" "no error in the panel"

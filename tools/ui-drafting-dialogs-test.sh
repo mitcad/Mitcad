@@ -13,7 +13,7 @@
 # mitcad-cli): Quick Select from the Drafting tab, typed and from the
 # panel; Image Adjust from the drawing area's menu (its preview, Cancel),
 # typed and from the Properties section (one undo step each); PDF Adjust's
-# Monochrome; both dialogs in the dark theme.
+# Monochrome, and its Cancel.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drafting-dialogs-test.sh

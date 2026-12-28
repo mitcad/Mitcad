@@ -12,6 +12,7 @@
 #include <functional>
 #include <iterator>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <sstream>
@@ -1091,6 +1092,145 @@ void dump_removal_input(const Shape& on, const std::vector<TopoDS_Shape>& faces,
   }
 }
 
+// The roundings of `group`, taken away from `on` as `taken`, whose two
+// sides share no edge in `without`, the body without them (mitcad#5411):
+// each rounding's first name, where its face lay and the faces next to each
+// side, in words for the trace; empty when every rounding's sides meet
+// again. Taking a rounding away gives back the edge it rounded, and the
+// rounding is made again along that edge; a body without it where its
+// sides no longer meet is not the state before it. A rounding is passed
+// over where a side has no face in `on` (an earlier removal took it) or is
+// one of `taken` (a rounding or facet of the same group). On the plate of
+// bundle dev-1323, the rim roundings of a pocket (F70) ran from the plate's
+// top onto the rounding of its edge, where the pocket's corner cuts below
+// the top, and with them taken away the top went on over the pocket's
+// corner: the pocket's walls ended on a sliver of it instead of on that
+// rounding, and the rim rounding there found no edge.
+std::string sides_apart(const Shape& without, const Shape& on, const std::vector<TopoDS_Shape>& taken,
+                        const std::vector<const DraftRounds::Round*>& group) {
+  const auto carried = [](const Shape& shape, const NameList& side) {
+    for (int i = 0; i < shape.face_count(); ++i) {
+      if (share(shape.face_names(i), side, true)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  const auto short_name = [](const NameList& names) {
+    return names.empty() ? std::string("an unnamed face") : names.front().substr(0, names.front().find('('));
+  };
+  std::string apart;
+  for (const DraftRounds::Round* round : group) {
+    if (round->sides.size() != 2) {
+      continue;
+    }
+    bool passed = false;
+    for (const NameList& side : round->sides) {
+      passed = passed || side.empty() || !carried(on, side);
+      for (const TopoDS_Shape& face : taken) {
+        const int f = on.face_index(face);
+        passed = passed || (f >= 0 && share(on.face_names(f), side, true));
+      }
+    }
+    if (passed) {
+      continue;
+    }
+    bool meet = false;
+    for (int i = 0; i < without.edge_count() && !meet; ++i) {
+      const std::array<int, 2> at = without.edge_faces(i);
+      if (at[0] < 0 || at[1] < 0 || at[0] == at[1]) {
+        continue;
+      }
+      const NameList& a = without.face_names(at[0]);
+      const NameList& b = without.face_names(at[1]);
+      meet = (share(a, round->sides[0], true) && share(b, round->sides[1], true)) ||
+             (share(a, round->sides[1], true) && share(b, round->sides[0], true));
+    }
+    if (meet) {
+      continue;
+    }
+    apart += "; " + (round->names.empty() ? std::string("a rounding") : round->names.front());
+    if (!round->face.IsNull()) {
+      Bnd_Box box;
+      BRepBndLib::Add(round->face, box);
+      if (!box.IsVoid()) {
+        const gp_Pnt low = box.CornerMin();
+        const gp_Pnt high = box.CornerMax();
+        char text[96];
+        std::snprintf(text, sizeof text, " about (%.3f, %.3f, %.3f)", (low.X() + high.X()) / 2.0,
+                      (low.Y() + high.Y()) / 2.0, (low.Z() + high.Z()) / 2.0);
+        apart += text;
+      }
+    }
+    // The faces next to each side in the body without the roundings, by
+    // their first names up to the parenthesis.
+    for (std::size_t k = 0; k < 2; ++k) {
+      std::set<std::string> next;
+      for (int i = 0; i < without.edge_count(); ++i) {
+        const std::array<int, 2> at = without.edge_faces(i);
+        for (int j = 0; j < 2; ++j) {
+          const int other = at[1 - j];
+          if (at[j] >= 0 && other >= 0 && share(without.face_names(at[j]), round->sides[k], true) &&
+              !share(without.face_names(other), round->sides[k], true)) {
+            next.insert(short_name(without.face_names(other)));
+          }
+        }
+      }
+      apart += std::string(k == 0 ? ", its side " : ", its other side ") + short_name(round->sides[k]) +
+               " next to";
+      for (const std::string& name : next) {
+        apart += " " + name;
+      }
+      if (next.empty()) {
+        apart += " none";
+      }
+    }
+  }
+  return apart;
+}
+
+// With MITCAD_LAYER_DUMP naming a folder (the plate feet test's), writes a
+// removal of roundings whose result `sides_apart` refused: its input as
+// `removal-<n>-input.brep`, the body it gave as `removal-<n>-result.brep`
+// (numbered in the order written, over the last run's), and traces the
+// removed faces' numbers as DRAW's `explode <shape> f` numbers them, so
+// that the removal can be run alone (`removefeatures r <shape> <faces...>`;
+// mitcad#5411).
+void dump_removal_apart(const Shape& on, const std::vector<TopoDS_Shape>& faces, const TopoDS_Shape& result,
+                        const std::string& what) {
+  std::string folder;
+#ifdef _MSC_VER
+  char* value = nullptr;
+  std::size_t length = 0;
+  if (_dupenv_s(&value, &length, "MITCAD_LAYER_DUMP") == 0 && value != nullptr) {
+    folder = value;
+    std::free(value);
+  }
+#else
+  if (const char* value = std::getenv("MITCAD_LAYER_DUMP")) {
+    folder = value;
+  }
+#endif
+  if (folder.empty()) {
+    return;
+  }
+  static int count = 0;
+  const std::string stamp = std::to_string(++count);
+  const std::string input_path = folder + "/removal-" + stamp + "-input.brep";
+  const std::string result_path = folder + "/removal-" + stamp + "-result.brep";
+  const bool written =
+      BRepTools::Write(on.occt(), input_path.c_str()) && BRepTools::Write(result, result_path.c_str());
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> numbered;
+  TopExp::MapShapes(on.occt(), TopAbs_FACE, numbered);
+  std::string numbers;
+  for (const TopoDS_Shape& face : faces) {
+    numbers += " " + std::to_string(numbered.FindIndex(face));
+  }
+  offset_carried_trace(std::string(written ? "wrote " : "could not write ") + input_path + " and " + result_path +
+                       ", the removal of the roundings of " + what + " and the body it gave (explode f):" +
+                       numbers);
+}
+
 } // namespace
 
 std::vector<int> drafted_chain(const Shape& body, const std::vector<int>& faces, const gp_Dir& pull) {
@@ -1427,8 +1567,9 @@ DraftRounds rounds_taken_away(const Shape& body, const std::vector<int>& faces, 
       }
       made_by[feature].push_back(name);
       feature_of[r] = feature;
-      named.emplace_back(feature, DraftRounds::Round{body.face_names(r), *radius,
-                                                     {NameList{edge->faces[0]}, NameList{edge->faces[1]}}, 0});
+      named.emplace_back(feature,
+                         DraftRounds::Round{body.face_names(r), *radius,
+                                            {NameList{edge->faces[0]}, NameList{edge->faces[1]}}, 0, body.face(r)});
     }
     if (all && !named.empty()) {
       // One radius for each feature's roundings (mitcad#5411). A rounding
@@ -1571,7 +1712,7 @@ DraftRounds rounds_taken_away(const Shape& body, const std::vector<int>& faces, 
       const std::optional<double> radius =
           s.edges.size() == 2 ? rounding_radius(body.face(r), s.edges[0], s.edges[1]) : std::optional<double>();
       if (radius) {
-        found.emplace_back(r, DraftRounds::Round{body.face_names(r), *radius, s.beside, layer});
+        found.emplace_back(r, DraftRounds::Round{body.face_names(r), *radius, s.beside, layer, body.face(r)});
       } else {
         left.push_back(r);
       }
@@ -1684,6 +1825,16 @@ DraftRounds rounds_taken_away(const Shape& body, const std::vector<int>& faces, 
       Ancestors around_taken;
       TopExp::MapShapesAndUniqueAncestors(on->occt(), TopAbs_EDGE, TopAbs_FACE, around_taken);
       const std::vector<TopoDS_Shape> beside = faces_beside(taken, around_taken);
+      // The roundings of this group (their sides checked in the body
+      // without them, sides_apart).
+      std::vector<const DraftRounds::Round*> group;
+      for (const DraftRounds::Round& round : result.rounds) {
+        if (std::any_of(round.names.begin(), round.names.end(), [&](const std::string& name) {
+              return std::find(names.begin(), names.end(), name) != names.end();
+            })) {
+          group.push_back(&round);
+        }
+      }
       // One removal of `taken`, the faces beside them extended by
       // `extension` (0: the kernel's own reach).
       const auto remove = [&](double extension) -> std::optional<ShapePtr> {
@@ -1738,7 +1889,21 @@ DraftRounds rounds_taken_away(const Shape& body, const std::vector<int>& faces, 
         FaceNamer namer(step.Shape());
         namer.carry(step, *on);
         namer.finish();
-        return namer.shape();
+        ShapePtr without = namer.shape();
+        // Each rounding's sides meet again (sides_apart, mitcad#5411): a
+        // body where they do not is no state the history had, and the
+        // rounding could not be made again on it.
+        const std::string apart = sides_apart(*without, *on, taken, group);
+        if (!apart.empty()) {
+          offset_carried_trace("the roundings of " + what_of + " taken away" +
+                               (extension > 0.0 ? " (the faces beside them extended by " +
+                                                      std::to_string(extension) + ")"
+                                                : std::string(" (the kernel's own reach)")) +
+                               ", but the sides of a rounding no longer meet in the body without them" + apart);
+          dump_removal_apart(*on, taken, step.Shape(), what_of);
+          return std::nullopt;
+        }
+        return without;
       };
       // The faces beside the roundings extended by a few of their radii
       // (kExtensionRadii, mitcad#4687); where that reach closes a small
@@ -2249,8 +2414,96 @@ std::string edges_short_of_vertices(const Shape& made, const Shape& before) {
   return text;
 }
 
-// The roundings of one layer made again on `drafted` (round_again).
-ShapePtr round_layer(const Shape& drafted, const std::vector<const DraftRounds::Round*>& layer, const Words& words) {
+// The mean distance from points inside the edge to the face (mitcad#5411,
+// round_layer): small for the face of a rounding along the edge, at least
+// a part of the edge's length for one beyond its end. Infinite where it is
+// not measured.
+double mean_distance_along(const TopoDS_Edge& edge, const TopoDS_Face& face) {
+  constexpr int kSamples = 5;
+  try {
+    OCC_CATCH_SIGNALS
+    const BRepAdaptor_Curve curve(edge);
+    const double first = curve.FirstParameter();
+    const double last = curve.LastParameter();
+    double sum = 0.0;
+    for (int k = 1; k <= kSamples; ++k) {
+      const gp_Pnt point = curve.Value(first + (last - first) * static_cast<double>(k) / (kSamples + 1));
+      BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(point).Vertex(), face);
+      if (!distance.IsDone()) {
+        return Precision::Infinite();
+      }
+      sum += distance.Value();
+    }
+    return sum / kSamples;
+  } catch (const Standard_Failure&) {
+    return Precision::Infinite();
+  }
+}
+
+// The roundings of one layer made again on `drafted` (round_again); `later`
+// the roundings of the layers after it. A later one the kernel makes with
+// this layer's runs goes into `made_early`.
+ShapePtr round_layer(const Shape& drafted, const std::vector<const DraftRounds::Round*>& layer,
+                     const std::vector<const DraftRounds::Round*>& later,
+                     std::set<const DraftRounds::Round*>& made_early, const Words& words) {
+  // The later rounding whose edge the edge between faces of the names `a`
+  // and `b` is (mitcad#5411): of those between the same faces, the one
+  // whose face in the input body lies nearest along it; none when no later
+  // rounding lies between them.
+  const auto later_owner = [&](const TopoDS_Edge& edge, const NameList& a,
+                               const NameList& b) -> const DraftRounds::Round* {
+    const DraftRounds::Round* owner = nullptr;
+    double nearest = 0.0;
+    for (const DraftRounds::Round* other : later) {
+      if (other->sides.size() != 2) {
+        continue;
+      }
+      const bool same = (share(a, other->sides[0], true) && share(b, other->sides[1], true)) ||
+                        (share(a, other->sides[1], true) && share(b, other->sides[0], true));
+      if (!same) {
+        continue;
+      }
+      const double distance = other->face.IsNull() ? Precision::Infinite() : mean_distance_along(edge, other->face);
+      if (owner == nullptr || distance < nearest) {
+        owner = other;
+        nearest = distance;
+      }
+    }
+    return owner;
+  };
+  // Whether the edge between faces of the names `a` and `b`, between the
+  // sides of `round`, is a later layer's rounding's (mitcad#5411): two faces
+  // may meet along several edges that roundings of different layers round
+  // (the plate's wall and a pocket's end meet along two, one rounded by a
+  // feature before the pocket's corner roundings and the other by one after
+  // them). The names give only the two faces, so each edge is left to the
+  // later rounding between the same faces whose face in the input body lies
+  // nearer along it; made by the earlier one, it leaves the later one no
+  // edge.
+  const auto later_along = [&](const TopoDS_Edge& edge, const NameList& a, const NameList& b,
+                               const DraftRounds::Round& round) {
+    if (round.face.IsNull()) {
+      return false;
+    }
+    double own = -1.0;
+    for (const DraftRounds::Round* other : later) {
+      if (other->face.IsNull() || other->sides.size() != 2) {
+        continue;
+      }
+      const bool same = (share(a, other->sides[0], true) && share(b, other->sides[1], true)) ||
+                        (share(a, other->sides[1], true) && share(b, other->sides[0], true));
+      if (!same) {
+        continue;
+      }
+      if (own < 0.0) {
+        own = mean_distance_along(edge, round.face);
+      }
+      if (mean_distance_along(edge, other->face) < own) {
+        return true;
+      }
+    }
+    return false;
+  };
   BRepFilletAPI_MakeFillet fillet(drafted.occt());
   ride_as_asked(fillet);
   std::vector<std::pair<TopoDS_Shape, const DraftRounds::Round*>> added;
@@ -2280,6 +2533,10 @@ ShapePtr round_layer(const Shape& drafted, const std::vector<const DraftRounds::
                              (share(a, round.sides[1], pieces) && share(b, round.sides[0], pieces));
         const TopoDS_Edge& edge = drafted.edge(i);
         if (!between) {
+          continue;
+        }
+        if (later_along(edge, a, b, round)) {
+          draft_trace("left to a rounding of a later layer: " + drafted.edge_name(i));
           continue;
         }
         const auto taken =
@@ -2321,18 +2578,25 @@ ShapePtr round_layer(const Shape& drafted, const std::vector<const DraftRounds::
           }
           const auto carries = [&](int f) { return std::find(on.begin(), on.end(), f) != on.end(); };
           std::set<std::string> next;
+          // Faces without a name next to it (a rounding the kernel carried
+          // on into its edge, mitcad#5411).
+          std::set<int> unnamed;
           for (int e = 0; e < drafted.edge_count(); ++e) {
             const std::array<int, 2> at = drafted.edge_faces(e);
             for (int k = 0; k < 2; ++k) {
               const int other = at[1 - k];
-              if (at[k] >= 0 && other >= 0 && carries(at[k]) && !carries(other) &&
-                  !drafted.face_names(other).empty()) {
-                next.insert(drafted.face_names(other).front());
+              if (at[k] >= 0 && other >= 0 && carries(at[k]) && !carries(other)) {
+                if (drafted.face_names(other).empty()) {
+                  unnamed.insert(other);
+                } else {
+                  next.insert(drafted.face_names(other).front());
+                }
               }
             }
           }
           std::string text = " on " + std::to_string(on.size()) + (on.size() == 1 ? " face" : " faces") +
-                             ", next to " + std::to_string(next.size()) + " others:";
+                             ", next to " + std::to_string(unnamed.size()) + " faces without a name and " +
+                             std::to_string(next.size()) + " others:";
           for (const std::string& name : next) {
             text += " " + name;
           }
@@ -2341,59 +2605,161 @@ ShapePtr round_layer(const Shape& drafted, const std::vector<const DraftRounds::
         draft_trace("no edge between " + round.sides[0].front() + " and " + round.sides[1].front() +
                     "; the first" + where(round.sides[0]) + "; the second" + where(round.sides[1]) +
                     "; the drafted body's faces:" + faces);
+        // The body the layer found no edge on, written (mitcad#5411), so
+        // that where its sides lie can be seen in DRAW.
+        dump_layer_input(drafted, added);
       }
       throw std::runtime_error(words.no_meeting);
     }
   }
   build(fillet);
-  if (!fillet.IsDone() || fillet.Shape().IsNull()) {
-    // Which roundings the kernel could not make (mitcad#5411): each faulty
-    // run of edges with the kernel's status and the roundings along it, and
-    // the corners it could not make.
-    std::string why = "the layer's roundings not made: " + std::to_string(fillet.NbFaultyContours()) +
-                      " runs of edges and " + std::to_string(fillet.NbFaultyVertices()) + " corners faulty";
-    for (int k = 1; k <= fillet.NbFaultyContours(); ++k) {
-      const int contour = fillet.FaultyContour(k);
+  // Which roundings the kernel could not make (mitcad#5411): each faulty
+  // run of edges with the kernel's status and the roundings along it, and
+  // the corners it could not make with the kernel's word on each.
+  const auto not_made = [&](BRepFilletAPI_MakeFillet& maker) {
+    std::string why = std::to_string(maker.NbFaultyContours()) + " runs of edges and " +
+                      std::to_string(maker.NbFaultyVertices()) + " corners faulty";
+    for (int k = 1; k <= maker.NbFaultyContours(); ++k) {
+      const int contour = maker.FaultyContour(k);
       why += "; run " + std::to_string(contour) + " (status " +
-             std::to_string(static_cast<int>(fillet.StripeStatus(contour))) + ", " +
-             std::to_string(fillet.NbEdges(contour)) + " edges):";
-      for (int e = 1; e <= fillet.NbEdges(contour); ++e) {
-        const TopoDS_Edge& edge = fillet.Edge(contour, e);
+             std::to_string(static_cast<int>(maker.StripeStatus(contour))) + ", " +
+             std::to_string(maker.NbEdges(contour)) + " edges):";
+      for (int e = 1; e <= maker.NbEdges(contour); ++e) {
+        const TopoDS_Edge& edge = maker.Edge(contour, e);
         const auto along =
             std::find_if(added.begin(), added.end(), [&](const auto& a) { return a.first.IsSame(edge); });
         why += " " + (along != added.end() && !along->second->names.empty() ? along->second->names.front()
                                                                               : std::string("an edge of none"));
       }
     }
-    for (int k = 1; k <= fillet.NbFaultyVertices(); ++k) {
-      const gp_Pnt at = BRep_Tool::Pnt(fillet.FaultyVertex(k));
+    for (int k = 1; k <= maker.NbFaultyVertices(); ++k) {
+      const gp_Pnt at = BRep_Tool::Pnt(maker.FaultyVertex(k));
       char text[96];
       std::snprintf(text, sizeof text, "; a corner at (%.4f, %.4f, %.4f)", at.X(), at.Y(), at.Z());
       why += text;
+      const std::string message = maker.FailedCornerMessage(k).ToCString();
+      if (!message.empty()) {
+        why += ": " + message;
+      }
     }
-    draft_trace(why);
+    return why;
+  };
+  // The layer built again as the fillet feature builds a rounding the
+  // kernel could not make at its defaults (round_edges, mitcad#4481): a
+  // contour left twisted with the walk finer, a corner that found no curve
+  // of an edge on a face round its vertex at OCCT's tolerances tightened.
+  // The same edges at the same radii on the same body; what the second
+  // build makes is checked as the first's would be. The plate's layer of
+  // F68 (bundle dev-1312) failed at the two corners where its rounding of
+  // a pocket wall's rim meets the planes the earlier layer's rim rounding
+  // (F67, of the same radius) ends on; the fillet feature makes F68 after
+  // F67 in the replay of the file.
+  std::unique_ptr<BRepFilletAPI_MakeFillet> again;
+  if (!fillet.IsDone() || fillet.Shape().IsNull()) {
+    const bool twisted = fillet.Failure() == ChFi3d_Builder::Failure_Twisted;
+    const bool lacks_curve = fillet_corner_lacks_curve(fillet);
+    if (twisted || lacks_curve) {
+      draft_trace(std::string("the layer's roundings not made at the kernel's defaults, built again ") +
+                  (twisted ? "with the walk finer" : "at its tolerances tightened") + ": " + not_made(fillet));
+      again = std::make_unique<BRepFilletAPI_MakeFillet>(drafted.occt());
+      ride_as_asked(*again);
+      if (twisted) {
+        walk_fillet_finer(*again);
+      } else {
+        tighten_fillet(*again);
+      }
+      for (const auto& [edge, round] : added) {
+        again->Add(round->radius, TopoDS::Edge(edge));
+      }
+      build(*again);
+    }
+  }
+  BRepFilletAPI_MakeFillet& kernel = again ? *again : fillet;
+  if (!kernel.IsDone() || kernel.Shape().IsNull()) {
+    draft_trace("the layer's roundings not made: " + not_made(kernel));
     dump_layer_input(drafted, added);
     throw std::runtime_error(words.not_made_again);
   }
   // Where a feature stands at the drafted edge (a boss joined again over
   // the tilted side, mitcad#3080), the rounding made again runs into it and
   // its faces' bounds cross themselves there.
-  if (!is_valid(fillet.Shape())) {
+  if (!is_valid(kernel.Shape())) {
     // What the checker refuses (mitcad#5411), with the layer's first
     // rounding.
     const std::string first = layer.empty() || layer.front()->names.empty() ? std::string("a rounding")
                                                                               : layer.front()->names.front();
     draft_trace("the layer's roundings made but not valid (the layer of " + first.substr(0, first.find('(')) +
-                ", " + std::to_string(fillet.NbContours()) + " runs of edges): " +
-                refused_in_layer(fillet, drafted) + layer_runs(fillet, drafted, added));
+                ", " + std::to_string(kernel.NbContours()) + " runs of edges): " +
+                refused_in_layer(kernel, drafted) + layer_runs(kernel, drafted, added));
     dump_layer_input(drafted, added);
     throw std::runtime_error(words.crosses_itself);
   }
-  FaceNamer namer(fillet.Shape());
-  namer.carry(fillet, drafted);
-  for (const auto* made_along : {&added, &shared}) {
+  // Roundings of later layers the kernel made with this layer's runs
+  // (mitcad#5411): it carries a run of edges on along the edges tangent to
+  // it, and where such an edge is a later layer's rounding's (the plate's
+  // pocket floor rounded by F23 along a corner rounding runs on smoothly
+  // into the floor's edge with the wall, which F24 rounds after it at the
+  // same radius), that edge is rounded here. Made at the later rounding's
+  // radius, its faces take that rounding's names and it is not made again
+  // in its own layer (it would find no edge); at another radius the run is
+  // not the rounding asked for, and the layer is refused.
+  std::vector<std::pair<TopoDS_Shape, const DraftRounds::Round*>> carried;
+  std::set<const DraftRounds::Round*> owners;
+  for (int i = 0; i < drafted.edge_count(); ++i) {
+    const TopoDS_Edge& edge = drafted.edge(i);
+    const int contour = kernel.Contour(edge);
+    const bool own_edge =
+        std::any_of(added.begin(), added.end(), [&](const auto& e) { return e.first.IsSame(edge); });
+    if (contour == 0 || own_edge) {
+      continue;
+    }
+    const std::array<int, 2> at = drafted.edge_faces(i);
+    if (at[0] < 0 || at[1] < 0 || at[0] == at[1]) {
+      continue;
+    }
+    const DraftRounds::Round* owner = later_owner(edge, drafted.face_names(at[0]), drafted.face_names(at[1]));
+    if (owner == nullptr) {
+      continue;
+    }
+    const std::string owner_name = owner->names.empty() ? std::string("a rounding") : owner->names.front();
+    double run_radius = -1.0;
+    for (const auto& [own, round] : added) {
+      if (kernel.Contour(TopoDS::Edge(own)) == contour) {
+        run_radius = round->radius;
+        break;
+      }
+    }
+    if (run_radius < 0.0 || std::abs(run_radius - owner->radius) > kRadiusSpread * owner->radius) {
+      draft_trace("the layer's run carried on by the kernel into a later layer's rounding's edge at another radius (" +
+                  std::to_string(run_radius) + " for " + std::to_string(owner->radius) + "): " + owner_name +
+                  " along " + drafted.edge_name(i));
+      dump_layer_input(drafted, added);
+      throw std::runtime_error(words.not_made_again);
+    }
+    carried.emplace_back(edge, owner);
+    owners.insert(owner);
+    draft_trace("made with the layer's run the kernel carries on into its edge: " + owner_name + " along " +
+                drafted.edge_name(i));
+  }
+  // Such a rounding is made only when none of its edges is left: an edge
+  // between its faces outside every run comes again in its own layer.
+  for (const DraftRounds::Round* owner : owners) {
+    bool left = false;
+    for (int i = 0; i < drafted.edge_count() && !left; ++i) {
+      const TopoDS_Edge& edge = drafted.edge(i);
+      const std::array<int, 2> at = drafted.edge_faces(i);
+      left = at[0] >= 0 && at[1] >= 0 && at[0] != at[1] && kernel.Contour(edge) == 0 &&
+             later_owner(edge, drafted.face_names(at[0]), drafted.face_names(at[1])) == owner;
+    }
+    if (!left) {
+      made_early.insert(owner);
+    }
+  }
+  FaceNamer namer(kernel.Shape());
+  namer.carry(kernel, drafted);
+  for (const auto* made_along : {&added, &shared, &carried}) {
     for (const auto& [edge, round] : *made_along) {
-      for (const TopoDS_Shape& made : fillet.Generated(edge)) {
+      for (const TopoDS_Shape& made : kernel.Generated(edge)) {
         if (made.ShapeType() == TopAbs_FACE) {
           for (const std::string& name : round->names) {
             namer.add(made, name);
@@ -2429,19 +2795,33 @@ ShapePtr round_again(const Shape& drafted, const DraftRounds& rounds, RoundsFor 
     top = std::max(top, round.layer);
   }
   ShapePtr made;
+  // Roundings of later layers the kernel made with an earlier layer's runs
+  // (round_layer, mitcad#5411): not made again in their own layers.
+  std::set<const DraftRounds::Round*> made_early;
   for (int layer = 0; layer <= top; ++layer) {
     std::vector<const DraftRounds::Round*> these;
+    std::vector<const DraftRounds::Round*> later;
     for (const DraftRounds::Round& round : rounds.rounds) {
+      if (made_early.count(&round) > 0) {
+        continue;
+      }
       if (round.layer == layer) {
         these.push_back(&round);
+      } else if (round.layer > layer) {
+        later.push_back(&round);
       }
     }
     if (!these.empty()) {
       const auto began = std::chrono::steady_clock::now();
-      made = round_layer(made ? *made : drafted, these, words);
+      const std::size_t early_before = made_early.size();
+      made = round_layer(made ? *made : drafted, these, later, made_early, words);
       if (what == RoundsFor::Offset) {
         offset_carried_trace(
-            "layer " + std::to_string(layer) + " (" + std::to_string(these.size()) + " roundings) made again in " +
+            "layer " + std::to_string(layer) + " (" + std::to_string(these.size()) + " roundings" +
+            (made_early.size() > early_before
+                 ? ", " + std::to_string(made_early.size() - early_before) + " of later layers with them"
+                 : std::string()) +
+            ") made again in " +
             std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count()) + " s");
       }
     }

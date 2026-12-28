@@ -1,0 +1,14 @@
+[
+{"comment": "Threaded tee, of the test library of Piping (mitcad#7161)."},
+{"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [-16, -16], "length": 32, "width": 32, "height": 32, "symmetric": true, "operation": "new_body"}},
+{"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"origin": [0, 0, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]}, "center": [0, 0], "diameter": 28, "height": 33, "operation": "join", "participants": ["F1.b0"]}},
+{"cmd": "add_feature", "def": {"type": "hole", "placement": {"type": "face", "body": "F1.b0", "face": "F2:top", "points": [[0, 0, -33]]}, "diameter": 10, "flat": true, "extent": {"type": "distance", "depth": 15}, "thread": {"standard": "iso_parallel", "designation": "Rp 1/2", "class": "Standard"}}},
+{"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": {"origin": [0, 0, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]}, "offset": 33, "mount": {"name": "end_a", "kind": "hole", "port": {"joint": "thread", "side": "inside", "size": "1/2"}, "thread": {"side": "inside", "designation": "Rp 1/2", "standard": "iso_parallel", "length": 13}}}},
+{"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"origin": [0, 0, 0], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}, "center": [0, 0], "diameter": 28, "height": 33, "operation": "join", "participants": ["F1.b0"]}},
+{"cmd": "add_feature", "def": {"type": "hole", "placement": {"type": "face", "body": "F1.b0", "face": "F5:top", "points": [[0, 0, 33]]}, "diameter": 10, "flat": true, "extent": {"type": "distance", "depth": 15}, "thread": {"standard": "iso_parallel", "designation": "Rp 1/2", "class": "Standard"}}},
+{"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": {"origin": [0, 0, 0], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}, "offset": 33, "mount": {"name": "end_b", "kind": "hole", "port": {"joint": "thread", "side": "inside", "size": "1/2"}, "thread": {"side": "inside", "designation": "Rp 1/2", "standard": "iso_parallel", "length": 13}}}},
+{"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"origin": [0, 0, 0], "normal": [1, 0, 0], "x_axis": [0, 0, 1]}, "center": [0, 0], "diameter": 28, "height": 33, "operation": "join", "participants": ["F1.b0"]}},
+{"cmd": "add_feature", "def": {"type": "hole", "placement": {"type": "face", "body": "F1.b0", "face": "F8:top", "points": [[33, 0, 0]]}, "diameter": 10, "flat": true, "extent": {"type": "distance", "depth": 15}, "thread": {"standard": "iso_parallel", "designation": "Rp 1/2", "class": "Standard"}}},
+{"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": {"origin": [0, 0, 0], "normal": [1, 0, 0], "x_axis": [0, 0, 1]}, "offset": 33, "mount": {"name": "end_c", "kind": "hole", "port": {"joint": "thread", "side": "inside", "size": "1/2"}, "thread": {"side": "inside", "designation": "Rp 1/2", "standard": "iso_parallel", "length": 13}}}},
+{"expect": {"bodies": 1}}
+]

@@ -572,7 +572,7 @@ fn turn_fields(
         FeatureDef::SnapFit(snap) => {
             v(&mut snap.point);
             some(&mut snap.direction);
-            v(&mut snap.hook);
+            some(&mut snap.hook);
         }
         FeatureDef::Rest(rest) => {
             v(&mut rest.point);
@@ -1023,6 +1023,23 @@ pub(crate) fn turn_analysis(def: &mut AnalysisDef, ctx: &Turned<'_>) -> bool {
             *pull = turned;
             changed
         }
+        // The pull reference (mitcad#7292), as Draft Analysis'; without one
+        // the check finds the pull by itself.
+        AnalysisDef::Manufacturing(check) => {
+            let Some(pull) = &mut check.pull else {
+                return false;
+            };
+            let component = match &check.occurrence {
+                Some(path) => ctx
+                    .end(ComponentUid::ROOT, path)
+                    .unwrap_or(ComponentUid::ROOT),
+                None => ComponentUid::ROOT,
+            };
+            let turned = ctx.of(component).reference(pull);
+            let changed = turned != *pull;
+            *pull = turned;
+            changed
+        }
         // A cloud by its name, a body and its faces by their names
         // (mitcad#2240): the cloud turns with its component.
         AnalysisDef::PointCloudDeviation(_) => false,
@@ -1119,6 +1136,24 @@ pub(crate) fn turn_analysis(def: &mut AnalysisDef, ctx: &Turned<'_>) -> bool {
         }
         // Bodies and faces by their names (mitcad#5960): nothing turns.
         AnalysisDef::SurfaceType(_) => false,
+        // A tolerance stack's direction (mitcad#7237) turns as Draft
+        // Analysis' pull; its picks are names, which a turn keeps, and
+        // without a direction it is found between them.
+        AnalysisDef::ToleranceStack(stack) => {
+            let component = match &stack.occurrence {
+                Some(path) => ctx
+                    .end(ComponentUid::ROOT, path)
+                    .unwrap_or(ComponentUid::ROOT),
+                None => ComponentUid::ROOT,
+            };
+            let Some(direction) = &mut stack.direction else {
+                return false;
+            };
+            let turned = ctx.of(component).reference(direction);
+            let changed = turned != *direction;
+            *direction = turned;
+            changed
+        }
     }
 }
 

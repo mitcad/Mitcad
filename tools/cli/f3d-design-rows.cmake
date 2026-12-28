@@ -17,6 +17,9 @@
 # `<key>: <value>`, each key at most once:
 #
 #   parametric: <items>         the items that come in parametric (required)
+#   file size: <bytes>          the design file's size (required; `stat -c %s`):
+#                               the test reads only the files of its designs'
+#                               sizes for their content ids (mitcad#7556)
 #   inferred: <items>           items whose modelling inputs may be inferred
 #                               from the history instead of read
 #   time limit: <seconds>       the import takes no longer (seconds in a
@@ -273,6 +276,7 @@
 #                            given; `yes` for replay matches and for a
 #                            diagnosis), and `|<surface deviation at
 #                            least>` where the row gives it
+#   f3d_file_sizes           `<id>:<bytes>` of every row in f3d_designs
 #   f3d_check_memory         `<id>:<MiB>` of the rows with `check memory`
 #   f3d_carried              `<id>:<items>` of the rows with `carried`
 #   f3d_body_traced          the ids of the rows with `body trace`
@@ -346,6 +350,21 @@
 #
 # the folders MITCAD_F3D_CORPUS and MITCAD_F3D_BACKUP name, with the
 # reported files' folders beside them (mitcad#1175).
+#
+#   f3d_design_files_find(FOLDERS <folder>... WANTED <id:bytes>...
+#                         [REFERENCE <id>...])
+#
+# finds designs by their content ids under the folders, in the folders'
+# order and each folder's files by name (mitcad#7556): only a file with the
+# size of an entry not found yet is read for its id, and the search ends
+# when every entry is found. The first copy is an entry's file, but an
+# `<id>-outside` entry takes only a copy outside any reference folder
+# (`*.refs`), and an entry that REFERENCE names only one inside one. Sets,
+# in the caller's scope:
+#
+#   f3d_found                the entries found, in the order found
+#   f3d_found_path_<id>      the file of each
+#   f3d_files_hashed         the number of files read
 #
 #   f3d_design_body_checks(<report> <id> <surface deviation> <face difference>
 #                          [<surface deviation at least>])
@@ -478,7 +497,7 @@
 include("${CMAKE_CURRENT_LIST_DIR}/lab-queue.cmake")
 
 # One row file: sets f3d_row_id, f3d_row, f3d_row_reference, f3d_row_out,
-# f3d_row_memory, f3d_row_carried, f3d_row_body_trace, f3d_row_trace, f3d_row_departure,
+# f3d_row_memory, f3d_row_size, f3d_row_carried, f3d_row_body_trace, f3d_row_trace, f3d_row_departure,
 # f3d_row_fallback (with the broken items), f3d_row_broken,
 # f3d_row_accepted (`<faces>:<mm>`), f3d_row_own and f3d_row_problem in the
 # caller's scope.
@@ -492,6 +511,7 @@ function(f3d_design_row_read path shown)
   set(f3d_row_reference FALSE PARENT_SCOPE)
   set(f3d_row_out FALSE PARENT_SCOPE)
   set(f3d_row_memory "" PARENT_SCOPE)
+  set(f3d_row_size "" PARENT_SCOPE)
   set(f3d_row_trace FALSE PARENT_SCOPE)
   set(f3d_row_after_replay "" PARENT_SCOPE)
   set(f3d_row_probe "" PARENT_SCOPE)
@@ -531,6 +551,7 @@ function(f3d_design_row_read path shown)
     set(value_${key} "")
   endforeach()
   set(value_after "")
+  set(value_size "")
   set(value_accepted_mm "")
   set(value_accepted_faces "")
   set(value_script "")
@@ -613,6 +634,12 @@ function(f3d_design_row_read path shown)
         return()
       endif()
       set(value_seconds "${value}")
+    elseif(key STREQUAL "file size")
+      if(NOT value MATCHES "^[1-9][0-9]*$")
+        set(f3d_row_problem "${at}: \"file size\" is not a whole number of bytes" PARENT_SCOPE)
+        return()
+      endif()
+      set(value_size "${value}")
     elseif(key STREQUAL "check memory")
       if(NOT value MATCHES "^[1-9][0-9]?[0-9]?[0-9]?[0-9]?[0-9]?$")
         set(f3d_row_problem "${at}: \"check memory\" is not a whole number of MiB (1 to 999999)" PARENT_SCOPE)
@@ -812,6 +839,13 @@ function(f3d_design_row_read path shown)
       endif()
     endforeach()
   endforeach()
+  # (Last, so that a row's other problem is named before it.)
+  if(value_size STREQUAL "")
+    set(f3d_row_problem "${shown}: no \"file size\" line (the design file's size in bytes, by which the test finds it)"
+        PARENT_SCOPE)
+    return()
+  endif()
+  set(f3d_row_size "${value_size}" PARENT_SCOPE)
   set(f3d_row_broken "${value_broken}" PARENT_SCOPE)
   list(APPEND fallback_items ${broken_items})
   string(REPLACE ";" "," value_fallback "${fallback_items}")
@@ -853,6 +887,7 @@ endfunction()
 
 function(f3d_design_rows_read folder)
   set(designs "")
+  set(sizes "")
   set(memory "")
   set(carried "")
   set(body_traced "")
@@ -889,6 +924,7 @@ function(f3d_design_rows_read folder)
       list(APPEND out "${f3d_row_id}")
     else()
       list(APPEND designs "${f3d_row}")
+      list(APPEND sizes "${f3d_row_id}:${f3d_row_size}")
       if(f3d_row_reference)
         list(APPEND reference "${f3d_row_id}")
       endif()
@@ -944,6 +980,7 @@ function(f3d_design_rows_read folder)
   set(f3d_fallbacks "${fallbacks}" PARENT_SCOPE)
   set(f3d_broken_in_design "${broken}" PARENT_SCOPE)
   set(f3d_probes "${probes}" PARENT_SCOPE)
+  set(f3d_file_sizes "${sizes}" PARENT_SCOPE)
   set(f3d_check_memory "${memory}" PARENT_SCOPE)
   set(f3d_carried "${carried}" PARENT_SCOPE)
   set(f3d_body_traced "${body_traced}" PARENT_SCOPE)
@@ -1171,6 +1208,70 @@ function(f3d_design_folders out)
     list(REMOVE_DUPLICATES folders)
   endif()
   set(${out} "${folders}" PARENT_SCOPE)
+endfunction()
+
+function(f3d_design_files_find)
+  cmake_parse_arguments(PARSE_ARGV 0 find "" "" "FOLDERS;WANTED;REFERENCE")
+  set(left "${find_WANTED}")
+  # The sizes of the entries still looked for.
+  string(REGEX REPLACE "[^:;]+:" "" sizes "${left}")
+  set(found "")
+  set(hashed 0)
+  foreach(folder IN LISTS find_FOLDERS)
+    if(NOT left)
+      break()
+    endif()
+    file(GLOB_RECURSE files LIST_DIRECTORIES false "${folder}/*.f3d")
+    list(SORT files)
+    foreach(f IN LISTS files)
+      if(NOT left)
+        break()
+      endif()
+      # (A name with a semicolon falls apart in the list: not looked at.)
+      if(NOT EXISTS "${f}" OR IS_DIRECTORY "${f}")
+        continue()
+      endif()
+      file(SIZE "${f}" bytes)
+      list(FIND sizes "${bytes}" at)
+      if(at EQUAL -1)
+        continue()
+      endif()
+      file(SHA256 "${f}" sum)
+      math(EXPR hashed "${hashed} + 1")
+      string(SUBSTRING "${sum}" 0 8 id)
+      get_filename_component(dir "${f}" DIRECTORY)
+      set(in_refs FALSE)
+      if(dir MATCHES "\\.refs$")
+        set(in_refs TRUE)
+      endif()
+      # The design's own entry and its `-outside` entry (mitcad#4243).
+      foreach(entry "${id}" "${id}-outside")
+        list(FIND left "${entry}:${bytes}" at)
+        if(at EQUAL -1)
+          continue()
+        endif()
+        if(entry MATCHES "-outside$")
+          # (Its copy outside a reference folder only.)
+          if(in_refs)
+            continue()
+          endif()
+        else()
+          # (A design checked from its reference folder's copy: another copy
+          # is not it.)
+          list(FIND find_REFERENCE "${id}" in_folder)
+          if(in_folder GREATER -1 AND NOT in_refs)
+            continue()
+          endif()
+        endif()
+        list(APPEND found "${entry}")
+        set(f3d_found_path_${entry} "${f}" PARENT_SCOPE)
+        list(REMOVE_AT left ${at})
+        string(REGEX REPLACE "[^:;]+:" "" sizes "${left}")
+      endforeach()
+    endforeach()
+  endforeach()
+  set(f3d_found "${found}" PARENT_SCOPE)
+  set(f3d_files_hashed ${hashed} PARENT_SCOPE)
 endfunction()
 
 # The expected peak of a design whose row gives no `check memory:` (given

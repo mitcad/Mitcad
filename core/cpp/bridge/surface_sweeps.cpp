@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "bridge/surface_sweeps.hpp"
 
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -33,14 +34,6 @@ std::vector<geometry::Path> chains_of(rust::Slice<const SweepCurve> curves, rust
     result.push_back(std::move(chain));
   }
   return result;
-}
-
-geometry::Path path_of(rust::Slice<const SweepCurve> curves) {
-  geometry::Path path;
-  for (const SweepCurve& curve : curves) {
-    path.push_back(path_curve_of(curve));
-  }
-  return path;
 }
 
 // Throws unless there are `count` values.
@@ -119,17 +112,11 @@ std::shared_ptr<geometry::Shape> revolve_sheet(rust::Str feature, rust::Slice<co
                                  gp_Ax1(point(origin), direction(direction_, 0, "the axis")), angle1, angle2);
 }
 
-std::shared_ptr<geometry::Shape> sweep_sheet(rust::Str feature, rust::Slice<const SweepCurve> curves,
-                                             rust::Slice<const std::size_t> chains,
-                                             rust::Slice<const SweepCurve> path, rust::Slice<const double> plane,
-                                             rust::Slice<const double> extents, bool parallel) {
-  need(plane, 6, "the profile plane");
-  need(extents, 2, "the extents");
-  return geometry::sweep_sheet(std::string(feature), chains_of(curves, chains), path_of(path),
-                               gp_Pln(point(plane), direction(plane, 3, "the profile plane")), extents[0],
-                               extents[1],
-                               parallel ? geometry::SweepOrientation::Parallel
-                                        : geometry::SweepOrientation::Perpendicular);
+std::shared_ptr<geometry::Shape> sweep_sheet(rust::Str feature, const Frame& frame,
+                                             rust::Slice<const SweepCurve> curves,
+                                             rust::Slice<const std::size_t> chains, const SweepInput& input,
+                                             const ShapeList& bodies) {
+  return geometry::sweep_sheet(sweep_spec_of(feature, frame, input, bodies), chains_of(curves, chains));
 }
 
 std::shared_ptr<geometry::Shape> loft_sheet(rust::Str feature, rust::Slice<const SweepCurve> curves,

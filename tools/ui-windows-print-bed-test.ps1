@@ -3,6 +3,7 @@
 # check-all sources: app/commands/InspectCommands.cpp app/browser core/model/src/document/print_bed.rs
 # check-all sources: core/model/src/exchange core/model-leaves/src/exchange core/3mf tools/cli
 # check-all sources: app/files/Print3d.cpp app/framework/CommandSession.cpp app/framework/DocumentSession.cpp
+# check-all sources: tools/ui-windows-next-design-lib.ps1
 # Input-driven Windows UI test of a body's print bed face (mitcad#731) in
 # the build VM (tools/ui-windows-lib.ps1 says how the input is posted), as
 # tools/ui-print-bed-test.sh does on Linux, on a 40 x 20 x 10 box (Plate,
@@ -38,6 +39,8 @@
 #      (MITCAD_TEST_JOB_SLEEP_MS="bed plan=2500"): Bed Face says Planning,
 #      Enter posted while the plan runs sends as soon as it is done (one
 #      log line says it waited), and no progress dialog shows meanwhile.
+# Two starts of MitCad: the designs of 6 to 8 are opened (Ctrl+O) in the
+# running application, and 9 starts it with its slow job.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-print-bed-test.ps1 [-App build\dev\mitcad.exe] [-Cli build\dev\tools\cli\mitcad-cli.exe] [-Out dir] [-QtBin dir]
 param(
@@ -47,6 +50,7 @@ param(
   [string]$QtBin = '')
 
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
+. (Join-Path $PSScriptRoot 'ui-windows-next-design-lib.ps1')
 
 Ui-Init $App $Out $QtBin @{ 'solid.offset_face' = 'F7'; 'make.print3d' = 'F8'; 'inspect.print_analysis' = 'F12' } -StepPause 0
 if (-not $Cli) {
@@ -236,22 +240,25 @@ Ui-Mark
 Ui-Step 'print analysis (F12)'            { Ui-Key 'F12' }
 Ui-ExpectNew 'Print Analysis bed face: F1.b0/F1:top' 'the analysis starts with the top as its bed face'
 Ui-Step 'cancel it (Esc)'                { Ui-Key 'Escape' }
-Ui-StopApp
 
 Write-Host '--- 6. A print bed face that is gone'
 $gone = Join-Path $work 'gone.mitcad'
 $text = [IO.File]::ReadAllText($design).Replace('"print_bed_face": "F1:top"', '"print_bed_face": "F9:top"')
 if (-not $text.Contains('"F9:top"')) { Ui-Fail 'the saved file has no print bed face to replace' }
 [IO.File]::WriteAllText($gone, $text)
-Ui-StartApp 'print-bed-gone' @('--open', $gone)
+Ui-OpenNext $gone
 Ui-Step 'fit (F6)'                       { Ui-Key 'F6' }
-Ui-ExpectLog 'Bodies shown: F1.b0' 'the box shown'
+Ui-ExpectDesign 'Bodies shown: F1.b0' 'the box shown'
 Send
 Ui-ExpectNew ('3D Print bed: Plate on F1:bottom (automatic), plate 128.000,128.000, transform 1.000 0.000 0.000 108.000 | ' +
   '0.000 1.000 0.000 118.000 | 0.000 0.000 1.000 0.000; Plate: the print bed face is gone') `
   'laid on its bottom by the automatic orientation, centred, the face reported' 30
-Ui-ExpectNew '3D Print last line: ' 'the status line'
-Expect-NoNew 'printed as in the design' 'the status line does not say it is printed as in the design'
+Ui-ExpectNew '3D Print last line: Sent 1 body to Fake slicer. ' 'the last line, with more than what was sent'
+$last = @(Ui-NewLines) | Where-Object { $_.Contains('3D Print last line: ') } | Select-Object -Last 1
+if ($last -notmatch ' [1-9][0-9]* warnings?\.\s*$') { Ui-Fail "the last line does not count its warnings: $last" }
+Write-Host "ok   the last line counts its warnings: $last"
+Ui-ExpectNew '3D Print details: Plate: the print bed face is gone' 'its details name the gone face'
+Expect-NoNew 'printed as in the design' 'nothing says it is printed as in the design'
 Slicer-Ran
 
 Write-Host '--- 6b. The gone face cleared from another face''s menu'
@@ -267,12 +274,11 @@ Send
 Ui-ExpectNew '3D Print bed: Plate on F1:bottom (automatic), plate 128.000,128.000' 'laid on its bottom by the automatic orientation' 30
 Slicer-Ran
 Expect-NoNew 'the print bed face is gone' '3D Print warns no more'
-Ui-StopApp
 
 Write-Host '--- 7. A surface body that keeps a print bed face'
-Ui-StartApp 'print-bed-surface' @('--open', $surface)
+Ui-OpenNext $surface
 Ui-Step 'fit (F6)'                       { Ui-Key 'F6' }
-Ui-ExpectLog 'Bodies shown: F1.b0' 'the surface body shown'
+Ui-ExpectDesign 'Bodies shown: F1.b0' 'the surface body shown'
 Right-Click 'F1:top'
 Expect-Entry 'Clear Print Bed Face' $true
 Expect-Entry 'Set as Print Bed Face' $false
@@ -294,7 +300,6 @@ Expect-Entry 'Set as Print Bed Face' $false
 Expect-Entry 'Clear Print Bed Face' $false
 Ui-ExpectNew 'Print bed face hint: Plate is a surface body, not a closed solid: it is not printed and has no print bed face' 'the status line says why the surface body has no print bed face'
 Ui-Step 'close the menu (Esc)'           { Ui-Key 'Escape' }
-Ui-StopApp
 
 Write-Host '--- 8. Send to Slicer''s Bed Face (mitcad#1109)'
 $fresh = Join-Path $work 'fresh.mitcad'
@@ -305,9 +310,9 @@ function Stored-BedFace([string]$Path) {
   $body = (Get-Content -Raw $Path | ConvertFrom-Json).bodies | Where-Object { $_.uid -eq 'F1.b0' }
   return "$($body.print_bed_face)"
 }
-Ui-StartApp 'print-bed-face-row' @('--open', $fresh)
+Ui-OpenNext $fresh
 Ui-Step 'fit (F6)'                       { Ui-Key 'F6' }
-Ui-ExpectLog 'Bodies shown: F1.b0' 'the box shown'
+Ui-ExpectDesign 'Bodies shown: F1.b0' 'the box shown'
 Pick-Places
 Remove-Item -Force $slicerArgs -ErrorAction SilentlyContinue
 Ui-Mark

@@ -4,14 +4,13 @@
 
 Run in the approved platform VM (Linux under Xvfb):
   python3 ui-selection-owners-test.py <app> <cli> <output> [qt-bin]
-The TestDriver reads the visible QLabel, checks its plain text and saves
-screenshots. MCP selects named OCCT entities through the public UI API.
+The TestDriver reads the visible QLabel and checks its plain text. MCP
+selects named OCCT entities through the public UI API.
 """
 
 import importlib.util
 import os
 from pathlib import Path
-import struct
 import sys
 import tempfile
 
@@ -74,7 +73,6 @@ def _run_locked(app, cli, out, qt_bin, gui_options):
             for name, expected in cases:
                 script += "expect-file '${MITCAD_SELECTION_WORK}/" + name + "' 60\n"
                 script += "expect-selection-info '" + expected + "'\n"
-                script += "screenshot '${MITCAD_SELECTION_WORK}/" + name + ".png'\n"
             script += "expect-file '${MITCAD_SELECTION_WORK}/finish' 60\nquit\n"
             step_count = len(script.splitlines())
             executable = headless_executable(app, work, env)
@@ -168,6 +166,7 @@ def _run_locked(app, cli, out, qt_bin, gui_options):
                              "transform": {"translation": [50, 10, height],
                                            "rotation": {"axis": [0, 1, 0], "angle": -0.6435011087932844}}})
 
+                held = None
                 for index, ((name, _), selected) in enumerate(zip(cases, selections)):
                     if name in ("pair-angled", "pair-moved", "pair-touching", "pair-unit"):
                         move_plate({"pair-angled": 5, "pair-moved": 8,
@@ -176,20 +175,17 @@ def _run_locked(app, cli, out, qt_bin, gui_options):
                         command({"cmd": "set_units", "length": "cm"})
                     elif name == "pair-unavailable":
                         command({"cmd": "set_units", "length": "mm"})
-                    bridge.tool("ui_select", {"document": document, "items": selected})
+                    # Faces selected already are not selected again after the
+                    # plate moved or the unit changed: the card has to follow
+                    # the change by itself.
+                    if selected != held:
+                        bridge.tool("ui_select", {"document": document, "items": selected})
+                        held = selected
                     (work / name).touch()
-                    screenshot = work / (name + ".png")
-                    # QImage opens the file before encoding is complete. The
-                    # following driver gate proves that saving has returned.
+                    # The driver's next step: the card was as expected.
                     following = cases[index + 1][0] if index + 1 < len(cases) else "finish"
                     marker = ": expect-file '${MITCAD_SELECTION_WORK}/" + following + "'"
-                    MCP.wait_for(lambda: marker in gui.log_text(),
-                                 chrome + " " + name + " selection screenshot saved", gui)
-                    image = screenshot.read_bytes()
-                    MCP.check(image[:8] == b"\x89PNG\r\n\x1a\n", "Selection screenshot is not PNG")
-                    width, height = struct.unpack(">II", image[16:24])
-                    MCP.check(width >= 300 and height >= 200, "Selection screenshot is too small")
-                    (out / (chrome + "-" + name + ".png")).write_bytes(image)
+                    MCP.wait_for(lambda: marker in gui.log_text(), chrome + " " + name + " checked", gui)
                 bridge.finish()
                 (work / "finish").touch()
                 gui.process.wait(timeout=30)

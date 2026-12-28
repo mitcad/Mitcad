@@ -4,16 +4,39 @@
 //! places ([`crate::lattice`]), so the result does not depend on how many
 //! there are. Eight cells of a row are collided at once (`crate::lanes`).
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
 use crate::backend::{Backend, Macro, Sample, reflect};
 use crate::collide::{collide, collide_pushed};
 use crate::error::FlowError;
 use crate::heat_cpu::{Pushing, Warmth};
 use crate::lanes::{Base, Eight, LANES, Lanes};
-use crate::lattice::{Q, WEIGHTS, direction, opposite};
+use crate::lattice::{Places, Q, WEIGHTS, direction, opposite};
 use crate::tank::{Bound, Coalesce, Entering, Explode, FLUID, GHOST, Level, SKIP, Tank, WALL};
 
 /// A thread is worth its start from about this many cells.
 const CELLS_PER_THREAD: usize = 16_384;
+
+/// How long a box's step runs before a stop may leave it halfway
+/// (mitcad#6426): a step this short ends first, so that the flow kept is
+/// whole; only a box so large that one step takes longer is torn, and its
+/// flow is then not kept ([`Backend::whole`]).
+const TEAR_AFTER: Duration = Duration::from_secs(1);
+
+/// A stop looked at within a step, from its `after` on.
+#[derive(Clone, Copy)]
+pub(crate) struct Tear<'a> {
+    pub(crate) stop: &'a AtomicBool,
+    pub(crate) began: Instant,
+    pub(crate) after: Duration,
+}
+
+impl Tear<'_> {
+    pub(crate) fn now(&self) -> bool {
+        self.stop.load(Ordering::Relaxed) && self.began.elapsed() >= self.after
+    }
+}
 
 /// A box's flow.
 struct State {
@@ -32,26 +55,57 @@ struct State {
 pub struct Cpu<'t> {
     tank: &'t Tank,
     states: Vec<State>,
+    /// What arrives from outside the outermost box.
+    entering: Vec<Run>,
     averaged: usize,
     threads: usize,
     /// The heat the air carries (mitcad#6431).
     pub(crate) warmth: Option<Warmth<'t>>,
+    /// Looked at before each box's step (mitcad#6426).
+    stop: Option<&'t AtomicBool>,
+    /// A step was left unfinished for it: the boxes are no longer at one
+    /// time, and nothing more is stepped.
+    stopped: bool,
+    /// A box's step was itself left halfway (a step longer than
+    /// `tear_after`): its flow is not whole.
+    torn: bool,
+    tear_after: Duration,
 }
 
 impl<'t> Cpu<'t> {
     /// The tank's first state, stepped by at most `threads` threads (0: the
     /// computer's cores).
     pub fn new(tank: &'t Tank, threads: usize) -> Self {
+        match Self::new_until(tank, threads, None) {
+            Ok(cpu) => cpu,
+            Err(_) => unreachable!("only a stop flag ends it early"),
+        }
+    }
+
+    /// [`Cpu::new`] that looks at `stop` while it fills the boxes, and
+    /// then before each box's step (mitcad#6426): set, the filling ends with
+    /// [`FlowError::Cancelled`], and so does [`Backend::run`] with the step
+    /// it is in left unfinished. The flow then read is each box's after its
+    /// last whole step, and the mean leaves that step out.
+    pub fn new_until(
+        tank: &'t Tank,
+        threads: usize,
+        stop: Option<&'t AtomicBool>,
+    ) -> Result<Self, FlowError> {
         let threads = if threads > 0 {
             threads
         } else {
             std::thread::available_parallelism().map_or(1, usize::from)
         };
+        let stopped = || stop.is_some_and(|flag| flag.load(Ordering::Relaxed));
         let states = tank
             .levels
             .iter()
             .enumerate()
             .map(|(index, level)| {
+                let f = tank
+                    .first_until(index, &stopped)
+                    .ok_or(FlowError::Cancelled)?;
                 let plane = level.places.cells[0] * level.places.cells[1];
                 let planes = (0..=level.places.cells[2])
                     .map(|z| {
@@ -61,7 +115,7 @@ impl<'t> Cpu<'t> {
                     })
                     .collect();
                 let mut state = State {
-                    f: tank.first(index),
+                    f,
                     odd: false,
                     back: vec![[0.0; Q]; level.walls.len()],
                     sums: Vec::new(),
@@ -70,16 +124,27 @@ impl<'t> Cpu<'t> {
                 for k in 0..level.walls.len() {
                     state.meet(level, k);
                 }
-                state
+                Ok(state)
             })
-            .collect();
-        Self {
+            .collect::<Result<Vec<_>, FlowError>>()?;
+        Ok(Self {
             tank,
             states,
+            entering: runs(&tank.levels[0].places, &tank.bounds),
             averaged: 0,
             threads,
             warmth: None,
-        }
+            stop,
+            stopped: false,
+            torn: false,
+            tear_after: TEAR_AFTER,
+        })
+    }
+
+    /// How long a box's step runs before a stop may leave it halfway (one
+    /// second): shorter for the tests.
+    pub fn set_tear_after(&mut self, after: Duration) {
+        self.tear_after = after;
     }
 
     /// A box's populations.
@@ -92,12 +157,17 @@ impl<'t> Cpu<'t> {
         self.averaged
     }
 
-    /// One step of box `index`, with the two steps of the box inside it.
+    /// One step of box `index`, with the two steps of the box inside it;
+    /// left where it is once the stop flag is set.
     fn advance(&mut self, index: usize, last: bool, average: bool, sample: &mut Sample) {
+        if self.stopped || self.stop.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+            self.stopped = true;
+            return;
+        }
         let tank = self.tank;
         let level = &tank.levels[index];
         if index == 0 {
-            enter(level, &tank.bounds, &mut self.states[0]);
+            enter(level, &self.entering, &mut self.states[0]);
             if let Some(warmth) = &mut self.warmth {
                 warmth.edges();
             }
@@ -116,6 +186,9 @@ impl<'t> Cpu<'t> {
             }
             self.advance(index + 1, false, average, sample);
             self.advance(index + 1, last, average, sample);
+            if self.stopped {
+                return;
+            }
             let (outer_states, inner_states) = self.states.split_at_mut(index + 1);
             coalesce(
                 level,
@@ -125,18 +198,33 @@ impl<'t> Cpu<'t> {
                 &inner.coalesce,
             );
         }
-        let pushing = self.warmth.as_mut().map(|warmth| {
-            warmth.step(index, self.threads, last && average);
-            warmth.pushing(index)
+        // A step that runs long stops inside too, plane by plane.
+        let tear = self.stop.map(|stop| Tear {
+            stop,
+            began: Instant::now(),
+            after: self.tear_after,
         });
-        let taken = step(
+        if let Some(warmth) = &mut self.warmth
+            && !warmth.step(index, self.threads, last && average, tear)
+        {
+            self.stopped = true;
+            self.torn = true;
+            return;
+        }
+        let pushing = self.warmth.as_mut().map(|warmth| warmth.pushing(index));
+        let Some(taken) = step(
             level,
             &mut self.states[index],
             self.threads,
             last,
             last && average,
             pushing,
-        );
+            tear,
+        ) else {
+            self.stopped = true;
+            self.torn = true;
+            return;
+        };
         for d in 0..3 {
             sample.force[d] += taken[d] * level.force_scale;
             sample.torque[d] += taken[d + 3] * level.force_scale * level.size
@@ -148,6 +236,10 @@ impl<'t> Cpu<'t> {
 impl Backend for Cpu<'_> {
     fn device(&self) -> String {
         "CPU".to_owned()
+    }
+
+    fn whole(&self) -> bool {
+        !self.torn
     }
 
     fn run(
@@ -166,6 +258,9 @@ impl Backend for Cpu<'_> {
         for _ in 0..steps {
             let mut sample = Sample::default();
             self.advance(0, true, average, &mut sample);
+            if self.stopped {
+                return Err(FlowError::Cancelled);
+            }
             self.averaged += usize::from(average);
             samples.push(sample);
         }
@@ -207,17 +302,49 @@ impl Backend for Cpu<'_> {
     }
 }
 
-/// A value of each of a box's own cells.
-pub(crate) fn own_cells(level: &Level, value: impl Fn(usize) -> Macro) -> Vec<Macro> {
+/// A value of each of a box's own cells: its planes shared out over the
+/// cores, so that the last results of a large box are read in a fraction of
+/// a second (mitcad#6426: a solve stopped by the user ends with them).
+pub(crate) fn own_cells(level: &Level, value: impl Fn(usize) -> Macro + Sync) -> Vec<Macro> {
+    own_values(level, |here| value(level.place(here)))
+}
+
+/// What `value` gives for each of a box's own cells by its place among
+/// them, X first, on the computer's cores (mitcad#6426: a solve that was
+/// stopped reads its last flow in time).
+pub(crate) fn own_values<T: Copy + Default + Send>(
+    level: &Level,
+    value: impl Fn([usize; 3]) -> T + Sync,
+) -> Vec<T> {
     let own = level.places.cells.map(|c| c - 2 * level.margin);
-    let mut out = Vec::with_capacity(own[0] * own[1] * own[2]);
-    for z in 0..own[2] {
-        for y in 0..own[1] {
-            for x in 0..own[0] {
-                out.push(value(level.place([x, y, z])));
+    let plane = own[0] * own[1];
+    let mut out = vec![T::default(); plane * own[2]];
+    let fill = |z0: usize, part: &mut [T]| {
+        for (k, values) in part.chunks_mut(plane.max(1)).enumerate() {
+            let z = z0 + k;
+            for y in 0..own[1] {
+                for x in 0..own[0] {
+                    values[x + own[0] * y] = value([x, y, z]);
+                }
             }
         }
+    };
+    let threads = std::thread::available_parallelism()
+        .map_or(1, usize::from)
+        .min(out.len() / CELLS_PER_THREAD)
+        .min(own[2])
+        .max(1);
+    if threads == 1 {
+        fill(0, &mut out);
+        return out;
     }
+    let per = own[2].div_ceil(threads);
+    std::thread::scope(|scope| {
+        for (t, part) in out.chunks_mut(per * plane).enumerate() {
+            let fill = &fill;
+            scope.spawn(move || fill(t * per, part));
+        }
+    });
     out
 }
 
@@ -250,16 +377,68 @@ impl State {
     }
 }
 
+/// Populations that arrive from outside along one direction at cells that
+/// follow each other along X, put in their places at once: an open side has
+/// up to nine for each of its cells, more work one by one than the cells'
+/// own step where the box is a cell thick (mitcad#7178).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Run {
+    /// The first cell, and the place outside its population comes from.
+    cell: usize,
+    outside: usize,
+    along: usize,
+    /// How many cells.
+    len: usize,
+    /// The first cell's; the same value for all, or the cells after it.
+    from: Entering,
+}
+
+/// The runs of what arrives from outside (`bounds` in the order of their
+/// cells). Each population is read inside the box and put outside it, so
+/// their order does not matter.
+fn runs(places: &Places, bounds: &[Bound]) -> Vec<Run> {
+    let mut runs: Vec<Run> = Vec::new();
+    // Each direction's last run.
+    let mut last = [usize::MAX; Q];
+    for bound in bounds {
+        let (cell, along) = (bound.cell as usize, bound.along as usize);
+        if let Some(run) = runs.get_mut(last[along]) {
+            let same = match (run.from, bound.from) {
+                (Entering::Far(a), Entering::Far(b)) => a.to_bits() == b.to_bits(),
+                (Entering::Copy(a), Entering::Copy(b)) => a as usize + run.len == b as usize,
+                _ => false,
+            };
+            if same && run.cell + run.len == cell {
+                run.len += 1;
+                continue;
+            }
+        }
+        last[along] = runs.len();
+        runs.push(Run {
+            cell,
+            outside: places.neighbour(cell, opposite(along)),
+            along,
+            len: 1,
+            from: bound.from,
+        });
+    }
+    runs
+}
+
 /// Puts what arrives from outside the outermost box in its places.
-fn enter(level: &Level, bounds: &[Bound], state: &mut State) {
+fn enter(level: &Level, runs: &[Run], state: &mut State) {
     let sound = (1.0f32 / 3.0).sqrt();
     let leaves = level.places.leaves(state.odd);
     let place = |cell: usize, i: usize| leaves[i].wrapping_add(cell);
     let f = state.f.as_mut_slice();
-    for bound in bounds {
-        let (cell, i) = (bound.cell as usize, bound.along as usize);
-        let value = match bound.from {
-            Entering::Far(value) => value,
+    for run in runs {
+        let (cell, i) = (run.cell, run.along);
+        let to = place(run.outside, i);
+        let value = match run.from {
+            Entering::Far(value) => {
+                f[to..to + run.len].fill(value);
+                continue;
+            }
             Entering::Outlet(upstream) => {
                 let here = f[place(cell, i)];
                 let up = f[place(upstream as usize, i)];
@@ -270,10 +449,13 @@ fn enter(level: &Level, bounds: &[Bound], state: &mut State) {
                 let [_, u, v, w] = macros_of(&left);
                 held(i, [u, v, w]) - left[opposite(i)]
             }
-            Entering::Copy(from) => f[place(from as usize, i)],
+            Entering::Copy(from) => {
+                let from = place(from as usize, i);
+                f.copy_within(from..from + run.len, to);
+                continue;
+            }
         };
-        let outside = level.places.neighbour(cell, opposite(i));
-        f[place(outside, i)] = value;
+        f[to] = value;
     }
 }
 
@@ -384,7 +566,8 @@ pub(crate) fn threads_for(threads: usize, cells: usize, planes: usize) -> usize 
 }
 
 /// One step of a box. Returns the force and torque on the bodies when
-/// `record`ed, adds the flow to the mean's sums with `average`. With heat the
+/// `record`ed, adds the flow to the mean's sums with `average`; none when
+/// `tear` stopped it halfway (the box is then not at one time). With heat the
 /// air is pushed, and its velocities are kept.
 fn step(
     level: &Level,
@@ -393,7 +576,8 @@ fn step(
     record: bool,
     average: bool,
     pushing: Option<(Pushing<'_>, &mut [Macro])>,
-) -> [f64; 6] {
+    tear: Option<Tear<'_>>,
+) -> Option<[f64; 6]> {
     let (pushing, air) = pushing.unzip();
     let pushing = pushing.as_ref();
     let places = &level.places;
@@ -457,14 +641,22 @@ fn step(
             });
         }
         let last = parts.pop();
-        std::thread::scope(|scope| {
-            for part in parts {
-                scope.spawn(move || step_part(level, part, record, pushing));
+        let whole = std::thread::scope(|scope| {
+            let others: Vec<_> = parts
+                .into_iter()
+                .map(|part| scope.spawn(move || step_part(level, part, record, pushing, tear)))
+                .collect();
+            let mut whole = last.is_none_or(|part| step_part(level, part, record, pushing, tear));
+            for other in others {
+                whole &= other
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
             }
-            if let Some(part) = last {
-                step_part(level, part, record, pushing);
-            }
+            whole
         });
+        if !whole {
+            return None;
+        }
     }
     state.odd = !state.odd;
     // Plane after plane, so that the sum does not depend on the threads.
@@ -474,47 +666,60 @@ fn step(
             *sum += value;
         }
     }
-    total
+    Some(total)
 }
 
 /// Eight cells' places of an array.
 #[inline(always)]
-fn eight(values: &[f32]) -> &[f32; LANES] {
+pub(crate) fn eight(values: &[f32]) -> &[f32; LANES] {
     values.try_into().expect("eight places")
 }
 
 /// Eight cells' places of an array, to store in.
 #[inline(always)]
-fn eight_mut(values: &mut [f32]) -> &mut [f32; LANES] {
+pub(crate) fn eight_mut(values: &mut [f32]) -> &mut [f32; LANES] {
     values.try_into().expect("eight places")
 }
 
-/// Steps a thread's planes in the widest registers the processor has.
-fn step_part(level: &Level, part: Part<'_>, record: bool, pushing: Option<&Pushing<'_>>) {
+/// Steps a thread's planes in the widest registers the processor has; false
+/// when `tear` stopped it before the last.
+fn step_part(
+    level: &Level,
+    part: Part<'_>,
+    record: bool,
+    pushing: Option<&Pushing<'_>>,
+    tear: Option<Tear<'_>>,
+) -> bool {
     #[cfg(target_arch = "x86_64")]
     if std::arch::is_x86_feature_detected!("avx") {
         // SAFETY: the processor has AVX.
-        unsafe { step_wide(level, part, record, pushing) };
-        return;
+        return unsafe { step_wide(level, part, record, pushing, tear) };
     }
-    step_planes::<Base>(level, part, record, pushing);
+    step_planes::<Base>(level, part, record, pushing, tear)
 }
 
 /// [`step_planes`] compiled for AVX.
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx")]
-fn step_wide(level: &Level, part: Part<'_>, record: bool, pushing: Option<&Pushing<'_>>) {
-    step_planes::<crate::lanes::Wide>(level, part, record, pushing);
+fn step_wide(
+    level: &Level,
+    part: Part<'_>,
+    record: bool,
+    pushing: Option<&Pushing<'_>>,
+    tear: Option<Tear<'_>>,
+) -> bool {
+    step_planes::<crate::lanes::Wide>(level, part, record, pushing, tear)
 }
 
-/// Steps a thread's planes.
+/// Steps a thread's planes; false when `tear` stopped it before the last.
 #[inline(always)]
 fn step_planes<V: Eight>(
     level: &Level,
     mut part: Part<'_>,
     record: bool,
     pushing: Option<&Pushing<'_>>,
-) {
+    tear: Option<Tear<'_>>,
+) -> bool {
     let [nx, ny, _] = level.places.cells;
     let plane = nx * ny;
     // The place of what arrives along `i` in this part's planes, from the
@@ -530,6 +735,9 @@ fn step_planes<V: Eight>(
     });
     let averaging = !part.sums.is_empty();
     for (k, z) in part.planes.clone().enumerate() {
+        if tear.is_some_and(|tear| tear.now()) {
+            return false;
+        }
         for y in 1..ny - 1 {
             let mut x = 1;
             while x < nx - 1 {
@@ -554,7 +762,7 @@ fn step_planes<V: Eight>(
                             let air = &mut part.air[local..local + LANES];
                             let push = pushing.of::<V>(cell, air);
                             let (drho, u) = collide_pushed(&mut m, &level.rates, &push);
-                            let along = u.map(Lanes::values);
+                            let along = [u[0].values(), u[1].values(), u[2].values()];
                             for (lane, air) in air.iter_mut().enumerate() {
                                 for d in 0..3 {
                                     air[d] = along[d][lane];
@@ -690,6 +898,7 @@ fn step_planes<V: Eight>(
             }
         }
     }
+    true
 }
 
 /// Adds what a wall cell gives the bodies: along each cut link the momentum

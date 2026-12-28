@@ -62,6 +62,11 @@
 // and a restart (mitcad#2619, ProjectFolds). Collapse All on a project's
 // row opens it and folds every folder below it, on a folder's row folds
 // that folder and every folder below it; nothing else changes.
+//
+// Show Previews (mitcad#7411) in the Projects menu, off by default and kept
+// on this computer: each design row shows the design's saved preview in a
+// slot of its icon's place, the preset's icon centered in the same slot
+// without one (DesignPreviews.hpp), so that the design rows keep one height.
 
 #include <functional>
 #include <optional>
@@ -88,6 +93,7 @@ class QTreeWidgetItem;
 
 namespace mitcad {
 
+class DesignPreviews;
 class ProjectsTreeWidget;
 class RemoteTask;
 
@@ -146,6 +152,9 @@ public:
   // A toolkit-independent presenter may be visible in an AppKit host while
   // its QWidget remains hidden. It still needs project refreshes.
   void setNativePresented(bool shown);
+  // A save wrote a design's preview (absolute path, mitcad#7411): its row
+  // shows it, while Show Previews is on.
+  void previewSaved(const QString& path);
   // The open design or the current project's remote changed: the marks
   // (bold, sync state) again, nothing read.
   void updateMarks();
@@ -220,7 +229,8 @@ public:
   // With them (mitcad#529): "Projects width <w>", "Projects edge at x,y"
   // (the card's grip, the dock's edge), and per row, when it changed,
   // "Projects text <key>: "<the name as shown>" <marks>; tooltip: <the
-  // tooltip's lines joined by " / ">".
+  // tooltip's lines joined by " / ">"; with Show Previews (mitcad#7411) a
+  // design's marks end in ", preview" or ", no preview".
   void logLayout();
   // The dock or card the panel is in.
   void watchContainer(QWidget* container);
@@ -319,6 +329,18 @@ private:
   // another listed project's folder has the same name.
   QString projectKeyOf(const ProjectRow& row) const;
   void applyMarks();
+  // Show Previews (mitcad#7411). A choice: kept, logged and applied to the
+  // rows in place (nothing is read or built again, so the selection, the
+  // folds and the place scrolled to stay). applyPreviews waits while a name
+  // is typed or a row dragged, as rows read do; showPreview gives one
+  // design's row its icon: the slot, or the preset's icon while it is off.
+  void setShowPreviews(bool on);
+  void applyPreviews();
+  void lookForPreviews();
+  void previewsFound(const QStringList& designs);
+  void showPreview(QTreeWidgetItem* item, const ProjectDesignRow& design);
+  // A design row's file (absolute).
+  QString designFile(const QTreeWidgetItem* item) const;
   void logTree();
   void scheduleLayoutLog();
   void updateActions();
@@ -431,6 +453,7 @@ private:
   QAction* m_sync = nullptr;
   QAction* m_settings = nullptr;
   QAction* m_more = nullptr;
+  QAction* m_previewsAction = nullptr;
 
   QVector<ProjectRow> m_rows;
   QPointer<RemoteTask> m_task;
@@ -489,6 +512,11 @@ private:
   };
   Request m_request; // the panel's last name request, until it is answered
   bool m_hasRequest = false;
+  // Show Previews (mitcad#7411), its pictures, and whether a change of them
+  // waits for a name typed or a row dragged.
+  bool m_showPreviews = false;
+  bool m_previewsWaiting = false;
+  DesignPreviews* m_previews = nullptr;
 };
 
 } // namespace mitcad

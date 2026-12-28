@@ -27,7 +27,7 @@ command -v git > /dev/null || { echo "git is required (apt-get install git)" >&2
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-start-page-new-design.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-start-page-new-design.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export HOME=$work/home
 mkdir -p "$HOME"
@@ -91,6 +91,7 @@ printf '%s\n' '[{"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "co
 
 ui_start_display
 for chrome in floating docked; do
+  ui_layout_pass "$chrome" || continue
   echo "--- $chrome: returns to the Start page, then New Design and Ctrl+N there"
   fresh_project "$chrome"
   fresh_profile

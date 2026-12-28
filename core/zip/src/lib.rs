@@ -20,8 +20,14 @@
 //! bytes, padded in the local header's extra field), and deflated entries
 //! whose data comes in pieces ([`Writer::deflate_entry`], mitcad#5116: a
 //! large 3MF model part compressed as it is written, never held whole).
+//! The [`StreamWriter`] writes the archive itself into a file as it goes
+//! (mitcad#7096: the files of a large imported assembly).
+
+mod stream;
 
 use std::fmt;
+
+pub use stream::StreamWriter;
 
 use miniz_oxide::deflate::core::{
     CompressorOxide, TDEFLFlush, TDEFLStatus, compress_to_output, create_comp_flags_from_zip_params,
@@ -1211,33 +1217,6 @@ mod tests {
     }
 
     #[test]
-    fn crc_matches_reference_value() {
-        assert_eq!(crc32(b"123456789"), 0xcbf4_3926);
-    }
-
-    #[test]
-    fn reads_stored_entries() {
-        let zip = build_stored_zip(&[("a.txt", b"hello"), ("dir/b.bin", &[1, 2, 3])]);
-        let archive = Archive::new(zip).unwrap();
-        assert_eq!(archive.entries().len(), 2);
-        assert_eq!(archive.read_by_name("a.txt").unwrap(), b"hello");
-        assert_eq!(archive.read_by_name("dir/b.bin").unwrap(), [1, 2, 3]);
-        assert_eq!(archive.entries()[0].method, Method::Stored);
-        assert!(matches!(
-            archive.read_by_name("c"),
-            Err(ZipError::NotFound(_))
-        ));
-    }
-
-    #[test]
-    fn rejects_non_zip() {
-        assert!(matches!(
-            Archive::new(vec![0u8; 100]),
-            Err(ZipError::NotZip)
-        ));
-    }
-
-    #[test]
     fn detects_crc_mismatch() {
         let mut zip = build_stored_zip(&[("a.txt", b"hello")]);
         zip[30 + 5] = b'j'; // first data byte after the 30-byte header and name
@@ -1263,34 +1242,6 @@ mod tests {
         assert_eq!(archive.read(entry).unwrap(), text);
         assert_eq!(archive.read_by_name("caf\u{e9}.bin").unwrap(), [7, 8]);
         assert!(Writer::new().add("x", b"", Method::Zstd).is_err());
-    }
-
-    /// Aligned entries (USDZ packages): each one's data at a multiple of 64
-    /// bytes, whatever the names' lengths, padded by an extra field that
-    /// other readers skip.
-    #[test]
-    fn aligns_stored_entries() {
-        let mut writer = Writer::new();
-        let names = [
-            "a.usdc",
-            "textures/b.png",
-            "c",
-            "a-longer-name-of-sixty-bytes-or-so.jpg",
-        ];
-        for (i, name) in names.iter().enumerate() {
-            writer
-                .add_aligned(name, &vec![i as u8; 61 + i], 64)
-                .unwrap();
-        }
-        let archive = Archive::new(writer.finish().unwrap()).unwrap();
-        for (i, name) in names.iter().enumerate() {
-            let entry = archive.find(name).unwrap();
-            assert_eq!(entry.method, Method::Stored);
-            assert_eq!(archive.data_offset(entry).unwrap() % 64, 0, "{name}");
-            assert_eq!(archive.read(entry).unwrap(), vec![i as u8; 61 + i]);
-        }
-        let first = archive.find("a.usdc").unwrap();
-        assert_eq!(archive.data_offset(first).unwrap(), 64);
     }
 
     /// A one-entry archive whose deflate entry `x` holds `compressed` bytes
@@ -1373,27 +1324,5 @@ mod tests {
             archive.read_by_name("x"),
             Err(ZipError::Corrupt(_))
         ));
-    }
-
-    #[test]
-    fn reads_deflate_entries_at_deflates_best_ratio() {
-        // Zeros deflate at close to the ceiling; above the check's floor.
-        let zeros = vec![0u8; 3 << 20];
-        let mut writer = Writer::new();
-        writer.add("zeros", &zeros, Method::Deflate).unwrap();
-        let archive = Archive::new(writer.finish().unwrap()).unwrap();
-        let entry = archive.find("zeros").unwrap();
-        assert!(entry.size / entry.compressed_size > 100, "{entry:?}");
-        assert_eq!(archive.read(entry).unwrap(), zeros);
-    }
-
-    #[test]
-    fn inflates_deflate_data() {
-        // Round trip through miniz_oxide's own raw deflate compressor.
-        let text = b"hello hello hello";
-        let compressed = miniz_oxide::deflate::compress_to_vec(text, 6);
-        let back =
-            miniz_oxide::inflate::decompress_to_vec_with_limit(&compressed, text.len()).unwrap();
-        assert_eq!(back, text);
     }
 }

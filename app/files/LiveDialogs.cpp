@@ -130,7 +130,7 @@ std::optional<BrokerSignIn> askBrokerSignIn(QWidget* parent, const QString& addr
     }
     const QString refused = check ? check(answer) : QString();
     if (!refused.isEmpty()) {
-      qInfo().noquote() << QStringLiteral("Live sign-in refused: %1").arg(refused);
+      qInfo().noquote() << QStringLiteral("Live sign-in refused: %1").arg(logname::text(refused));
       problem->setText(refused);
       problem->show();
       return;
@@ -173,7 +173,7 @@ LiveNotice::LiveNotice(QWidget* parent) : QWidget(parent) {
 
 void LiveNotice::present(const QString& text) {
   m_text->setText(text);
-  qInfo().noquote() << QStringLiteral("Live notice: %1 [Sign In, Not Now]").arg(text);
+  qInfo().noquote() << QStringLiteral("Live notice: %1 [Sign In, Not Now]").arg(logname::text(text));
   TestSync::singleShot(50, this, [this] {
     QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
     for (const QPushButton* button : {signIn, notNow}) {

@@ -283,9 +283,12 @@ fn a_cloud_turned_far_aligns_back_by_its_shape() {
         .after(&Transform::translation([-30.0, 5.0, 8.0]));
     let scan: Vec<Vec3> = target.iter().map(|p| turn.apply_point(*p)).collect();
     let points_target = PointsTarget::new(target.clone());
-    let starts = shape_starts(&scan, &target);
+    // The start from a sample of the scan, as the document takes it; the
+    // fit after it from every point.
+    let few: Vec<Vec3> = scan.iter().copied().step_by(5).collect();
+    let starts = shape_starts(&few, &target);
     assert_eq!(starts.len(), 24);
-    let start = best_start(&scan, &points_target, &starts, 20, &mut no_cancel).unwrap();
+    let start = best_start(&few, &points_target, &starts, 20, &mut no_cancel).unwrap();
     let fitted = best_fit(
         &scan,
         &points_target,

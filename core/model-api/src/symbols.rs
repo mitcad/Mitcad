@@ -332,7 +332,6 @@ pub(super) fn places<K: Kernel>(
         views: BTreeMap::new(),
         factors: drawing.model_view_factors(),
     };
-    let mm = drawing.drafting.units().mm_per_unit().unwrap_or(1.0);
     for si in sheets {
         let Some(sheet) = drawing.sheets.get(si) else {
             continue;
@@ -344,20 +343,11 @@ pub(super) fn places<K: Kernel>(
         // A model space view's frame; the others' boxes as they are drawn.
         let mut drawn = Vec::new();
         for v in sheet.views.iter().filter(|v| !v.hidden) {
-            match v.subject.as_ref().and_then(|s| s.model_space()) {
-                Some((window, scale, _)) => {
-                    let half = [
-                        window.width() * scale * mm / 2.0,
-                        window.height() * scale * mm / 2.0,
-                    ];
-                    views.push(SymbolView {
-                        rect: Rect::new(
-                            [v.place[0] - half[0], v.place[1] - half[1]],
-                            [v.place[0] + half[0], v.place[1] + half[1]],
-                        ),
-                        scale,
-                    });
-                }
+            match drawing.model_space_look(v) {
+                Some(look) => views.push(SymbolView {
+                    rect: look.frame(),
+                    scale: look.scale,
+                }),
                 None => drawn.push(v),
             }
         }

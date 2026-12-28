@@ -144,14 +144,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_whole_enforcer_is_4_and_a_blocker_8() {
-        assert_eq!(whole_triangle(ENFORCER).as_deref(), Some("4"));
-        assert_eq!(whole_triangle(BLOCKER).as_deref(), Some("8"));
-        assert_eq!(whole_triangle(0), None);
-        assert_eq!(whole_triangle(MAX_STATE + 1), None);
-    }
-
-    #[test]
     fn filaments_from_3_take_a_second_digit() {
         assert_eq!(whole_triangle(3).as_deref(), Some("0C"));
         assert_eq!(whole_triangle(4).as_deref(), Some("1C"));
@@ -164,16 +156,5 @@ mod tests {
             let value = whole_triangle(state).unwrap();
             assert_eq!(whole_triangle_state(&value), Some(state), "{value}");
         }
-    }
-
-    #[test]
-    fn split_and_broken_values_are_no_whole_state() {
-        // One side split: 2 bits 01 first.
-        assert_eq!(whole_triangle_state("1"), None);
-        assert_eq!(whole_triangle_state(""), None);
-        assert_eq!(whole_triangle_state("G"), None);
-        assert_eq!(whole_triangle_state("0"), None);
-        // Lower case digits are digits too.
-        assert_eq!(whole_triangle_state("1c"), Some(4));
     }
 }

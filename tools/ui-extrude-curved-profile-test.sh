@@ -54,5 +54,7 @@ curved() {
 }
 
 curved "Floating" --chrome=floating
-curved "Docked" --chrome=docked
+if ui_layout_part docked; then
+  curved "Docked" --chrome=docked
+fi
 ui_finish 'UI Extrude of a sketch on a curved face'

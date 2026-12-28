@@ -27,6 +27,10 @@ radians. Body axes: x forward, y right, z down, at the centre of mass.
   derivatives are typed in. A swept strip's section works in the air across the
   quarter-chord line; its own moment turns about the way across the aircraft's
   axis, and its drag goes along the air, as in the study.
+- **Turning.** The air's angle then changes along a strip's chord: the section
+  reads it at three quarters of the chord and has the moment `−π/8 c ω / V` of
+  its own (Katz and Plotkin, chapter 5), most of the pitch damping of a wing
+  without a tail.
 - **Induced velocity.** Horseshoe vortices on all strips, their influence on
   each other as a matrix computed once. It follows its steady value with a
   lag: half a chord's way for a surface on itself, the way between them for
@@ -40,7 +44,9 @@ radians. Body axes: x forward, y right, z down, at the centre of mass.
 - **Trim** starts from a search over the angle of attack, which says in words
   why there is no balance, and ends with Newton's method.
 - **Motions** are the roots of the linearised equations; the downwash's lag to
-  the tail enters as the forces that go with the rates. Each has its shape, the
+  the tail enters as the forces that go with the rates, the tail answering it
+  with a finite wing's slope. The fast motion of a model aircraft is about as
+  quick as that lag, so its period is a guide only. Each has its shape, the
   eigenvector as a way and a turning in the six body directions with their
   phases, for a moving picture: with the root `λ`, the turning is `ω / λ` and
   the way `(v + ω / λ × V) / λ`.
@@ -55,7 +61,11 @@ radians. Body axes: x forward, y right, z down, at the centre of mass.
   section sees the velocity `w − B Γ + Γ / (π c k)`, with `B` the inverse of the
   study's lattice response, so a flight in a steady flow rests on the study's own
   solution, tail and fin of a low aspect ratio included. The force is turned by
-  the lifting line's downwash alone, which gives the induced drag. A full
+  half the wake's velocity far behind its own surface, whose induced drag so
+  does not change with the sweep (Munk, NACA Report 121), and by the lifting
+  line's downwash of the others. In a sideslip the vortices along the chords
+  carry their force and the wake goes to the side as in the study, so the lift
+  rolls the wing out of the wind. A full
   input turns a control surface by the study's largest deflection. An elevator
   turns one way all along, the one that raises the nose in the study's solution
   for a small turn: on a swept wing without a tail its inner strips lie ahead of
@@ -82,14 +92,16 @@ propeller wash or gusts.
 
 | Case | Held against |
 |---|---|
-| a tumbling brick, a spinning top, a falling sphere | closed solutions |
+| a tumbling brick | its energy and angular momentum stay |
 | the slow pitching motion without drag | `T = π √2 V / g`: 4.5305 s at 10 m/s; 4.5324 s and 4.5492 s for swings from 10 % and 30 % more speed |
 | a transport aircraft | Etkin and Reid (1996), sections 6.2 and 6.7: −0.003289 ± 0.06723i, −0.3719 ± 0.8875i; −0.0073, −0.5625, −0.0330 ± 0.9465i |
-| the shapes of its motions | the same book's eigenvectors (speed 0.62 at 92.4° and angle of attack 0.036 at 82.8° of the slow one's pitch; 0.029 at 57.4° and 1.08 at 19.2° of the fast one's), and the matrices themselves |
-| a four-seat aeroplane | the data of Nelson (1998), the roots computed from them: −2.509 ± 2.592i, −0.0171 ± 0.2129i; −0.0082, −8.43, −0.487 ± 2.347i |
-| the simulated motion of both | their roots, 2 % |
+| the shapes of its motions | the same book's eigenvectors (speed 0.62 at 92.4° and angle of attack 0.036 at 82.8° of the slow one's pitch; 0.029 at 57.4° and 1.08 at 19.2° of the fast one's) |
+| the simulated motion of it and of a four-seat aeroplane (Nelson 1998) | their roots, 2 % |
 | elliptic and rectangular wings | the lifting line, 1 % |
 | wings past stall, 20, 40 and 80 strips | no saw-tooth, steady loads, autorotation past stall only |
-| a glider given as the aerodynamics study takes it | the study: angle 0.3°, elevator 1°, neutral point 2 % of the chord, hands-off speed 2 %; lift of the settled strips 1 %, 2 % with a swept wing, their moment 2 % of the lift on a chord, their drag 10 % |
+| a glider given as the aerodynamics study takes it | the study: angle 0.3°, elevator 1°, neutral point 2 % of the chord; lift of the settled strips 1 %, 2 % with a swept wing, their moment 2 % of the lift on a chord, their drag 10 % |
+| wings swept by −20° to 35° | the wake's induced drag, 2 %; a flying wing's glide of 14.6 by a lattice worked out apart, 2 % |
+| the pitch damping of a straight and a swept wing without a tail | 0.0390 and 0.0825 N·m·s by a lattice worked out apart, 8 % and 11 % |
 | an elevator on a swept wing without a tail, on 40, 60 and 100 % of the span | two lattices worked out apart: moment of a full input 0.085, 0.154, 0.314 in the study; in flight the study's, 2 % of the chord for the lift it changes |
-| a glider, centre of gravity 5 % of the chord ahead of and behind the neutral point | a disturbance dies to a tenth in 30 s; it grows |
+| a glider, centre of gravity 5 % of the chord ahead of the neutral point | a small disturbance moves as the linear motion, 5 %, for 20 s |
+| the same, 5 % behind it | a disturbance grows |

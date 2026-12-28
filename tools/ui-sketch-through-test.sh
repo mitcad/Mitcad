@@ -51,6 +51,40 @@ EOF
 # since_mark "text": whether a line logged after the mark has the text.
 since_mark() { tail -n +$((${UI_MARK:-0} + 1)) "$UI_LOG" | grep -qF -- "$1"; }
 
+# palette_click "Palette <name>": a click on a box of the Sketch Palette,
+# wheeled into the palette's view first when it lies outside it (as in
+# tools/ui-sketch-hide-test.sh): the Floating command card is shorter than
+# the palette, which scrolled to its end when the Auto section came with
+# the circle (mitcad#5991), and its scroll logs the places again. The
+# caller's mark is kept.
+palette_click() {
+  local view vxy vsize vx vy vh y button mark=${UI_MARK:-0}
+  for _ in $(seq 1 12); do
+    view=$(grep -E '^Palette view at ' "$UI_LOG" | tail -1)
+    y=$(grep -E "^$1 at " "$UI_LOG" | tail -1 | sed 's/.* at -\{0,1\}[0-9]*,\(-\{0,1\}[0-9]*\)$/\1/')
+    [ -n "$view" ] && [ -n "$y" ] || break
+    read -r _ _ _ vxy _ vsize <<< "$view"
+    vx=${vxy%,*}
+    vy=${vxy#*,}
+    vh=${vsize#*x}
+    if [ "$y" -lt $((vy + 8)) ]; then
+      button=4 # above the view: wheel up
+    elif [ "$y" -gt $((vy + vh - 8)) ]; then
+      button=5 # below it: wheel down
+    else
+      break
+    fi
+    ui_mark
+    # Near its left edge, over the boxes' labels: not over Dimension text's
+    # drop-down or Look At on the right, which would take the wheel.
+    xdotool mousemove $((X + (vx + 12) * UI_SCALE)) $((Y + (vy + vh / 2) * UI_SCALE)) click "$button"
+    ui_expect_new "Palette scrolled to " "the palette scrolled towards ${1#Palette }"
+    ui_sync
+  done
+  UI_MARK=$mark
+  ui_click_logged "$1"
+}
+
 # last_line "prefix": the last line logged that starts with the prefix.
 last_line() { grep -F -- "$1" "$UI_LOG" | tail -1; }
 
@@ -116,6 +150,16 @@ echo "--- A sketch on Plane1, through the block"
 ui_create_sketch F3
 ui_expect_log "Sketch through the bodies: F4 0 curve(s), 0 point(s), dimmed, curves dashed" \
   "the edited sketch is drawn through the bodies"
+# The sketch's view keeps the zoom, which left the block's top half under
+# the toolbar rows over the view (mitcad#5991): once the view has turned
+# to the sketch, it is fitted into the room the cards leave.
+if grep -q "Sketch view glide started" "$UI_LOG"; then
+  ui_expect_log "Sketch view glide ended" "the view turned to the sketch"
+fi
+ui_mark
+ui_step "fit (F6)"                         ui_key F6
+ui_expect_new "View: fitted" "the sketch fitted"
+ui_sync
 ui_step "circle tool (C)"                  ui_key c
 ui_step "circle: centre"                   ui_sketch_click 30 20
 ui_step "circle: rim"                      ui_sketch_click 40 20
@@ -155,7 +199,7 @@ ui_sync
 
 echo "--- Hide Above Sketch: nothing in front from above"
 ui_mark
-ui_step "clear Above Sketch"                ui_click_logged "Palette paletteShowAbove"
+ui_step "clear Above Sketch"                palette_click "Palette paletteShowAbove"
 ui_expect_new "Hide Above Sketch on" "on"
 ui_expect_new "In front of the sketch plane: F2.b0 0.0" "the block cut at the plane"
 xdotool mousemove $(ui_view_at 3 97)
@@ -184,7 +228,7 @@ read -r tinted below <<< "$(rim_tint below-hidden-above)"
 echo "ok   from below the circle shows through the lower half ($tinted of 10 places tinted, change up to $below)"
 
 ui_mark
-ui_step "check Above Sketch"               ui_click_logged "Palette paletteShowAbove"
+ui_step "check Above Sketch"               palette_click "Palette paletteShowAbove"
 ui_expect_new "Hide Above Sketch off" "off"
 ui_expect_new "In front of the sketch plane: F2.b0 10.0" "the block whole again"
 dump below

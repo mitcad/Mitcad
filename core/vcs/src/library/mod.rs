@@ -73,9 +73,20 @@ pub mod design_parts;
 // The versions' manifests, read once in the process (mitcad#6629).
 pub(crate) mod kept;
 pub use kept::KeptManifest;
+// What the lists read from the designs of the versions, once in the process
+// (mitcad#7269).
+pub(crate) mod kept_designs;
 // Where MitCad Cloud's curators put a Community library's categories, kept
 // beside its clone (mitcad#6930).
 pub mod placement;
+// The oldest MitCad that can use a library's version (mitcad#7272).
+pub mod needs;
+pub use needs::{NeedsMitcad, UsedVersion};
+// The flow data of its designs: their check and what the index keeps
+// (mitcad#7193).
+pub mod flow;
+// Piping components (mitcad#7161).
+pub mod piping;
 
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
@@ -166,10 +177,18 @@ fn not_found(message: impl Into<String>) -> VcsError {
     VcsError::NotFound(message.into())
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many repositories this test has opened.
+    pub(crate) static OPENED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 impl LibraryRepo {
     /// Opens the repository in `dir` with none of the user's or the
     /// system's git configuration.
     pub fn open(dir: &Path) -> Result<Self, VcsError> {
+        #[cfg(test)]
+        OPENED.with(|opened| opened.set(opened.get() + 1));
         let repo = gix::open_opts(dir, gix::open::Options::isolated()).map_err(|e| {
             VcsError::Git(format!(
                 "{} is not a git repository: {}",
@@ -309,9 +328,11 @@ impl LibraryRepo {
         Ok(out)
     }
 
-    /// The version to show first: the newest tag, else the branch's tip.
+    /// The version to show first: the newest tag, else the branch's tip,
+    /// that this MitCad can use (mitcad#7272); when it can use none, the
+    /// newest of all, whose [`LibraryRepo::needs`] says what it needs.
     pub fn newest(&self) -> Result<Option<LibraryVersion>, VcsError> {
-        Ok(self.versions()?.into_iter().next())
+        Ok(self.used()?.map(|used| used.version))
     }
 
     fn version(&self, id: ObjectId, label: &str, head: bool) -> Result<LibraryVersion, VcsError> {
@@ -798,7 +819,7 @@ impl LibraryCache {
         self.repos().into_iter().find_map(|dir| {
             let repo = LibraryRepo::open(&dir).ok()?;
             let head = repo.head().ok()??;
-            (repo.manifest(head).ok()?.id == id).then_some(repo)
+            (!id.is_empty() && repo.version_head(head).id == id).then_some(repo)
         })
     }
 
@@ -824,11 +845,21 @@ impl LibraryCache {
                 candidates.push(repo);
             }
         }
+        // Without a version of its own, one that this MitCad can use
+        // (mitcad#7272).
+        let newest = rev.trim().is_empty() || rev.trim().eq_ignore_ascii_case("HEAD");
         for repo in candidates {
-            let Ok(commit) = repo.resolve(rev) else {
+            let found = if newest {
+                repo.default_commit()
+            } else {
+                repo.resolve(rev)
+            };
+            let Ok(commit) = found else {
                 continue;
             };
-            if repo.manifest(commit).is_ok_and(|m| m.id == id) {
+            // By the head: a manifest for a newer MitCad may not be readable
+            // as a whole, and its library is here all the same.
+            if !id.is_empty() && repo.version_head(commit).id == id {
                 return Ok((repo, commit));
             }
         }
@@ -965,14 +996,26 @@ impl LibraryCache {
         let head = repo.head()?;
         let kind = head.map_or(RepoKind::Unknown, |h| repo.kind(h));
         let (id, name, problems) = match (kind, head) {
-            (RepoKind::Library, Some(head)) => {
-                let manifest = repo.manifest(head)?;
-                (
+            (RepoKind::Library, Some(head)) => match repo.manifest(head) {
+                Ok(manifest) => (
                     manifest.id.clone(),
                     manifest.name.clone(),
                     manifest.problems().clone(),
-                )
-            }
+                ),
+                // One for a newer MitCad that this one cannot read as a
+                // whole (mitcad#7272): the older versions stay usable.
+                Err(error) => {
+                    let known = repo.version_head(head);
+                    if known.needs().is_none() {
+                        return Err(error);
+                    }
+                    (
+                        known.id.clone(),
+                        known.name.clone(),
+                        manifest::Problems::default(),
+                    )
+                }
+            },
             (RepoKind::Tutorials, Some(head)) => {
                 let (tutorials, _, problems) = repo.tutorials(head)?;
                 (
@@ -981,6 +1024,7 @@ impl LibraryCache {
                     manifest::Problems {
                         errors: Vec::new(),
                         warnings: problems,
+                        ..Default::default()
                     },
                 )
             }
@@ -1399,10 +1443,14 @@ impl LinkResolver for LibraryResolver {
         let Some(repo) = self.cache.open_id(BASE_LIBRARY) else {
             return Ok(Vec::new());
         };
-        let Some(version) = repo.newest().map_err(|e| e.to_string())? else {
+        // Of the newest version that this MitCad can use (mitcad#7272).
+        let Some(used) = repo.used().map_err(|e| e.to_string())? else {
             return Ok(Vec::new());
         };
-        let commit = ObjectId::from_hex(version.rev.as_bytes()).map_err(|e| e.to_string())?;
+        if used.needs.is_some() {
+            return Ok(Vec::new());
+        }
+        let commit = ObjectId::from_hex(used.version.rev.as_bytes()).map_err(|e| e.to_string())?;
         let manifest = repo.manifest(commit).map_err(|e| e.to_string())?;
         let mut out = Vec::new();
         for item in manifest.print_items() {
@@ -1420,6 +1468,11 @@ impl LinkResolver for LibraryResolver {
             .cache
             .find(&request.library, &request.url, &request.rev)
             .map_err(|e| e.to_string())?;
+        // A version for a newer MitCad is not read in part (mitcad#7272): a
+        // component of it keeps the bodies saved in its design.
+        if let Some(needs) = repo.needs(commit) {
+            return Err(needs.reason());
+        }
         repo.source(commit, &request.component, &request.url)
             .map_err(|e| e.to_string())
     }
@@ -1458,6 +1511,19 @@ impl LinkResolver for LibraryResolver {
         api::build_parts(&self.cache, role, system)
     }
 
+    /// The fetched libraries' piping components (mitcad#7161), of a library
+    /// with an index without reading a design.
+    fn piping_parts(
+        &self,
+    ) -> Result<Vec<Arc<Vec<mitcad_model::piping_parts::PipingPart>>>, String> {
+        Ok(piping::piping_parts(&self.cache))
+    }
+
+    /// The manifest's `piping` of a component (mitcad#7161).
+    fn library_piping(&self, request: &LibraryRequest) -> Option<serde_json::Value> {
+        piping::component_piping(&self.cache, request)
+    }
+
     /// The sizes that designations name in the fetched libraries
     /// (mitcad#6168), for an import into My Part Numbers.
     fn library_sizes(
@@ -1477,6 +1543,9 @@ impl LinkResolver for LibraryResolver {
             .cache
             .find(&request.library, &request.url, &request.rev)
             .map_err(|e| e.to_string())?;
+        if let Some(needs) = repo.needs(commit) {
+            return Err(needs.reason());
+        }
         let manifest = repo.manifest(commit).map_err(|e| e.to_string())?;
         let problems = manifest.problems();
         if !problems.is_ok() {

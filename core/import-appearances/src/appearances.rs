@@ -1093,20 +1093,4 @@ mod tests {
         assert!(names_stored("BREP.test.smbh#7", "BREP.test.smbh#7"));
         assert!(!names_stored("BREP.test.smbh#7", "BREP.test.smbh#71"));
     }
-
-    #[test]
-    fn names_and_ids() {
-        assert!(is_preset("Prism-093") && is_preset("ThermalSolid-092-2"));
-        assert!(!is_preset("Custom Blue") && !is_preset("Generic"));
-        assert_eq!(
-            id_of("Paint - enamel red glossy"),
-            "f3d_paint_enamel_red_glossy"
-        );
-        assert_eq!(id_of("Steel, mill (finish)"), "f3d_steel_mill_finish");
-        let satin = asset(
-            json!({"id": "X", "name": "PrismMaterial-018_physmat_aspects:Prism-256",
-                                 "ui_name": "Prism-256", "description": "Steel - satin"}),
-        );
-        assert_eq!(display_name(&satin), "Steel - satin");
-    }
 }

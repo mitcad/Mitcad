@@ -23,7 +23,7 @@ A new section goes at the end of its topic's file; no list names its headings.
 | [holes-machine-elements.md](holes-machine-elements.md) | Holes, threads and machine elements: holes, threads, clearance holes by screw size, fasteners, gears, bearings and plastic part features |
 | [sheet-metal.md](sheet-metal.md) | Sheet metal: sheet-metal bodies and features, bends, reliefs and the flat pattern |
 | [assemblies.md](assemblies.md) | Assemblies: components, occurrences, joints, motion, flexible parts, positions, exploded views and interference |
-| [linked-designs.md](linked-designs.md) | Linked designs and libraries: linked designs, component libraries, Replace Component, Mount Component and purchased items |
+| [linked-designs.md](linked-designs.md) | Linked designs and libraries: linked designs, component libraries, Replace Component, Mount Component, purchased items and flow data |
 | [drawing-views.md](drawing-views.md) | Drawing views: drawings, their sheets and views, sections, hidden lines, shaded views and flat pattern views |
 | [drawing-annotations.md](drawing-annotations.md) | Drawing annotations: drawing dimensions, hole callouts, tables, leaders, title blocks and the look of annotations |
 | [import-export.md](import-export.md) | Import and export: file formats, imports, meshes, point clouds and exports |

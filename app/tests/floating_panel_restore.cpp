@@ -7,8 +7,10 @@
 // at its kept place: after the Start page hid it (a new design), while it is
 // shown (Apply on the Preferences page) and while it is docked (a new
 // window). Its screen gone it goes back into its dock ("screen gone"); its
-// frame off its connected screen too ("off its screen at ..."). Qt Widgets
-// on the offscreen platform.
+// frame off its connected screen too ("off its screen at ..."). A panel
+// hidden as MitCad ends is kept at the place it was last shown at, wherever
+// the system moved its hidden window (mitcad#6947). Qt Widgets on the
+// offscreen platform.
 #include "UnitTests.hpp"
 #include "framework/DockState.hpp"
 #include "framework/FloatingPanelWindow.hpp"
@@ -209,10 +211,116 @@ void restoreTests() {
   CHECK(result.docked.value(0).startsWith(QStringLiteral("browserDock docked: off its screen at ")));
 }
 
+// A floating panel hidden by the Start page as MitCad ends (mitcad#6947,
+// GitHub mitcad/Mitcad#1972: an update installed from that page): the window
+// manager took its title bar off and moved the hidden window up to its
+// frame's corner. The arrangement kept has the place it was last shown at,
+// and the next start floats it there.
+void hiddenPlaceTests() {
+  QMainWindow window;
+  window.resize(700, 500);
+  window.setCentralWidget(new QLabel(QStringLiteral("view")));
+  auto* browser = new QDockWidget(QStringLiteral("Browser"), &window);
+  browser->setObjectName(QStringLiteral("browserDock"));
+  browser->setWidget(new QLabel(QStringLiteral("rows")));
+  browser->setTitleBarWidget(new QLabel(QStringLiteral("Browser")));
+  window.addDockWidget(Qt::LeftDockWidgetArea, browser);
+  // A panel of Qt's own kind, as the Chat panel and the Favorite parameters.
+  auto* chat = new QDockWidget(QStringLiteral("Chat"), &window);
+  chat->setObjectName(QStringLiteral("chatDock"));
+  chat->setWidget(new QLabel(QStringLiteral("lines")));
+  window.addDockWidget(Qt::RightDockWidgetArea, chat);
+  FloatingPanelWindow::install(browser);
+  for (QDockWidget* dock : {browser, chat}) {
+    mitcad::rememberPlaceWhileHidden(dock);
+    mitcad::rememberPlaceWhileHidden(dock); // once per dock
+    CHECK(dock->findChildren<QObject*>(QStringLiteral("hiddenDockPlace"), Qt::FindDirectChildrenOnly).size() == 1);
+  }
+  window.show();
+  settle();
+  browser->setFloating(true);
+  chat->setFloating(true);
+  settle();
+  const QScreen* screen = browser->screen();
+  CHECK(screen != nullptr);
+  if (screen == nullptr) {
+    return;
+  }
+  // The Browser's frame at the available area's top.
+  const QRect area = screen->availableGeometry();
+  browser->resize(300, 360);
+  browser->move(area.topLeft() + QPoint(40, 0));
+  chat->resize(200, 200);
+  chat->move(area.topLeft() + QPoint(400, 20));
+  settle();
+  const QStringList both{QStringLiteral("browserDock"), QStringLiteral("chatDock")};
+  const KeptDockState shown = mitcad::dockStateOf(window, {}, {});
+  CHECK(shown.floating.size() == 2);
+  const QString shownText = mitcad::dockArrangementDescription(window, both);
+
+  // Hidden by the page, then moved by the system: the place last shown at is
+  // kept, in the arrangement and in the log.
+  const auto hideAndMove = [&] {
+    for (QDockWidget* dock : {browser, chat}) {
+      dock->hide();
+    }
+    settle();
+    browser->move(browser->pos() - QPoint(0, 37));
+    chat->move(0, 0);
+    settle();
+  };
+  const auto same = [](const KeptDockState& a, const KeptDockState& b, const QString& name) {
+    return a.floating[name].frame == b.floating[name].frame && a.floating[name].geometry == b.floating[name].geometry &&
+           a.floating[name].screen == b.floating[name].screen;
+  };
+  hideAndMove();
+  CHECK(browser->geometry() != shown.floating[both.at(0)].geometry);
+  const KeptDockState kept = mitcad::dockStateOf(window, {}, both);
+  CHECK(kept.shown == both);
+  for (const QString& name : both) {
+    CHECK(same(kept, shown, name));
+  }
+  CHECK(mitcad::dockArrangementDescription(window, both).remove(QStringLiteral(" hidden")) == shownText);
+
+  // The page left: back at that place.
+  for (QDockWidget* dock : {browser, chat}) {
+    mitcad::placeWhereLastShown(dock);
+    dock->show();
+  }
+  settle();
+  CHECK(nearlyAt(browser->geometry(), shown.floating[both.at(0)].geometry));
+  CHECK(nearlyAt(chat->geometry(), shown.floating[both.at(1)].geometry));
+
+  // The next start: both float there, none docked.
+  hideAndMove();
+  DockRestore result = mitcad::restoreDockState(window, kept, {}, {}, true);
+  settle();
+  CHECK(result.restored);
+  CHECK(result.docked.isEmpty());
+  CHECK(browser->isFloating() && browser->isVisible());
+  CHECK(chat->isFloating() && chat->isVisible());
+  CHECK(nearlyAt(browser->geometry(), shown.floating[both.at(0)].geometry));
+  CHECK(nearlyAt(chat->geometry(), shown.floating[both.at(1)].geometry));
+
+  // Moved while shown, then hidden: the new place, not the one before.
+  browser->move(area.topLeft() + QPoint(60, 30));
+  settle();
+  const KeptDockState moved = mitcad::dockStateOf(window, {}, {});
+  CHECK(moved.floating[both.at(0)].geometry != shown.floating[both.at(0)].geometry);
+  hideAndMove();
+  CHECK(same(mitcad::dockStateOf(window, {}, both), moved, both.at(0)));
+
+  // Docked while hidden: nothing floats any more.
+  browser->setFloating(false);
+  settle();
+  CHECK(!mitcad::dockStateOf(window, {}, both).floating.contains(both.at(0)));
+}
+
 } // namespace
 
 int floatingPanelRestoreTests() {
   restoreTests();
+  hiddenPlaceTests();
   return failures;
 }
 MITCAD_UNIT_TEST(floatingPanelRestoreTests);

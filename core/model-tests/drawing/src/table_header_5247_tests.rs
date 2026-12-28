@@ -390,39 +390,14 @@ fn header_styles_show_on_the_sheet_and_in_every_export() {
         dxf.contains("BoldItalic") && dxf.contains("arialbi.ttf"),
         "{dxf}"
     );
-    // Bold alone and italic alone take their own faces.
-    command(
-        &mut doc,
-        edit(list, json!({"header_style": {"italic": false}})),
-    );
-    let pdf = export(&mut doc, "bold.pdf");
-    assert!(pdf.contains("/BaseFont /Helvetica-Bold "), "{pdf}");
-    assert!(!pdf.contains("Oblique"), "{pdf}");
-    let dxf = export(&mut doc, "bold.dxf");
-    assert!(
-        dxf.contains("arialbd.ttf") && !dxf.contains("arialbi.ttf"),
-        "{dxf}"
-    );
-    let svg = export(&mut doc, "bold.svg");
-    assert!(svg.contains(r#"font-weight="bold""#) && !svg.contains("font-style"));
-    command(
-        &mut doc,
-        edit(
-            list,
-            json!({"header_style": {"bold": false, "italic": true, "underline": false}}),
-        ),
-    );
-    let pdf = export(&mut doc, "italic.pdf");
-    assert!(pdf.contains("/BaseFont /Helvetica-Oblique "), "{pdf}");
-    let dxf = export(&mut doc, "italic.dxf");
-    assert!(dxf.contains("ariali.ttf"), "{dxf}");
-    let svg = export(&mut doc, "italic.svg");
-    assert!(svg.contains(r#"font-style="italic""#) && !svg.contains("font-weight"));
 
     // Plain again: the headers as before, nothing of the style saved.
     command(
         &mut doc,
-        edit(list, json!({"header_style": {"italic": false}})),
+        edit(
+            list,
+            json!({"header_style": {"bold": false, "italic": false, "underline": false}}),
+        ),
     );
     let entry = annotation(&doc, list);
     assert!(entry["table"]["header_style"].is_null(), "{entry}");

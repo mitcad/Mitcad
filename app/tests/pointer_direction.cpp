@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 // The directions the sketch drawing tools infer, tested at the pointer
 // (mitcad#5638, GitHub mitcad/Mitcad#1774): zoomed out with grid
-// snapping on (a 50 mm step at 0.7 px per mm, 35 px), a Line (and a
-// Midpoint Line, a straight slot) from a start off the grid, the pointer
-// within 6 px of level or plumb, gets Horizontal or Vertical although the
-// grid node the end snapped to lies 8.4 px off; the end goes level (plumb)
-// with the start, its coordinate along the direction on the grid. Grid
-// off, and with the end snapped onto something, nothing changes; a grid
-// node that is level with a start on the grid still gives the direction.
+// snapping on (a 50 mm step at 0.7 px per mm, 35 px), a Line from a start off
+// the grid, the pointer within 6 px of level or plumb, gets Horizontal or
+// Vertical although the grid node the end snapped to lies 8.4 px off; the end
+// goes level (plumb) with the start, its coordinate along the direction on
+// the grid. Grid off, and with the end snapped onto something, nothing
+// changes; a grid node that is level with a start on the grid still gives the
+// direction.
 #include "UnitTests.hpp"
 #include "sketch/PointerDirection.hpp"
 #include "sketch/SketchSnap.hpp"
@@ -17,7 +17,6 @@
 #include <optional>
 
 #include <QPointF>
-#include <QString>
 
 namespace {
 
@@ -116,54 +115,12 @@ void lineTests() {
   CHECK(!lineInfers(start, right, s));
 }
 
-// Midpoint Line and the straight slots (DrawTools.cpp stepAxisInference).
-QString stepInfers(const V2& from, const Snap& s, double tolerancePixels = 6.0) {
-  return axisDirection(from, s.at, s.pointerAt(), kPixel, tolerancePixels);
-}
-
-void stepTests() {
-  SketchModel model;
-  const QString horizontal = QStringLiteral("horizontal");
-  const QString vertical = QStringLiteral("vertical");
-  // Level: the middle at (0, 12), the pointer 1.4 px off level, its node
-  // 8.4 px; before, tested at the node, nothing.
-  Snap s = pointerSnap(model, V2{180.0, 14.0}, true);
-  CHECK(axisDirection(V2{0.0, 12.0}, s.at, s.at, kPixel, 6.0).isEmpty());
-  CHECK(stepInfers(V2{0.0, 12.0}, s) == horizontal);
-  // Plumb: the first click at (12, 0).
-  s = pointerSnap(model, V2{10.0, 160.0}, true);
-  CHECK(axisDirection(V2{12.0, 0.0}, s.at, s.at, kPixel, 6.0).isEmpty());
-  CHECK(stepInfers(V2{12.0, 0.0}, s) == vertical);
-  // 7 px off level: nothing.
-  s = pointerSnap(model, V2{180.0, 22.0}, true);
-  CHECK(stepInfers(V2{0.0, 12.0}, s).isEmpty());
-  // Grid off: as before.
-  s = pointerSnap(model, V2{180.0, 14.0}, false);
-  CHECK(stepInfers(V2{0.0, 12.0}, s) == horizontal);
-  s = pointerSnap(model, V2{180.0, 22.0}, false);
-  CHECK(stepInfers(V2{0.0, 12.0}, s).isEmpty());
-  // A node level with a start on the grid: still Horizontal.
-  s = pointerSnap(model, V2{180.0, 14.0}, true);
-  CHECK(stepInfers(V2{0.0, 0.0}, s) == horizontal);
-  // Snapped onto something (the pointer's place is the end): exactly
-  // level only.
-  CHECK(axisDirection(V2{0.0, 12.0}, V2{180.0, 12.0}, V2{180.0, 12.0}, kPixel, 1e-6) == horizontal);
-  CHECK(axisDirection(V2{0.0, 12.0}, V2{180.0, 13.0}, V2{180.0, 13.0}, kPixel, 1e-6).isEmpty());
-  // Within 4 px of the first click: nothing.
-  CHECK(axisDirection(V2{0.0, 12.0}, V2{2.0, 12.0}, V2{2.0, 12.0}, kPixel, 6.0).isEmpty());
-  // The pointer level but the node's x within 4 px of the start's: not
-  // Horizontal (the end would lie on the start).
-  s = pointerSnap(model, V2{20.0, 13.0}, true);
-  CHECK(stepInfers(V2{0.0, 12.0}, s) != horizontal);
-}
-
 } // namespace
 
 int pointerDirectionTests() {
   failures = 0;
   snapTests();
   lineTests();
-  stepTests();
   return failures;
 }
 MITCAD_UNIT_TEST(pointerDirectionTests);

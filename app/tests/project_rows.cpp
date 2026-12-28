@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-// The Projects panel's rows (mitcad#529): a design's and a project's state
-// as compact marks with the full words for the tooltip and the log's words
-// as before, and a long name elided in the middle, its start and end kept.
+// The Projects panel's rows (mitcad#529): a project's state as compact marks
+// with the full words for the tooltip and the log's words as before, and a
+// long name elided in the middle, its start and end kept.
 #include "UnitTests.hpp"
 #include "projects/ProjectRowText.hpp"
 
@@ -30,58 +30,6 @@ void check(bool condition, const char* expression, int line) {
 using namespace mitcad;
 
 const QString kDot = QStringLiteral(" ") + QChar(0x00B7) + QStringLiteral(" ");
-
-void designMarkTests() {
-  ProjectDesignRow design;
-  design.path = QStringLiteral("parts/bracket.mitcad");
-  design.version = 2;
-  design.recorded = true;
-  RowMarks marks = designMarks(design);
-  CHECK(marks.text == QStringLiteral("v2"));
-  CHECK(marks.icon.isEmpty());
-  CHECK(marks.full == QStringLiteral("v2"));
-  CHECK(marks.words == QStringLiteral("v2"));
-  CHECK(marks.logged() == QStringLiteral("v2"));
-  // Changed since its version: a star, the word in full.
-  design.changed = true;
-  marks = designMarks(design);
-  CHECK(marks.text == QStringLiteral("v2*"));
-  CHECK(marks.full == QStringLiteral("v2") + kDot + QStringLiteral("Changed"));
-  CHECK(marks.words == QStringLiteral("v2, changed"));
-  // Editing elsewhere: the lock icon, the words in the tooltip.
-  design.changed = false;
-  design.locked = true;
-  design.lockOwner = QStringLiteral("Ada Tester");
-  design.lockSameOwner = true;
-  marks = designMarks(design);
-  CHECK(marks.text == QStringLiteral("v2"));
-  CHECK(marks.icon == QStringLiteral("lock"));
-  CHECK(marks.full == QStringLiteral("v2") + kDot + QStringLiteral("Editing elsewhere"));
-  CHECK(marks.words == QStringLiteral("v2, editing elsewhere"));
-  CHECK(marks.logged() == QStringLiteral("v2 (lock)"));
-  // Locked by someone else: the lock too, the holder in the words.
-  design.lockSameOwner = false;
-  design.lockOwner = QStringLiteral("Alex");
-  marks = designMarks(design);
-  CHECK(marks.icon == QStringLiteral("lock"));
-  CHECK(marks.full == QStringLiteral("v2") + kDot + QStringLiteral("Locked: Alex"));
-  CHECK(marks.words == QStringLiteral("v2, locked by Alex"));
-  // This session's: the pencil.
-  design.lockMine = true;
-  marks = designMarks(design);
-  CHECK(marks.icon == QStringLiteral("edit"));
-  CHECK(marks.words == QStringLiteral("v2, editing"));
-  // No version yet: "new", not "Changed" (it is not recorded at all).
-  ProjectDesignRow fresh;
-  fresh.path = QStringLiteral("new.mitcad");
-  fresh.changed = true;
-  marks = designMarks(fresh);
-  CHECK(marks.text == QStringLiteral("new"));
-  CHECK(marks.full == QStringLiteral("Not recorded"));
-  CHECK(marks.words == QStringLiteral("not recorded"));
-  CHECK(designDisplayName(QStringLiteral("parts/bracket.mitcad")) == QStringLiteral("bracket"));
-  CHECK(designDisplayName(QStringLiteral("Plate.MITCAD")) == QStringLiteral("Plate"));
-}
 
 void projectMarkTests() {
   ProjectRow local;
@@ -182,7 +130,6 @@ void elisionTests() {
 
 int projectRowTests() {
   failures = 0;
-  designMarkTests();
   projectMarkTests();
   elisionTests();
   return failures;

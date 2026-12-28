@@ -3,8 +3,13 @@
 // the simulation_field query's answer read (and one whose arrays do not
 // agree refused), the color scale from the lowest to the highest value,
 // the vertex normals and the log line the UI tests read; the other color
-// scales and what is drawn over the results (mitcad#6728).
+// scales and what is drawn over the results (mitcad#6728); a signed field's
+// peak in red whichever way it points (mitcad#7529).
 #include "UnitTests.hpp"
+#include "framework/Theme.hpp"
+#include "simulate/NonlinearSteps.hpp"
+#include "simulate/ReportPicture.hpp"
+#include "simulate/ResultsRangeNote.hpp"
 #include "simulate/SimulationResults.hpp"
 
 #include <cmath>
@@ -354,6 +359,13 @@ void viewerOptionTests() {
         QStringLiteral("Simulation view options: Bracket 1 iso-surfaces, outline 2 segments, beside Fine Service, "
                        "fixed range 0 MPa to 40 MPa, 4 bands"));
   CHECK(ResultsMesh::of(square()).optionsLog() == QStringLiteral("Simulation view options: none"));
+  // Only the study beside is out of date (mitcad#6634).
+  CHECK(mesh.besideCurrent);
+  mesh.besideCurrent = false;
+  CHECK(mitcad::simulate::legendText(mesh).footer.endsWith(
+      QStringLiteral("; Fine out of date: the design changed")));
+  mesh.besideStudy = mesh.study;
+  CHECK(!mitcad::simulate::legendText(mesh).footer.contains(QStringLiteral("out of date")));
 }
 
 // What is drawn over the results, and their other colors (mitcad#6728).
@@ -418,6 +430,178 @@ void overlayTests() {
   }
 }
 
+// A signed field of `low` to `high` in Green to Red, both marked.
+ResultsMesh signedField(const char* quantity, double low, double high) {
+  QJsonObject field = square();
+  field.insert(QStringLiteral("quantity"), QString::fromLatin1(quantity));
+  field.insert(QStringLiteral("unit"), QStringLiteral("mm"));
+  field.insert(QStringLiteral("scale"), 1.0);
+  field.insert(QStringLiteral("min"), low);
+  field.insert(QStringLiteral("max"), high);
+  field.insert(QStringLiteral("values"), QJsonArray{low, high, 0.0, low});
+  field.insert(QStringLiteral("min_at"), QJsonArray{0, 0, 0});
+  field.insert(QStringLiteral("max_at"), QJsonArray{1, 0, 0});
+  ResultsMesh mesh = ResultsMesh::of(field);
+  mesh.colorScale = mitcad::simulate::ColorScale::GreenToRed;
+  mesh.showMarkers = true;
+  return mesh;
+}
+
+// Green to Red of a signed quantity has red on the value farthest from zero
+// (mitcad#7529), whichever way it points; the values keep their signs.
+void magnitudeTests() {
+  using namespace mitcad::simulate;
+  using mitcad::ColorRole;
+  using mitcad::viewColor;
+  const QColor green = viewColor(ColorRole::SimulationGreen, false);
+  const QColor red = viewColor(ColorRole::SimulationRed, false);
+
+  // The reported load step: the top pressed down by 0.75 mm, the held bottom
+  // up by next to nothing.
+  ResultsMesh reported = signedField("displacement_z", -0.75, 0.000524);
+  reported.title = QStringLiteral("Displacement Z, Step 15");
+  CHECK(same(reported.colorAt(-0.75), 1.0) && reported.colorAt(0.000524) < 0.001);
+  CHECK(reported.markers.size() == 2);
+  if (reported.markers.size() == 2) {
+    CHECK(reported.markerColor(reported.markers[0], false) == red);
+    CHECK(reported.markerColor(reported.markers[1], false).green() - green.green() <= 1);
+    CHECK(reported.markerLabel(reported.markers[0]) == kept("Min -0.75_mm"));
+    CHECK(reported.markerLabel(reported.markers[1]) == kept("Max 0.000524_mm"));
+  }
+  ResultsProbe probe;
+  probe.name = QStringLiteral("P1");
+  probe.value = -0.75;
+  probe.hasValue = true;
+  CHECK(reported.probeLabel(probe) == kept("P1 -0.75_mm"));
+  // The legend, its values in the report, the report's table and the panel.
+  const LegendText text = legendText(reported);
+  CHECK(text.title == QStringLiteral("Displacement Z, Step 15 (magnitude)"));
+  CHECK(text.low == kept("0_mm") && text.high == kept("0.75_mm"));
+  const std::vector<ScaleTick> ticks = scaleTicks(reported);
+  CHECK(ticks.size() == 5 && ticks[2].text == QStringLiteral("0.375"));
+  const auto table = reportValues(reported);
+  CHECK(table.size() == 2 && table[0].second == kept("-0.75_mm") && table[1].second == kept("0.000524_mm"));
+  CHECK(resultsRangeNote(reported, true) ==
+        kept("Magnitude 0_mm (green) to 0.75_mm (red); deformation \xc3\x97" "1\n"
+             "Lowest value -0.75_mm, highest 0.000524_mm"));
+
+  // Each signed field: either sign the larger, equal ones alike, all negative.
+  for (const char* quantity : {"displacement_x", "displacement_y", "displacement_z", "stress_xx", "stress_yy",
+                               "stress_zz", "stress_xy", "stress_yz", "stress_zx", "max_principal", "mid_principal",
+                               "min_principal"}) {
+    const ResultsMesh up = signedField(quantity, -2.0, 8.0);
+    CHECK(same(up.colorAt(8.0), 1.0) && same(up.colorAt(-2.0), 0.25) && same(up.colorAt(0.0), 0.0));
+    const ResultsMesh even = signedField(quantity, -5.0, 5.0);
+    CHECK(same(even.colorAt(-5.0), 1.0) && same(even.colorAt(5.0), 1.0));
+    const ResultsMesh down = signedField(quantity, -8.0, -2.0);
+    CHECK(same(down.colorAt(-8.0), 1.0) && same(down.colorAt(-2.0), 0.25));
+  }
+  // Between corners of -4 and 4 the value passes zero: the triangles are cut
+  // there, the shared edge once; one with a corner at zero into two.
+  ResultsMesh bent = signedField("stress_xx", -4.0, 4.0);
+  bent.values = {-4.0f, 4.0f, 12.0f, 0.0f};
+  const ColoredSurface surface = bent.coloredSurface(0);
+  CHECK(surface.triangles == std::vector<int>({0, 4, 5, 4, 1, 2, 4, 2, 5, 3, 0, 5, 3, 5, 2}));
+  CHECK(surface.zeros.size() == 2);
+  if (surface.zeros.size() == 2) {
+    CHECK(surface.zeros[0].from == 0 && surface.zeros[0].to == 1 && same(surface.zeros[0].share, 0.5));
+    CHECK(surface.zeros[1].from == 0 && surface.zeros[1].to == 2 && same(surface.zeros[1].share, 0.25));
+  }
+  // Not where the colors go by the signed value.
+  bent.colorScale = ColorScale::Thermal;
+  CHECK(bent.coloredSurface(0).triangles == bent.triangles && bent.coloredSurface(0).zeros.empty());
+  // Nothing moved: no peak, in the bar neither.
+  ResultsMesh still = signedField("displacement_x", 0.0, 0.0);
+  still.scale = 0.0;
+  CHECK(same(still.colorAt(0.0), 0.0) && still.scaleColors(false) == std::vector<QColor>(4, green));
+  CHECK(resultsRangeNote(still, true).startsWith(kept("Every value is 0_mm (green)\n")));
+
+  // Fixed: the magnitudes the typed range covers, the ones past it clipped;
+  // Bands flat after that.
+  ResultsMesh fixed = signedField("stress_xx", -90.0, 40.0);
+  fixed.fixedRange = true;
+  fixed.rangeMin = -50.0;
+  fixed.rangeMax = 20.0;
+  CHECK(same(fixed.colorMin(), 0.0) && same(fixed.colorMax(), 50.0));
+  CHECK(same(fixed.colorAt(-90.0), 1.0) && same(fixed.colorAt(-25.0), 0.5) && same(fixed.colorAt(25.0), 0.5));
+  fixed.rangeMax = -10.0;
+  CHECK(same(fixed.colorMin(), 10.0) && same(fixed.colorMax(), 50.0));
+  CHECK(same(fixed.colorAt(-30.0), 0.5) && same(fixed.colorAt(5.0), 0.0));
+  fixed.bands = 4;
+  CHECK(same(fixed.colorAt(-90.0), 0.875) && same(fixed.colorAt(-31.0), 0.625) && same(fixed.colorAt(31.0), 0.625));
+  CHECK(scaleTicks(fixed).size() == 4 && scaleTicks(fixed)[0].text == QStringLiteral("15"));
+
+  // A value a section leaves out, past the colors: red, with its sign.
+  ResultsMesh cut = signedField("stress_zz", -10.0, 30.0);
+  cut.cutTriangles = 1;
+  ResultsMarker hidden;
+  hidden.kind = ResultsMarker::Kind::HiddenLowest;
+  hidden.value = -70.0;
+  CHECK(cut.markerColor(hidden, false) == red && cut.markerLabel(hidden) == kept("Min not shown -70_mm"));
+
+  // Beside: one range over both (the query's lowest and highest are of both),
+  // and an iso-surface typed with its sign in its magnitude's color.
+  ResultsMesh both = signedField("displacement_y", -4.0, 1.0);
+  both.title = QStringLiteral("Displacement Y");
+  both.besideStudy = QStringLiteral("Fine");
+  ResultsIso iso;
+  iso.value = -2.0;
+  both.isoSurfaces.push_back(iso);
+  CHECK(legendText(both).title == QStringLiteral("Displacement Y (magnitude); beside: Fine"));
+  CHECK(same(both.colorAt(1.0), 0.25) && same(both.colorAt(both.isoSurfaces[0].value), 0.5));
+
+  // The load steps one after another share the largest value of them all.
+  const StepAnimation steps({signedField("displacement_z", -0.25, 0.1), signedField("displacement_z", -0.75, 0.0)});
+  CHECK(same(steps.frame(0).colorAt(-0.25), 1.0 / 3.0) && same(steps.frame(0).colorMax(), 0.75));
+
+  // The other scales, and quantities without a direction, are as they were.
+  reported.colorScale = ColorScale::BlueToViolet;
+  CHECK(same(reported.colorAt(-0.75), 0.0) && legendText(reported).low == kept("-0.75_mm"));
+  CHECK(!signedField("displacement", 0.0, 3.0).byMagnitude() && !signedField("temperature", -5.0, 3.0).byMagnitude());
+}
+
+// Green to Red has red on the values to mind (mitcad#6725): the highest
+// stress, the lowest safety factor. The other scales never turn round.
+void scaleDirectionTests() {
+  using namespace mitcad::simulate;
+  using mitcad::ColorRole;
+  using mitcad::viewColor;
+  ResultsMesh mesh = ResultsMesh::of(square());
+  mesh.quantity = QStringLiteral("von_mises");
+  for (const bool dark : {false, true}) {
+    const std::vector<QColor> usual = {viewColor(ColorRole::SimulationLow, dark),
+                                       viewColor(ColorRole::SimulationMid, dark),
+                                       viewColor(ColorRole::SimulationHigh, dark)};
+    const std::vector<QColor> rising = {
+        viewColor(ColorRole::SimulationGreen, dark), viewColor(ColorRole::SimulationYellow, dark),
+        viewColor(ColorRole::SimulationOrange, dark), viewColor(ColorRole::SimulationRed, dark)};
+    ResultsMesh safety = mesh;
+    safety.quantity = QStringLiteral("safety_factor");
+    CHECK(mesh.scaleColors(dark) == usual && safety.scaleColors(dark) == usual);
+    ResultsMesh stress = mesh;
+    stress.colorScale = safety.colorScale = ColorScale::GreenToRed;
+    CHECK(stress.scaleColors(dark) == rising);
+    CHECK(safety.scaleColors(dark) == std::vector<QColor>(rising.rbegin(), rising.rend()));
+    stress.colorScale = safety.colorScale = ColorScale::Thermal;
+    CHECK(stress.scaleColors(dark).size() == 5 && stress.scaleColors(dark) == safety.scaleColors(dark));
+  }
+  for (const char* low : {"safety_factor", "print_safety", "material_safety", "layer_safety", "life",
+                          "fatigue_safety_factor", "stall_margin"}) {
+    CHECK(lowIsWorse(QString::fromLatin1(low)));
+  }
+  for (const char* high : {"von_mises", "displacement", "damage", "temperature", "section_lift"}) {
+    CHECK(!lowIsWorse(QString::fromLatin1(high)));
+  }
+  // The legend and the log name it as the bar runs.
+  mesh.quantity = QStringLiteral("safety_factor");
+  mesh.colorScale = ColorScale::GreenToRed;
+  CHECK(legendWords(legendText(mesh)).endsWith(QStringLiteral("; colors: Red to Green")));
+  CHECK(mesh.optionsLog() == QStringLiteral("Simulation view options: Bracket colors red_to_green"));
+  mesh.rigid = true;
+  CHECK(legendText(mesh).footer == QStringLiteral("Colors: Red to Green"));
+  magnitudeTests();
+}
+
 // Grid Size when Grid is first ticked (mitcad#6728): a round length, about a
 // tenth of the longest side, in the design's unit.
 void gridSizeTests() {
@@ -440,6 +624,7 @@ void gridSizeTests() {
 int simulationResultsTests() {
   failures = 0;
   overlayTests();
+  scaleDirectionTests();
   gridSizeTests();
   readTests();
   scaleTests();

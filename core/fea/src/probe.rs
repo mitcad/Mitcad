@@ -113,8 +113,8 @@ fn natural_of(points: &[Vec3; 10], point: Vec3) -> Option<[f64; 3]> {
     None
 }
 
-/// The results of one load case at a located point: the displacement and
-/// the stress and strain of the element's own field (not averaged).
+/// The results of one load case at a located point: the displacement, and the
+/// stress and strain between the averages at the element's nodes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ProbeValues {
     /// The displacement.
@@ -125,31 +125,76 @@ pub struct ProbeValues {
     pub strain: SymTensor,
 }
 
+/// The values at the ten nodes of the element `location` is in, each averaged
+/// over all the elements at the node as the shown colors are
+/// ([`StaticResult::nodal_stress`]), interpolated to `location`. The
+/// element's own field was up to 12 % off the color under the point, and the
+/// farther from the exact value (Zienkiewicz and Zhu 1987).
+/// `own(element, local)` is an element's own value at its node.
+pub(crate) fn averaged_at<const N: usize>(
+    mesh: &Mesh,
+    location: Location,
+    own: impl Fn(usize, usize) -> [f64; N],
+) -> [f64; N] {
+    let nodes = &mesh.elements[location.element].nodes;
+    let low = nodes.iter().copied().min().unwrap_or(0);
+    let high = nodes.iter().copied().max().unwrap_or(0);
+    let mut sums = [[0.0; N]; 10];
+    let mut counts = [0usize; 10];
+    for (index, element) in mesh.elements.iter().enumerate() {
+        for (local, node) in element.nodes.iter().enumerate() {
+            if *node < low || *node > high {
+                continue;
+            }
+            let Some(at) = nodes.iter().position(|n| n == node) else {
+                continue;
+            };
+            for (sum, value) in sums[at].iter_mut().zip(own(index, local)) {
+                *sum += value;
+            }
+            counts[at] += 1;
+        }
+    }
+    let mut out = [0.0; N];
+    for ((sum, count), weight) in sums
+        .iter()
+        .zip(counts)
+        .zip(element::shape(location.natural))
+    {
+        for (out, sum) in out.iter_mut().zip(sum) {
+            *out += weight * sum / count.max(1) as f64;
+        }
+    }
+    out
+}
+
+/// The displacement at `location`.
+pub fn displacement_at(mesh: &Mesh, displacement: &[Vec3], location: Location) -> Vec3 {
+    let nodes = &mesh.elements[location.element].nodes;
+    nodes
+        .iter()
+        .zip(element::shape(location.natural))
+        .fold([0.0; 3], |sum, (node, weight)| {
+            v3::add_scaled(sum, displacement[*node], weight)
+        })
+}
+
 /// The values of `result` at `location`.
 pub fn values_at(mesh: &Mesh, result: &StaticResult, location: Location) -> ProbeValues {
-    let n = element::shape(location.natural);
-    let element = &mesh.elements[location.element];
-    let mut displacement = [0.0; 3];
-    let mut stress = SymTensor::default();
-    let mut strain = SymTensor::default();
-    for (local, weight) in n.iter().enumerate() {
-        displacement = v3::add_scaled(
-            displacement,
-            result.displacement[element.nodes[local]],
-            *weight,
-        );
-        stress.add_scaled(&result.stress[location.element][local], *weight);
-        strain.add_scaled(&result.strain[location.element][local], *weight);
-    }
+    let read = |own: &[[SymTensor; 10]]| {
+        SymTensor(averaged_at(mesh, location, |element, local| {
+            own[element][local].0
+        }))
+    };
     ProbeValues {
-        displacement,
-        stress,
-        strain,
+        displacement: displacement_at(mesh, &result.displacement, location),
+        stress: read(&result.stress),
+        strain: read(&result.strain),
     }
 }
 
-/// `values` (one per node: a safety factor, say, that is no component of the
-/// element's own field) at `location`, by the shape functions and within
+/// `values` (one per node: a safety factor, say, that is no component of a
+/// tensor) at `location`, by the shape functions and within
 /// the element's own nodes' values, as the colors between them are; none
 /// where one of them is not known.
 pub fn node_value_at(mesh: &Mesh, values: &[f64], location: Location) -> Option<f64> {
@@ -170,6 +215,64 @@ pub fn node_value_at(mesh: &Mesh, values: &[f64], location: Location) -> Option<
 mod tests {
     use super::*;
     use crate::mesh::{TET10_EDGES, Tet10};
+
+    /// Two elements on one face, one of 100 MPa throughout and one of 200: at
+    /// the face's nodes the averages are 150, as the colors there, and the
+    /// value on the face is that from whichever element it is read.
+    #[test]
+    fn a_probe_reads_the_averages_the_colors_show() {
+        let mut nodes: Vec<Vec3> = vec![
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [0.0, 0.0, -1.0],
+        ];
+        let mut mid = |a: usize, b: usize| {
+            let place = [0, 1, 2].map(|k| 0.5 * (nodes[a][k] + nodes[b][k]));
+            if let Some(found) = nodes.iter().position(|p| *p == place) {
+                return found;
+            }
+            nodes.push(place);
+            nodes.len() - 1
+        };
+        let elements = [[0, 1, 2, 3], [0, 2, 1, 4]].map(|corners: [usize; 4]| {
+            let mut all = [0; 10];
+            all[..4].copy_from_slice(&corners);
+            for (at, [a, b]) in all[4..].iter_mut().zip(TET10_EDGES) {
+                *at = mid(corners[a], corners[b]);
+            }
+            Tet10 {
+                nodes: all,
+                body: 0,
+            }
+        });
+        let mesh = Mesh {
+            nodes,
+            elements: elements.to_vec(),
+            ..Mesh::default()
+        };
+        let pull = |s: f64| SymTensor([s, 0.0, 0.0, 0.0, 0.0, 0.0]);
+        let result = StaticResult {
+            load_case: "Pull".to_owned(),
+            displacement: vec![[0.0; 3]; mesh.nodes.len()],
+            strain: vec![[pull(0.0); 10]; 2],
+            stress: vec![[pull(100.0); 10], [pull(200.0); 10]],
+            reactions: Vec::new(),
+            iterations: 0,
+            applied: Default::default(),
+        };
+        for (element, natural) in [(0, [0.2, 0.3, 0.0]), (1, [0.3, 0.2, 0.0])] {
+            let read = values_at(&mesh, &result, Location { element, natural });
+            assert!((read.stress.0[0] - 150.0).abs() < 1e-9, "{read:?}");
+        }
+        // At the first element's own corner its own value.
+        let tip = Location {
+            element: 0,
+            natural: [0.0, 0.0, 1.0],
+        };
+        assert!((values_at(&mesh, &result, tip).stress.0[0] - 100.0).abs() < 1e-9);
+    }
 
     #[test]
     fn a_nodal_value_is_read_between_the_nodes() {

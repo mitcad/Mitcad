@@ -85,15 +85,19 @@ pub struct Place {
     base: bool,
     /// In a list of a sketch's projections, or an item of it.
     projections: bool,
+    /// At the root of a wing structure, whose source is a feature
+    /// (mitcad#7196).
+    structure: bool,
 }
 
 impl Place {
     /// Within the object `fields` that stands here.
     #[doc(hidden)]
     pub fn within(self, fields: &Map<String, Value>) -> Self {
-        let base = fields.get("type").and_then(Value::as_str) == Some("base");
+        let kind = fields.get("type").and_then(Value::as_str);
         Self {
-            base: self.base || base,
+            base: self.base || kind == Some("base"),
+            structure: kind == Some("wing_structure"),
             ..self
         }
     }
@@ -105,7 +109,8 @@ impl Place {
     /// `source` is a text in a base feature and where it is a plain string
     /// (the file a body or a cage comes from, a library's id; an occurrence
     /// link's, whose path those that follow links rewrite themselves), but
-    /// for a projection's, which names the edge or the face projected.
+    /// for a projection's, which names the edge or the face projected, and
+    /// a wing structure's, which names the wing.
     /// Where it is an object it names geometry (a curve to offset, what a
     /// 3D sketch's point is attached to).
     #[doc(hidden)]
@@ -113,12 +118,14 @@ impl Place {
         if TEXT_FIELDS.contains(&key) || key == FOREIGN {
             return None;
         }
-        if key == "source" && (self.base || (item.is_string() && !self.projections)) {
+        let reference = self.projections || self.structure;
+        if key == "source" && (self.base || (item.is_string() && !reference)) {
             return None;
         }
         Some(Self {
             base: self.base,
             projections: PROJECTIONS.contains(&key),
+            structure: false,
         })
     }
 }
@@ -248,5 +255,26 @@ mod tests {
             "source": {"edges": ["E{F2:a|F3:b}"], "body": "F2.b0"},
         }));
         assert_eq!(found, ["E{F2:a|F3:b}", "F2.b0", "offset_curve"]);
+    }
+
+    /// mitcad#7196: a copied structure is of the copied wing.
+    #[test]
+    fn a_wing_structure_s_source_is_a_reference() {
+        let (found, _) = references(&json!({
+            "type": "wing_structure", "source": "F2",
+            "spars": [{"id": "s1", "name": "F2", "path": {"type": "custom",
+                       "curves": {"edges": ["E{F2:a|F3:b}"], "body": "F2.b0"}}}],
+        }));
+        assert_eq!(
+            found,
+            [
+                "E{F2:a|F3:b}",
+                "F2",
+                "F2.b0",
+                "custom",
+                "s1",
+                "wing_structure"
+            ]
+        );
     }
 }

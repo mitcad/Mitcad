@@ -536,11 +536,13 @@ TopoDS_Shape whole(const TopoDS_Shape& shape, bool kept, std::vector<ClippedFace
 // `box`) on the normal side, with the fuzzy value (0: none), and with
 // `faces` what became of each face; Error when the boolean fails. With a
 // strip, the slab is the strip's prism (mitcad#2479); with a region, the
-// region's (mitcad#3519). Error too when the whole slab left some of the
-// shape beyond the plane, farther than the tolerances the boolean worked
-// with (mitcad#6830).
+// region's (mitcad#3519). With `parts`, its edges and vertices that are
+// others in the result (ClipReport::parts). Error too when the whole slab
+// left some of the shape beyond the plane, farther than the tolerances the
+// boolean worked with (mitcad#6830).
 TopoDS_Shape cut_at(const TopoDS_Shape& shape, const Bounds& box, const Plane& plane, double fuzzy,
-                    std::vector<ClippedFace>* faces, const Strip* strip, const Region* region) {
+                    std::vector<ClippedFace>* faces, std::vector<ClippedPart>* parts, const Strip* strip,
+                    const Region* region) {
   double size = 0.0;
   double distance = 0.0;
   const TopoDS_Face disk = cover(box, plane, size, distance, strip, region);
@@ -590,6 +592,26 @@ TopoDS_Shape cut_at(const TopoDS_Shape& shape, const Bounds& box, const Plane& p
       faces->push_back(std::move(face));
     }
   }
+  if (parts) {
+    parts->clear();
+    for (const TopAbs_ShapeEnum type : {TopAbs_EDGE, TopAbs_VERTEX}) {
+      NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> kept;
+      TopExp::MapShapes(result, type, kept);
+      NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> own;
+      TopExp::MapShapes(shape, type, own);
+      for (int i = 1; i <= own.Extent(); ++i) {
+        ClippedPart part{own(i), {}};
+        for (const TopoDS_Shape& image : cut.Modified(part.part)) {
+          if (image.ShapeType() == type && kept.Contains(image)) {
+            part.pieces.push_back(image);
+          }
+        }
+        if (!part.pieces.empty()) {
+          parts->push_back(std::move(part));
+        }
+      }
+    }
+  }
   return result;
 }
 
@@ -608,7 +630,8 @@ TopoDS_Shape attempt_clip(const TopoDS_Shape& shape, const Bounds& box, const Pl
     // The plane moves along its normal: the strip's ends and the region's
     // corners stay where they are along it.
     TopoDS_Shape result =
-        cut_at(shape, box, shift != 0.0 ? moved(plane, shift) : plane, fuzzy, faces, strip, region);
+        cut_at(shape, box, shift != 0.0 ? moved(plane, shift) : plane, fuzzy, faces,
+               report ? &report->parts : nullptr, strip, region);
     if (report) {
       report->attempt = attempt;
       report->fuzzy = fuzzy;

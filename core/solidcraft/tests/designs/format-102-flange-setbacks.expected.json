@@ -1,0 +1,10 @@
+{
+  "comment": "Worked out by hand (mitcad#7335): 100 x 50 sheets 2 thick, bend radius 2 inside, with 90 degree flanges 20 high, the bend inside the edge, that stop 10 (the parameter `stop`) short of their edge's start and 25 short of its end. The start is the end met first along the edge with the sheet on the left, seen from outside the sheet's surface, the face away from the base's sketch. Tray lies on its sketch and is seen from above: its flange on y = 0 runs from x 10 to 75, the one on y = 50, walked the other way, from x 90 back to 25. Turned (`flip`) lies under its sketch and is seen from below: its flange on y = 0 is walked from x 300, from x 290 back to 225, and turns down, toward its pick. Each flange is 65 long: its bend 3 pi x 65, its wall 65 x 2 x 16, the panel 4 back behind it with a relief 2 wide, 1 deeper, at both ends (280 mm2 less). A block across each wall, kept to what it has in common with the sheet, is the wall's own stretch, 5 high: 65 x 2 x 5. The larger setback at the wrong end moves the block's box by 15.",
+  "volume_tolerance": 1e-06,
+  "body_count": 5,
+  "total": {"volume_mm3": 28347.831702},
+  "bodies": [{"name": "Tray", "volume_mm3": 14265.221135, "bbox": {"min": [0, 0, 0], "max": [100, 50, 20]}}, {"name": "Turned", "volume_mm3": 12132.610567, "bbox": {"min": [200, 0, -20], "max": [300, 50, 0]}}, {"name": "Front", "volume_mm3": 650, "bbox": {"min": [10, 0, 10], "max": [75, 2, 15]}}, {"name": "Rear", "volume_mm3": 650, "bbox": {"min": [25, 48, 10], "max": [90, 50, 15]}}, {"name": "Under", "volume_mm3": 650, "bbox": {"min": [225, 0, -15], "max": [290, 2, -10]}}],
+  "valid": true,
+  "parametric": 12,
+  "timeline": [{"name": "Outline"}, {"name": "Tray base"}, {"name": "Walls"}, {"name": "Turned outline"}, {"name": "Turned base"}, {"name": "Turned wall"}, {"name": "Front"}, {"name": "Front part"}, {"name": "Rear"}, {"name": "Rear part"}, {"name": "Under"}, {"name": "Under part"}]
+}

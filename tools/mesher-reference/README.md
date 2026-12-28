@@ -17,8 +17,10 @@ reports for its own meshes: the element and node counts, the faces of the
 body and how many of them the mesh covers, the mesh's volume and the
 body's, the smallest and largest dihedral angle, the radius ratio's lowest
 and mean value and its distribution in ten bins. It writes the folder that
-goes into the private test files: the STEP files, one JSON per body and
-`index.json` listing them with every file's SHA-256.
+goes into the private test files: the STEP files, one JSON per body, with
+`--cli` its finite element results, and `index.json` listing them with every
+file's SHA-256. The meshes it also writes, `<name>.mesh.json`, are left out of
+the stored set ("What is stored", below).
 
     python3 -m venv build/netgen-venv
     build/netgen-venv/bin/pip install netgen-mesher
@@ -86,9 +88,9 @@ MitCad's analysis mesher at the reference's element size (the
 The element counts and node places are not targets: two good meshers never
 make the same mesh. Without the folder the test is skipped.
 
-The ctest compares only the bodies named in `check-cases.txt`, those
-that took at most 40 s each in a full-set run (90 s together at
-b642cc09d8), each allowed 90 s, so that it stays well inside a check (the whole set of 52
+The ctest compares only the bodies named in `check-cases.txt` (how they were
+chosen: "The ctest's bodies with results", below), each allowed 90 s, so that
+it stays well inside a check (the whole set of 52
 took over an hour in a check build, mitcad#4811). It meshes four of them at a
 time ("The ctest's time", below). The bodies of
 `known-worse.txt`, each with the ticket that follows it up, are compared
@@ -112,7 +114,12 @@ when given and runs the same CMake script.
 Both print each body's line (elements, worst radius ratio, seconds, the
 reference's, and the largest displacement when the results are compared)
 and each place it is worse as soon as the body is meshed, and write
-`results.tsv` in the work folder, one line per body. The finite element
+`results.tsv` in the work folder, one line per body. Each body's estimate, what
+Mesh Settings would show before meshing, is listed at the end beside the
+finished mesh's elements with the difference in percent, and is the last column
+of `results.tsv` (mitcad#7092). The ctest fails for an estimate further off than
+`estimates.txt` allows its body (mitcad#7232); `compare-all` judges none. The
+finite element
 results (below) count as places it is worse as well; the speed comparison
 (criterion 3, below) is a separate run on request, not part of this test.
 
@@ -146,11 +153,76 @@ reference's largest, each point's von Mises stress within 3 % of the
 reference's there (a point whose stress is under a tenth of the points'
 largest compared against that tenth). A body whose index entry has no
 `results` (the folder written without `--cli`) gets the mesh statistics
-alone and is named in a line of its own. The stored set of mitcad#4811 was
-written before the tool had `--cli`, so it has no meshes or results yet and
-the test compares the mesh statistics alone; once it is written again with
-`--cli`, each body's solve adds to its time, and `check-cases.txt` is to be
-chosen again from a full-set run's times.
+alone and is named in a line of its own. A body without an agreed point (no
+element far enough from the surface: a thin part) is held to the largest
+displacement alone. The test says of how many bodies it asked displacements,
+and of how many stresses.
+
+Writing the set again (mitcad#7318): into a new folder, since the tool copies
+the STEP files beside its list into it, with the stored `list.tsv` as the list;
+then `list.tsv`, `sources.tsv`, `tools/` and the journal go along, and the
+`*.mesh.json` files and `work/` stay behind. MitCad solves
+on the reference mesh alone and does not mesh the body for it. A body the study
+cannot be solved on does not stop the run: `index.json` says why under
+`no_results`, and the run lists those bodies at its end.
+
+### What is stored (mitcad#7358)
+
+`cli.mesher_reference` and `compare-all` read `index.json` and of each body
+`<name>.step`, `<name>.json` and, where the index names it,
+`<name>.results.json`. `diagnose.py` and `speed-compare.py` read no more than
+these and `list.tsv`. The meshes, `<name>.mesh.json`, are read only by
+`netgen-reference.py` as it solves on them, so they are left out of the stored
+set (250 of the 259 MB of the set of 27.12.2026); `index.json` keeps their names
+and SHA-256 and says so as `not_stored`.
+
+### The bodies without results (mitcad#7358)
+
+Of the 52 bodies written on 27.12.2026 with Netgen 6.2.2608, 28 have results. On
+15 an element is refused as inverted or flat: every element's corners make a
+sound tetrahedron, but Netgen puts the mid-edge nodes on the curved surface
+without moving the inside along, and in at least one element of each mesh that
+turns the element inside out at a corner. The two refused for a node that
+belongs to no element (nist-737423af, nist-e081d518) have sound elements; their
+STEP files also hold loose curves, most likely the source of the 1 418 and 1 189
+nodes that no element uses. The other 7 need more than the 1 024 MiB the agreed
+study's solve may take (373 146 to 750 375 degrees of freedom).
+
+18 of the 28 have no agreed point, one has one and nine have eight.
+
+### The ctest's bodies with results (mitcad#7358)
+
+Each body's time in the ctest is its meshing, measured, and its solve,
+estimated:
+
+- meshing: its seconds in the bundle check of 27.12.2026, four at a time;
+- degrees of freedom: three times the elements MitCad made in that check times
+  the nodes per element of the reference mesh of the same body;
+- the solve: 0.38 ms per degree of freedom, the median of the 19 reference
+  meshes of over 25 000 degrees of freedom, from the time between writing a
+  body's mesh and its results. That time holds the command line's start and the
+  import too, and the machine did other work meanwhile: the rates spread from
+  0.11 to 1.03 ms, the upper quartile is 0.54.
+
+| Body | Degrees of freedom | Meshing | With the solve | Agreed points |
+|---|---|---|---|---|
+| design-a023be08 | 70 700 | 7 s | 34 s | 8 |
+| design-0757d788 | 38 300 | 4 s | 18 s | 8 |
+| design-3a5cefe3 | 36 600 | 4 s | 18 s | 8 |
+| parts-1693fbda | 34 000 | 5 s | 18 s | 8 |
+| design-08b70d3a | 21 300 | 1 s | 9 s | 8 |
+| netgen-screw | 16 700 | 4 s | 10 s | 8 |
+| parts-b317ee17 | 47 300 | 4 s | 22 s | 0 |
+| models-cc62c7c4 | 30 800 | 5 s | 17 s | 0 |
+| Left out: cases-cb955806 | 148 600 | 29 s | 85 s | 0 |
+| Left out: models-48880139 | 119 500 | 15 s | 60 s | 0 |
+| Left out: parts-a7edd299 | 39 000 | 4 s | 19 s | 0 |
+
+Dealt out to four workers as the ctest does it, the eight take 50 s, 67 s at the
+upper quartile's rate and 117 s if every solve were as slow as the slowest. All
+eleven would take 104 s. parts-e57f3bb9 has no results and is off the list too.
+Measured: not yet. The next bundle check's `results.tsv` has each body's
+seconds.
 
 ## Speed (criterion 3)
 
@@ -585,7 +657,7 @@ Three things in the code held an element at such faces:
 
 design-08b70d3a is a 30 x 10 x 10 mm box, so only the last of these acts
 on it: the test
-`the_worst_element_of_a_box_is_no_worse_than_the_reference_meshers` meshes
+`a_boxes_mean_and_worst_element_are_no_worse_than_the_reference_meshers` meshes
 the same box and holds it to the reference's 0.5244.
 
 Which of the three held each body's own worst element was not measured.
@@ -781,6 +853,11 @@ All of it is in the vendored `third_party/fieldcraft`, whose files
 would have to be changed there first. Fewer passes would be another mesh:
 nearly every body uses all ten. `MITCAD_MESH_IMPROVE_PASSES` sets the number
 for a comparison run.
+
+Since mitcad#7201 `core/tetmesh` has the smoothing, the scans and the choice
+of the flips worth a try on several cores, in files of its own beside the
+vendored ones, with the same mesh ("The mesh of a lattice on several cores" in
+its README). The insertions are still made one after another.
 
 ## The full set at 995eb523d8, and what follows from it (mitcad#5949)
 
@@ -983,3 +1060,46 @@ and its time limit are the body's own. `cmake -DJOBS=<n>` sets another number.
 
 Measured: not yet. The next bundle check shows the seconds of each body in
 `results.tsv` and the test's own.
+
+## Narrow tips (mitcad#5949)
+
+The corner of parts-e57f3bb9's worst element is not an ordinary one: on the
+plane at z = −2.3 the line x = 3.5 touches the circle of 3.5 mm there, so the
+face ends in a tip of 0°. The first node on the line lay 1.21 mm from the
+corner, the first on the circle 1.71 mm, and the triangle between them has the
+137°. That node could slide, against what was written before; an inner node
+0.32 mm from it held it. What the mesher does now is in
+`core/tetmesh/README.md`, "The nodes beside a narrow tip's corner are level".
+
+From the places of the three worst elements alone, without the ones round them:
+
+| First node on the line at | Worst element | The one beside it | The one at the inner node |
+|---|---|---|---|
+| 1.21 mm (as it was) | 0.233 | 0.313 | 0.329 |
+| 1.40 mm | 0.309 | 0.340 | 0.141 |
+| 1.50 mm | 0.348 | 0.341 | 0.026 |
+| 1.71 mm (level) | 0.391 | 0.284 | turned over |
+
+The reference has 0.338. The inner nodes were held where they were for these
+numbers; they move now.
+
+Equal distances of the first nodes before the volume is meshed were left out
+earlier, for cases-88013c3b's corner, where the volume mesher's later splits
+make the difference. Here the surface's sizing is taken for its cause, by the
+distances: neither is half of an edge the size allows there. The finished mesh
+is mended either way.
+
+The other bodies still worse, by their worst elements at 8b0248afbc:
+
+| Body | Its worst elements | Does the rule reach it? |
+|---|---|---|
+| models-fc08b12c | A tip of 4.75°, the nodes at 0.75 and 0.97 mm | Yes |
+| cases-88013c3b | A tip of 2.24°, the nodes at 0.19 and 0.39 mm; the second worst is the next one along the curve | The worst, yes; its largest angle may stay above the reference's |
+| dataset-3f2e8466 | A tip of 0°, the nodes at 0.50 and 0.55 mm; the worst lies between the plane and the cylinder and fills no tip | The second and third worst, not the worst |
+| dataset-cb8fdee5 | At a tip of 21.9°, on a triangle with a node inside the free-form face | No: two nodes of the face lie side by side there |
+| parts-843a4b63 | The three worst share one node, left 0.016 mm off its cylinder, among edges of 0.02 to 0.08 mm | No |
+
+In the bundle check of 27.12.2026 parts-e57f3bb9 was still worse: 0.253 against
+0.338 (8 135 elements). It has no finite element results, so it is off
+`check-cases.txt` and `known-worse.txt` since mitcad#7358; compare-all compares it
+with the others, and its next run shows `narrow-tips` in the `stages:` lines.

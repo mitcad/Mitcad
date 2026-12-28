@@ -73,6 +73,7 @@
 #include <QWidget>
 
 #include "../cloud/SpaceData.hpp"
+#include "../framework/HeldRows.hpp"
 #include "../projects/ProjectRowText.hpp"
 #include "../projects/ProjectsTree.hpp"
 
@@ -129,6 +130,9 @@ public:
     std::function<void(const QString& text, bool undo, bool error)> notice;
     // The rows moved (the page logs its places again).
     std::function<void()> placesChanged;
+    // A row's context menu is about to open, its kind in fixed words
+    // (StartPage::Host::menuShown).
+    std::function<void(const QString& kind)> menuShown;
   };
 
   explicit StartGroups(Host host, QWidget* parent = nullptr);
@@ -139,7 +143,8 @@ public:
   // The row shown on the right (highlighted): a project's folder, or a
   // cloud project's id.
   void setShown(const QString& root, const QString& cloudId);
-  // The rows again from the projects and the cloud's spaces.
+  // The rows again from the projects and the cloud's spaces; while a row is
+  // held down or dragged, once it is let go (HeldRows).
   void rebuild();
   // The working copy here of a cloud project (null: none).
   const ProjectRow* workingCopy(const QString& projectId) const;
@@ -174,6 +179,8 @@ private:
   };
 
   void clearRows();
+  // Whether a row is pressed or dragged now.
+  bool rowHeld() const;
   // The rows of a cloud group's folder, at `depth`.
   void addCloudRows(const spaces::Group& group, const QString& parentId, int depth, const QString& path,
                     QStringList* logged);
@@ -246,6 +253,7 @@ private:
   QPoint m_pressAt;
   bool m_dragging = false;
   QPointer<QAbstractButton> m_dropTarget;
+  HeldRows m_held;
   QString m_loggedGroups;
   QHash<QString, QString> m_loggedGroup;
 };

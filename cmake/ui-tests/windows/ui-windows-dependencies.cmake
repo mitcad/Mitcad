@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Dependencies… (mitcad#5752, mitcad#5799) from the Timeline's strip and
 # its History list, the Browser and the view's menu, with an Undo and a
-# recompute while the window is open, in the Floating and the Docked
+# recompute while the window is open, and what a row's dependency uses
+# highlighted and framed (mitcad#7005), in the Floating and the Docked
 # layout. The Linux test's shared input script
 # (tools/ui-dependencies-test.sh).
 add_test(NAME app.ui-windows-dependencies

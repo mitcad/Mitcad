@@ -33,8 +33,8 @@ use mitcad_model_drawing::annotate::{
 use mitcad_model_drawing::{CutFace, P2};
 
 use super::{
-    CUT_JOIN, CutLine, DrawingAnnotationsLocal, DrawingAnnotationsOps, Found, PLANE_TOLERANCE,
-    ViewAt, body_point, side, sub3,
+    ANOTHER_LEG, CUT_JOIN, CutAt, CutLine, DrawingAnnotationsLocal, DrawingAnnotationsOps, Found,
+    OnLeg, PLANE_TOLERANCE, ViewAt, body_point, side, sub3,
 };
 
 /// How far apart the points sampled along a curved end may lie from it,
@@ -190,16 +190,31 @@ pub(super) fn turn_round(face: &RoundFace, points: &[Vec3], seam: bool) -> f64 {
 /// on the face, along its axis, joined end to end into pieces as a planar
 /// face's cut line is ([`CutLine`]). `cuts`: the cut faces of the face's
 /// own body as the view shows them. Empty off a section, for a face whose
-/// axis crosses the plane, and for one the plane does not cut.
+/// axis crosses the plane, and for one the plane does not cut. Of a
+/// section of more than one leg, by each plane that cuts the face where the
+/// view draws it (mitcad#6999).
 pub(super) fn round_cut_lines(
     view: &ViewAt<'_>,
     cuts: &[CutFace],
     face: &RoundFace,
-    transform: &Transform,
+    placing: &OnLeg<'_>,
 ) -> Vec<CutLine> {
-    let Some(cut) = view.cut() else {
-        return Vec::new();
-    };
+    placing
+        .cuts(view)
+        .iter()
+        .flat_map(|at| lines_of(view, cuts, face, &placing.transform, at))
+        .collect()
+}
+
+/// [`round_cut_lines`] of the plane `at`.
+fn lines_of(
+    view: &ViewAt<'_>,
+    cuts: &[CutFace],
+    face: &RoundFace,
+    transform: &Transform,
+    at: &CutAt,
+) -> Vec<CutLine> {
+    let cut = &at.plane;
     let spec = &view.placed.spec;
     let Some(axis) = mitcad_vec3::unit(transform.apply_vector(face.axis)) else {
         return Vec::new();
@@ -208,7 +223,7 @@ pub(super) fn round_cut_lines(
         return Vec::new();
     }
     let origin = transform.apply_point(face.origin);
-    let off = side(&cut, origin);
+    let off = side(cut, origin);
     if off.abs() >= face.radius - PLANE_TOLERANCE {
         return Vec::new();
     }
@@ -240,7 +255,7 @@ pub(super) fn round_cut_lines(
         for lp in cuts.iter().flatten() {
             for i in 0..lp.len() {
                 let (a, b) = (lp[i], lp[(i + 1) % lp.len()]);
-                if (a[0] - b[0]).hypot(a[1] - b[1]) > 1e-9 && on(a) && on(b) {
+                if (a[0] - b[0]).hypot(a[1] - b[1]) > 1e-9 && at.holds(a, b) && on(a) && on(b) {
                     let (ta, tb) = (line.t(a), line.t(b));
                     ranges.push((ta.min(tb), ta.max(tb)));
                 }
@@ -273,18 +288,17 @@ pub(super) fn on_round(face: &RoundFace, transform: &Transform, at: Vec3) -> [f6
     ]
 }
 
-/// The view point of a point of a round face kept in its own coordinates
-/// ([`on_round`]).
-fn round_point(view: &ViewAt<'_>, face: &RoundFace, transform: &Transform, on: [f64; 2]) -> P2 {
+/// The point (its body's coordinates) of a point of a round face kept in
+/// its own coordinates ([`on_round`]).
+fn round_point(face: &RoundFace, on: [f64; 2]) -> Vec3 {
     let (x, y) = annotate::face_axes(face.axis);
     let (s, c) = on[1].sin_cos();
     let radial = mitcad_vec3::add(mitcad_vec3::scale(x, c), mitcad_vec3::scale(y, s));
-    let p = mitcad_vec3::add_scaled(
+    mitcad_vec3::add_scaled(
         mitcad_vec3::add_scaled(face.origin, face.axis, on[0]),
         radial,
         face.radius,
-    );
-    view.placed.spec.project(transform.apply_point(p))
+    )
 }
 
 /// A piece of a round face's cut line as picked, with how the view sees
@@ -298,12 +312,13 @@ pub(super) fn round_cut_candidates(
     view: &ViewAt<'_>,
     cuts: &[CutFace],
     face: &RoundFace,
-    transform: &Transform,
+    placing: &OnLeg<'_>,
     base: &ViewPick,
 ) -> Vec<RoundPiece> {
     let spec = &view.placed.spec;
+    let transform = &placing.transform;
     let mut out = Vec::new();
-    for line in round_cut_lines(view, cuts, face, transform) {
+    for line in round_cut_lines(view, cuts, face, placing) {
         for &(low, high) in &line.pieces {
             let found = line.found(spec, low, high);
             let piece = ViewPick {
@@ -333,31 +348,45 @@ pub(super) fn round_cut_candidates(
 }
 
 /// The piece of a round face's cut line a pick names (`on_cut`, its
-/// `point` an end or the middle), as the view sees it now.
+/// `point` an end or the middle), as the view sees it now where it draws
+/// the face at `placing` (`lying`: where the face's body lies).
 pub(super) fn round_cut_found(
     view: &ViewAt<'_>,
     cuts: &[CutFace],
     face: &RoundFace,
-    transform: &Transform,
+    placing: &OnLeg<'_>,
+    lying: &Transform,
     pick: &ViewPick,
 ) -> Result<Found, String> {
     let on = pick
         .on_cut
         .ok_or_else(|| "a cut line's piece is picked by a point on it".to_owned())?;
-    let lines = round_cut_lines(view, cuts, face, transform);
-    let p = round_point(view, face, transform, on);
-    let off = |line: &CutLine| {
-        ((p[0] - line.first[0]) * line.along[1] - (p[1] - line.first[1]) * line.along[0]).abs()
-    };
-    let line = lines
+    let point = round_point(face, on);
+    // On an angled section the leg that shows the point (mitcad#6999).
+    if view.placed.spec.leg_showing(lying.apply_point(point)) != placing.number() {
+        return Err(ANOTHER_LEG.to_owned());
+    }
+    let lines = round_cut_lines(view, cuts, face, placing);
+    let p = view
+        .placed
+        .spec
+        .project(placing.transform.apply_point(point));
+    let nearest = lines
         .iter()
-        .min_by(|a, b| off(a).total_cmp(&off(b)))
+        .map(|line| line.off(p))
+        .min_by(f64::total_cmp)
         .ok_or_else(|| {
             "the section's plane no longer cuts the round face along its axis".to_owned()
         })?;
-    let (low, high) = line.piece_at(p).ok_or_else(|| {
-        "the point picked on the cut of the round face lies on no piece of it".to_owned()
-    })?;
+    // Of the lines as near (two legs of an offset section cut a face along
+    // their line as one), the one with a piece there.
+    let (line, (low, high)) = lines
+        .iter()
+        .filter(|line| line.off(p) <= nearest + 1e-9)
+        .find_map(|line| Some((line, line.piece_at(p)?)))
+        .ok_or_else(|| {
+            "the point picked on the cut of the round face lies on no piece of it".to_owned()
+        })?;
     let spec = &view.placed.spec;
     Ok(match pick.point {
         Some(annotate::PickPoint::Start) => line.point(spec, low),

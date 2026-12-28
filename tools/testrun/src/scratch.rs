@@ -513,11 +513,16 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn the_sweep_removes_what_finished_tests_left() {
+        // Written from a process of its own: a child another test starts
+        // while this process has a file open for writing holds a copy of it
+        // for a moment, and the sweep keeps what a process holds
+        // (mitcad#7040).
+        use crate::test_program::write_file;
         let dir = fresh("sweep");
         let make = |name: &str| {
             let path = dir.join(name);
             fs::create_dir_all(path.join("inner")).unwrap();
-            fs::write(path.join("inner/file"), "x").unwrap();
+            write_file(&path.join("inner/file"), "x");
             path
         };
         let left = make("Mitcad-left1");
@@ -528,7 +533,7 @@ mod tests {
         let gate = make("mitcad-compile-gate-1002");
         let other = make("other-tool-1");
         let file = dir.join("mitcad-ui.log.abc");
-        fs::write(&file, "x").unwrap();
+        write_file(&file, "x");
         // A process of this test holds a file in one of them.
         let open = fs::File::open(held.join("inner/file")).unwrap();
         // Seven hours on: everything is old.
@@ -546,7 +551,8 @@ mod tests {
                 "mitcad-print-export-9-1",
                 "mitcad-test-4000000000-1",
                 "mitcad-ui.log.abc"
-            ]
+            ],
+            "held: {holding:?}"
         );
         for gone in [&left, &export, &dead, &file] {
             assert!(!gone.exists(), "{}", gone.display());

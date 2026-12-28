@@ -2,6 +2,7 @@
 //! Fabrication rules and a base sheet built from named bounded profiles.
 
 use super::mapping::map_params;
+use super::sheet_limits::{self, SheetLimits};
 use super::{
     BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureDef, FeatureInfo,
     FeatureOutput, ProfileRef, References, SketchOutput,
@@ -12,6 +13,7 @@ use crate::parameters::ParamId;
 use crate::profile::ProfileRegion;
 use crate::sheet::process::SheetProcess;
 use crate::sheet::*;
+use crate::sheet_rules_library::RulesOrigin;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::marker::PhantomData;
@@ -701,6 +703,7 @@ impl<P> super::FeatureDef<P> {
             Self::SheetBend(bend) => bend.relief.as_ref(),
             Self::SheetFold(fold) => fold.relief.as_ref(),
             Self::SheetContourFlange(contour) => contour.relief.as_ref(),
+            Self::SheetJog(jog) => jog.relief.as_ref(),
             _ => None,
         };
         relief.is_some_and(|relief| relief.kind == ReliefKind::Tear)
@@ -742,6 +745,16 @@ pub struct SheetRulesDef<P = ParamId> {
     /// (`Document::resolve`), unless the command gives `false`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flange_corner_relief: Option<bool>,
+    /// The library rules these were copied from (mitcad#6984): the place,
+    /// the item and the version. The feature never reads the library to
+    /// rebuild; its values above are the copy. A change of them takes it
+    /// away: the rules are then detached from the library's updates.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<RulesOrigin>,
+    /// What the shop can cut and bend (mitcad#7292), for the Manufacturing
+    /// Check; rules without it read as the defaults.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manufacturing: Option<SheetLimits<P>>,
 }
 
 impl<P> SheetRulesDef<P> {
@@ -769,6 +782,12 @@ impl<P> SheetRulesDef<P> {
             flute: self.flute.clone(),
             standard_box: self.standard_box.clone(),
             flange_corner_relief: self.flange_corner_relief,
+            origin: self.origin.clone(),
+            manufacturing: self
+                .manufacturing
+                .as_ref()
+                .map(|limits| limits.map_params(f))
+                .transpose()?,
             reference_side: self.reference_side,
             bend_relief: Relief {
                 kind: self.bend_relief.kind,
@@ -785,7 +804,7 @@ impl<P> SheetRulesDef<P> {
 }
 
 impl SheetRulesDef<f64> {
-    fn validate(&self) -> Result<(), String> {
+    pub(crate) fn validate(&self) -> Result<(), String> {
         // A Tear (mitcad#4052) is a bend relief's: a corner relief's Tear is
         // the crossing of the two bends.
         if self.corner_relief.kind == ReliefKind::Slit {
@@ -798,11 +817,18 @@ impl SheetRulesDef<f64> {
             } else if slot == "kerf" || (slit && slot.starts_with("bend_relief.")) {
                 // A Tear's width and depth are not used.
                 value.is_finite() && *value >= 0.0
+            } else if slot.starts_with("manufacturing.") {
+                sheet_limits::limit_value_ok(slot, *value)
             } else {
                 value.is_finite() && *value > TOLERANCE
             };
             if good {
                 Ok(*value)
+            } else if slot.starts_with("manufacturing.") {
+                Err(format!(
+                    "the sheet rules' {} must be more than 0",
+                    sheet_limits::limit_name(slot)
+                ))
             } else if slot.starts_with("bend_relief.") {
                 // In words: the shape needs a size, or Tear (mitcad#4052).
                 Err(self
@@ -853,7 +879,7 @@ impl FeatureInfo for SheetRulesDef {
         References::default()
     }
     fn check(&self, _ctx: &CheckContext<'_>) -> Result<(), String> {
-        Ok(())
+        self.origin.as_ref().map_or(Ok(()), RulesOrigin::check)
     }
     fn check_values(&self, value: &dyn Fn(ParamId) -> f64) -> Result<(), String> {
         self.map_params(&mut |_, id| Ok::<_, String>(value(*id)))?
@@ -1121,15 +1147,9 @@ impl SheetFaceDef {
 
 impl FeatureInfo for SheetFaceDef {
     fn references(&self) -> References {
-        let mut refs = References {
-            features: self
-                .profiles
-                .iter()
-                .map(|p| p.sketch)
-                .chain([self.rules])
-                .collect(),
-            ..References::default()
-        };
+        let mut refs = References::default();
+        super::extrude::profile_references(&self.profiles, &mut refs);
+        refs.features.insert(self.rules);
         if let Some(body) = self.body {
             refs.body(body);
         }

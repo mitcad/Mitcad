@@ -62,7 +62,7 @@ use super::{
     part_version,
 };
 use crate::document::CopyNames;
-use crate::features::{Env, FeatureEntry, PieceGroup, PieceMark, ProfileRead, pieces};
+use crate::features::{Env, Extras, FeatureEntry, PieceGroup, PieceMark, ProfileRead, pieces};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
 use crate::parameters::{Formula, ParamId, Parameters};
@@ -297,6 +297,7 @@ impl<S> Copied<S> {
             Read::BodyIn(c, uid, v) => Read::BodyIn(component(c)?, body(uid)?, self.version(*v)?),
             Read::BodiesIn(c, list) => Read::BodiesIn(component(c)?, bodies(list)?),
             Read::Placement(o, bits) => Read::Placement(occurrence(o)?, *bits),
+            Read::Available(o, there) => Read::Available(occurrence(o)?, *there),
             // Where a link's paths, after the part both share, lead through
             // a placed component (mitcad#5920): the whole chain is among
             // what was copied, and the copy's link looks for the same one.
@@ -304,10 +305,14 @@ impl<S> Copied<S> {
                 let chain = chain.iter().map(occurrence).collect::<Result<_, _>>()?;
                 Read::Flexed((chain, occurrence(o)?), *bits)
             }
+            // The copy keeps the tolerance of its source (mitcad#7119). (A
+            // result stored before that says the root's for any component.)
+            Read::JoinTolerance(c, bits) => {
+                Read::JoinTolerance(maps.component(*c).unwrap_or(*c), *bits)
+            }
             // Values of the document as a whole: the copy's design has
             // them or not.
-            Read::JoinTolerance(_)
-            | Read::PrintLayer(_)
+            Read::PrintLayer(_)
             | Read::Gravity(_)
             | Read::PrintVolume(_)
             | Read::PiecesUnlisted => read.clone(),
@@ -317,11 +322,14 @@ impl<S> Copied<S> {
             Read::Pieces(uid, fits) => {
                 let left = source.split_pieces.as_deref().ok_or(APART)?;
                 let left = Arc::new(maps.pieces(left).ok_or(APART)?);
-                let mut copied = vec![pieces::fingerprint(Some(&left))];
+                let left = pieces::fingerprint(Some(&left));
                 let none = pieces::fingerprint(None);
-                if fits.contains(&none) && !copied.contains(&none) {
+                // The memory it leaves last: the version is of that one.
+                let mut copied = Vec::new();
+                if fits.contains(&none) && left != none {
                     copied.push(none);
                 }
+                copied.push(left);
                 Read::Pieces(feature(uid)?, copied)
             }
             Read::PrintBed(uid, None) => Read::PrintBed(body(uid)?, None),
@@ -335,6 +343,8 @@ impl<S> Copied<S> {
                 return Err("it reads a definition outside its own".to_owned());
             }
             Read::Assembly(_)
+            | Read::Structure(_)
+            | Read::RigidGroups(..)
             | Read::CutScope(..)
             | Read::InPosition(..)
             | Read::PositionProblem(..)
@@ -360,7 +370,7 @@ impl<S> Copied<S> {
         let mut cancelled = false;
         let mut reads = Vec::with_capacity(source.reads.len());
         for read in &source.reads {
-            if let Read::Placement(o, _) = read
+            if let Read::Placement(o, _) | Read::Available(o, _) = read
                 && cancelling.is_some_and(|c| c.contains(o))
             {
                 cancelled = true;
@@ -384,7 +394,7 @@ impl<S> Copied<S> {
                 within
                     .into_iter()
                     .flat_map(|w| &w.above)
-                    .map(|o| Read::Placement(*o, env.placements.get(o).map(super::placement_bits))),
+                    .map(|o| Read::Available(*o, env.placements.contains_key(o))),
             );
         }
         Some(Ok(Alike {
@@ -484,8 +494,8 @@ fn kind(read: &Read) -> &'static str {
         Read::BodyIn(..) | Read::BodiesIn(..) => "a body of another component",
         Read::Datum(..) => "construction geometry",
         Read::Output(..) => "an earlier feature's result",
-        Read::Placement(..) | Read::Flexed(..) => "a placement",
-        Read::JoinTolerance(_) => "the join tolerance",
+        Read::Placement(..) | Read::Available(..) | Read::Flexed(..) => "a placement",
+        Read::JoinTolerance(..) => "the join tolerance",
         Read::Pieces(..) => "the memory of its split pieces",
         Read::Sheet(..) | Read::SheetRules(..) => "a sheet's state",
         _ => "a setting of the design",
@@ -574,6 +584,15 @@ impl<S> Cache<S> {
     }
 }
 
+/// What single feature types gave besides a Derive's places, which are the
+/// copy's too: numbers that name nothing.
+fn beside_places(extras: &Extras) -> Extras {
+    Extras {
+        derived_places: Vec::new(),
+        ..extras.clone()
+    }
+}
+
 /// The result `source` of the other design as the result of its copy `uid`.
 fn renamed<K: Kernel>(
     kernel: &K,
@@ -595,7 +614,7 @@ fn renamed<K: Kernel>(
         || !source.machined.is_empty()
         || source.cut_targets.is_some()
         || !source.thread_fits.is_empty()
-        || !source.extras.is_empty()
+        || !beside_places(&source.extras).is_empty()
         || source.board_pairs.is_some()
         || source.inputs.as_ref().is_some_and(|i| i.weld.is_some())
     {
@@ -682,6 +701,7 @@ fn renamed<K: Kernel>(
             .map(|(b, text)| Ok::<_, String>((body(b)?, names.text(text))))
             .collect::<Result<_, _>>()?,
         threaded_walls: names.json(&source.threaded_walls)?,
+        placed_threads: names.json(&source.placed_threads)?,
         inputs: source.inputs.clone(),
         piece_choices: names.json(&source.piece_choices)?,
         midsurface: names.json(&source.midsurface)?,
@@ -698,6 +718,10 @@ fn renamed<K: Kernel>(
             .map(|(edge, at)| (names.edge(edge), *at))
             .collect(),
         kept_faces,
+        extras: Extras {
+            derived_places: source.extras.derived_places.clone(),
+            ..Extras::default()
+        },
         ..Output::empty(version, def_fp, reads, source.time)
     })
 }

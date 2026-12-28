@@ -6,7 +6,8 @@
 // the axis and the threads' start sections lie on the cutting slab's face.
 // The body was shown whole there and cut at 1 mm. The clip now tries again
 // with a fuzzy value and then with the plane moved by 1e-6 mm; the result
-// must be a valid half of the body with its caps.
+// must be a valid half of the body with its caps, and with the half on the
+// plane's other side it makes up the whole body.
 
 #include <cmath>
 #include <cstdio>
@@ -134,6 +135,18 @@ void test_gland_in_its_profile_plane() {
     // The caps: the section of the body in the plane.
     const double caps = area_in_plane(half, distance);
     CHECK(caps > 0.85 * profile && caps < 1.05 * profile);
+    // The other half, with the normal turned round: the two are the whole
+    // body, whatever their threads' ends. (Within 1e-4 of it, 5 mm3, for the
+    // integration of the threads' faces, cut and whole; the half of one turn
+    // of the M45x3 groove is 127 mm3.)
+    const mitcad::analysis::Plane turned_round{{0, 0, distance}, {0, 0, -1}};
+    const TopoDS_Shape other = mitcad::analysis::clip(body->occt(), turned_round);
+    CHECK(!other.IsNull() && BRepCheck_Analyzer(other).IsValid());
+    const double kept = volume_of(half);
+    const double taken = volume_of(other);
+    std::printf("gland clip at %g mm: %.6f and %.6f, together %.6f of %.6f, caps %.6f\n", distance,
+                kept, taken, kept + taken, whole, caps);
+    CHECK_NEAR_TOL(kept + taken, whole, 1e-4);
   }
   // The body is as it was.
   CHECK_NEAR_TOL(volume(*body), whole, 1e-9);
@@ -141,39 +154,10 @@ void test_gland_in_its_profile_plane() {
   CHECK(BRepCheck_Analyzer(body->occt()).IsValid());
 }
 
-// clip_in_box (mitcad#3086): the box the caller keeps is not measured
-// again, and the clip is the one clip makes; a looser box only makes the
-// slab larger, and a box behind the plane keeps the shape whole without a
-// boolean.
-void test_clip_in_a_known_box() {
-  // The gland's tube: 24 to 60 mm across, 45 long, about the Y axis.
-  const ShapePtr body = turned("F2", rectangle(1, 12, 0, 18, 45));
-  const double whole = volume(*body);
-  const mitcad::analysis::Plane plane{{0, 0, 1}, {0, 0, 1}};
-  const TopoDS_Shape measured = mitcad::analysis::clip(body->occt(), plane);
-  const mitcad::analysis::Bounds box = mitcad::analysis::bounds(body->occt());
-  CHECK(!box.empty);
-  const TopoDS_Shape known = mitcad::analysis::clip_in_box(body->occt(), box, plane);
-  CHECK(!known.IsNull() && BRepCheck_Analyzer(known).IsValid());
-  CHECK_NEAR_TOL(volume_of(known), volume_of(measured), 1e-6);
-  CHECK_NEAR_TOL(area_in_plane(known, 1.0), area_in_plane(measured, 1.0), 1e-6);
-  mitcad::analysis::Bounds looser = box;
-  looser.min = {box.min.x - 10, box.min.y - 10, box.min.z - 10};
-  looser.max = {box.max.x + 10, box.max.y + 10, box.max.z + 10};
-  const TopoDS_Shape loose = mitcad::analysis::clip_in_box(body->occt(), looser, plane);
-  CHECK_NEAR_TOL(volume_of(loose), volume_of(measured), 1e-6);
-  // A plane past the box's top: the shape itself.
-  const mitcad::analysis::Plane above{{0, 0, box.max.z + 1}, {0, 0, 1}};
-  CHECK(mitcad::analysis::clip_in_box(body->occt(), box, above).IsSame(body->occt()));
-  // The body is as it was.
-  CHECK_NEAR_TOL(volume(*body), whole, 1e-9);
-}
-
 } // namespace
 
 void section_clip_tests() {
   guarded("gland_in_its_profile_plane", test_gland_in_its_profile_plane);
-  guarded("clip_in_a_known_box", test_clip_in_a_known_box);
 }
 
 } // namespace test

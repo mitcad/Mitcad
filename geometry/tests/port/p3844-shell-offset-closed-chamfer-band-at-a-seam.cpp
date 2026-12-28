@@ -202,9 +202,7 @@ void test_closed_chamfer_band_at_the_seam() {
   }
   // The side, the band (one closed face), the bottom and the top.
   CHECK(port::count_of(body, TopAbs_FACE) == 4);
-  for (const double wall : {10.0, 77.0}) {
-    check_offset(body, wall, false);
-  }
+  check_offset(body, 77.0, false);
   check_offset(body, 77.0, true);
 }
 

@@ -19,6 +19,7 @@
 
 #include "../framework/Diagnostics.hpp"
 #include "../framework/Theme.hpp"
+#include "../mcp/LogNames.hpp"
 #include "MountFrames.hpp"
 #include "PartSuppliers.hpp"
 
@@ -277,7 +278,9 @@ void OptionChooser::logPlaces() const {
 
 void OptionChooser::clear() {
   // The widgets go when control is back in the event loop: a chooser's own
-  // signal may have asked for the new ones.
+  // signal may have asked for the new ones. Those of a window filled before
+  // its exec() stay until it closes, so they give up their names, by which
+  // the UI tests find the new ones (mitcad#7159).
   while (m_form->rowCount() > 0) {
     const QFormLayout::TakeRowResult taken = m_form->takeRow(0);
     QLayoutItem* const items[] = {taken.labelItem, taken.fieldItem};
@@ -287,6 +290,7 @@ void OptionChooser::clear() {
       }
       if (QWidget* widget = item->widget()) {
         widget->hide();
+        widget->setObjectName(QString());
         widget->deleteLater();
       }
       delete item;
@@ -366,7 +370,7 @@ void OptionChooser::applyTable(const QJsonObject& configurations, const QString&
   if (!settle(start, -1) && m_answer.options.isEmpty()) {
     // A library or a model without the options' answer: its rows as before.
     qInfo().noquote() << QStringLiteral("%1 options not read (%2): the rows instead")
-                             .arg(m_logName, m_answer.ok() ? QStringLiteral("refused") : m_answer.error);
+                             .arg(m_logName, m_answer.ok() ? QStringLiteral("refused") : logname::text(m_answer.error));
     m_open = false;
     m_filling = true;
     const QJsonObject shown = filteredTable(configurations, m_filter);
@@ -817,7 +821,7 @@ bool OptionChooser::settle(const QJsonObject& wanted, int changed) {
   OptionsAnswer answer = ask(fixed);
   if (!answer.ok() || !answer.refused.isEmpty()) {
     const QString why = answer.ok() ? answer.refused : answer.error;
-    qInfo().noquote() << QStringLiteral("%1 option refused: %2").arg(m_logName, why);
+    qInfo().noquote() << QStringLiteral("%1 option refused: %2").arg(m_logName, logname::text(why));
     if (before.options.isEmpty()) {
       m_answer = answer;
       if (!answer.ok() || answer.options.isEmpty()) {

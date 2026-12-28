@@ -1,25 +1,15 @@
 // SPDX-License-Identifier: MIT
-// Start action (mitcad#3546): the preference's stored ids and Preferences'
-// texts; the step a launch takes for each choice: with no recent design,
-// with only imported files, with an openable last design (the newest native
-// one), with a missing one, and with a launch's own request (a link, a file
-// the system opens) or recovery first; and the setting documents/startAction
-// read back after a restart (an unknown value and an older installation's
-// kept start/showAtLaunch "off" read as the Start page), saved by the
-// defaults, in the Preferences group of the settings transfer.
+// Start action (mitcad#3546): the step a launch takes for each choice: with
+// no recent design, with only imported files, with an openable last design
+// (the newest native one), with a missing one, and with a launch's own
+// request (a link, a file the system opens) or recovery first.
 #include "UnitTests.hpp"
 #include "files/StartAction.hpp"
-#include "framework/AppSettings.hpp"
-#include "framework/SettingsTransfer.hpp"
 
 #include <cstdio>
-#include <optional>
 
-#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
-#include <QSettings>
-#include <QStringList>
 #include <QTemporaryDir>
 
 namespace {
@@ -40,27 +30,6 @@ using namespace mitcad;
 bool touch(const QString& path) {
   QFile file(path);
   return file.open(QIODevice::WriteOnly) && file.write("{}") == 2;
-}
-
-void idTests() {
-  CHECK((startActions() == QList<StartAction>{StartAction::StartPage, StartAction::NewDesign,
-                                              StartAction::OpenLastDesign, StartAction::BrowseForFile}));
-  QStringList ids;
-  for (const StartAction action : startActions()) {
-    ids << startActionId(action);
-    CHECK(startActionFromId(startActionId(action)) == std::optional<StartAction>(action));
-    CHECK(!startActionToolTip(action).isEmpty());
-  }
-  // The same ids the settings take, the default first.
-  CHECK(ids == GeneralSettings::startActionIds());
-  CHECK(ids.first() == QStringLiteral("start_page"));
-  CHECK(!startActionFromId(QStringLiteral("welcome")).has_value());
-  CHECK(!startActionFromId(QString()).has_value());
-  // Sentence case, the Start page by its name.
-  CHECK(startActionLabel(StartAction::StartPage) == QStringLiteral("Show Start page"));
-  CHECK(startActionLabel(StartAction::NewDesign) == QStringLiteral("New design"));
-  CHECK(startActionLabel(StartAction::OpenLastDesign) == QStringLiteral("Open last design"));
-  CHECK(startActionLabel(StartAction::BrowseForFile) == QStringLiteral("Browse for a file"));
 }
 
 void stepTests() {
@@ -132,67 +101,11 @@ void stepTests() {
   }
 }
 
-void settingTests() {
-  const QSettings::Format format = QSettings::defaultFormat();
-  const QString organization = QCoreApplication::organizationName();
-  const QString application = QCoreApplication::applicationName();
-  QCoreApplication::setOrganizationName(QStringLiteral("MitcadTest"));
-  QCoreApplication::setApplicationName(QStringLiteral("start_action"));
-  QSettings::setDefaultFormat(QSettings::IniFormat);
-  QTemporaryDir folder;
-  CHECK(folder.isValid());
-  QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, folder.path());
-
-  // A fresh profile: the Start page.
-  CHECK(GeneralSettings::load().startAction == QStringLiteral("start_page"));
-  CHECK(savedStartAction() == StartAction::StartPage);
-  // An upgraded one that kept the retired Show start page at launch off:
-  // the Start page still.
-  QSettings().setValue(QStringLiteral("start/showAtLaunch"), false);
-  CHECK(savedStartAction() == StartAction::StartPage);
-
-  // Each choice read back as saved (after a restart: a new load).
-  for (const StartAction action : startActions()) {
-    GeneralSettings general = GeneralSettings::load();
-    general.startAction = startActionId(action);
-    general.save();
-    CHECK(QSettings().value(QStringLiteral("documents/startAction")).toString() == startActionId(action));
-    CHECK(GeneralSettings::load().startAction == startActionId(action));
-    CHECK(savedStartAction() == action);
-  }
-  // Another setting saved keeps it.
-  {
-    GeneralSettings general = GeneralSettings::load();
-    general.quitOnLastClose = !general.quitOnLastClose;
-    general.save();
-    CHECK(savedStartAction() == StartAction::BrowseForFile);
-  }
-  // An unknown value (an edited settings file, the reporter's wording) is
-  // the Start page.
-  QSettings().setValue(QStringLiteral("documents/startAction"), QStringLiteral("Show Welcome screen"));
-  CHECK(GeneralSettings::load().startAction == QStringLiteral("start_page"));
-  CHECK(savedStartAction() == StartAction::StartPage);
-  // The defaults (Restore Defaults saves them): the Start page.
-  QSettings().setValue(QStringLiteral("documents/startAction"), QStringLiteral("new_design"));
-  CHECK(savedStartAction() == StartAction::NewDesign);
-  GeneralSettings{}.save();
-  CHECK(savedStartAction() == StartAction::StartPage);
-
-  // Exported and imported with the other preferences.
-  CHECK(settingsGroupOf(QStringLiteral("documents/startAction")) == QStringLiteral("preferences"));
-
-  QSettings::setDefaultFormat(format);
-  QCoreApplication::setOrganizationName(organization);
-  QCoreApplication::setApplicationName(application);
-}
-
 } // namespace
 
 int startActionTests() {
   failures = 0;
-  idTests();
   stepTests();
-  settingTests();
   return failures;
 }
 

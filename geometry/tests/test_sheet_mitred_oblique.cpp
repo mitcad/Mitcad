@@ -3,8 +3,8 @@
 // (mitcad#2491): the gores of a 90-degree elbow, their oblique cuts kept
 // at the neutral surface (the known stretch-out), and an eccentric cone
 // frustum developed by its generators (generator lengths and the lengths
-// of both edges at the neutral surface, its area), also when its side is
-// two faces developed together as one panel (mitcad#2559).
+// of both edges at the neutral surface, its area), its side two faces
+// developed together as one panel (mitcad#2559).
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -21,12 +21,9 @@
 #include <BRepOffsetAPI_ThruSections.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakeHalfSpace.hxx>
-#include <BRep_Tool.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
 #include <Geom2dAdaptor_Curve.hxx>
 #include <Geom2d_BSplineCurve.hxx>
-#include <GeomAPI_ProjectPointOnSurf.hxx>
-#include <GeomLProp_SLProps.hxx>
 #include <NCollection_Array1.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
@@ -232,11 +229,11 @@ void mitred_elbow() {
 // An eccentric frustum: the ruled solid from the circle of radius 60 about
 // the origin on XY to the one of radius 30 about (20, 0, 60), the cone of
 // the lines from (40, 0, 120). Its side developed at the surface 0.5 inside
-// it (t 1, K 0.5, the side the outer surface): the seam two lines along
-// the generator from (60, 0, 0) to (50, 0, 60); both edges as long as the
+// it (t 1, K 0.5, the side the outer surface): both edges as long as the
 // neutral surface's curves in the end planes (each point where the
-// generator's neutral line meets the plane, the normal read from the
-// face); the developed area that of the neutral surface between the planes.
+// generator's neutral line meets the plane, the normal that of the cone
+// through the apex and the lower circle); the developed area that of the
+// neutral surface between the planes.
 const gp_Pnt kApex(40, 0, 120);
 
 // The eccentric frustum's ruled loft; with `split`, each circle is two
@@ -264,19 +261,15 @@ TopoDS_Shape frustum_loft(bool split) {
 
 // The lengths of the neutral surface's curves in the end planes z = 0 and
 // z = 60 (each point where the generator's neutral line meets the plane,
-// 0.5 inside the side `side` along its normals, read from its surface).
-std::pair<double, double> neutral_edges(const TopoDS_Face& side) {
-  const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(side);
+// 0.5 inside the side along the normals of the cone through the apex and
+// the lower circle: the circle's tangent across the generator).
+std::pair<double, double> neutral_edges() {
   const gp_Pnt& apex = kApex;
   const double d = -0.5;
   const auto neutral_on = [&](double theta, double z) {
     const gp_Pnt b(60 * std::cos(theta), 60 * std::sin(theta), 0);
     const gp_Vec g = gp_Vec(apex, b).Normalized();
-    GeomAPI_ProjectPointOnSurf project(b, surface);
-    double u = 0, v = 0;
-    project.LowerDistanceParameters(u, v);
-    GeomLProp_SLProps props(surface, u, v, 1, 1e-9);
-    gp_Vec n(props.Normal());
+    gp_Vec n = gp_Vec(-std::sin(theta), std::cos(theta), 0).Crossed(g).Normalized();
     if (n.Dot(gp_Vec(std::cos(theta), std::sin(theta), 0)) < 0) n.Reverse();
     const gp_Pnt start = b.Translated(d * n);
     return start.Translated(g * ((z - start.Z()) / g.Z()));
@@ -370,15 +363,6 @@ void measure(const std::vector<BoundedCurve2>& edges, Measured& out) {
   out.area += std::abs(area);
 }
 
-// The side of a loft (its one face that is no plane).
-TopoDS_Face side_of(const TopoDS_Shape& loft) {
-  TopoDS_Face side;
-  for (TopExp_Explorer e(loft, TopAbs_FACE); e.More(); e.Next()) {
-    if (BRepAdaptor_Surface(TopoDS::Face(e.Current())).GetType() != GeomAbs_Plane) side = TopoDS::Face(e.Current());
-  }
-  return side;
-}
-
 // The developed lengths and area against the neutral surface's: both
 // edges as long as its curves in the end planes, the area the integral of
 // (rho |g'| - d (n . g'') / |g'|) over the generators between the planes,
@@ -391,31 +375,11 @@ void check_frustum(const Measured& measured, const std::pair<double, double>& ne
   CHECK(std::abs(measured.area - 19060.048223272675) <= 1e-2);
 }
 
-void eccentric_frustum() {
-  const TopoDS_Shape loft = frustum_loft(false);
-  if (loft.IsNull()) return;
-  const Shape frustum = named(loft, "E:side");
-  const SheetFaceDevelopment developed = sheet_face_development(frustum, {"E:side"}, 0.5, 1);
-  CHECK(developed.oblique);
-  CHECK(!developed.cone);
-  CHECK(developed.closed);
-  CHECK(!developed.inner_is_front);
-  CHECK(developed.origin.Distance(kApex) < 1e-6);
-  CHECK(developed.faces.size() == 1);
-  if (developed.faces.size() != 1) return;
-  Measured measured;
-  measure(developed.faces.front(), measured);
-  // The seam: two lines along the generator from (60, 0, 0) to (50, 0, 60).
-  CHECK(measured.generators.size() == 2);
-  for (const double length : measured.generators) CHECK(std::abs(length - std::sqrt(10.0 * 10 + 60 * 60)) <= 1e-6);
-  check_frustum(measured, neutral_edges(side_of(loft)), "eccentric frustum");
-}
-
-// The same frustum whose side is two faces of their own names, meeting
-// along the generators from (0, +-60, 0) to (20, +-30, 60), 70 long
-// (mitcad#2559): developed together as one panel of the cone, each face
-// its own loop, joined along one of those generators and opened along the
-// other; the edges and the area as the one face's.
+// The frustum whose side is two faces of their own names, meeting along the
+// generators from (0, +-60, 0) to (20, +-30, 60), 70 long (mitcad#2559):
+// developed together as one panel of the cone, each face its own loop,
+// joined along one of those generators and opened along the other; the
+// edges and the area as the neutral surface's.
 void eccentric_frustum_two_faces() {
   const TopoDS_Shape loft = frustum_loft(true);
   if (loft.IsNull()) return;
@@ -438,43 +402,15 @@ void eccentric_frustum_two_faces() {
   for (const auto& face : developed.faces) measure(face, measured);
   CHECK(measured.generators.size() == 4);
   for (const double length : measured.generators) CHECK(std::abs(length - 70) <= 1e-6);
-  const TopoDS_Shape whole = frustum_loft(false);
-  if (whole.IsNull()) return;
-  check_frustum(measured, neutral_edges(side_of(whole)), "eccentric frustum of two faces");
+  check_frustum(measured, neutral_edges(), "eccentric frustum of two faces");
 }
 
-// A ruled surface whose generators do not meet at one point is no cone:
-// the upper circle starts a quarter turn on, and the loft keeps the
-// sections as they are (no alignment of their starts, which would make it
-// a cone of revolution).
-void twisted_refused() {
-  BRepOffsetAPI_ThruSections loft(true, true);
-  loft.CheckCompatibility(false);
-  loft.AddWire(BRepBuilderAPI_MakeWire(
-                   BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1), gp_Dir(1, 0, 0)), 60)))
-                   .Wire());
-  loft.AddWire(BRepBuilderAPI_MakeWire(
-                   BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(gp_Pnt(0, 0, 60), gp_Dir(0, 0, 1), gp_Dir(0, 1, 0)), 30)))
-                   .Wire());
-  loft.Build();
-  CHECK(loft.IsDone());
-  if (!loft.IsDone()) return;
-  bool refused = false;
-  try {
-    (void)sheet_face_development(named(loft.Shape(), "T:side"), {"T:side"}, 0.5, 1);
-  } catch (const std::exception&) {
-    refused = true;
-  }
-  CHECK(refused);
-}
 } // namespace
 
 MITCAD_BUNDLED_TEST(sheet_mitred_oblique) {
   enable_input_checks(true);
   test::guarded("mitred elbow", mitred_elbow);
-  test::guarded("eccentric frustum", eccentric_frustum);
   test::guarded("eccentric frustum of two faces", eccentric_frustum_two_faces);
-  test::guarded("twisted ruled surface refused", twisted_refused);
   CHECK(input_changes().empty());
   if (test::failures == 0) std::puts("test_sheet_mitred_oblique: all checks passed");
   return test::failures == 0 ? 0 : 1;

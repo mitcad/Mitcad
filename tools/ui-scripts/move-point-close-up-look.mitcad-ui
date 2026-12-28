@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: MIT
 # The point pick cue and the close-up of Move/Copy's point picks on a light
 # and on a dark view (mitcad#3738, follow-up of mitcad#3544): the input
-# script of tools/ui-move-point-close-up-test.sh (at device pixel ratio 1
-# and 2), tools/ui-windows-move-point-close-up-test.ps1 (1 and 1.25) and
-# tools/ui-macos-move-point-close-up-test.sh (the Mac's own), on the design
-# tools/ui-scripts/move-point-close-up.json makes, once per background:
-# ${MITCAD_CLOSE_UP_BACKGROUND} is light or dark. The view's background
+# script of tools/ui-move-point-close-up-test.sh (dark at device pixel
+# ratio 1, light at 2), tools/ui-windows-move-point-close-up-test.ps1 (both
+# at 1 and 1.25) and tools/ui-macos-move-point-close-up-test.sh (both at
+# the Mac's own), on the design tools/ui-scripts/move-point-close-up.json
+# makes: ${MITCAD_CLOSE_UP_BACKGROUND} is light or dark. The view's background
 # chosen, Move/Copy Point to Point with Origin Point active:
 #   1. The cue under the pointer at the tip: a picture of the window,
 #      ${MITCAD_TEST_WORK}/close-up-<background>-cue.png.

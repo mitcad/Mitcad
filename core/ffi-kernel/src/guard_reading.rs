@@ -9,6 +9,7 @@
 //! as a whole `core/ffi-imports/src/guarded_import.rs`.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
 use mitcad_model::monitor::memory_guard::MemoryReading;
@@ -61,6 +62,27 @@ fn within(mut memory: MemoryUse, limit: u64) -> MemoryUse {
 /// own as it is set now, the allocator's free memory given back first when
 /// the memory is tight.
 pub fn measurer() -> impl FnMut() -> MemoryReading + Send + 'static {
+    let mut measure = memory_measurer();
+    move || measure().reading()
+}
+
+/// [`measurer`] with each measurement kept in `last`, so that a refusal's
+/// figures (`MemoryUse::figures`, mitcad#7468) are those it was judged by:
+/// the guard measures no more after it.
+pub fn measurer_keeping(
+    last: Arc<Mutex<Option<MemoryUse>>>,
+) -> impl FnMut() -> MemoryReading + Send + 'static {
+    let mut measure = memory_measurer();
+    move || {
+        let memory = measure();
+        let reading = memory.reading();
+        *last.lock().unwrap_or_else(PoisonError::into_inner) = Some(memory);
+        reading
+    }
+}
+
+/// The process's memory as the guards measure it.
+fn memory_measurer() -> impl FnMut() -> MemoryUse + Send + 'static {
     let limit = LIMIT.load(Ordering::Relaxed);
     let mut release: Option<mitcad_import::FreeMemoryRelease> = None;
     move || {
@@ -73,10 +95,6 @@ pub fn measurer() -> impl FnMut() -> MemoryReading + Send + 'static {
             memory = within(memory_use(), limit);
             release.done(memory.resident, now);
         }
-        MemoryReading {
-            share: memory.share(),
-            text: memory.describe(),
-            failed_allocations: memory.failed_allocations,
-        }
+        memory
     }
 }

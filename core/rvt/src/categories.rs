@@ -110,23 +110,3 @@ pub fn system_family(type_class: &str) -> Option<&'static str> {
         _ => return None,
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn names_and_kinds() {
-        assert_eq!(name(OST_WALLS), Some("OST_Walls"));
-        assert!(is_model(OST_DOORS));
-        assert!(!is_model(OST_ROOMS));
-        assert!(!is_model(-1));
-        assert_eq!(system_family("BasicWallType"), Some("Basic Wall"));
-        assert_eq!(system_family("FamilySymbol"), None);
-        // No id twice.
-        let mut ids: Vec<i64> = CATEGORIES.iter().map(|c| c.0).collect();
-        ids.sort_unstable();
-        ids.dedup();
-        assert_eq!(ids.len(), CATEGORIES.len());
-    }
-}

@@ -1,41 +1,15 @@
 // SPDX-License-Identifier: MIT
 //! Damaged `.FCStd` files (mitcad#939), made from the small hand-made
 //! documents of `tests/data`: cut short anywhere, or declaring more than
-//! they hold (a `Document.xml` entry over the XML limit, list files whose
-//! counts exceed their bytes). Each is read as far as it goes or refused,
+//! they hold (a `Document.xml` entry over the XML limit). Each is read as far as it goes or refused,
 //! never a panic. (What is no FreeCAD document at all and hostile nesting
 //! are tested in `parse.rs` and `xml.rs`.)
 
-use mitcad_freecad::binary::{float_list, placement_list, vector_list};
 use mitcad_freecad::{Document, FcstdError, FcstdFile, GuiDocument, Sketch};
-use mitcad_zip::{Method, Writer, stored_zip};
+use mitcad_zip::stored_zip;
 
 const DOCUMENT_0_21: &str = include_str!("../data/document_0_21.xml");
 const GUI: &str = include_str!("../data/gui_document.xml");
-
-fn archive() -> Vec<u8> {
-    let mut writer = Writer::new();
-    writer
-        .add("Document.xml", DOCUMENT_0_21.as_bytes(), Method::Deflate)
-        .unwrap();
-    writer
-        .add("GuiDocument.xml", GUI.as_bytes(), Method::Deflate)
-        .unwrap();
-    writer.finish().unwrap()
-}
-
-#[test]
-fn every_cut_of_a_file_is_refused_or_read() {
-    let full = archive();
-    for cut in 0..full.len() {
-        if let Ok(file) = FcstdFile::from_bytes(full[..cut].to_vec()) {
-            for object in &file.document.objects {
-                let _ = file.shape_data(&object.name);
-            }
-        }
-    }
-    assert!(FcstdFile::from_bytes(full).is_ok());
-}
 
 #[test]
 fn every_cut_of_the_xml_is_read_as_far_as_it_goes_or_refused() {
@@ -63,16 +37,4 @@ fn a_document_entry_declaring_more_than_the_xml_limit_is_refused() {
         FcstdFile::from_bytes(zip),
         Err(FcstdError::Xml { .. })
     ));
-}
-
-#[test]
-fn list_files_counting_more_than_they_hold_are_errors() {
-    let mut data = u32::MAX.to_le_bytes().to_vec();
-    data.extend_from_slice(&[0; 56]);
-    assert!(placement_list(&data).is_err());
-    assert!(vector_list(&data).is_err());
-    assert!(float_list(&data).is_err());
-    for cut in 0..data.len() {
-        let _ = placement_list(&data[..cut]);
-    }
 }

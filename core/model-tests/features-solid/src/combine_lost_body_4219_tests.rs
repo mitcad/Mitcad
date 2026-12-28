@@ -81,17 +81,6 @@ fn failure(doc: &Document<MockKernel>, feature: FeatureUid) -> mitcad_model::not
 const SAID: &str = "the joined body would leave it out, as can happen where their faces touch or lie exactly on each other";
 
 #[test]
-fn the_lost_inputs_are_read_from_the_kernels_text() {
-    assert_eq!(KernelError::union_lost_inputs(&lost_text("1")), [1]);
-    assert_eq!(KernelError::union_lost_inputs(&lost_text("0, 2")), [0, 2]);
-    assert_eq!(
-        KernelError::union_lost_inputs("x; inputs it lost: 3, 12"),
-        [3, 12]
-    );
-    assert!(KernelError::union_lost_inputs(LOST).is_empty());
-}
-
-#[test]
 fn a_join_that_loses_its_one_tool_names_it_and_the_target() {
     let mut doc = bodies();
     let target = doc.body_name(uid("F1.b0"));
@@ -180,4 +169,160 @@ fn a_union_failure_that_names_no_body_keeps_the_kernels_message() {
         .insert("unite", LOST.to_owned());
     let feature = join(&mut doc, &["F2.b0"]);
     assert_eq!(failure(&doc, feature).message, LOST);
+}
+
+/// The text the geometry kernel's union fails with when it could not join
+/// the inputs `unjoined` to each other (mitcad#6829;
+/// geometry/src/union_groups.cpp, `unjoined_inputs_error`).
+fn unjoined_text(unjoined: &str) -> String {
+    format!(
+        "{FAILED}\n[placed: {{\"message\":\"{FAILED}\",\"detail\":\"{FAILED}; {}{unjoined}\",\"places\":[{{\"kind\":\"point\",\"at\":[3,4,1]}}]}}]",
+        KernelError::UNION_UNJOINED_INPUTS
+    )
+}
+
+/// The same of a union that came out invalid: the kernel's line of places
+/// with what OCCT's checker found stands first, the inputs' after it.
+fn invalid_unjoined_text(unjoined: &str) -> String {
+    format!(
+        "{INVALID}\n[placed: {{\"message\":\"{INVALID}\",\"detail\":\"{INVALID} (face: wires)\",\"places\":[]}}]\n[placed: {{\"message\":\"\",\"detail\":\"; {}{unjoined}\",\"places\":[{{\"kind\":\"point\",\"at\":[3,4,1]}}]}}]",
+        KernelError::UNION_UNJOINED_INPUTS
+    )
+}
+
+const INVALID: &str = "the union produced an invalid shape";
+const FAILED: &str = "the union failed";
+const NOT_MADE: &str = "no joined body could be made of them, as can happen where their faces nearly lie on each other";
+
+#[test]
+fn the_unjoined_inputs_are_read_from_the_kernels_text() {
+    assert_eq!(
+        KernelError::union_unjoined_inputs(&unjoined_text("0, 1")),
+        [0, 1]
+    );
+    assert!(KernelError::union_lost_inputs(&unjoined_text("0, 1")).is_empty());
+    assert!(KernelError::union_unjoined_inputs(&lost_text("1")).is_empty());
+    assert!(KernelError::union_unjoined_inputs(FAILED).is_empty());
+    assert_eq!(
+        KernelError::union_unjoined_inputs(&invalid_unjoined_text("0, 1")),
+        [0, 1]
+    );
+}
+
+#[test]
+fn a_join_that_cannot_be_made_names_its_two_bodies_and_what_to_try() {
+    let mut doc = bodies();
+    let tool = doc.body_name(uid("F2.b0"));
+    let before = (history(&doc, "F1.b0"), history(&doc, "F2.b0"));
+    doc.kernel()
+        .fail_text
+        .borrow_mut()
+        .insert("unite", unjoined_text("0, 1"));
+    let feature = join(&mut doc, &["F2.b0"]);
+    let error = failure(&doc, feature);
+    assert_eq!(
+        error.message,
+        format!(
+            "{tool} could not be joined to Hemi_BOTTOM: {NOT_MADE}; move one of them by a small amount"
+        )
+    );
+    assert_eq!(
+        error.places,
+        [NoticePlace::Point {
+            at: [3.0, 4.0, 1.0]
+        }]
+    );
+    for named in ["F1.b0", "F2.b0", FAILED] {
+        assert!(error.detail.contains(named), "{}", error.detail);
+    }
+    // Nothing stored: the target as it was, the tool still there.
+    assert_eq!((history(&doc, "F1.b0"), history(&doc, "F2.b0")), before);
+}
+
+#[test]
+fn a_join_that_came_out_invalid_names_its_two_bodies_and_keeps_what_was_found() {
+    let mut doc = bodies();
+    let tool = doc.body_name(uid("F2.b0"));
+    doc.kernel()
+        .fail_text
+        .borrow_mut()
+        .insert("unite", invalid_unjoined_text("0, 1"));
+    let feature = join(&mut doc, &["F2.b0"]);
+    let error = failure(&doc, feature);
+    assert_eq!(
+        error.message,
+        format!(
+            "{tool} could not be joined to Hemi_BOTTOM: {NOT_MADE}; move one of them by a small amount"
+        )
+    );
+    assert_eq!(
+        error.places,
+        [NoticePlace::Point {
+            at: [3.0, 4.0, 1.0]
+        }]
+    );
+    let detail = &error.detail;
+    assert!(
+        detail.contains("could not join F1.b0, F2.b0 to each other"),
+        "{detail}"
+    );
+    assert!(
+        detail.contains(&format!("{INVALID} (face: wires); ")),
+        "{detail}"
+    );
+    assert!(!detail.contains("[placed"), "{detail}");
+}
+
+#[test]
+fn a_join_of_several_tools_that_cannot_be_made_names_the_bodies_that_failed() {
+    let mut doc = bodies();
+    let second = doc.body_name(uid("F2.b0"));
+    let third = doc.body_name(uid("F3.b0"));
+    // The target and one of the tools.
+    doc.kernel()
+        .fail_text
+        .borrow_mut()
+        .insert("unite", unjoined_text("0, 2"));
+    let feature = join(&mut doc, &["F2.b0", "F3.b0"]);
+    assert_eq!(
+        failure(&doc, feature).message,
+        format!(
+            "{third} could not be joined to Hemi_BOTTOM: {NOT_MADE}; move one of them by a small amount or leave the tool out"
+        )
+    );
+
+    // Two tools.
+    doc.kernel()
+        .fail_text
+        .borrow_mut()
+        .insert("unite", unjoined_text("1, 2"));
+    let feature = join(&mut doc, &["F2.b0", "F3.b0"]);
+    assert_eq!(
+        failure(&doc, feature).message,
+        format!(
+            "{second} and {third} could not be joined to each other: {NOT_MADE}; move them by a small amount or join fewer bodies at a time"
+        )
+    );
+}
+
+#[test]
+fn a_join_of_many_bodies_that_cannot_be_made_names_four_and_counts_the_rest() {
+    let mut doc = bodies();
+    for x in [30.0, 40.0, 50.0, 60.0] {
+        doc.add_feature(&def(cube([x, 2.0], 4.0)), None).unwrap();
+    }
+    let tools = ["F2.b0", "F3.b0", "F4.b0", "F5.b0", "F6.b0", "F7.b0"];
+    let names: Vec<String> = tools.iter().map(|body| doc.body_name(uid(body))).collect();
+    doc.kernel()
+        .fail_text
+        .borrow_mut()
+        .insert("unite", unjoined_text("0, 1, 2, 3, 4, 5, 6"));
+    let feature = join(&mut doc, &tools);
+    assert_eq!(
+        failure(&doc, feature).message,
+        format!(
+            "Hemi_BOTTOM, {}, {}, {} and 3 other bodies could not be joined to each other: {NOT_MADE}; move them by a small amount or join fewer bodies at a time",
+            names[0], names[1], names[2]
+        )
+    );
 }

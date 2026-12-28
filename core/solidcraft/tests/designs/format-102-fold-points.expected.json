@@ -1,0 +1,12 @@
+{
+  "comment": "Worked out by hand (mitcad#7141), each sheet as in sheet-fold-mould: 100 x 50, 2 thick, folded by 90 degrees at the mould line 60 from its end, inside radius 3, K 0.5, so the leg's outer face is on the line and it ends 5 + 38.716815 = 43.716815 from the sheet's far side. Tray: material z 0..2, its surface the top, seen from which the side x < 60 is left of a line along +y; it folds up. Lid: flipped, material z -2..0, its surface the underside, seen from which the side x < 260 is right of such a line; it folds down. With K 0.5 each keeps the flat sheet's 10000.",
+  "body_count": 2,
+  "total": {"volume_mm3": 20000},
+  "bbox": {"min": [0, 0, -43.716815], "max": [260, 50, 43.716815]},
+  "bodies": [
+    {"name": "Tray", "volume_mm3": 10000, "bbox": {"min": [0, 0, 0], "max": [60, 50, 43.716815]}},
+    {"name": "Lid", "volume_mm3": 10000, "bbox": {"min": [200, 0, -43.716815], "max": [260, 50, 0]}}
+  ],
+  "valid": true,
+  "parametric": 6
+}

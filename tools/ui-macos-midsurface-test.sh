@@ -5,8 +5,7 @@
 # Midsurface (mitcad#2643): the shared input script
 # tools/ui-scripts/midsurface.mitcad-ui of tools/ui-midsurface-test.sh in
 # the Qt frontend. The body picked in the browser, the mid-surface added
-# with its patches 2 thick, the walls made 3 thick and the patches
-# following, the feature reopened.
+# with its patches 2 thick, the feature reopened.
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-macos-lib.sh"

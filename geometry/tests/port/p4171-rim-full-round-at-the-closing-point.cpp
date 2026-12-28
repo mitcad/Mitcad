@@ -10,9 +10,9 @@
 // side is 1e-4 along the rim from the closing point, hollowed to walls of
 // 0.2 with the top removed: by hand as p4043 (the notched plate less the
 // outline offset 0.2 inward from z = 0.2 up, less a cylinder of 0.44 about
-// the notch's axis from z = 0.3 up), and as S8631 makes it, by the offset
-// (a thick solid by join, the top removed). The rim's outer chain (the
-// outline) and its inner edges are rounded 0.1 each.
+// the notch's axis from z = 0.3 up). The rim's outer chain (the outline) and
+// its inner edges are rounded 0.1 each. (As S8631 makes it, by the offset,
+// the hollow is core.notched_plate_hollow_rim's.)
 //
 // Patch 3739 splits the outer rounding's end piece back from the seam's
 // crossing, so its two SurfData on the rim's top meet 0.6 mm short of the
@@ -23,25 +23,19 @@
 // the outer one's ends. Now the one rounding's SurfData are split at the
 // other's junctions and it rides on the other.
 //
-// Each result is one valid solid with no more self-interferences than the
+// The result is one valid solid with no more self-interferences than the
 // hollow itself; along the rim, 1.5 and 10 mm from the notch on both sides
-// of it, it is the un-notched hollow rounded on both loops (to 1e-5 in
-// boxes 0.8 across above the notch's floor); by the notch (p4044's two boxes,
-// which do not cut across the 1e-4 sliver of the side) the hand-built
-// hollow's result is its walls less what each rounding alone takes, and the
-// offset hollow's result is the hand-built one's (to 1e-5).
+// of it, and by the notch (p4044's two boxes, which do not cut across the
+// 1e-4 sliver of the side) it is the hollow's walls less what each rounding
+// alone takes (to 1e-5; the boxes 0.8 across above the notch's floor). The
+// inner edges rounded alone are one valid solid too (port patch 4180).
 //
 // The time (mitcad#4269): a full round of the rim follows both its loops,
 // each over 2 m long at a radius of 0.1, and takes far longer than rounding
-// one loop; so does the self-interference check of a full-rounded rim. The
-// two cases therefore run as one test that builds each body and each
-// rounding once (the plate, the hand-built hollow, the un-notched hollow's
-// full round and its volumes along the rim, the hand-built hollow's full
-// round), where they had built the shared ones for each case and the
-// hand-built hollow's full round twice, taking 270 to 300 s of the 300 s
-// limit. What is left (three full rounds, two of them checked for
-// self-interferences) is inherent to the reported case: its ctest has a
-// limit of 600 s (geometry/CMakeLists.txt), and each step prints its time.
+// one loop; so does the self-interference check of a full-rounded rim. Each
+// body and each rounding is built once; what is left is inherent to the
+// reported case: its ctest has a limit of 600 s (geometry/CMakeLists.txt),
+// and each step prints its time.
 
 #include <algorithm>
 #include <cmath>
@@ -62,7 +56,6 @@
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepOffsetAPI_MakeOffset.hxx>
-#include <BRepOffsetAPI_MakeThickSolid.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
@@ -222,33 +215,18 @@ TopoDS_Face inner_outline(const TopoDS_Face& outline) {
   return TopoDS_Face();
 }
 
-// The face of a shape lying at z = 1 (the top).
-TopoDS_Face top_face(const TopoDS_Shape& shape) {
-  for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next()) {
-    Bnd_Box box;
-    BRepBndLib::Add(f.Current(), box);
-    double x0 = 0.0, y0 = 0.0, z0 = 0.0, x1 = 0.0, y1 = 0.0, z1 = 0.0;
-    box.Get(x0, y0, z0, x1, y1, z1);
-    if (std::abs(z0 - 1.0) < 1e-6 && std::abs(z1 - 1.0) < 1e-6) {
-      return TopoDS::Face(f.Current());
-    }
-  }
-  return TopoDS_Face();
-}
-
 // The boxes along the rim: their distances from the notch.
 const double kAlong[] = {-10.0, -1.5, 1.5, 10.0};
 
-// What both cases use, each built once (mitcad#4269).
+// What the test uses, each built once (mitcad#4269).
 struct Bodies {
   occ::handle<Geom_BSplineCurve> curve;
   TopoDS_Shape                   outline_top; // the outline's edge at z = 1
   TopoDS_Shape                   notched;     // the notched plate
   TopoDS_Shape                   hollow;      // by hand
-  TopoDS_Shape                   full;        // the un-notched hollow rounded on both loops
-  double                         full_along[sizeof(kAlong) / sizeof(kAlong[0])] = {}; // its volumes along the rim
-  TopoDS_Shape                   hand; // the hand-built hollow's rim rounded on both chains (by the first case)
-  double hand_by_notch[sizeof(kNotchBoxes) / sizeof(kNotchBoxes[0])] = {}; // its volumes by the notch
+  TopoDS_Shape                   out;         // its rim's outer chain rounded alone
+  TopoDS_Shape                   in;          // its rim's inner edges rounded alone
+  double full_along[sizeof(kAlong) / sizeof(kAlong[0])] = {}; // its walls less what each takes, along the rim
 };
 
 // The top's edges (at z = 1) of a hollow, not those about the notch: those
@@ -308,30 +286,38 @@ bool make_bodies(Bodies& b) {
   if (!one_valid_solid("the hollow by hand", b.hollow)) {
     return false;
   }
-  // The un-notched hollow rounded on both loops: the rim's full round.
-  const TopoDS_Shape       full_hollow = BRepAlgoAPI_Cut(plate, cavity).Shape();
+  // Each chain rounded alone; along the rim the hollow less what each takes
+  // is the full round.
   std::vector<TopoDS_Edge> outer, inner_edges;
-  rim_edges(b, full_hollow, outer, inner_edges);
-  outer.insert(outer.end(), inner_edges.begin(), inner_edges.end());
-  b.full = rounded(full_hollow, outer, 0.1);
-  if (!one_valid_solid("the un-notched hollow's rim rounded 0.1 on both loops", b.full)) {
+  rim_edges(b, b.hollow, outer, inner_edges);
+  b.out = rounded(b.hollow, outer, 0.1);
+  b.in  = rounded(b.hollow, inner_edges, 0.1);
+  CHECK(!b.out.IsNull() && !b.in.IsNull());
+  // (The inner one alone is port patch 4180's fault: one solid, not valid.)
+  one_valid_solid("the inner edges rounded alone", b.in);
+  if (b.out.IsNull() || b.in.IsNull()) {
     return false;
   }
   for (std::size_t i = 0; i < sizeof(kAlong) / sizeof(kAlong[0]); ++i) {
     const gp_Pnt p  = outline_point(b.curve, 0.2401 + kAlong[i]);
-    b.full_along[i] = volume_in_box(b.full, p.X() - 0.4, p.Y() - 0.4, 0.8, 0.8);
+    const double x0 = p.X() - 0.4;
+    const double y0 = p.Y() - 0.4;
+    b.full_along[i] = volume_in_box(b.out, x0, y0, 0.8, 0.8) + volume_in_box(b.in, x0, y0, 0.8, 0.8)
+                      - volume_in_box(b.hollow, x0, y0, 0.8, 0.8);
+    CHECK(b.full_along[i] > 0.0);
   }
   return true;
 }
 
 // The result along the rim, 1.5 and 10 mm from the notch on both sides of
-// it: the un-notched hollow's full round.
+// it: the hand-built hollow's walls less what each rounding alone takes.
 void check_along_the_rim(const char* what, const Bodies& b, const TopoDS_Shape& result) {
   for (std::size_t i = 0; i < sizeof(kAlong) / sizeof(kAlong[0]); ++i) {
     const gp_Pnt p  = outline_point(b.curve, 0.2401 + kAlong[i]);
     const double v  = volume_in_box(result, p.X() - 0.4, p.Y() - 0.4, 0.8, 0.8);
     const double vf = b.full_along[i];
-    std::printf("%s, box 0.8 %+g along the rim: %.9f, the full round %.9f\n", what, kAlong[i], v, vf);
+    std::printf("%s, box 0.8 %+g along the rim: %.9f, the walls less each rounding's take %.9f\n", what, kAlong[i], v,
+                vf);
     CHECK(v > 0.0);
     CHECK(std::abs(v - vf) < 1e-5);
   }
@@ -362,30 +348,19 @@ TopoDS_Shape rim_rounded(const char* what, const Bodies& b, const TopoDS_Shape& 
   return result;
 }
 
-// The hand-built hollow: its full round (kept in b.hand for the offset
-// hollow's case) is its walls less what each rounding alone takes by the
-// notch.
-void rim_full_round_by_hand(Bodies& b) {
+// The full round is the hollow's walls less what each rounding alone takes
+// by the notch too.
+void rim_full_round_by_hand(const Bodies& b) {
   std::vector<TopoDS_Edge> outer, inner;
-  b.hand = rim_rounded("the hollow by hand", b, b.hollow, outer, inner);
-  if (b.hand.IsNull()) {
+  const TopoDS_Shape       result = rim_rounded("the hollow by hand", b, b.hollow, outer, inner);
+  if (result.IsNull()) {
     return;
-  }
-  for (std::size_t i = 0; i < sizeof(kNotchBoxes) / sizeof(kNotchBoxes[0]); ++i) {
-    const Box& x       = kNotchBoxes[i];
-    b.hand_by_notch[i] = volume_in_box(b.hand, x.x0, x.y0, x.dx, x.dy);
   }
   // About the notch: the walls less what each rounding alone takes.
-  const TopoDS_Shape out = rounded(b.hollow, outer, 0.1);
-  const TopoDS_Shape in  = rounded(b.hollow, inner, 0.1);
-  CHECK(!out.IsNull() && !in.IsNull());
-  if (out.IsNull() || in.IsNull()) {
-    return;
-  }
   for (std::size_t i = 0; i < sizeof(kNotchBoxes) / sizeof(kNotchBoxes[0]); ++i) {
     const Box&   x  = kNotchBoxes[i];
-    const double v  = b.hand_by_notch[i];
-    const double vp = volume_in_box(out, x.x0, x.y0, x.dx, x.dy) + volume_in_box(in, x.x0, x.y0, x.dx, x.dy)
+    const double v  = volume_in_box(result, x.x0, x.y0, x.dx, x.dy);
+    const double vp = volume_in_box(b.out, x.x0, x.y0, x.dx, x.dy) + volume_in_box(b.in, x.x0, x.y0, x.dx, x.dy)
                       - volume_in_box(b.hollow, x.x0, x.y0, x.dx, x.dy);
     std::printf("the hollow by hand, box %s: %.9f, the walls less each rounding's take %.9f\n", x.name, v, vp);
     CHECK(v > 0.0);
@@ -393,48 +368,8 @@ void rim_full_round_by_hand(Bodies& b) {
   }
 }
 
-// The hollow by the offset: its full round is the hand-built hollow's by the
-// notch (b.hand, from rim_full_round_by_hand).
-void rim_full_round_offset(const Bodies& b) {
-  const TopoDS_Face top = top_face(b.notched);
-  CHECK(!top.IsNull());
-  if (top.IsNull()) {
-    return;
-  }
-  NCollection_List<TopoDS_Shape> removed;
-  removed.Append(top);
-  BRepOffsetAPI_MakeThickSolid maker;
-  maker.MakeThickSolidByJoin(b.notched, removed, -0.2, 1e-7, BRepOffset_Skin, false, false, GeomAbs_Intersection);
-  CHECK(maker.IsDone());
-  if (!maker.IsDone() || !one_valid_solid("the hollow by the offset", maker.Shape())) {
-    return;
-  }
-  const TopoDS_Shape       hollow = maker.Shape();
-  std::vector<TopoDS_Edge> outer, inner;
-  const TopoDS_Shape       result = rim_rounded("the hollow by the offset", b, hollow, outer, inner);
-  if (result.IsNull()) {
-    return;
-  }
-  // About the notch: the hand-built hollow's rounding (its failure is the
-  // first case's).
-  if (b.hand.IsNull()) {
-    std::printf("the hollow by the offset: the hand-built hollow's full round failed, no comparison by the notch\n");
-    return;
-  }
-  for (std::size_t i = 0; i < sizeof(kNotchBoxes) / sizeof(kNotchBoxes[0]); ++i) {
-    const Box&   x  = kNotchBoxes[i];
-    const double v  = volume_in_box(result, x.x0, x.y0, x.dx, x.dy);
-    const double vh = b.hand_by_notch[i];
-    std::printf("the hollow by the offset, box %s: %.9f, by hand %.9f\n", x.name, v, vh);
-    CHECK(v > 0.0);
-    CHECK(std::abs(v - vh) < 1e-5);
-  }
-}
-
-// Both hollows in one test, sharing the bodies and the hand-built hollow's
-// full round (mitcad#4269); each step runs guarded, prints its time and
-// keeps the test's name in front of its own, so that MITCAD_TEST_ONLY with
-// the test's name runs them all.
+// Each step runs guarded, prints its time and keeps the test's name in front
+// of its own, so that MITCAD_TEST_ONLY with the test's name runs them all.
 void test_rim_full_round_at_the_closing_point() {
   Bodies b;
   bool   made = false;
@@ -443,8 +378,6 @@ void test_rim_full_round_at_the_closing_point() {
     return;
   }
   test::guarded("test_rim_full_round_at_the_closing_point: the hollow by hand", [&] { rim_full_round_by_hand(b); });
-  test::guarded("test_rim_full_round_at_the_closing_point: the hollow by the offset",
-                [&] { rim_full_round_offset(b); });
 }
 
 } // namespace

@@ -1049,7 +1049,7 @@ void StartAddCard::refuse(const QString& text, bool underName) {
   }
   update();
   if (!text.isEmpty()) {
-    qInfo().noquote() << QStringLiteral("Start page add card refused: %1").arg(text);
+    qInfo().noquote() << QStringLiteral("Start page add card refused: %1").arg(logname::text(text));
   }
   if (m_host.placesChanged) {
     m_host.placesChanged();
@@ -1397,7 +1397,7 @@ void StartAddCard::publishMade(const Publish& request, const QString& name, cons
                                             ? QStringLiteral("Start page add card: the project's description kept")
                                             : QStringLiteral("Start page add card: the project's description not "
                                                              "kept: %1")
-                                                  .arg(error));
+                                                  .arg(logname::text(error)));
                 });
               }
               publishEnded(request, name, where, publicCopy, project, tagsError, made, publishError);
@@ -1410,7 +1410,7 @@ void StartAddCard::publishEnded(const Publish& request, const QString& name, con
                                 const QString& publishError) {
   if (!publishError.isEmpty()) {
     qInfo().noquote() << QStringLiteral("Start page add card: %1 not in the gallery: %2")
-                             .arg(logname::project(name), publishError);
+                             .arg(logname::project(name), logname::text(publishError));
   } else if (!publication.isEmpty()) {
     qInfo().noquote() << QStringLiteral("Start page add card: %1 in the gallery as %2")
                              .arg(logname::project(name), publication.value(QStringLiteral("short_id")).toString());
@@ -1560,7 +1560,7 @@ void StartAddCard::checkAddress() {
       text = tr("The remote has files but no MitCad project: Clone makes it one.");
     }
     m_check->setText(text);
-    qInfo().noquote() << QStringLiteral("Start page add card check: %1").arg(text);
+    qInfo().noquote() << QStringLiteral("Start page add card check: %1").arg(logname::text(text));
     update();
   });
   task->start();
@@ -1659,7 +1659,8 @@ QJsonObject StartAddCard::fillSuggestion(const QJsonObject& arguments, QString* 
       publish_suggest::fill(arguments, m_description->toPlainText(), listedCategories(m_category), true);
   if (!filled.error.isEmpty()) {
     *error = filled.error;
-    qInfo().noquote() << QStringLiteral("Start page add card: AI suggestion refused: %1").arg(filled.error);
+    qInfo().noquote() << QStringLiteral("Start page add card: AI suggestion refused: %1")
+                             .arg(logname::text(filled.error));
     return {};
   }
   // Only the fields given; none of them is the user's edit.

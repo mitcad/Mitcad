@@ -53,5 +53,7 @@ run_layout() {
 }
 
 run_layout floating
-run_layout docked
+if ui_layout_part docked; then
+  run_layout docked
+fi
 ui_finish "UI Simulate: Optimize Infill in both layouts"

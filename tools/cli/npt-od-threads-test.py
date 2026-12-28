@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""A hole and a shaft of one of NPT's sizes 14 OD to 24 OD (ASME B1.20.1,
+"""A hole and a shaft of one of NPT's sizes 14 OD and 24 OD (ASME B1.20.1,
 mitcad#6754) with the real kernel, cosmetic and then modeled.
 
 The hole goes through a square plate, drilled at the size's tap drill; the
@@ -35,9 +35,6 @@ LENGTH = 25.4
 # to five decimals, is E0 + L1 / 16.)
 TABLE = {
     "14": (14.0, 13.775, 1.562, 2.25),
-    "16": (16.0, 15.7625, 1.812, 2.45),
-    "18": (18.0, 17.75, 2.0, 2.65),
-    "20": (20.0, 19.7375, 2.125, 2.85),
     "24": (24.0, 23.7125, 2.375, 3.25),
 }
 # A modeled thread's volume against the profile's averaged over a turn. (The

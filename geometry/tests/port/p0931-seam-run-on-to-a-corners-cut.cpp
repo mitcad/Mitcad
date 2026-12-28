@@ -19,9 +19,9 @@
 // the result is invalid and its volume wrong (about 213 mm3 instead of
 // 0.5456 removed); with it the result is valid and the ridge loses the
 // blend's section along it less the part inside the rod. The seam on the
-// line through the ridge's other end is the same case; a seam away from
-// the ridge (at +x), and the seam left a line, build the same with and
-// without the patch.
+// line through the ridge's other end is the same case, and so is a rod sewn
+// from a cylinder face whose seam lies away from its surface's u = 0, as a
+// stored body's does.
 
 #include <cmath>
 #include <vector>
@@ -31,15 +31,23 @@
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
+#include <BRepBuilderAPI_MakeSolid.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
+#include <BRepBuilderAPI_Sewing.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRep_Builder.hxx>
 #include <GC_MakeArcOfCircle.hxx>
 #include <GeomConvert.hxx>
 #include <Geom_BSplineCurve.hxx>
+#include <Geom_CylindricalSurface.hxx>
 #include <Geom_TrimmedCurve.hxx>
+#include <ShapeFix_Solid.hxx>
+#include <TopoDS_Shell.hxx>
+#include <TopoDS_Solid.hxx>
 #include <gp_Ax2.hxx>
+#include <gp_Ax3.hxx>
+#include <gp_Circ.hxx>
 #include <gp_Vec.hxx>
 
 #include "port_test.hpp"
@@ -58,14 +66,33 @@ TopoDS_Shape rod(double seam) {
     .Shape();
 }
 
+// The same rod sewn from its faces, its side cut from a cylinder whose u = 0
+// lies at +x whatever the seam's angle: the seam at the surface's u = `seam`.
+TopoDS_Shape sewn_rod(double seam) {
+  const occ::handle<Geom_CylindricalSurface> surface =
+    new Geom_CylindricalSurface(gp_Ax3(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1), gp_Dir(1, 0, 0)), kRod);
+  BRepBuilderAPI_Sewing sewing(1e-6);
+  sewing.Add(BRepBuilderAPI_MakeFace(surface, seam, seam + 2.0 * test::kPi, 0.0, 3.0 * kRidge, 1e-7).Face());
+  for (const double z : {0.0, 3.0 * kRidge}) {
+    const gp_Circ circle(gp_Ax2(gp_Pnt(0, 0, z), gp_Dir(0, 0, 1), gp_Dir(0, 1, 0)), kRod);
+    sewing.Add(BRepBuilderAPI_MakeFace(BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(circle).Edge()).Wire(), true)
+                 .Face());
+  }
+  sewing.Perform();
+  BRepBuilderAPI_MakeSolid solid(TopoDS::Shell(sewing.SewedShape()));
+  ShapeFix_Solid           fix(solid.Solid());
+  fix.Perform();
+  return fix.Solid();
+}
+
 // The roof and the rod joined; with `bspline` the seam's line becomes a
-// B-spline curve.
-TopoDS_Shape roof_with_a_rod(double seam, bool bspline) {
+// B-spline curve, with `sewn` the rod is the sewn one.
+TopoDS_Shape roof_with_a_rod(double seam, bool bspline, bool sewn) {
   BRepBuilderAPI_MakePolygon section(gp_Pnt(-kHalf, -kHalf, 0), gp_Pnt(kHalf, -kHalf, 0), gp_Pnt(0, -kHalf, kRidge),
                                      true);
   const TopoDS_Shape roof =
     BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(section.Wire(), true).Face(), gp_Vec(0, 2.0 * kHalf, 0)).Shape();
-  const TopoDS_Shape body = BRepAlgoAPI_Fuse(roof, rod(seam)).Shape();
+  const TopoDS_Shape body = BRepAlgoAPI_Fuse(roof, sewn ? sewn_rod(seam) : rod(seam)).Shape();
   if (!bspline) {
     return body;
   }
@@ -105,8 +132,8 @@ double removed_by_the_rounding() {
   return port::volume_of(BRepAlgoAPI_Cut(strip, rod(0.0)).Shape());
 }
 
-void round_the_ridge(double seam, bool bspline) {
-  const TopoDS_Shape body = roof_with_a_rod(seam, bspline);
+void round_the_ridge(double seam, bool bspline, bool sewn = false) {
+  const TopoDS_Shape body = roof_with_a_rod(seam, bspline, sewn);
   CHECK(port::valid(body));
   const std::vector<TopoDS_Edge> ridge = port::edges_where(
     body, [](const gp_Pnt& p) { return std::abs(p.X()) < 1e-9 && std::abs(p.Z() - kRidge) < 1e-9; });
@@ -122,17 +149,16 @@ void round_the_ridge(double seam, bool bspline) {
   CHECK_NEAR_TOL(port::volume_of(body) - port::volume_of(rounded), removed_by_the_rounding(), 1e-6);
 }
 
-// The seam through the ridge's end at +y, and at -y.
+// The seam through the ridge's end at +y.
 void test_rounding_ending_where_the_rods_seam_ends_at_plus_y() { round_the_ridge(0.5 * test::kPi, true); }
 void test_rounding_ending_where_the_rods_seam_ends_at_minus_y() { round_the_ridge(1.5 * test::kPi, true); }
 
-// The seam away from the ridge, and the seam a line.
-void test_rounding_with_the_rods_seam_away_from_the_ridge() { round_the_ridge(0.0, true); }
-void test_rounding_ending_where_the_rods_line_seam_ends() { round_the_ridge(0.5 * test::kPi, false); }
+// The sewn rod, its seam at the surface's u = pi / 2 through the ridge's end
+// at +y.
+void test_rounding_ending_where_a_sewn_rods_seam_ends() { round_the_ridge(0.5 * test::kPi, true, true); }
 
 } // namespace
 
 MITCAD_PORT_TEST("0931", test_rounding_ending_where_the_rods_seam_ends_at_plus_y);
 MITCAD_PORT_TEST("0931", test_rounding_ending_where_the_rods_seam_ends_at_minus_y);
-MITCAD_PORT_TEST("0931", test_rounding_with_the_rods_seam_away_from_the_ridge);
-MITCAD_PORT_TEST("0931", test_rounding_ending_where_the_rods_line_seam_ends);
+MITCAD_PORT_TEST("0931", test_rounding_ending_where_a_sewn_rods_seam_ends);

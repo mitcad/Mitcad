@@ -597,6 +597,27 @@ ViewPaintLayer::~ViewPaintLayer() {
 
 QString ViewPaintLayer::widgetReason() { return widgetReasonText(); }
 
+occ::handle<AIS_InteractiveObject> ViewPaintLayer::displayClearPicture(
+    const occ::handle<AIS_InteractiveContext>& context) {
+  if (context.IsNull() || !widgetReasonText().isEmpty()) {
+    return occ::handle<AIS_InteractiveObject>();
+  }
+  // Not a power of two on a side, as a view's size seldom is: a software
+  // renderer compiles the texture's lookup by that too.
+  QImage clear(3, 3, QImage::Format_ARGB32);
+  if (clear.isNull()) {
+    return occ::handle<AIS_InteractiveObject>();
+  }
+  clear.fill(Qt::transparent);
+  const auto probe = std::make_shared<PaintLayerProbe>();
+  probe->name = QStringLiteral("clear picture");
+  const occ::handle<PaintedPicture> picture = new PaintedPicture(probe);
+  picture->setImage(std::move(clear), false);
+  context->Display(picture, 0, -1, false);
+  context->SetZLayer(picture, Graphic3d_ZLayerId_TopOSD);
+  return occ::handle<AIS_InteractiveObject>(picture.get());
+}
+
 namespace {
 
 // Exactly the same numbers. Not gp_XYZ::IsEqual with a tolerance of 0: it

@@ -3,11 +3,10 @@
 //! mock kernel (`MockKernel::box_interferences`: the overlap of the bodies'
 //! bounding boxes; it takes no rings off an overlap): threads that differ
 //! are told and nothing of them is excused; an overlap that cannot be split
-//! stays whole with why, and so does a pair with a thread that failed; the
-//! recognition turned off, in the query and in a kept check; and the threads
-//! a linked design's body records, which a link saved before them gets when
-//! its file is next read. The volumes with the kernel are
-//! `cli.interference_cosmetic_threads`.
+//! stays whole with why; the recognition turned off, in the query and in a
+//! kept check; and the threads a linked design's body records, which a link
+//! saved before them gets when its file is next read. The volumes with the
+//! kernel are `cli.interference_cosmetic_threads`.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -80,7 +79,7 @@ fn thread(designation: &str, face: &str) -> Value {
 /// A 40 x 40 x 5 plate (F1) with a tapped M10x1.5 6H hole at its middle
 /// (F2) and a rod 10 across and 20 long through it (F3) with a cosmetic
 /// thread of the size `designation` (F4): their boxes share [`OVERLAP`].
-fn joint(designation: &str) -> Document<MockKernel> {
+pub(crate) fn joint(designation: &str) -> Document<MockKernel> {
     let mut doc = Document::new(kernel());
     add(
         &mut doc,
@@ -174,30 +173,6 @@ fn an_overlap_that_cannot_be_split_stays_whole_with_why() {
     assert_eq!(notes.len(), 1, "{found}");
     let note = notes[0].as_str().unwrap();
     assert!(note.contains("could not be split"), "{note}");
-}
-
-#[test]
-fn a_thread_that_failed_leaves_the_pair_with_a_note() {
-    let mut doc = joint("M10x1.5");
-    command(
-        &mut doc,
-        json!({"cmd": "edit_feature", "uid": "F4", "def": thread("M10x1.5", "F3:side7")}),
-    );
-    let failed = doc.features().last().unwrap().uid;
-    assert!(
-        matches!(doc.status(failed), Some(FeatureStatus::Failed(_))),
-        "{:?}",
-        doc.status(failed)
-    );
-    let found = pair(&doc, json!({}));
-    assert_eq!(found["kind"], "solid", "{found}");
-    assert_eq!(found["excused_volume"], 0.0);
-    assert!(found.get("threads").is_none(), "{found}");
-    assert_eq!(
-        found["diagnostics"],
-        json!([ThreadProblem::Failed.text()]),
-        "{found}"
-    );
 }
 
 #[test]

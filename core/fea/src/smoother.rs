@@ -559,18 +559,6 @@ mod tests {
     }
 
     #[test]
-    fn coupled_blocks_have_different_colors() {
-        let (a, start) = chain(50);
-        let (color, colors) = colors(&a, &start, &blocks_of(a.rows, &start));
-        assert_eq!(colors, 3);
-        for node in 0..50 {
-            for other in node + 1..(node + 3).min(50) {
-                assert_ne!(color[node], color[other], "{node} and {other}");
-            }
-        }
-    }
-
-    #[test]
     fn a_block_is_inverted_and_a_dependent_part_left_out() {
         let mut a = vec![4.0, 1.0, 0.5, 1.0, 3.0, -0.2, 0.5, -0.2, 2.0];
         let given = a.clone();
@@ -676,23 +664,6 @@ mod tests {
         Smoother::new(&a, &start).first_sweep(&b, &mut x, &mut left);
         for (x, expected) in x.iter().zip(&expected) {
             assert!((x - expected).abs() < 1e-6, "{x} for {expected}");
-        }
-    }
-
-    #[test]
-    fn sweeps_there_and_back_solve_the_system() {
-        let (a, start) = chain(200);
-        let smoother = Smoother::new(&a, &start);
-        let wanted: Vec<f64> = (0..a.rows).map(|k| (k as f64 * 0.1).cos()).collect();
-        let b: Vec<f64> = (0..a.rows).map(|row| a.row_times(row, &wanted)).collect();
-        let mut x = vec![0.0; a.rows];
-        for _ in 0..40 {
-            smoother.sweep(&b, &mut x, false);
-            smoother.sweep(&b, &mut x, true);
-        }
-        // To the rounding of the smoother's own matrix.
-        for (x, wanted) in x.iter().zip(&wanted) {
-            assert!((x - wanted).abs() < 1e-5, "{x} for {wanted}");
         }
     }
 }

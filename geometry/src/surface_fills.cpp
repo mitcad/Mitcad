@@ -16,6 +16,7 @@
 #include <utility>
 #include <vector>
 
+#include <Adaptor3d_Curve.hxx>
 #include <BRepAdaptor_CompCurve.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
@@ -42,15 +43,16 @@
 #include <GeomAPI_ProjectPointOnCurve.hxx>
 #include <GeomAdaptor_Curve.hxx>
 #include <GeomConvert.hxx>
-#include <GeomConvert_ApproxSurface.hxx>
 #include <GeomConvert_CompCurveToBSplineCurve.hxx>
 #include <GeomFill_Gordon.hxx>
 #include <Geom2d_Curve.hxx>
+#include <Geom2d_Line.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <Geom_Curve.hxx>
 #include <Geom_RectangularTrimmedSurface.hxx>
 #include <Geom_Surface.hxx>
+#include <Geom_SurfaceOfLinearExtrusion.hxx>
 #include <Geom_TrimmedCurve.hxx>
 #include <NCollection_Array1.hxx>
 #include <NCollection_Array2.hxx>
@@ -68,6 +70,8 @@
 #include <TopoDS_Shell.hxx>
 #include <TopoDS_Vertex.hxx>
 #include <TopoDS_Wire.hxx>
+#include <gp_Dir.hxx>
+#include <gp_Dir2d.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Vec.hxx>
 #include <gp_Vec2d.hxx>
@@ -77,15 +81,14 @@
 #include "loft_merge.hpp"
 #include "mitcad/geometry/naming.hpp"
 #include "sheet_edges.hpp"
+#include "sheet_faces.hpp"
 #include "spine.hpp"
+#include "surface_polynomial.hpp"
 #include "util.hpp"
 
 namespace mitcad::geometry {
 namespace {
 
-// Faces fitted through points along edges are sewn to their neighbours
-// within this.
-constexpr double kSewing = 1.0e-3;
 // Stations along a chain: about one a millimetre, between these.
 constexpr int kFewestStations = 16;
 constexpr int kMostStations = 200;
@@ -591,6 +594,118 @@ void check_guided(const TopoDS_Face& face, const std::vector<GuideEdge>& guides,
   }
 }
 
+// --- Curves that a surface leaves a plane at right angles along
+// (mitcad#6981, GitHub #1961)
+//
+// The half of a symmetric part leaves its mirror plane squarely, or a
+// crease shows down the middle. Along a curve in the plane the surface is
+// square to it where its tangent plane holds the plane's normal, as the
+// strip swept from the curve along that normal has it. The surface and its
+// image then have one tangent plane along the curve, and one curvature
+// across it: the reflection turns the direction across round and keeps the
+// surface's normal, so the normal curvature in that direction is the same
+// on both sides.
+
+// Points measured along a curve that is to lie in a plane.
+constexpr int kInPlaneSteps = 32;
+
+// " at (x, y, z)" for an error's detail (only inside placed_error(), which
+// paints the point for the person).
+std::string at_text(const gp_Pnt& p) {
+  std::ostringstream out;
+  out << " at (" << p.X() << ", " << p.Y() << ", " << p.Z() << ")";
+  return out.str();
+}
+
+// Refuses a curve that lies more than kFaceTolerance off the plane the
+// surface is to leave at right angles along it, the farthest point
+// painted; `label` the curve for agents.
+void require_in_plane(const Adaptor3d_Curve& curve, const gp_Pln& plane, const std::string& label) {
+  const double first = curve.FirstParameter();
+  const double last = curve.LastParameter();
+  double worst = 0.0;
+  gp_Pnt where;
+  for (int i = 0; i <= kInPlaneSteps; ++i) {
+    const gp_Pnt p = curve.Value(first + (last - first) * i / kInPlaneSteps);
+    const double off = plane.Distance(p);
+    if (off > worst) {
+      worst = off;
+      where = p;
+    }
+  }
+  if (worst > kFaceTolerance) {
+    throw std::invalid_argument(placed_error(
+        "boundary surface: a curve that the surface leaves a plane at right angles along does not lie in the plane",
+        "boundary surface: " + label + " lies " + gap_text(worst) + " off the plane, more than " +
+            gap_text(kFaceTolerance) + at_text(where),
+        {point_place(where)}));
+  }
+}
+
+// Refuses a surface that does not leave the plane at right angles along a
+// curve; `off` how, for agents, at `p`, which is painted.
+[[noreturn]] void throw_not_square(const std::string& label, const std::string& off, const gp_Pnt& p) {
+  throw std::invalid_argument(placed_error(
+      "boundary surface: the surface could not be made to leave a plane at right angles along its curve",
+      "boundary surface: along " + label + " " + off + at_text(p), {point_place(p)}));
+}
+
+// An edge of a loop the filled face leaves a plane at right angles along.
+struct SquareEdge {
+  TopoDS_Edge edge;
+  gp_Dir normal;
+  std::string label;
+};
+
+// The strip swept from the edge both ways along `normal`, the support of
+// the filling's constraint along the edge, which gets its curve on it.
+TopoDS_Face square_strip(const TopoDS_Edge& edge, const gp_Dir& normal) {
+  double first = 0.0;
+  double last = 0.0;
+  const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, first, last);
+  if (curve.IsNull()) {
+    throw std::runtime_error("boundary surface: an edge has no curve");
+  }
+  const double half = std::max(1.0, GCPnts_AbscissaPoint::Length(BRepAdaptor_Curve(edge)));
+  const occ::handle<Geom_Surface> surface = new Geom_SurfaceOfLinearExtrusion(curve, normal);
+  BRepBuilderAPI_MakeFace strip(surface, first, last, -half, half, Precision::Confusion());
+  if (!strip.IsDone()) {
+    throw std::runtime_error("boundary surface: no strip square to the plane could be made along a curve");
+  }
+  // The curve is the strip's line v = 0, at the edge's own parameters.
+  const occ::handle<Geom2d_Curve> line = new Geom2d_Line(gp_Pnt2d(0.0, 0.0), gp_Dir2d(1.0, 0.0));
+  BRep_Builder().UpdateEdge(edge, line, strip.Face(), BRep_Tool::Tolerance(edge));
+  return strip.Face();
+}
+
+// Refuses a filled face that is more than kSquareFill radians off square
+// to the plane half way along an edge of `square` (a loop that lies in the
+// plane itself has no such face; near the loop's corners the neighbouring
+// boundaries may lean the face, as beside any tangent boundary).
+void check_square_fill(const TopoDS_Face& face, const std::vector<SquareEdge>& square) {
+  if (square.empty()) {
+    return;
+  }
+  const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face);
+  ShapeAnalysis_Surface projection(surface);
+  for (const SquareEdge& side : square) {
+    const BRepAdaptor_Curve curve(side.edge);
+    const gp_Pnt p = curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter()));
+    const gp_Pnt2d uv = projection.ValueOfUV(p, Precision::Confusion());
+    gp_Pnt on;
+    gp_Vec du, dv;
+    surface->D1(uv.X(), uv.Y(), on, du, dv);
+    const gp_Vec normal = du.Crossed(dv);
+    if (normal.Magnitude() < 1.0e-12) {
+      throw_not_square(side.label, "the face has no normal", p);
+    }
+    const double lean = std::asin(std::min(1.0, std::abs(normal.Normalized().Dot(gp_Vec(side.normal)))));
+    if (lean > kSquareFill) {
+      throw_not_square(side.label, "the face is " + std::to_string(lean) + " rad off square to the plane", p);
+    }
+  }
+}
+
 // --- A loop of the edges of several bodies (mitcad#4146, GitHub #1393)
 
 // The ends of chains of edges of separate bodies (surfaces trimmed and
@@ -994,12 +1109,27 @@ ShapePtr fill(const std::string& feature, const std::vector<BoundaryCurve>& loop
     join_chains_of_bodies(all_wires);
   }
   share_corners(loop_edges);
+  // The edges the face leaves a plane at right angles along (mitcad#6981).
+  std::vector<SquareEdge> square;
   for (std::size_t i = 0; i < loop.size(); ++i) {
     const BoundaryCurve& curve = loop[i];
     switch (curve.kind) {
     case BoundaryCurve::Kind::Point:
       throw std::invalid_argument("boundary surface: a boundary loop is made of curves, not points");
     case BoundaryCurve::Kind::Curves: {
+      if (curve.normal_to && curve.continuity != Continuity::G0) {
+        // Square to the plane (mitcad#6981): tangent to the strip along its
+        // normal, for G2 too (the strip is straight across, which a face
+        // curved alike on both sides of the plane need not be).
+        const gp_Dir normal = curve.normal_to->Axis().Direction();
+        const std::string label = "boundary " + std::to_string(i + 1);
+        for (const LoopEdge& edge : loop_edges[i]) {
+          require_in_plane(BRepAdaptor_Curve(edge.edge), *curve.normal_to, label);
+          filling.Add(edge.edge, square_strip(edge.edge, normal), GeomAbs_G1, true);
+          square.push_back({edge.edge, normal, label});
+        }
+        break;
+      }
       const TopoDS_Face support = plane_face(curve.plane, all_wires[i]);
       for (const LoopEdge& edge : loop_edges[i]) {
         if (curve.continuity == Continuity::G0) {
@@ -1072,6 +1202,7 @@ ShapePtr fill(const std::string& feature, const std::vector<BoundaryCurve>& loop
   if (!guided.empty()) {
     check_guided(face, guided, loop_gap);
   }
+  check_square_fill(face, square);
   return one_face(feature, "boundary", face);
 }
 
@@ -1103,7 +1234,14 @@ occ::handle<Geom_BSplineCurve> edge_spline(const TopoDS_Edge& edge) {
 // face (Offset Surface, Thicken and Shell of the face failed at once).
 // Runs that meet at a corner, and single edges, are joined end to end as
 // they are: C0 there is the curves' own corner.
-occ::handle<Geom_BSplineCurve> curve_of(const TopoDS_Wire& wire) {
+// `by_length`: a single edge whose spline is rational (an arc, an ellipse)
+// is one by arc length too, a polynomial one continuous in its second
+// derivative (detail::joined_tangent_edges, within 1e-8 mm), mitcad#6981:
+// the spline of an arc of 150 degrees or more has a knot where its second
+// derivative and its weights' first one jump, so the surface through it is
+// not smooth there, and detail::polynomial_surface, which asks for C2, left
+// it by 0.05 mm. network_curves() says when.
+occ::handle<Geom_BSplineCurve> curve_of(const TopoDS_Wire& wire, bool by_length) {
   std::vector<TopoDS_Edge> edges;
   for (const TopoDS_Edge& edge : wire_edges(wire)) {
     if (!BRep_Tool::Degenerated(edge)) {
@@ -1128,7 +1266,8 @@ occ::handle<Geom_BSplineCurve> curve_of(const TopoDS_Wire& wire) {
     occ::handle<Geom_BSplineCurve> piece;
     if (run.size() == 1) {
       piece = edge_spline(run.front());
-    } else {
+    }
+    if (piece.IsNull() || (by_length && piece->IsRational())) {
       try {
         piece = detail::joined_tangent_edges(run, ring, "the tangent curves of a boundary");
       } catch (const std::runtime_error& e) {
@@ -1150,6 +1289,64 @@ TopoDS_Wire boundary_wire(const BoundaryCurve& curve, std::vector<Chain>& keep) 
   }
   keep.push_back(chain_of(curve.edges, false, "boundary surface"));
   return keep.back().wire;
+}
+
+// The curves of a network as B-splines, in the order given: the ways'
+// (null for a point) and the crossing curves'.
+struct NetworkCurves {
+  std::vector<occ::handle<Geom_BSplineCurve>> ways;
+  std::vector<occ::handle<Geom_BSplineCurve>> across;
+};
+
+// Whether the surface through the curves would have weights and a knot
+// where its second derivative may jump, which the approximation of
+// detail::polynomial_surface, smooth there, misses: one of the curves is
+// rational, and one (the same or another) is not C2.
+bool rational_and_uneven(const NetworkCurves& curves) {
+  bool rational = false;
+  bool uneven = false;
+  for (const auto* way : {&curves.ways, &curves.across}) {
+    for (const occ::handle<Geom_BSplineCurve>& curve : *way) {
+      if (!curve.IsNull()) {
+        rational = rational || curve->IsRational();
+        uneven = uneven || curve->Continuity() < GeomAbs_C2;
+      }
+    }
+  }
+  return rational && uneven;
+}
+
+// The network's curves. Where an outer curve leaves a plane at right angles
+// (`square`, mitcad#6981) every arc and ellipse runs by its length, a
+// polynomial (curve_of), so that the corrections add to the surface as it
+// is. Where one meets a face (`meeting`) they do so only when the surface
+// could not be made polynomial otherwise (mitcad#7052: an arc of 150
+// degrees or more, a corner or a joined chain beside an arc): other
+// networks keep the curves' own parameters, and so the surface between the
+// curves that saved designs have.
+NetworkCurves network_curves(const std::vector<BoundaryCurve>& u, const std::vector<BoundaryCurve>& v, bool square,
+                             bool meeting, std::vector<Chain>& keep) {
+  const auto wires = [&keep](const std::vector<BoundaryCurve>& curves) {
+    std::vector<TopoDS_Wire> made;
+    for (const BoundaryCurve& curve : curves) {
+      made.push_back(curve.kind == BoundaryCurve::Kind::Point ? TopoDS_Wire() : boundary_wire(curve, keep));
+    }
+    return made;
+  };
+  const auto splines = [](const std::vector<TopoDS_Wire>& of, bool by_length) {
+    std::vector<occ::handle<Geom_BSplineCurve>> made;
+    for (const TopoDS_Wire& wire : of) {
+      made.push_back(wire.IsNull() ? occ::handle<Geom_BSplineCurve>() : curve_of(wire, by_length));
+    }
+    return made;
+  };
+  const std::vector<TopoDS_Wire> ways = wires(u);
+  const std::vector<TopoDS_Wire> across = wires(v);
+  NetworkCurves curves{splines(ways, square), splines(across, square)};
+  if (meeting && !square && rational_and_uneven(curves)) {
+    curves = NetworkCurves{splines(ways, true), splines(across, true)};
+  }
+  return curves;
 }
 
 // --- A network's crossings (mitcad#2333)
@@ -1500,6 +1697,14 @@ occ::handle<Geom_BSplineSurface> network_surface(const std::vector<BoundaryCurve
 // A crossing curve that does not leave the face as the continuity asks
 // where it starts would be moved by the correction; that is refused in
 // words, as is a side that could not be brought to its face.
+//
+// An outer curve may leave a plane it lies in at right angles instead
+// (mitcad#6981): the slope across keeps only its part along the plane's
+// normal (G1), and with G2 the bending across loses its part along it. The
+// curvature across is the image's already with G1 (see above); that part
+// of the bending is the pace of the lines across the side, which G2 evens
+// out so that they and their images join with their second derivative.
+// Crossing curves set that pace where they start, so with them it stays.
 
 // Points measured along a curve of the network after the correction.
 constexpr int kCheckSteps = 32;
@@ -1507,14 +1712,6 @@ constexpr int kCheckSteps = 32;
 // the larger curvature (or of 1 / the network's size where both are
 // flatter), as Continuity Analysis's default (mitcad#2521).
 constexpr double kBendingShare = 0.02;
-
-// " at (x, y, z)" for an error's detail (only inside placed_error(), which
-// paints the point for the person).
-std::string at_text(const gp_Pnt& p) {
-  std::ostringstream out;
-  out << " at (" << p.X() << ", " << p.Y() << ", " << p.Z() << ")";
-  return out.str();
-}
 
 // The faces an outer curve meets: a chain's faces beside its edges, or the
 // face picked for sketch curves (whose bounds the curve must lie within).
@@ -1636,6 +1833,11 @@ struct MetSide {
   MetFaces faces;
   Continuity continuity = Continuity::G1;
   std::string label;
+  // The plane the curve lies in and the surface leaves at right angles
+  // (mitcad#6981), in place of `faces`; `even_pace` whether the bending
+  // across loses its part along the plane's normal too.
+  std::optional<gp_Pln> plane;
+  bool even_pace = false;
 };
 
 // The frame of the met face nearest `p` (of a chain's faces, the one the
@@ -1822,29 +2024,36 @@ occ::handle<Geom_BSplineSurface> added(const occ::handle<Geom_BSplineSurface>& b
                                  udegree, vdegree);
 }
 
-// The surface as a polynomial, open B-spline (a rational one approximated
-// within a hundredth of the network's tolerance), so that corrections can
-// be added to its poles.
-occ::handle<Geom_BSplineSurface> polynomial(const occ::handle<Geom_BSplineSurface>& surface) {
-  occ::handle<Geom_BSplineSurface> s = occ::down_cast<Geom_BSplineSurface>(surface->Copy());
-  if (s->IsUPeriodic()) {
-    s->SetUNotPeriodic();
+// What a side's continuity adds at the station `p` to the slope across the
+// side and to the bending across it.
+struct SideCorrection {
+  gp_Vec slope;
+  gp_Vec bend;
+};
+
+SideCorrection side_correction(const MetSide& met, const gp_Pnt& p, const gp_Vec& slope, const gp_Vec& bend) {
+  SideCorrection correction{gp_Vec(0.0, 0.0, 0.0), gp_Vec(0.0, 0.0, 0.0)};
+  if (met.plane) {
+    // The slope onto the plane's normal, the bending off it (mitcad#6981).
+    const gp_Vec normal(met.plane->Axis().Direction());
+    correction.slope = normal * slope.Dot(normal) - slope;
+    if (met.even_pace) {
+      correction.bend = normal * -bend.Dot(normal);
+    }
+    return correction;
   }
-  if (s->IsVPeriodic()) {
-    s->SetVNotPeriodic();
+  const FaceFrame frame = met_frame(met, p);
+  // G1: the slope across into the face's tangent plane.
+  correction.slope = frame.normal * -slope.Dot(frame.normal);
+  if (met.continuity == Continuity::G2) {
+    // G2: the bending across along the normal as the face's.
+    correction.bend = frame.normal * (bending(frame, slope + correction.slope) - bend.Dot(frame.normal));
   }
-  if (!s->IsURational() && !s->IsVRational()) {
-    return s;
-  }
-  const GeomConvert_ApproxSurface approx(s, 1.0e-2 * kNetwork, GeomAbs_C2, GeomAbs_C2, 11, 11, 400, 1);
-  if (!approx.HasResult()) {
-    throw std::runtime_error("boundary surface: the surface could not be made polynomial to meet a face");
-  }
-  return approx.Surface();
+  return correction;
 }
 
-// The surface corrected along one side so that it meets its faces with the
-// side's continuity (see above).
+// The surface corrected along one side so that it meets its faces, or
+// leaves its plane, with the side's continuity (see above).
 occ::handle<Geom_BSplineSurface> meet_side(const occ::handle<Geom_BSplineSurface>& surface, const MetSide& met) {
   const Side side = side_along(surface, met);
   const Bounds b = bounds_of(surface);
@@ -1867,18 +2076,11 @@ occ::handle<Geom_BSplineSurface> meet_side(const occ::handle<Geom_BSplineSurface
     surface->D2(u, v, p, su, sv, suu, svv, suv);
     const gp_Vec slope = side.fixed == 0 ? su : sv;
     const gp_Vec bend = side.fixed == 0 ? suu : svv;
-    const FaceFrame frame = met_frame(met, p);
-    // G1: the slope across into the face's tangent plane.
-    const gp_Vec e = frame.normal * -slope.Dot(frame.normal);
-    gp_Vec f(0.0, 0.0, 0.0);
-    if (met.continuity == Continuity::G2) {
-      // G2: the bending across along the normal as the face's.
-      f = frame.normal * (bending(frame, slope + e) - bend.Dot(frame.normal));
-    }
+    const SideCorrection add = side_correction(met, p, slope, bend);
     const gp_Pnt base(static_cast<double>(k), 0.0, 0.0);
     rows[0].push_back(base);
-    rows[1].push_back(base.Translated(e));
-    rows[2].push_back(base.Translated(f));
+    rows[1].push_back(base.Translated(add.slope));
+    rows[2].push_back(base.Translated(add.bend));
     params.push_back(a);
   }
   const std::vector<occ::handle<Geom_BSplineCurve>> along = interpolate_rows(rows, params, false);
@@ -1921,10 +2123,11 @@ occ::handle<Geom_BSplineSurface> meet_side(const occ::handle<Geom_BSplineSurface
 
 // Refused in words where the corrected surface no longer runs through a
 // curve of the network (a crossing curve that does not leave a met face as
-// the continuity asks where it starts), the farthest point painted.
+// the continuity asks where it starts), the farthest point painted;
+// `planes` whether an outer curve leaves a plane at right angles.
 void check_runs_through(const occ::handle<Geom_BSplineSurface>& surface,
                         const std::vector<occ::handle<Geom_BSplineCurve>>& curves,
-                        const std::vector<std::string>& labels) {
+                        const std::vector<std::string>& labels, bool planes) {
   ShapeAnalysis_Surface projection(surface);
   for (std::size_t c = 0; c < curves.size(); ++c) {
     const occ::handle<Geom_BSplineCurve>& curve = curves[c];
@@ -1939,6 +2142,15 @@ void check_runs_through(const occ::handle<Geom_BSplineSurface>& surface,
         where = p;
       }
     }
+    if (worst > kNetwork && planes) {
+      throw std::invalid_argument(placed_error(
+          "boundary surface: a curve of the network does not leave a plane or a face that an outer curve meets as "
+          "its continuity asks (at right angles to the plane, tangent to the face), so the surface cannot run "
+          "through it and meet the plane or the face",
+          "boundary surface: meeting the planes and faces would move the surface " + mm_text(worst) + " off " +
+              labels[c] + at_text(where),
+          {point_place(where)}));
+    }
     if (worst > kNetwork) {
       throw std::invalid_argument(placed_error(
           "boundary surface: a curve of the network does not leave a face that an outer curve meets as its "
@@ -1951,10 +2163,50 @@ void check_runs_through(const occ::handle<Geom_BSplineSurface>& surface,
   }
 }
 
+// Refused in words where a corrected side does not leave its plane at right
+// angles (mitcad#6981): the slope across it more than kTangentTolerance off
+// the plane's normal, or to one side of the plane here and to the other
+// there, or nowhere out of the plane.
+void check_square(const occ::handle<Geom_BSplineSurface>& surface, const MetSide& met) {
+  const Side side = side_along(surface, met);
+  const Bounds b = bounds_of(surface);
+  const double a0 = side.fixed == 0 ? b.v1 : b.u1;
+  const double a1 = side.fixed == 0 ? b.v2 : b.u2;
+  const gp_Vec normal(met.plane->Axis().Direction());
+  const int n = 2 * station_count(GCPnts_AbscissaPoint::Length(GeomAdaptor_Curve(met.curve)));
+  double leaves = 0.0;
+  gp_Pnt p;
+  for (int k = 0; k <= n; ++k) {
+    const double a = a0 + (a1 - a0) * k / n;
+    gp_Vec su, sv;
+    surface->D1(side.fixed == 0 ? side.at : a, side.fixed == 0 ? a : side.at, p, su, sv);
+    const gp_Vec slope = side.fixed == 0 ? su : sv;
+    if (slope.Magnitude() < 1.0e-9) {
+      continue; // a corner where the curves of the way meet, or no slope
+    }
+    const double along = slope.Dot(normal);
+    const double lean = std::atan2(slope.Crossed(normal).Magnitude(), std::abs(along));
+    if (lean > kTangentTolerance) {
+      throw_not_square(met.label, "it leaves " + std::to_string(lean) + " rad off the plane's normal", p);
+    }
+    if (along * leaves < 0.0) {
+      throw_not_square(met.label, "it goes over to the other side of the plane", p);
+    }
+    leaves = along;
+  }
+  if (leaves == 0.0) {
+    throw_not_square(met.label, "it runs along the plane", p);
+  }
+}
+
 // Refused in words where a corrected side is left off its faces: more than
 // kTangentTolerance off the face's tangent plane, or (G2) bent otherwise
 // than the face by more than kBendingShare. `size` the network's size.
 void check_met(const occ::handle<Geom_BSplineSurface>& surface, const MetSide& met, double size) {
+  if (met.plane) {
+    check_square(surface, met);
+    return;
+  }
   const Side side = side_along(surface, met);
   const Bounds b = bounds_of(surface);
   const double a0 = side.fixed == 0 ? b.v1 : b.u1;
@@ -1999,9 +2251,10 @@ void check_met(const occ::handle<Geom_BSplineSurface>& surface, const MetSide& m
 }
 
 // The outer curves among `curves` (the first and the last of a way) that
-// meet a face; an inner one with a continuity is refused.
+// meet a face or leave a plane at right angles; an inner one with a
+// continuity is refused. `crossed` whether curves cross these.
 void add_met(std::vector<MetSide>& met, const std::vector<BoundaryCurve>& curves,
-             const std::vector<occ::handle<Geom_BSplineCurve>>& splines, bool one_way) {
+             const std::vector<occ::handle<Geom_BSplineCurve>>& splines, bool one_way, bool crossed) {
   for (std::size_t i = 0; i < curves.size(); ++i) {
     const BoundaryCurve& curve = curves[i];
     if (curve.continuity == Continuity::G0) {
@@ -2019,9 +2272,15 @@ void add_met(std::vector<MetSide>& met, const std::vector<BoundaryCurve>& curves
     MetSide side;
     side.curve = splines[i];
     side.next = splines[first ? 1 : i - 1];
-    side.faces = met_faces(curve);
     side.continuity = curve.continuity;
     side.label = network_label(one_way, i, curve);
+    if (curve.normal_to) {
+      side.plane = curve.normal_to;
+      side.even_pace = curve.continuity == Continuity::G2 && !crossed;
+      require_in_plane(GeomAdaptor_Curve(side.curve), *side.plane, side.label);
+    } else {
+      side.faces = met_faces(curve);
+    }
     met.push_back(std::move(side));
   }
 }
@@ -2033,11 +2292,12 @@ occ::handle<Geom_BSplineSurface> meeting_faces(const occ::handle<Geom_BSplineSur
                                                const std::vector<MetSide>& met,
                                                const std::vector<occ::handle<Geom_BSplineCurve>>& through,
                                                const std::vector<std::string>& labels) {
-  occ::handle<Geom_BSplineSurface> result = polynomial(surface);
+  occ::handle<Geom_BSplineSurface> result = detail::polynomial_surface(surface, kNetwork);
   for (const MetSide& side : met) {
     result = meet_side(result, side);
   }
-  check_runs_through(result, through, labels);
+  const bool planes = std::any_of(met.begin(), met.end(), [](const MetSide& side) { return side.plane.has_value(); });
+  check_runs_through(result, through, labels, planes);
   Bnd_Box box;
   for (const occ::handle<Geom_BSplineCurve>& curve : through) {
     for (int i = 0; i <= 8; ++i) {
@@ -2063,25 +2323,35 @@ ShapePtr network(const std::string& feature, const std::vector<BoundaryCurve>& u
   // An outer curve that meets a face (mitcad#4571).
   const auto meets = [](const BoundaryCurve& curve) { return curve.continuity != Continuity::G0; };
   const bool meeting = std::any_of(u.begin(), u.end(), meets) || std::any_of(v.begin(), v.end(), meets);
+  // One that leaves a plane at right angles (mitcad#6981).
+  const auto leaves = [](const BoundaryCurve& curve) {
+    return curve.normal_to.has_value() && curve.continuity != Continuity::G0;
+  };
+  const bool square = std::any_of(u.begin(), u.end(), leaves) || std::any_of(v.begin(), v.end(), leaves);
+  for (std::size_t i = 0; i < u.size(); ++i) {
+    if (u[i].kind == BoundaryCurve::Kind::Point && v.empty() && i != 0 && i + 1 != u.size()) {
+      throw std::invalid_argument("boundary surface: only the first or the last curve can be a point");
+    }
+  }
+  const auto is_point = [](const BoundaryCurve& curve) { return curve.kind == BoundaryCurve::Kind::Point; };
+  if (!v.empty() && (std::any_of(u.begin(), u.end(), is_point) || std::any_of(v.begin(), v.end(), is_point))) {
+    throw std::invalid_argument("boundary surface: a network with crossing curves has no points");
+  }
+  const NetworkCurves curves = network_curves(u, v, square, meeting, keep);
   if (v.empty()) {
     BRepOffsetAPI_ThruSections loft(false, false, 1.0e-6);
     loft.CheckCompatibility(false);
     // Each curve as lofted (null for a point), for the faces it meets.
-    std::vector<occ::handle<Geom_BSplineCurve>> sections;
+    const std::vector<occ::handle<Geom_BSplineCurve>>& sections = curves.ways;
     std::vector<occ::handle<Geom_BSplineCurve>> lofted;
     std::vector<std::string> labels;
     for (std::size_t i = 0; i < u.size(); ++i) {
       const BoundaryCurve& curve = u[i];
       if (curve.kind == BoundaryCurve::Kind::Point) {
-        if (i != 0 && i + 1 != u.size()) {
-          throw std::invalid_argument("boundary surface: only the first or the last curve can be a point");
-        }
         loft.AddVertex(BRepBuilderAPI_MakeVertex(curve.point).Vertex());
-        sections.emplace_back();
         continue;
       }
-      const occ::handle<Geom_BSplineCurve> section = curve_of(boundary_wire(curve, keep));
-      sections.push_back(section);
+      const occ::handle<Geom_BSplineCurve>& section = sections[i];
       lofted.push_back(section);
       labels.push_back(network_label(true, i, curve));
       const TopoDS_Edge edge = BRepBuilderAPI_MakeEdge(section).Edge();
@@ -2105,7 +2375,7 @@ ShapePtr network(const std::string& feature, const std::vector<BoundaryCurve>& u
     }
     // The loft's surface over the face's bounds, met to the faces.
     std::vector<MetSide> met;
-    add_met(met, u, sections, true);
+    add_met(met, u, sections, true, false);
     // A B-spline of its own (the face's surface is not changed).
     double u1 = 0, u2 = 0, v1 = 0, v2 = 0;
     BRepTools::UVBounds(face, u1, u2, v1, v2);
@@ -2113,22 +2383,8 @@ ShapePtr network(const std::string& feature, const std::vector<BoundaryCurve>& u
         new Geom_RectangularTrimmedSurface(BRep_Tool::Surface(face), u1, u2, v1, v2));
     return one_face(feature, "boundary", face_of(meeting_faces(surface, met, lofted, labels)));
   }
-  std::vector<occ::handle<Geom_BSplineCurve>> ways;
-  std::vector<occ::handle<Geom_BSplineCurve>> across;
-  for (const BoundaryCurve& curve : u) {
-    if (curve.kind == BoundaryCurve::Kind::Point) {
-      throw std::invalid_argument("boundary surface: a network with crossing curves has no points");
-    }
-    ways.push_back(curve_of(boundary_wire(curve, keep)));
-  }
-  for (const BoundaryCurve& curve : v) {
-    if (curve.kind == BoundaryCurve::Kind::Point) {
-      throw std::invalid_argument("boundary surface: a network with crossing curves has no points");
-    }
-    across.push_back(curve_of(boundary_wire(curve, keep)));
-  }
   std::vector<occ::handle<Geom_BSplineCurve>> parts;
-  const occ::handle<Geom_BSplineSurface> surface = network_surface(u, v, ways, across, parts);
+  const occ::handle<Geom_BSplineSurface> surface = network_surface(u, v, curves.ways, curves.across, parts);
   if (!meeting) {
     return one_face(feature, "boundary", face_of(surface));
   }
@@ -2138,8 +2394,8 @@ ShapePtr network(const std::string& feature, const std::vector<BoundaryCurve>& u
   const std::vector<occ::handle<Geom_BSplineCurve>> across_parts(parts.begin() + static_cast<std::ptrdiff_t>(u.size()),
                                                                  parts.end());
   std::vector<MetSide> met;
-  add_met(met, u, way_parts, true);
-  add_met(met, v, across_parts, false);
+  add_met(met, u, way_parts, true, true);
+  add_met(met, v, across_parts, false, true);
   std::vector<std::string> labels;
   for (std::size_t i = 0; i < u.size(); ++i) {
     labels.push_back(network_label(true, i, u[i]));
@@ -2151,45 +2407,6 @@ ShapePtr network(const std::string& feature, const std::vector<BoundaryCurve>& u
 }
 
 // --- Match Surface and Fair Surface
-
-// Whether the face is bounded by its surface's parameter range alone.
-bool natural(const TopoDS_Face& face) {
-  double u1 = 0, u2 = 0, v1 = 0, v2 = 0;
-  BRepTools::UVBounds(face, u1, u2, v1, v2);
-  const double tu = 1.0e-7 * std::max(1.0, u2 - u1);
-  const double tv = 1.0e-7 * std::max(1.0, v2 - v1);
-  int wires = 0;
-  for (TopExp_Explorer w(face, TopAbs_WIRE); w.More(); w.Next()) {
-    ++wires;
-  }
-  if (wires != 1) {
-    return false;
-  }
-  for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next()) {
-    const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
-    if (BRep_Tool::Degenerated(edge)) {
-      continue;
-    }
-    double first = 0.0;
-    double last = 0.0;
-    const occ::handle<Geom2d_Curve> pcurve = BRep_Tool::CurveOnSurface(edge, face, first, last);
-    if (pcurve.IsNull()) {
-      return false;
-    }
-    std::array<bool, 4> on{true, true, true, true};
-    for (int i = 0; i <= 4; ++i) {
-      const gp_Pnt2d uv = pcurve->Value(first + (last - first) * i / 4);
-      on[0] = on[0] && std::abs(uv.X() - u1) <= tu;
-      on[1] = on[1] && std::abs(uv.X() - u2) <= tu;
-      on[2] = on[2] && std::abs(uv.Y() - v1) <= tv;
-      on[3] = on[3] && std::abs(uv.Y() - v2) <= tv;
-    }
-    if (!on[0] && !on[1] && !on[2] && !on[3]) {
-      return false;
-    }
-  }
-  return true;
-}
 
 // The face's parameters as (s, t) in [0, 1]^2: s along a side, t from it
 // to the opposite side.
@@ -2431,7 +2648,7 @@ TopoDS_Face faired_face(const Shape& body, int f, const Fairing& fairing) {
   if (adaptor.GetType() != GeomAbs_BSplineSurface && adaptor.GetType() != GeomAbs_BezierSurface) {
     return TopoDS_Face();
   }
-  if (!natural(face)) {
+  if (!detail::natural(face)) {
     const std::string why = ", which is not bounded by its surface's parameter range alone";
     throw std::invalid_argument(face_error(detail::primary_name(body, f), "unsupported: fair surface of a face" + why,
                                            "unsupported: fair surface of face " + detail::primary_name(body, f) + why));
@@ -2460,7 +2677,73 @@ TopoDS_Face faired_face(const Shape& body, int f, const Fairing& fairing) {
   return result;
 }
 
-// The body's faces with some replaced, sewn again; names kept.
+} // namespace
+
+// Declared in sheet_faces.hpp, for Rebuild Surface too.
+namespace detail {
+
+std::pair<double, double> parameter_slack(const TopoDS_Face& face, double within) {
+  double u1 = 0, u2 = 0, v1 = 0, v2 = 0;
+  BRepTools::UVBounds(face, u1, u2, v1, v2);
+  double tu = 1.0e-7 * std::max(1.0, u2 - u1);
+  double tv = 1.0e-7 * std::max(1.0, v2 - v1);
+  if (within > 0.0) {
+    const BRepAdaptor_Surface surface(face, false);
+    double fast_u = 0.0;
+    double fast_v = 0.0;
+    for (int i = 0; i <= 4; ++i) {
+      for (int j = 0; j <= 4; ++j) {
+        gp_Pnt p;
+        gp_Vec du, dv;
+        surface.D1(u1 + (u2 - u1) * i / 4, v1 + (v2 - v1) * j / 4, p, du, dv);
+        fast_u = std::max(fast_u, du.Magnitude());
+        fast_v = std::max(fast_v, dv.Magnitude());
+      }
+    }
+    // Never a share of the face that could be a part cut off it.
+    tu = fast_u > 0.0 ? std::max(tu, std::min(within / fast_u, 1.0e-3 * (u2 - u1))) : tu;
+    tv = fast_v > 0.0 ? std::max(tv, std::min(within / fast_v, 1.0e-3 * (v2 - v1))) : tv;
+  }
+  return {tu, tv};
+}
+
+bool natural(const TopoDS_Face& face, double within) {
+  double u1 = 0, u2 = 0, v1 = 0, v2 = 0;
+  BRepTools::UVBounds(face, u1, u2, v1, v2);
+  const auto [tu, tv] = parameter_slack(face, within);
+  int wires = 0;
+  for (TopExp_Explorer w(face, TopAbs_WIRE); w.More(); w.Next()) {
+    ++wires;
+  }
+  if (wires != 1) {
+    return false;
+  }
+  for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+    if (BRep_Tool::Degenerated(edge)) {
+      continue;
+    }
+    double first = 0.0;
+    double last = 0.0;
+    const occ::handle<Geom2d_Curve> pcurve = BRep_Tool::CurveOnSurface(edge, face, first, last);
+    if (pcurve.IsNull()) {
+      return false;
+    }
+    std::array<bool, 4> on{true, true, true, true};
+    for (int i = 0; i <= 4; ++i) {
+      const gp_Pnt2d uv = pcurve->Value(first + (last - first) * i / 4);
+      on[0] = on[0] && std::abs(uv.X() - u1) <= tu;
+      on[1] = on[1] && std::abs(uv.X() - u2) <= tu;
+      on[2] = on[2] && std::abs(uv.Y() - v1) <= tv;
+      on[3] = on[3] && std::abs(uv.Y() - v2) <= tv;
+    }
+    if (!on[0] && !on[1] && !on[2] && !on[3]) {
+      return false;
+    }
+  }
+  return true;
+}
+
 ShapePtr replaced(const Shape& body, const std::map<int, TopoDS_Face>& faces) {
   std::vector<TopoDS_Shape> parts;
   std::vector<Shape::NamedFace> named;
@@ -2470,18 +2753,18 @@ ShapePtr replaced(const Shape& body, const std::map<int, TopoDS_Face>& faces) {
     parts.push_back(face);
     named.push_back({face, body.face_names(f)});
   }
-  const Shape pieces(detail::compound_of(parts), named);
-  return stitch({&pieces}, kSewing);
+  const Shape pieces(compound_of(parts), named);
+  return stitch({&pieces}, kFaceSewing);
 }
 
 void require_sheet(const Shape& body, const char* what) {
-  detail::require_surfaces(body.occt(), what);
+  require_surfaces(body.occt(), what);
   if (TopExp_Explorer(body.occt(), TopAbs_SOLID).More()) {
     throw std::invalid_argument(std::string(what) + ": the body is a solid; only surface bodies are changed");
   }
 }
 
-} // namespace
+} // namespace detail
 
 ShapePtr blend_surface(const std::string& feature, const BlendEnd& from, const BlendEnd& to, bool reverse_pairing) {
   for (const BlendEnd* end : {&from, &to}) {
@@ -2516,7 +2799,7 @@ ShapePtr boundary_network(const std::string& feature, const std::vector<Boundary
 
 ShapePtr match_surface(const Shape& body, const std::string& face, const EdgeChain& target,
                        Continuity continuity) {
-  require_sheet(body, "match surface");
+  detail::require_sheet(body, "match surface");
   return detail::run("match surface", [&] {
     int f = 0;
     if (face.empty()) {
@@ -2533,19 +2816,19 @@ ShapePtr match_surface(const Shape& body, const std::string& face, const EdgeCha
       }
       f = found.front();
     }
-    if (!natural(body.face(f))) {
+    if (!detail::natural(body.face(f))) {
       const std::string why = ", which is not bounded by its surface's parameter range alone";
       const std::string name = detail::primary_name(body, f);
       throw std::invalid_argument(face_error(name, "unsupported: match surface of a face" + why,
                                              "unsupported: match surface of face " + name + why));
     }
     const Chain chain = chain_of(target, continuity != Continuity::G0, "match surface");
-    return replaced(body, {{f, matched_face(body.face(f), chain, continuity)}});
+    return detail::replaced(body, {{f, matched_face(body.face(f), chain, continuity)}});
   });
 }
 
 ShapePtr fair_surface(const Shape& body, const std::vector<std::string>& faces, const Fairing& fairing) {
-  require_sheet(body, "fair surface");
+  detail::require_sheet(body, "fair surface");
   if (!(fairing.strength > 0.0 && fairing.strength <= 1.0)) {
     throw std::invalid_argument("fair surface: the strength must be more than 0 and at most 1");
   }
@@ -2572,7 +2855,7 @@ ShapePtr fair_surface(const Shape& body, const std::vector<std::string>& faces, 
     if (faired.empty()) {
       return std::make_shared<Shape>(body);
     }
-    return replaced(body, faired);
+    return detail::replaced(body, faired);
   });
 }
 

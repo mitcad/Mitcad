@@ -71,9 +71,12 @@ impl TestDef {
 
     /// Whether the test keeps to the machine of the run in a run with
     /// nodes: it sets up or cleans up a fixture, or is labelled here-only
-    /// (`cluster::Movable::fixture`).
+    /// (`cluster::Movable::fixture`). A fixture's test labelled node-only
+    /// goes to a node as any other (mitcad#7329): what it leaves is in the
+    /// build tree, which the hosts share.
     pub fn keeps_here(&self) -> bool {
-        !self.fixtures_setup.is_empty() || !self.fixtures_cleanup.is_empty() || self.here_only()
+        let fixture = !self.fixtures_setup.is_empty() || !self.fixtures_cleanup.is_empty();
+        self.here_only() || (fixture && !self.node_only())
     }
 }
 
@@ -765,7 +768,7 @@ fn failure_picture(text: &str) -> Option<&str> {
 }
 
 /// How core/cargo-tests.cmake says that cargo's build failed.
-const CARGO_FAILED: &str = "cargo test --no-run failed (";
+const CARGO_FAILED: &str = "cargo build --tests failed (";
 
 /// Whether a log is of a build of the crates' tests that failed: the
 /// ctests `core.cargo_build*` (core/cargo-tests.cmake says how cargo
@@ -1286,7 +1289,7 @@ mod tests {
                    9: error: aborting due to 2 previous errors\r\n\
                    9: error: could not compile `mitcad-a` (lib test) due to 2 previous errors\r\n\
                    9: CMake Error at cargo-tests.cmake:572 (message):\n\
-                   9:   cargo test --no-run failed (101)\n\
+                   9:   cargo build --tests failed (101)\n\
                    1/1 Test #9: core.cargo_build ....***Failed   75.90 sec\n";
         assert_eq!(
             failure_lines(log, 10),
@@ -1294,7 +1297,7 @@ mod tests {
                 "a\\src\\tests.rs:3:14: error[E0433]: cannot find `unix` in `os`",
                 "error: cannot find macro `y` in this scope",
                 "error: could not compile `mitcad-a` (lib test) due to 2 previous errors",
-                "cargo test --no-run failed (101)",
+                "cargo build --tests failed (101)",
             ]
         );
         // The linker's reason and the crate stay when there are too many.
@@ -1359,7 +1362,7 @@ mod tests {
             "9:           b.exe : fatal error LNK1120: 14 unresolved externals␍\r\n\
              9: \r\n\
              9: error: could not compile `mitcad-b` (lib test) due to 1 previous error\r\n\
-             9:   cargo test --no-run failed (101)\r\n",
+             9:   cargo build --tests failed (101)\r\n",
         );
         let lines = failure_lines(&log, 10);
         assert_eq!(lines.len(), 11);
@@ -1437,8 +1440,8 @@ mod tests {
                    9: 2 | // memory allocation of 8 bytes failed: error: LLVM ERROR: x\n\
                    9: 3 | panic(\"thread 'a' panicked at b.rs\"); // (os error 1455)\n\
                    9:   = note: the lint reports an error LNK1120 or C1060 as text\n\
-                   9:   cargo test --no-run failed (101)\n";
-        assert_eq!(failure_lines(log, 10), ["cargo test --no-run failed (101)"]);
+                   9:   cargo build --tests failed (101)\n";
+        assert_eq!(failure_lines(log, 10), ["cargo build --tests failed (101)"]);
         // A test of another kind: its words are no failure lines.
         let words = "7: 0 errors\n7: the parser gave an error: no such name\n\
                      7: error: a refused command\n7: LINK : fatal error LNK1120: 1\n";
@@ -1446,7 +1449,7 @@ mod tests {
         // A test that quotes a failed build in its output keeps its own
         // failure lines.
         let quoting = "7: the log says \"error: could not compile `a`\"\n\
-                       7:      | cargo test --no-run failed (101)\n\
+                       7:      | cargo build --tests failed (101)\n\
                        7: FAIL: the crate is not named\n";
         assert_eq!(failure_lines(quoting, 10), ["FAIL: the crate is not named"]);
     }
@@ -1643,6 +1646,9 @@ mod tests {
         let mut build = def("core.cargo_build");
         build.fixtures_setup = vec!["cargo_tests".into()];
         assert!(!build.here_only() && build.keeps_here());
+        // mitcad#7329: but not a setup labelled node-only.
+        build.labels = vec![NODE_ONLY_LABEL.into()];
+        assert!(!build.keeps_here());
         // A test that only needs a fixture may go to a node.
         let mut needs = def("core.fea");
         needs.fixtures_required = vec!["cargo_tests".into()];

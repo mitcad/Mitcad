@@ -12,7 +12,9 @@
 
 #include <QPointF>
 #include <QRectF>
+#include <QSizeF>
 #include <QString>
+#include <QStringList>
 
 namespace mitcad {
 
@@ -26,8 +28,11 @@ struct NoteChartSeries {
   std::vector<QPointF> points;
   // Places set apart on the curve by a ring (the operating point).
   std::vector<QPointF> marks;
+  // A name beside each of `marks`, in their order (a peak's mode,
+  // mitcad#6852); fewer or an empty one: no name.
+  QStringList markNames{};
   bool operator==(const NoteChartSeries& other) const {
-    return name == other.name && points == other.points && marks == other.marks;
+    return name == other.name && points == other.points && marks == other.marks && markNames == other.markNames;
   }
 };
 
@@ -86,9 +91,17 @@ ChartAxes chartAxes(const NoteChart& chart, int most);
 // the last of `axes.y` bottom to top.
 QPointF chartPlace(const QPointF& point, const ChartAxes& axes, const QRectF& plot);
 
+// Where the names beside the marks at `marks` (in the plot's coordinates) go,
+// a rectangle of each one's size: over its mark, else beside or under it, the
+// first place inside `plot` that covers no other mark and no name before it;
+// null where there is none, and for an empty size.
+std::vector<QRectF> chartNamePlaces(const std::vector<QPointF>& marks, const std::vector<QSizeF>& sizes,
+                                    const QRectF& plot);
+
 // The chart in one line for the log: "Displacement (mm) / Load (%): 5
 // points, x 0 to 0.5, y 0 to 100"; with several curves "Flight speed (m/s) /
 // Thrust (N): curves Result 1, Now; 80 points, x 0 to 19.4, y 0 to 6.73".
+// Named marks come last: "…; marks Mode 1 at 209, Mode 2 at 418".
 QString chartLog(const NoteChart& chart);
 
 // Every point of the chart, its curves' too.

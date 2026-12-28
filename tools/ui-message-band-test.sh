@@ -300,27 +300,29 @@ not_since "^Message band (full|stub): " "the band empty: no message, no stub"
 ui_stop_app
 
 echo "--- Docked: the status bar's history button"
-ui_start_app --open "$FILE" --chrome=docked
-ui_expect_log "Failures button at" "the failures summary is placed"
-ui_expect_log "Message history button at" "the history button is in the status bar"
-ui_mark
-ui_step "click the failures summary"       ui_click_logged "Failures button"
-ui_expect_new "Status error: Fillet2: " "the status line says it as an error"
-expect_line "^Message band: error Fillet2: " "the message is recorded"
-ui_step "clear the selection (Esc)"        ui_key Escape
-ui_mark
-ui_step "click the history button"         ui_click_logged "Message history button"
-select_from_history "Docked"
-echo "--- Docked: another design clears the status line (mitcad#1174)"
-ui_mark
-ui_step "click the failures summary"       ui_click_logged "Failures button"
-ui_expect_new "Status error: Fillet2: " "the error on the status line"
-ui_mark
-ui_step "new design (Ctrl+N)"              ui_key ctrl+n
-ui_expect_new "New document" "a new design"
-expect_line "^Status line cleared \(another design\)$" "New cleared the status line"
-expect_line "^Message band cleared \(another design\)$" "and the message band's message"
-not_since "^Status error: " "no error on the status line"
+if ui_layout_part docked; then
+  ui_start_app --open "$FILE" --chrome=docked
+  ui_expect_log "Failures button at" "the failures summary is placed"
+  ui_expect_log "Message history button at" "the history button is in the status bar"
+  ui_mark
+  ui_step "click the failures summary"       ui_click_logged "Failures button"
+  ui_expect_new "Status error: Fillet2: " "the status line says it as an error"
+  expect_line "^Message band: error Fillet2: " "the message is recorded"
+  ui_step "clear the selection (Esc)"        ui_key Escape
+  ui_mark
+  ui_step "click the history button"         ui_click_logged "Message history button"
+  select_from_history "Docked"
+  echo "--- Docked: another design clears the status line (mitcad#1174)"
+  ui_mark
+  ui_step "click the failures summary"       ui_click_logged "Failures button"
+  ui_expect_new "Status error: Fillet2: " "the error on the status line"
+  ui_mark
+  ui_step "new design (Ctrl+N)"              ui_key ctrl+n
+  ui_expect_new "New document" "a new design"
+  expect_line "^Status line cleared \(another design\)$" "New cleared the status line"
+  expect_line "^Message band cleared \(another design\)$" "and the message band's message"
+  not_since "^Status error: " "no error on the status line"
+fi
 
 if [ -n "$SHOTS" ]; then
   echo "--- The error row in the dark theme (mitcad#2182, the pictures)"

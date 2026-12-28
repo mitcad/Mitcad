@@ -224,9 +224,12 @@ echo "--- The view's Hide: two bodies, one with a condition"
 ui_step "Escape (clear the selection)"     ui_key Escape
 ui_expect_log "Body F3.b0 in O2 at" "Leg in Part:2 is in the view"
 ui_mark
-ui_step "click Body1"                      ui_click_logged "Body F1.b0"
-ui_step "Ctrl+click Leg in Part:2"         xdotool mousemove $(ui_logged_at "Body F3.b0 in O2") keydown ctrl click 1 keyup ctrl
-ui_step "right-click Leg in Part:2"        ui_click_logged "Body F3.b0 in O2" 3
+# Leg in Part:2 first: the selection's card, shown once something is
+# selected, lies over the view's right side where Leg in Part:2 is
+# (mitcad#5991); the other body is clicked and right-clicked beside it.
+ui_step "click Leg in Part:2"              ui_click_logged "Body F3.b0 in O2"
+ui_step "Ctrl+click Body1"                 xdotool mousemove $(ui_logged_at "Body F1.b0") keydown ctrl click 1 keyup ctrl
+ui_step "right-click Body1"                ui_click_logged "Body F1.b0" 3
 ui_expect_new "Context menu Hide: Hide 2 Bodies" "the Hide submenu counts both bodies"
 ui_step "Hide > Hide 2 Bodies"             choose_hide "Hide 2 Bodies"
 ui_expect_new "Hide Bodies: kept 1 following Show When: Leg" "Leg keeps its condition (logged)"
@@ -242,9 +245,10 @@ ui_expect_new "Undo: Hide Body1" "one undo step"
 echo "--- The view's Hide: two components, one with a condition"
 ui_step "Escape (clear the selection)"     ui_key Escape
 ui_mark
-ui_step "click Leg in Part:1"              ui_click_logged "Body F3.b0 in O1"
-ui_step "Ctrl+click Leg in Part:2"         xdotool mousemove $(ui_logged_at "Body F3.b0 in O2") keydown ctrl click 1 keyup ctrl
-ui_step "right-click Leg in Part:2"        ui_click_logged "Body F3.b0 in O2" 3
+# Leg in Part:2 first again, before the selection's card comes.
+ui_step "click Leg in Part:2"              ui_click_logged "Body F3.b0 in O2"
+ui_step "Ctrl+click Leg in Part:1"         xdotool mousemove $(ui_logged_at "Body F3.b0 in O1") keydown ctrl click 1 keyup ctrl
+ui_step "right-click Leg in Part:1"        ui_click_logged "Body F3.b0 in O1" 3
 ui_expect_new "Context menu Hide: Hide Body | Hide 2 Components" "the Hide submenu counts both components"
 ui_step "Hide > Hide 2 Components"         choose_hide "Hide 2 Components"
 ui_expect_new "Hide Components: kept 1 following Show When: Part:1" "Part:1 keeps its condition (logged)"

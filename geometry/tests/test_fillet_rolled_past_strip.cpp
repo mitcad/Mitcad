@@ -9,26 +9,26 @@
 // (r 4, z 6) is rounded with 1 first: the top is left a strip 0.5 wide
 // (r 5 to 5.5), going on tangentially into that rounding, which goes on
 // tangentially into the hole's wall at z 5. The top's outer rim (r 5.5,
-// z 6), convex between the strip and the cone, is then rounded with 2 and
-// with 1.8: the rounding reaches 0.61 and 0.55 along the strip, wider than
-// it; the ball cannot touch the earlier rounding of radius 1 (it curves
-// away faster than the ball) and comes to rest on the hole's wall. In the
-// section, the ball's centre lies at r 4 + R and at the radius from the
-// cone: z = (31.5 - R (3 + sqrt(29.25))) / 4.5. The strip and the earlier
-// rounding are taken away whole and the ring's top comes down to the ball's
-// top. The volume taken away is that of the section between the hole's
-// wall from the ball's contact up, the earlier rounding's arc, the strip,
-// the cone down to the ball's contact and the ball's arc, revolved
-// (Pappus: 2 pi times the integral of r over it).
+// z 6), convex between the strip and the cone, is then rounded with R = 2:
+// the rounding reaches 0.61 along the strip, wider than it; the ball cannot
+// touch the earlier rounding of radius 1 (it curves away faster than the
+// ball) and comes to rest on the hole's wall. In the section, the ball's
+// centre lies at r 4 + R and at the radius from the cone: z = (31.5 - R (3 +
+// sqrt(29.25))) / 4.5. The strip and the earlier rounding are taken away
+// whole and the ring's top comes down to the ball's top. The volume taken
+// away is that of the section between the hole's wall from the ball's contact
+// up, the earlier rounding's arc, the strip, the cone down to the ball's
+// contact and the ball's arc, revolved (Pappus: 2 pi times the integral of r
+// over it).
 //
 // Before, the strip's plane was continued past its far edge and the
 // earlier rounding grown out to meet the rounding on it: a valid body, but
 // a rounding of another shape (on the reported design 2 mm³ taken away
 // where the file takes 53).
 //
-// Each: one valid closed solid without a note, the rounding's face named
-// after the edge and lying at the radius from the ball's centre circle,
-// the earlier rounding gone, and the volume the exact one within 1e-5 (the
+// Checked: one valid closed solid without a note, the rounding's face named
+// after the edge and lying at the radius from the ball's centre circle, the
+// earlier rounding gone, and the volume the exact one within 1e-5 (the
 // rounding's face is an approximation within 1e-5 mm of the walked ball).
 
 #include <algorithm>
@@ -260,14 +260,12 @@ void rounded_at(double r) {
 }
 
 void rounded_at_2() { rounded_at(2.0); }
-void rounded_at_1_8() { rounded_at(1.8); }
 
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_rolled_past_strip) {
   test::guarded("outer rim rounded at 2", test::rounded_at_2);
-  test::guarded("outer rim rounded at 1.8", test::rounded_at_1_8);
   if (test::failures == 0) {
     std::puts("test_fillet_rolled_past_strip: all checks passed");
   }

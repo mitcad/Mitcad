@@ -14,6 +14,7 @@
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
@@ -33,12 +34,15 @@
 #include <Precision.hxx>
 #include <TopAbs_ShapeEnum.hxx>
 #include <TopExp_Explorer.hxx>
+#include <TopLoc_Location.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Shape.hxx>
 #include <gp_Ax2.hxx>
+#include <gp_Ax3.hxx>
 #include <gp_Circ.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Lin.hxx>
+#include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
 #include "face_select.hpp"
@@ -859,6 +863,55 @@ ShapePtr bridged(const HoleSpec& spec, int index, const gp_Ax1& at, double depth
   return named_result(fuse, {apart.get(), first.get(), second.get()}, "bridging");
 }
 
+// How deep a hole To Next runs (mitcad#6526): `through` is the hole past
+// every body, `past` its depth. What it takes out of the bodies falls into
+// solids, one for each stretch of material along the axis; the hole ends
+// where the nearest of them does, halfway to the next one behind it (so that
+// its flat end touches neither), or past every body where there is none.
+double depth_to_next(const std::vector<ShapePtr>& bodies, const gp_Ax1& at, const Shape& through, double past) {
+  NCollection_List<TopoDS_Shape> arguments;
+  arguments.Append(through.occt());
+  NCollection_List<TopoDS_Shape> tools;
+  for (const ShapePtr& body : bodies) {
+    tools.Append(body->occt());
+  }
+  BRepAlgoAPI_Common common;
+  common.SetArguments(arguments);
+  common.SetTools(tools);
+  common.SetNonDestructive(true);
+  detail::build(common);
+  if (!common.IsDone() || common.HasErrors()) {
+    throw std::runtime_error("the material the hole goes through could not be found");
+  }
+  // Each solid's reach along the axis, measured from the start.
+  gp_Trsf along;
+  along.SetTransformation(gp_Ax3(at.Location(), at.Direction()));
+  std::vector<std::pair<double, double>> stretches;
+  for (TopExp_Explorer solids(common.Shape(), TopAbs_SOLID); solids.More(); solids.Next()) {
+    Bnd_Box box;
+    BRepBndLib::AddOptimal(solids.Current().Moved(TopLoc_Location(along)), box, false, false);
+    if (box.IsVoid()) {
+      continue;
+    }
+    double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+    box.Get(x0, y0, z0, x1, y1, z1);
+    if (z1 > kNear) {
+      stretches.emplace_back(z0, z1);
+    }
+  }
+  if (stretches.empty()) {
+    throw std::invalid_argument("To Next finds no material ahead of the hole");
+  }
+  const double end = std::min_element(stretches.begin(), stretches.end())->second;
+  double next = std::numeric_limits<double>::infinity();
+  for (const auto& [from, to] : stretches) {
+    if (to > end + kNear) {
+      next = std::min(next, std::max(from, end));
+    }
+  }
+  return std::isfinite(next) ? end + (next - end) / 2.0 : past;
+}
+
 } // namespace
 
 ShapePtr hole_tool(const HoleSpec& spec) {
@@ -922,7 +975,7 @@ ShapePtr hole_tool(const HoleSpec& spec) {
       const gp_Ax1& at = spec.positions[i];
       double depth = spec.depth;
       bool drill_point = true;
-      if (spec.extent == HoleExtent::ThroughAll) {
+      if (spec.extent == HoleExtent::ThroughAll || spec.extent == HoleExtent::ToNext) {
         depth = depth_through(spec.bodies, at);
         drill_point = false;
       } else if (follow) {
@@ -933,10 +986,17 @@ ShapePtr hole_tool(const HoleSpec& spec) {
       }
       const int index = static_cast<int>(i);
       const bool roofed = !spec.roofs.empty() && spec.roofs[i].has_value();
-      ShapePtr hole = spec.press_fit != PressFit::None ? press_fit_hole(spec, index, at, depth)
-                            : roofed ? print_shaped(spec, index, at, depth, drill_point, *spec.roofs[i])
-                            : spec.type == HoleType::NutPocket ? nut_pocketed(spec, index, at, depth, drill_point)
-                                                               : one_hole(spec, index, at, depth, drill_point);
+      const auto as_deep_as = [&](double deep) -> ShapePtr {
+        return spec.press_fit != PressFit::None ? press_fit_hole(spec, index, at, deep)
+               : roofed ? print_shaped(spec, index, at, deep, drill_point, *spec.roofs[i])
+               : spec.type == HoleType::NutPocket ? nut_pocketed(spec, index, at, deep, drill_point)
+                                                  : one_hole(spec, index, at, deep, drill_point);
+      };
+      ShapePtr hole = as_deep_as(depth);
+      if (spec.extent == HoleExtent::ToNext) {
+        depth = depth_to_next(spec.bodies, at, *hole, depth);
+        hole = as_deep_as(depth);
+      }
       if (spec.bridging != Bridging::None && spec.bridged[i]) {
         hole = bridged(spec, index, at, depth, hole);
       }

@@ -5,18 +5,20 @@
 # check-all sources: app/browser/ParametersDialog.cpp app/browser/ParametersDialog.hpp app/MainWindowParameterEdits.cpp
 # check-all sources: core/model-api/src/parameter_forms.rs core/model/src/document/configurations.rs
 # check-all sources: app/framework/TestDriver.cpp app/framework/TestDriverWidgets.cpp tools/cli
+# check-all sources: app/framework/TestDriverWindowFit.cpp
 # check-all sources: tools/ui-scripts/parameter-form-apply.json tools/ui-scripts/parameter-form-apply.mitcad-ui
 # Several parameters applied together on Edit Parameters' Form tab
 # (mitcad#6708, GitHub mitcad/Mitcad#1934) through the real UI, on the design
 # mitcad-cli makes of tools/ui-scripts/parameter-form-apply.json, in the
 # Floating layout and then in the Docked one:
-# tools/ui-scripts/parameter-form-apply.mitcad-ui. With Update at once off,
-# ten fields changed compute the design once, on Apply Changes, as one undo
-# step; the form's conditions, warnings and refusals follow the edits
+# tools/ui-scripts/parameter-form-apply.mitcad-ui. Update on each change
+# (mitcad#7396) is whole beside the buttons in a narrow and in a wide window
+# and stays off when the window is opened again; with it off, ten fields
+# changed compute the design once, on Apply Changes, as one undo step; the form's conditions, warnings and refusals follow the edits
 # held; Revert Changes, and the question on leaving the tab, closing the
 # window and starting a command. A picture of the tab with the ten edits
 # held in each layout stays in the work folder
-# (build/ui-parameter-form-apply, overwritten by the next run).
+# (build/ui-parameter-form-apply${UI_PASS_SUFFIX-}, overwritten by the next run).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-parameter-form-apply-test.sh
@@ -25,7 +27,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-work=$root/build/ui-parameter-form-apply
+work=$root/build/ui-parameter-form-apply${UI_PASS_SUFFIX-}
 mkdir -p "$work"
 # Without the design locks of a run stopped while its design was open (mitcad#6030).
 ui_clear_design_locks "$work"
@@ -37,6 +39,7 @@ export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/parameter-form-apply.mitcad-ui
 ui_start_display
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   echo "--- $layout: ten parameters held and applied together"
   export PARAMETER_FORM_LAYOUT=$layout
   ui_start_app --ui=qt --no-mcp --chrome="$layout" --open "$file"

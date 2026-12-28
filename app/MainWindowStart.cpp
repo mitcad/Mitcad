@@ -69,6 +69,7 @@
 #include "files/StartAction.hpp"
 #include "files/StartPage.hpp"
 #include "projects/ProjectRowText.hpp"
+#include "projects/ProjectsPanel.hpp"
 #include "projects/ProjectsTree.hpp"
 #include "report/ReportCenter.hpp"
 #include "tutorials/TutorialChoice.hpp"
@@ -175,6 +176,14 @@ void MainWindow::createStartPage() {
     }
     openPath(path);
   };
+  // A context menu of the page in a report's recent actions, by its kind
+  // (mitcad#7207).
+  const auto menuShown = [this](const QString& kind) {
+    if (m_reports != nullptr) {
+      m_reports->noteAction(QStringLiteral("start page context menu %1").arg(kind));
+    }
+  };
+  host.menuShown = menuShown;
   host.canOpen = [](const QString& path) { return fileKind(path) != FileKind::None; };
   host.drop = [this](const QStringList& paths) { openDropped(paths); };
   host.defaultUnits = [] { return GeneralSettings::load().newDesignUnits; };
@@ -321,7 +330,7 @@ void MainWindow::createStartPage() {
     m_cloud->openInCloud(next, [page](bool opened, const QString& error) {
       if (!opened) {
         qInfo().noquote() << QStringLiteral("Cloud web link: not made (%1); the page opened as it is")
-                                 .arg(error.isEmpty() ? QStringLiteral("no answer") : error);
+                                 .arg(error.isEmpty() ? QStringLiteral("no answer") : logname::text(error));
         openExternalUrl(QUrl(page));
       }
     });
@@ -335,7 +344,7 @@ void MainWindow::createStartPage() {
   host.aiDone = [this] { endChatAsk(); };
   // The tutorials to start (mitcad#2346): each installed when needed and
   // started in an empty design of its own (openListedTutorial).
-  host.tutorials = [this](std::function<void()> back) -> QWidget* {
+  host.tutorials = [this, menuShown](std::function<void()> back) -> QWidget* {
     TutorialChoice::Host choice;
     choice.back = std::move(back);
     choice.start = [this](const QString& url, const QJsonObject& tutorial) { openListedTutorial(url, tutorial); };
@@ -343,6 +352,7 @@ void MainWindow::createStartPage() {
     // its installed folder; Update brings the courses up to date too.
     choice.startLesson = [this](const QString& folder, const QString& page, const QJsonObject& tutorial,
                                 const QString& course) { openCloudLesson(folder, page, tutorial, course); };
+    choice.menuShown = menuShown;
     choice.cloudUpdate = [this](const std::function<void(const QString& note)>& done) { updateCloudTutorials(done); };
     return new TutorialChoice(std::move(choice));
   };
@@ -1196,14 +1206,15 @@ QByteArray MainWindow::designPreviewPng(const QImage& image) {
   return png;
 }
 
-void MainWindow::saveDesignPreview(const QString& path, const QImage& image) {
+void MainWindow::saveDesignPreview(const QString& path, const QImage& image, const QByteArray& png) {
   const QString preview = recent::designPreviewPath(path);
   if (preview.isEmpty() || image.isNull()) {
     return;
   }
   QDir().mkpath(QFileInfo(preview).absolutePath());
+  const QByteArray data = png.isEmpty() ? designPreviewPng(image) : png;
   QSaveFile out(preview);
-  if (!out.open(QIODevice::WriteOnly) || !image.save(&out, "PNG") || !out.commit()) {
+  if (data.isEmpty() || !out.open(QIODevice::WriteOnly) || out.write(data) != data.size() || !out.commit()) {
     qWarning().noquote() << QStringLiteral("Design preview not saved: %1").arg(out.errorString());
     return;
   }
@@ -1213,6 +1224,14 @@ void MainWindow::saveDesignPreview(const QString& path, const QImage& image) {
                            .arg(image.height());
   if (startPageShown()) {
     m_startPage->refresh();
+  }
+  // The design's row in every window's Projects panel (mitcad#7411).
+  WindowManager* manager = windowManager();
+  const QList<MainWindow*> windows = manager != nullptr ? manager->windows() : QList<MainWindow*>{this};
+  for (MainWindow* window : windows) {
+    if (window != nullptr && window->m_projectsPanel != nullptr) {
+      window->m_projectsPanel->previewSaved(path);
+    }
   }
 }
 

@@ -12,6 +12,7 @@
 
 #include "../framework/Dialogs.hpp"
 #include "../framework/Icons.hpp"
+#include "../mcp/LogNames.hpp"
 #include "CloudCommunity.hpp"
 #include "ComponentReportDialog.hpp"
 
@@ -122,7 +123,8 @@ void ComponentVotes::ask() {
                      const QString error = cloudlibrary::errorText(answer);
                      if (!error.isEmpty()) {
                        // Asked again the next time it is selected.
-                       qInfo().noquote() << QStringLiteral("Community component votes of %1 not read: %2").arg(key, error);
+                       qInfo().noquote() << QStringLiteral("Community component votes of %1 not read: %2")
+                                                .arg(key, logname::text(error));
                        return;
                      }
                      self->take(key, cloudlibrary::readVotes(answer), asked);
@@ -205,7 +207,8 @@ void ComponentVotes::vote(int pressed) {
                      self->m_voting = false;
                      const QString error = cloudlibrary::voteErrorText(answer);
                      if (!error.isEmpty()) {
-                       qInfo().noquote() << QStringLiteral("Community component vote refused: %1").arg(error);
+                       qInfo().noquote() << QStringLiteral("Community component vote refused: %1")
+                                                .arg(logname::text(error));
                        self->askUnlessKnown();
                        sheetWarning(self, tr("Vote"), tr("Your vote was not counted. %1").arg(error));
                        return;

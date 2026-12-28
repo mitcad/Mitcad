@@ -80,3 +80,9 @@ mod frame_picks_5478_tests;
 // An Intersection Curve in several runs apart: kept in order, one kept by a
 // Keep Point, refused in words where one curve is needed (mitcad#6788).
 mod intersection_curve_runs_6788_tests;
+// Projected Curve normal to the faces, each point to its nearest, and curve
+// features as its curves (mitcad#6977).
+mod projected_curve_normal_6977_tests;
+// Silhouette Curve: where faces turn away from a direction or have a draft
+// angle along it, joined over their shared edges (mitcad#7003).
+mod silhouette_curve_7003_tests;

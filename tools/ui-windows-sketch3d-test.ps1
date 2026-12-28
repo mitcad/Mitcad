@@ -38,7 +38,7 @@
 #   6. Converting (mitcad#1544): Sketch1 edited, the Sketch Palette's 3D
 #      Sketch box turns it into a 3D sketch in place, fully constrained
 #      with its relations in plane, the 3D Sketch Palette's box checked
-#      and disabled with why; Undo is one step back to the 2D editor;
+#      and enabled: unchecking turns it back into a 2D sketch (mitcad#1550);
 #      Finish. Sketch1 edited again and converted by the box, Finish; Helix
 #      (Shift+F7, the test's key) and Extrude (E) then open with a 3D
 #      sketch's region in Profiles, Esc cancels each, and the application

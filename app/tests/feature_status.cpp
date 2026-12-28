@@ -160,6 +160,9 @@ void lookTests() {
   look = timeline::cellLook(state, c);
   CHECK(!look.statusRing.isValid() && !look.badge && !look.fill.isValid());
   CHECK(timeline::describeCell(state, look) == QStringLiteral("ok, acknowledged"));
+  // The badge's menu names what a click does, the feature and the warning.
+  CHECK(showWarningAgainText(QStringLiteral("Fillet1"), QStringLiteral("lost 2 edges")) ==
+        QStringLiteral("Show Warning Again: Fillet1: lost 2 edges"));
   CHECK(acknowledgedWarningText(QStringLiteral("lost 2 edges")) ==
         QStringLiteral("Acknowledged warning: lost 2 edges"));
   // The feature that made something selected in the view (mitcad#1704):

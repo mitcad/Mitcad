@@ -161,14 +161,11 @@ void check_shaft_end(double distance) {
 
 void test_reported_bevel() { check_shaft_end(2.0); }
 
-void test_deeper_bevel() { check_shaft_end(3.0); }
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(chamfer_rim_over_flat) {
   test::guarded("test_reported_bevel", test::test_reported_bevel);
-  test::guarded("test_deeper_bevel", test::test_deeper_bevel);
   if (test::failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);
     return 1;

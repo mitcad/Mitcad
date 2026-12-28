@@ -670,7 +670,7 @@ fn a_bore_behind_a_recess_is_measured_at_the_bore() {
     assert_eq!(
         problems,
         [
-            "build.connector.fasteners[0]: the hole frame off lies 0.80 mm from its hole's centre \
+            "build.connector.fasteners[0]: the hole frame off lies 0.80 mm from its hole's center \
           (at most 0.5 mm)"
         ],
         "{problems:#?}"
@@ -698,7 +698,7 @@ fn hole_frames_are_held_to_their_holes() {
     assert_eq!(
         problems,
         [
-            "build.connector.fasteners[0]: the hole frame off lies 0.80 mm from its hole's centre \
+            "build.connector.fasteners[0]: the hole frame off lies 0.80 mm from its hole's center \
              (at most 0.5 mm)",
             "build.connector.fasteners[0]: the hole frame solid lies on no hole of the design",
         ],

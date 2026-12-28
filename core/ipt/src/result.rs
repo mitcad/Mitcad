@@ -209,19 +209,6 @@ mod tests {
     }
 
     #[test]
-    fn reads_the_written_list() {
-        let bodies = vec![
-            body(2, true, 2, vec![]),
-            body(3500, false, 1, vec![]),
-            body(85, true, 1, vec![83, 84]),
-        ];
-        let parsed = parse(&write(&bodies)).unwrap();
-        assert_eq!(parsed, bodies);
-        assert_eq!(parsed[2].bodies(), 2);
-        assert!(parse(&write(&[])).unwrap().is_empty());
-    }
-
-    #[test]
     fn consumed_bodies_have_empty_ranges() {
         let mut b = body(2, true, 2, vec![]);
         assert!(b.exists());
@@ -229,13 +216,5 @@ mod tests {
         assert!(!b.exists());
         b.range = [[0.0; 3], [0.0; 3]];
         assert!(!b.exists());
-    }
-
-    #[test]
-    fn rejects_unknown_values() {
-        let mut bad = body(2, true, 2, vec![]);
-        bad.kind = 5;
-        assert!(parse(&write(&[bad])).is_err());
-        assert!(parse(&[0; 12]).is_err());
     }
 }

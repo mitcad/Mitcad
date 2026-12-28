@@ -13,8 +13,10 @@ use mitcad_airfoil::cut::refine;
 use mitcad_propeller::{BladeReading, Control};
 use mitcad_vec3::{self as v3, Vec3};
 
+use super::simulation_job_reading::{JobReading, cancelled};
 use super::{Document, ModelError, invalid};
 use crate::kernel::Kernel;
+use crate::monitor::RecomputeMonitor;
 use crate::simulation::blades::{ANGLE, BladeSurface, DEVIATION_SHARE};
 use crate::simulation::cache::ResultsFolder;
 use crate::simulation::light_results::SessionResults;
@@ -22,6 +24,7 @@ use crate::simulation::propeller::{
     AppliedPropeller, PropellerResults, StudyPropeller, blade_key, propeller_key,
     read_study_blades, solve_propeller,
 };
+use crate::simulation::study_identity::StudyId;
 use crate::simulation::{LoadSpec, SimulationStudy, StudyKind, mesher};
 use crate::transform::Transform;
 
@@ -74,14 +77,19 @@ pub struct PropellerLoadSource {
 /// the results folder.
 pub struct PropellerSolveJob {
     study: String,
+    /// The study its results are kept for (mitcad#7414).
+    id: StudyId,
     values: StudyPropeller,
     key: String,
     blade_key: String,
-    surface: BladeSurface,
+    /// Reads the bodies' surface when the session has no blades of them.
+    surface: JobReading<BladeSurface>,
     folder: Option<ResultsFolder>,
     results: Arc<PropellerSession>,
     readings: Arc<BladeSession>,
     cancel: AtomicBool,
+    /// Stops the kernel's reading of the surface (mitcad#6426).
+    monitor: Arc<RecomputeMonitor>,
     progress: Mutex<Option<f64>>,
 }
 
@@ -91,10 +99,11 @@ impl PropellerSolveJob {
         &self.study
     }
 
-    /// Asks the job to stop: it ends with "the analysis was cancelled"
+    /// Asks the job to stop: it ends with "the analysis was canceled"
     /// soon after.
     pub fn cancel(&self) {
         self.cancel.store(true, Ordering::Relaxed);
+        self.monitor.cancel();
     }
 
     /// The fraction done; none before it starts.
@@ -112,7 +121,7 @@ impl PropellerSolveJob {
     }
 
     /// The same for the solve of another study, which stops it by its own
-    /// `cancel`.
+    /// `cancel` and, while the kernel reads, by [`Self::cancel`].
     pub(super) fn run_until(&self, cancel: &AtomicBool) -> Result<PropellerReport, String> {
         let name = &self.study;
         let in_words = |e: String| format!("{name}: {e}");
@@ -121,16 +130,18 @@ impl PropellerSolveJob {
         let first_half = |fraction: f64| report(0.5 * fraction);
         let second_half = |fraction: f64| report(0.5 + 0.5 * fraction);
         let control = Control::none().with_cancel(cancel);
-        let blades = match self.readings.get(name).filter(|r| r.key == self.blade_key) {
+        let blades = match self
+            .readings
+            .get(self.id)
+            .filter(|r| r.key == self.blade_key)
+        {
             Some(known) => Arc::clone(&known.blades),
             None => {
-                let read = read_study_blades(
-                    &self.values,
-                    &self.surface,
-                    &control.with_progress(&first_half),
-                )
-                .map_err(in_words)?;
-                keep_blades(&self.readings, name, &self.blade_key, read)
+                let surface = (self.surface)(&self.monitor).map_err(in_words)?;
+                let read =
+                    read_study_blades(&self.values, &surface, &control.with_progress(&first_half))
+                        .map_err(in_words)?;
+                keep_blades(&self.readings, self.id, &self.blade_key, read)
             }
         };
         let results = solve_propeller(
@@ -149,7 +160,7 @@ impl PropellerSolveJob {
             None => None,
         };
         let results = Arc::new(results);
-        self.results.put(name, Arc::clone(&results));
+        self.results.put(self.id, Arc::clone(&results));
         report(1.0);
         Ok(PropellerReport {
             results,
@@ -161,7 +172,7 @@ impl PropellerSolveJob {
 
 fn keep_blades(
     session: &BladeSession,
-    study: &str,
+    study: StudyId,
     key: &str,
     read: BladeReading,
 ) -> Arc<BladeReading> {
@@ -174,7 +185,54 @@ fn keep_blades(
     blades
 }
 
+/// The surface of the bodies `shapes`, each with its name, triangulated to
+/// within `share` of their box's diagonal, with the lines they may turn
+/// about; ended between two bodies once `stopped`.
+fn read_surface<K: Kernel>(
+    kernel: &K,
+    names: &[String],
+    shapes: &[K::Shape],
+    share: f64,
+    stopped: &dyn Fn() -> bool,
+) -> Result<BladeSurface, String> {
+    let (mut low, mut high) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for (name, shape) in names.iter().zip(shapes) {
+        let bounds = kernel
+            .bounding_box(shape)
+            .map_err(|e| format!("body {name}: its size could not be measured: {e}"))?
+            .ok_or_else(|| format!("body {name} is empty"))?;
+        for k in 0..3 {
+            low[k] = low[k].min(bounds.min[k]);
+            high[k] = high[k].max(bounds.max[k]);
+        }
+    }
+    let deviation = share * v3::distance(low, high);
+    let mut bodies = Vec::with_capacity(shapes.len());
+    let mut faces = Vec::new();
+    for (name, shape) in names.iter().zip(shapes) {
+        if stopped() {
+            return Err(cancelled());
+        }
+        bodies.push(
+            mesher::triangulation(kernel, shape, deviation, ANGLE)
+                .map_err(|e| format!("body {name}: {e}"))?,
+        );
+        // A kernel that cannot tell them, or a mesh body, has none.
+        if let Ok(found) = kernel.face_geometries(shape) {
+            faces.extend(found.into_iter().map(|(_, geometry)| geometry));
+        }
+    }
+    Ok(BladeSurface::of(&bodies, &faces))
+}
+
 impl PropellerLoadSource {
+    /// Asks the calculation of its propeller study to stop, if it runs.
+    pub(super) fn cancel(&self) {
+        if let PreparedPropeller::Job(job) = &self.source {
+            job.cancel();
+        }
+    }
+
     /// The load worked out, its propeller study solved first when it is not.
     pub(super) fn applied(&self, cancel: &AtomicBool) -> Result<Arc<AppliedPropeller>, String> {
         let results = match &self.source {
@@ -233,6 +291,30 @@ impl<K: Kernel> Document<K> {
         propeller_key(&study.propeller, &self.propeller_bodies(study))
     }
 
+    /// The names and the shapes of the study's bodies where the design
+    /// places them.
+    fn blade_shapes(
+        &self,
+        study: &SimulationStudy,
+    ) -> Result<(Vec<String>, Vec<K::Shape>), ModelError> {
+        let mut names = Vec::with_capacity(study.bodies.len());
+        let mut shapes = Vec::with_capacity(study.bodies.len());
+        for body in &study.bodies {
+            let name = self.simulation_body_label(study, body);
+            let shape = self
+                .simulation_body_shape(body)
+                .ok_or_else(|| invalid(format!("body {name} is gone")))?
+                .map_err(|e| {
+                    invalid(format!(
+                        "body {name} cannot be placed where its component is: {e}"
+                    ))
+                })?;
+            shapes.push(shape.into_owned());
+            names.push(name);
+        }
+        Ok((names, shapes))
+    }
+
     /// The study's bodies triangulated where the design places them to
     /// within `share` of their box's diagonal, with the lines they may turn
     /// about.
@@ -241,43 +323,28 @@ impl<K: Kernel> Document<K> {
         study: &SimulationStudy,
         share: f64,
     ) -> Result<BladeSurface, ModelError> {
-        let kernel = self.kernel();
-        let mut shapes = Vec::with_capacity(study.bodies.len());
-        let (mut low, mut high) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
-        for body in &study.bodies {
-            let label = self.simulation_body_label(study, body);
-            let shape = self
-                .simulation_body_shape(body)
-                .ok_or_else(|| invalid(format!("body {label} is gone")))?
-                .map_err(|e| {
-                    invalid(format!(
-                        "body {label} cannot be placed where its component is: {e}"
-                    ))
-                })?;
-            let bounds = kernel
-                .bounding_box(&shape)
-                .map_err(|e| invalid(format!("body {label}: its size could not be measured: {e}")))?
-                .ok_or_else(|| invalid(format!("body {label} is empty")))?;
-            for k in 0..3 {
-                low[k] = low[k].min(bounds.min[k]);
-                high[k] = high[k].max(bounds.max[k]);
-            }
-            shapes.push((label, shape));
-        }
-        let deviation = share * v3::distance(low, high);
-        let mut bodies = Vec::with_capacity(shapes.len());
-        let mut faces = Vec::new();
-        for (label, shape) in &shapes {
-            bodies.push(
-                mesher::triangulation(kernel, shape, deviation, ANGLE)
-                    .map_err(|e| invalid(format!("body {label}: {e}")))?,
-            );
-            // A kernel that cannot tell them, or a mesh body, has none.
-            if let Ok(found) = kernel.face_geometries(shape) {
-                faces.extend(found.into_iter().map(|(_, geometry)| geometry));
-            }
-        }
-        Ok(BladeSurface::of(&bodies, &faces))
+        let (names, shapes) = self.blade_shapes(study)?;
+        read_surface(self.kernel(), &names, &shapes, share, &|| false).map_err(invalid)
+    }
+
+    /// The same read by a solve's job (mitcad#6426), to within
+    /// [`DEVIATION_SHARE`].
+    pub(super) fn blade_reading(
+        &self,
+        study: &SimulationStudy,
+    ) -> Result<JobReading<BladeSurface>, ModelError> {
+        let (names, shapes) = self.blade_shapes(study)?;
+        let copies = names
+            .iter()
+            .zip(&shapes)
+            .map(|(name, shape)| {
+                self.copied_for_estimate(shape)
+                    .map_err(|e| invalid(format!("body {name}: {e}")))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(self.job_reading(copies, move |kernel, shapes, stopped| {
+            read_surface(kernel, &names, shapes, DEVIATION_SHARE, stopped)
+        }))
     }
 
     /// The blades of a propeller study as MitCad finds them on its bodies:
@@ -287,13 +354,14 @@ impl<K: Kernel> Document<K> {
         let study = self.propeller_study(name)?;
         let key = blade_key(&study.propeller, &self.propeller_bodies(study));
         let session = self.side_cache::<BladeSession>();
-        if let Some(known) = session.get(name).filter(|r| r.key == key) {
+        let id = study.identity.id();
+        if let Some(known) = session.get(id).filter(|r| r.key == key) {
             return Ok(Arc::clone(&known.blades));
         }
         let surface = self.blade_surface(study, DEVIATION_SHARE)?;
         let read = read_study_blades(&study.propeller, &surface, &Control::none())
             .map_err(|e| invalid(format!("{name}: {e}")))?;
-        Ok(keep_blades(&session, name, &key, read))
+        Ok(keep_blades(&session, id, &key, read))
     }
 
     /// The study's bodies' surface for the results view: its points and
@@ -328,17 +396,33 @@ impl<K: Kernel> Document<K> {
     /// The last results of a propeller study in this session, current or
     /// not.
     pub fn propeller_results(&self, name: &str) -> Option<Arc<PropellerResults>> {
-        self.side_cache::<PropellerSession>().get(name)
+        let study = self.simulation_study(name).ok()?;
+        self.side_cache::<PropellerSession>()
+            .get(study.identity.id())
     }
 
     /// A propeller study's current results: from this session, else from
-    /// `folder` (then kept in the session); None when neither has them.
+    /// `folder` (then kept in the session); None when neither has them,
+    /// and for a study added in this session before its first solve
+    /// (mitcad#7414).
     pub fn current_propeller_results(
         &self,
         name: &str,
         folder: Option<&ResultsFolder>,
     ) -> Result<Option<Arc<PropellerResults>>, ModelError> {
-        let key = self.propeller_study_key(self.propeller_study(name)?);
+        let study = self.propeller_study(name)?;
+        let had = self.propeller_results(name).is_some();
+        self.solved_propeller_results(name, Self::readable_results(study, had, folder))
+    }
+
+    /// The same for the study's solve, which reads `folder` for any study.
+    fn solved_propeller_results(
+        &self,
+        name: &str,
+        folder: Option<&ResultsFolder>,
+    ) -> Result<Option<Arc<PropellerResults>>, ModelError> {
+        let study = self.propeller_study(name)?;
+        let key = self.propeller_study_key(study);
         if let Some(results) = self.propeller_results(name).filter(|r| r.key == key) {
             return Ok(Some(results));
         }
@@ -351,14 +435,14 @@ impl<K: Kernel> Document<K> {
         Ok(read.map(|results| {
             let results = Arc::new(results);
             self.side_cache::<PropellerSession>()
-                .put(name, Arc::clone(&results));
+                .put(study.identity.id(), Arc::clone(&results));
             results
         }))
     }
 
     /// What solving a propeller study needs from the document, taken on its
     /// thread: its problems (refused in words), its current results when
-    /// the session or `folder` has them, else its bodies' surfaces in a job
+    /// the session or `folder` has them, else copies of its bodies in a job
     /// that reads the blades and calculates on any thread.
     pub fn prepare_propeller_solve(
         &self,
@@ -373,7 +457,7 @@ impl<K: Kernel> Document<K> {
                 problems.join("; ")
             )));
         }
-        if let Some(results) = self.current_propeller_results(name, folder)? {
+        if let Some(results) = self.solved_propeller_results(name, folder)? {
             return Ok(PreparedPropeller::Current(PropellerReport {
                 results,
                 from_cache: true,
@@ -382,16 +466,18 @@ impl<K: Kernel> Document<K> {
         }
         Ok(PreparedPropeller::Job(Box::new(PropellerSolveJob {
             study: name.to_owned(),
+            id: study.identity.id(),
             values: study.propeller.clone(),
             key: self.propeller_study_key(study),
             blade_key: blade_key(&study.propeller, &self.propeller_bodies(study)),
             surface: self
-                .blade_surface(study, DEVIATION_SHARE)
+                .blade_reading(study)
                 .map_err(|e| invalid(format!("{name}: {e}")))?,
             folder: folder.cloned(),
             results: self.side_cache::<PropellerSession>(),
             readings: self.side_cache::<BladeSession>(),
             cancel: AtomicBool::new(false),
+            monitor: Arc::new(RecomputeMonitor::new()),
             progress: Mutex::new(None),
         })))
     }
@@ -439,12 +525,17 @@ impl<K: Kernel> Document<K> {
     }
 
     /// The keys of the propeller studies a study's loads name, in the
-    /// loads' order.
+    /// loads' order, each with the study's bodies that carry its load: a
+    /// propeller study's own key does not tell which bodies it has.
     pub(super) fn propeller_load_keys(&self, study: &SimulationStudy) -> Vec<String> {
         study
             .propeller_studies()
             .map(|(_, source)| match self.propeller_study(source) {
-                Ok(propeller) => self.propeller_study_key(propeller),
+                Ok(propeller) => format!(
+                    "{} {:?}",
+                    self.propeller_study_key(propeller),
+                    self.shared_with_propeller(study, propeller)
+                ),
                 Err(_) => String::new(),
             })
             .collect()

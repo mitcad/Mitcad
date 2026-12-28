@@ -200,6 +200,7 @@ void OcctViewer::closePickList(const QString& why) {
   closePickCloseUp(); // with the list (mitcad#3544)
   m_context->MainPrsMgr()->ClearImmediateDraw();
   m_pickListEntries.clear();
+  m_pickListHovered.Nullify();
   requestFrame();
   qDebug().noquote() << QStringLiteral("Pick list closed: %1").arg(why);
 }
@@ -208,6 +209,7 @@ void OcctViewer::hoverPickListRow(int row) {
   // The row's item in the hover's look, as the view's own hover draws it.
   const occ::handle<PrsMgr_PresentationManager>& manager = m_context->MainPrsMgr();
   manager->ClearImmediateDraw();
+  m_pickListHovered.Nullify();
   if (row >= 0 && row < static_cast<int>(m_pickListEntries.size())) {
     const PickListEntry& entry = m_pickListEntries[static_cast<std::size_t>(row)];
     const occ::handle<AIS_InteractiveObject> object =
@@ -236,6 +238,7 @@ void OcctViewer::hoverPickListRow(int row) {
         }
       }
       manager->EndImmediateDraw(m_viewer);
+      m_pickListHovered = entry.owner; // on its body (markHoveredItem)
     }
     qDebug().noquote() << QStringLiteral("Pick list hover %1").arg(entry.item.logDescription());
   }

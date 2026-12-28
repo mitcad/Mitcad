@@ -116,6 +116,12 @@ fn deviation(turn: Turn, old: &BodyFacts, now: Option<&BodyFacts>) -> Option<Dev
 /// their size).
 const FRAME_TOLERANCE: f64 = 1e-9;
 
+/// The most features the turned design is built up to one after another
+/// ([`Document::turn_stops`]): each stop goes through the features before
+/// it once more, all of them in the cache, which in a timeline of thousands
+/// would add up to more than what it saves.
+const TURN_STOPS_MAX: usize = 32;
+
 impl<K: Kernel> Document<K> {
     /// Turns the whole design (see the module documentation); one undo
     /// step named `Reorient Design`.
@@ -153,6 +159,10 @@ impl<K: Kernel> Document<K> {
         // renamed after the turned design's numbers, one feature at a time
         // (mitcad#537). A corrected sketch or a renamed reference can move
         // what is built on it, so the next round looks again.
+        // Each round builds the turned design only up to the next feature
+        // that names such a piece (`turn_stops`, mitcad#7278): built with
+        // the old numbers, that feature and all after it would be built
+        // again once the numbers are right.
         // 3D sketches too (mitcad#5038): their own frame turns their
         // points, which are in its coordinates.
         let sketches = next
@@ -163,10 +173,15 @@ impl<K: Kernel> Document<K> {
         let mut renamed: Vec<PieceRenames> = Vec::new();
         let mut resume = 0;
         let mut probed = BTreeSet::new();
-        for _ in 0..=2 * sketches + next.features.len() {
-            let mut whole = next.clone();
-            whole.marker = all.max(next.features.len());
-            let result = self.compute(&whole)?;
+        let end = all.max(next.features.len());
+        let stops = self.turn_stops(&next, &turned);
+        let rounds = 2 * sketches + next.features.len() + stops.len();
+        let mut stops = stops.into_iter();
+        let mut stop = stops.next().unwrap_or(end);
+        for _ in 0..=rounds {
+            let mut part = next.clone();
+            part.marker = stop;
+            let result = self.compute(&part)?;
             let mut fixes = frame_fixes(&next, &result, &old_frames, turn, &turned);
             if fixes.is_empty() {
                 fixes = self.unsolved_frame_fix(
@@ -176,6 +191,7 @@ impl<K: Kernel> Document<K> {
                     turn,
                     &turned,
                     &mut probed,
+                    stop,
                 )?;
             }
             if !fixes.is_empty() {
@@ -188,10 +204,17 @@ impl<K: Kernel> Document<K> {
                 }
                 continue;
             }
-            let Some((index, renames)) =
-                self.piece_renames(&next, &old_whole, &result, turn, &turned, &renamed, resume)
-            else {
-                break;
+            let Some((index, renames)) = self.piece_renames(
+                &next, &old_whole, &result, turn, &turned, &renamed, resume, stop,
+            ) else {
+                if stop >= end {
+                    break;
+                }
+                // Everything before the stop is as the turn takes it, and
+                // the feature there names the right pieces: on to the next.
+                resume = stop;
+                stop = stops.next().unwrap_or(end);
+                continue;
             };
             for i in index..next.features.len() {
                 let entry = &next.features[i];
@@ -308,6 +331,32 @@ impl<K: Kernel> Document<K> {
         })
     }
 
+    /// Where the rounds of [`Document::reorient_design`] stop on their way
+    /// through the turned design `next`: the indexes of the features that
+    /// name pieces or edges by their numbers, which the turn may change
+    /// (mitcad#7278). None, and each round builds the whole design, with
+    /// more of them than [`TURN_STOPS_MAX`], and with recompute workers,
+    /// which build independent components side by side only within one
+    /// recompute.
+    fn turn_stops(&self, next: &DocState, turned: &BTreeSet<ComponentUid>) -> Vec<usize> {
+        if self.recompute_workers() > 1 {
+            return Vec::new();
+        }
+        let stops: Vec<usize> = next
+            .features
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| turned.contains(&f.component))
+            .filter(|(_, f)| !crate::reorient::numbered_names(&f.def).0.is_empty())
+            .map(|(index, _)| index)
+            .take(TURN_STOPS_MAX + 1)
+            .collect();
+        if stops.len() > TURN_STOPS_MAX {
+            return Vec::new();
+        }
+        stops
+    }
+
     /// The frame correction of the first sketch that solved before the
     /// turn and does not solve in the turned design, which therefore gives
     /// no frame to correct by: its projections and constraints hold only in
@@ -317,7 +366,9 @@ impl<K: Kernel> Document<K> {
     /// the sketch's constraints and dimensions left out. Each sketch is
     /// probed once (`probed`), and one whose frame needs no correction (it
     /// fails for another reason) or cannot be read either is passed over;
-    /// empty when none is left.
+    /// empty when none is left. `result` holds the features before `stop`;
+    /// the sketches from there on are not built yet.
+    #[allow(clippy::too_many_arguments)]
     fn unsolved_frame_fix(
         &mut self,
         next: &DocState,
@@ -326,8 +377,9 @@ impl<K: Kernel> Document<K> {
         turn: Turn,
         turned: &BTreeSet<ComponentUid>,
         probed: &mut BTreeSet<FeatureUid>,
+        stop: usize,
     ) -> Result<Vec<(FeatureUid, Option<FrameDef>)>, ModelError> {
-        for (index, entry) in next.features.iter().enumerate() {
+        for (index, entry) in next.features.iter().enumerate().take(stop) {
             if !matches!(entry.def, FeatureDef::Sketch(_))
                 || !turned.contains(&entry.component)
                 || !old.contains_key(&entry.uid)
@@ -529,11 +581,12 @@ impl<K: Kernel> Document<K> {
 
     /// The renames of the pieces and numbered edges the first feature from
     /// `resume` on refers to whose numbers the turned design `new` gives
-    /// to other pieces than the old design `old` (both the whole timeline),
-    /// with that feature's index: each piece the one of its family whose
-    /// box (an edge: its middle) is where the turn takes the old piece's.
-    /// `renamed` are the renames so far, which the old design's names are
-    /// read through.
+    /// to other pieces than the old design `old` (the whole timeline; `new`
+    /// the features before `stop`, so the feature there is the last one
+    /// whose bodies are known), with that feature's index: each piece the
+    /// one of its family whose box (an edge: its middle) is where the turn
+    /// takes the old piece's. `renamed` are the renames so far, which the
+    /// old design's names are read through.
     #[allow(clippy::too_many_arguments)]
     fn piece_renames(
         &self,
@@ -544,13 +597,14 @@ impl<K: Kernel> Document<K> {
         turned: &BTreeSet<ComponentUid>,
         renamed: &[PieceRenames],
         resume: usize,
+        stop: usize,
     ) -> Option<(usize, PieceRenames)> {
         let old_results: BTreeMap<FeatureUid, _> = old.results.iter().map(|r| (r.uid, r)).collect();
         let new_results: BTreeMap<FeatureUid, _> = new.results.iter().map(|r| (r.uid, r)).collect();
         // The bodies before each feature, in both designs.
         let mut old_in: BTreeMap<BodyUid, &K::Shape> = BTreeMap::new();
         let mut new_in: BTreeMap<BodyUid, &K::Shape> = BTreeMap::new();
-        for (index, entry) in state.features.iter().enumerate() {
+        for (index, entry) in state.features.iter().enumerate().take(stop + 1) {
             if index >= resume && turned.contains(&entry.component) {
                 let (names, bodies) = crate::reorient::numbered_names(&entry.def);
                 if !names.is_empty() {
@@ -926,6 +980,18 @@ fn turn_state(
     for comment in &mut state.comments {
         crate::reorient::turn_comment(comment, &context);
     }
+    // Where accepted overlaps are on bodies of the turned components
+    // (mitcad#7242).
+    let owners: BTreeMap<BodyUid, ComponentUid> = state
+        .accepted_overlaps
+        .iter()
+        .flat_map(|overlap| &overlap.bodies)
+        .filter_map(|body| Some((body.body, state.entry(body.body.feature)?.component)))
+        .collect();
+    state.move_overlap_places(|body| {
+        let owner = owners.get(&body.body)?;
+        Some(context.of(*owner).transform())
+    });
     // Point clouds' placements (mitcad#2240).
     for cloud in &mut state.point_clouds {
         crate::reorient::turn_point_cloud(cloud, &context);

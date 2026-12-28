@@ -1,0 +1,49 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Geom2dConvert::ConcatC1: each curve joined after those before it
+(mitcad#6423).
+
+ConcatC1 joins curves that follow one another, each starting where the one
+before it ends. It left Geom2dConvert_CompCurveToBSplineCurve::Add to find out
+on which side each belongs, from the distances of their ends within a
+tolerance. Where the first curve is shorter than the tolerance, the second
+one's start lies within it of both ends of the first, and Add then puts the
+second before the first: turned round, its start at the first one's start. The
+result starts at the joint, runs back to the first curve's start and on to the
+end.
+
+ShapeUpgrade_UnifySameDomain joins the p-curves of an edge's pieces like that,
+with the tolerance of the vertex between them. That is a length in space, and
+the p-curves of a sphere of radius 160 are 160 times shorter than the edge: a
+piece 9.8 mm long is 0.062 long there. With a vertex tolerance of 0.12 mm or
+more the merged edge got a p-curve 9.8 mm off, its ends that tolerance, and the
+next rounding was refused.
+
+GeomConvert::ConcatC1, the same for curves in space, says already that the
+curve goes after the others. So does this one now. The joining of a closed ring
+of curves (ClosedFlag) is as before.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6423.
+
+diff --git a/src/ModelingData/TKGeomBase/Geom2dConvert/Geom2dConvert.cxx b/src/ModelingData/TKGeomBase/Geom2dConvert/Geom2dConvert.cxx
+index d7472423..bdda63f2 100644
+--- a/src/ModelingData/TKGeomBase/Geom2dConvert/Geom2dConvert.cxx
++++ b/src/ModelingData/TKGeomBase/Geom2dConvert/Geom2dConvert.cxx
+@@ -1440,4 +1440,15 @@
+         }
+         else
+         {
++          // The curve goes on from the end of those before it, as in
++          // GeomConvert::ConcatC1. The Add below puts it before them where
++          // its start lies within the tolerance of theirs too, a first curve
++          // shorter than the tolerance: the result ran from the wrong end
++          // (mitcad#6423). Where they do not meet, it reports that.
++          Geom2dConvert_CompCurveToBSplineCurve inOrder(ArrayOfConcatenated->Value(i));
++          if (inOrder.Add(Curve1, ArrayOfToler(j - 1), true))
++          {
++            ArrayOfConcatenated->SetValue(i, inOrder.BSplineCurve());
++            continue;
++          }
+           Geom2dConvert_CompCurveToBSplineCurve C(ArrayOfConcatenated->Value(i));

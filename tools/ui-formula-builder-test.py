@@ -34,14 +34,12 @@ def main():
         subprocess.run([cli, "run", str(model), "--save", str(design)], env=environment,
                        stdout=log, stderr=subprocess.STDOUT, check=True, timeout=90)
     for chrome in ("floating", "docked"):
-        shots = out / chrome
-        shots.mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(prefix=chrome + "-", dir=out) as temporary:
             env = dict(environment)
             for variable in ("SETTINGS", "AUTOSAVE", "PROJECTS", "THUMBNAIL", "CRASH"):
                 env["MITCAD_" + variable + "_DIR"] = str(Path(temporary) / variable.lower())
             env.update(MITCAD_TEST_INPUT=str(Path(__file__).with_name("ui-scripts") / "formula-builder.mitcad-ui"),
-                       MITCAD_TEST_SHOTS=str(shots), MITCAD_RESULT_STORE="off",
+                       MITCAD_RESULT_STORE="off",
                        MITCAD_START_PAGE="0", MITCAD_NEW_DESIGN_VIEW="0", MITCAD_LANGUAGE="en", MITCAD_NO_UPDATE_CHECK="1",
                        QT_FORCE_STDERR_LOGGING="1")
             log_path = out / (chrome + ".log")

@@ -55,7 +55,7 @@
 //! The `import_iam` document command (also `import_ipt` with an `.iam`
 //! file), `mitcad-cli import-iam`.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
@@ -64,12 +64,16 @@ use serde_json::{Value, json};
 use mitcad_import::file_search::{
     FolderSearch, most_alike, normalized, path_parts, relative_place,
 };
+use mitcad_import::iam_far::{
+    FarComponent, PlacedBody, far_components, far_log, far_report, far_warning,
+};
 use mitcad_import::outcomes::FileOutcome;
 use mitcad_import::report::LightBulbReport;
 use mitcad_import::whole_import;
 use mitcad_ipt::assembly::{Assembly, Occurrence, Reference};
 use mitcad_model::assembly::from_rows;
-use mitcad_model::{ComponentUid, Kernel, OccurrenceUid, Transform};
+use mitcad_model::notice::NoticePlace;
+use mitcad_model::{BodyUid, ComponentUid, Kernel, Notice, OccurrenceUid, Transform};
 use mitcad_model_api::ApiError;
 
 use crate::Document;
@@ -1478,6 +1482,13 @@ impl Document {
             &label,
             crate::ipt_import::part_properties(&info, ComponentUid::ROOT),
         );
+        let before: HashSet<OccurrenceUid> = self
+            .0
+            .assembly()
+            .occurrences
+            .iter()
+            .map(|o| o.uid)
+            .collect();
         let mut import = Import::new(self, options, &top, warnings, started);
         // The files resolved first, so that the parts are counted.
         import.survey(&top, 0, &mut Vec::new(), "");
@@ -1619,7 +1630,26 @@ impl Document {
             ));
         }
         problems.extend(warnings.iter().cloned());
-        let notices = FileOutcome::notices(counts_by_outcome, &problems);
+        let mut notices = FileOutcome::notices(counts_by_outcome, &problems);
+        // The components the file places absurdly far from the rest
+        // (mitcad#7093): one warning, they its places; their names, ids and
+        // distances in the report and the log only.
+        let far = self.far_components(&before);
+        if let Some(message) = far_warning(far.len()) {
+            notices.push(
+                Notice::warning(message.as_str()).with_places(far.iter().map(|c| {
+                    NoticePlace::Occurrence {
+                        path: c.occurrence.clone(),
+                    }
+                })),
+            );
+            // Stable: the notices of one level keep their order.
+            notices.sort_by_key(|n| std::cmp::Reverse(n.level));
+            warnings.push(message);
+        }
+        if let Some(line) = far_log(&far) {
+            eprintln!("{line}");
+        }
         let light_bulbs = light_bulbs(&files, bulbs_copied, bulbs_copies_differ);
         let report = json!({
             "file": name,
@@ -1660,6 +1690,8 @@ impl Document {
             "centers": centers.value(),
             "display": display.value(),
             "stale_boxes": stale.value(),
+            // Placed absurdly far from the rest (mitcad#7093).
+            "far_components": far_report(&far),
             "pass": boxes.agree == boxes.compared && display.agree == display.compared,
             "occurrence_list": list,
             "warnings": warnings,
@@ -1672,6 +1704,52 @@ impl Document {
                 .map_err(|e| ApiError(format!("{path}: {e}")))?;
         }
         Ok(report)
+    }
+
+    /// The occurrences placed since `before` whose shown bodies lie
+    /// absurdly far from the rest of them (mitcad#7093): Fit leaves them
+    /// out of the view.
+    fn far_components(&self, before: &HashSet<OccurrenceUid>) -> Vec<FarComponent> {
+        let doc = &self.0;
+        let kernel = doc.kernel();
+        // Each body's box in its component, once for all its placements.
+        let mut boxes: HashMap<BodyUid, Option<([f64; 3], [f64; 3])>> = HashMap::new();
+        let mut placed = Vec::new();
+        for instance in doc.shown_instances() {
+            if instance.path.first().is_none_or(|o| before.contains(o)) {
+                continue;
+            }
+            let bounds = *boxes.entry(instance.body).or_insert_with(|| {
+                let b = kernel.bounding_box(doc.body_shape(instance.body)?).ok()??;
+                Some((b.min, b.max))
+            });
+            let Some((min, max)) = bounds else {
+                continue;
+            };
+            let path: Vec<String> = instance.path.iter().map(ToString::to_string).collect();
+            let mut body = PlacedBody {
+                occurrence: path.join("/"),
+                name: instance.path_name,
+                min: [f64::INFINITY; 3],
+                max: [f64::NEG_INFINITY; 3],
+            };
+            // The box's corners, placed.
+            for corner in 0..8_usize {
+                let at = instance.transform.apply_point(std::array::from_fn(|k| {
+                    if (corner >> k) & 1 == 0 {
+                        min[k]
+                    } else {
+                        max[k]
+                    }
+                }));
+                for k in 0..3 {
+                    body.min[k] = body.min[k].min(at[k]);
+                    body.max[k] = body.max[k].max(at[k]);
+                }
+            }
+            placed.push(body);
+        }
+        far_components(&placed)
     }
 
     /// The bridge's `import_ipt` with an assembly, `import_iam`: the report

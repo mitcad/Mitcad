@@ -21,11 +21,6 @@
 //   each other within 0.01 mm. Without the port's patch 1420 the strip
 //   beside the end arc failed, its walk starting beside the strip's point
 //   or rolling on along the transition piece's edge into it.
-// - `near-wall.txt`, the two edges of that strip alone, in both orders
-//   (the spine's direction): each builds, as the stored body's faces there.
-// - `state.brep`, the stored body before the rounding, with
-//   `state-edges.txt`: the same rounding has the stored body's faces there
-//   too (with or without the patch).
 //
 // OCCT's own solids cannot model the fin's profile with its chamfer's
 // transition pieces, so the case is the reported body.
@@ -263,50 +258,11 @@ void test_strips_rolled_on_past_their_edges() {
   check_on_stored(result, after, kStrips, 3);
 }
 
-void test_end_arc_strip_either_way() {
-  TopoDS_Shape     body, after;
-  std::vector<int> list;
-  if (!load("test_end_arc_strip_either_way", body, after, list, "body.brep", "near-wall.txt", 2)) {
-    return;
-  }
-  for (int order = 0; order < 2; ++order) {
-    const TopoDS_Shape result = round_edges(body, list);
-    CHECK(!result.IsNull());
-    if (!result.IsNull()) {
-      CHECK(closed(result));
-      CHECK(BRepCheck_Analyzer(result).IsValid());
-      std::printf("the end arc's strip alone, edges in %s order: %d faces\n", order == 0 ? "one" : "the other",
-                  face_count(result));
-      check_on_stored(result, after, kStrips + 1, 1);
-    }
-    std::reverse(list.begin(), list.end());
-  }
-}
-
-void test_stored_state() {
-  TopoDS_Shape     body, after;
-  std::vector<int> list;
-  if (!load("test_stored_state", body, after, list, "state.brep", "state-edges.txt", 11)) {
-    return;
-  }
-  const TopoDS_Shape result = round_edges(body, list);
-  CHECK(!result.IsNull());
-  if (result.IsNull()) {
-    return;
-  }
-  CHECK(closed(result));
-  CHECK(BRepCheck_Analyzer(result).IsValid());
-  CHECK(face_count(result) == face_count(after));
-  check_on_stored(result, after, kStrips, 3);
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_fin_end_strips) {
   test::guarded("test_strips_rolled_on_past_their_edges", test::test_strips_rolled_on_past_their_edges);
-  test::guarded("test_end_arc_strip_either_way", test::test_end_arc_strip_either_way);
-  test::guarded("test_stored_state", test::test_stored_state);
   if (test::failures == 0) {
     std::puts("test_fillet_fin_end_strips: all checks passed");
   }

@@ -50,16 +50,6 @@ cli() {
   "$CLI" "$@" >> "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli $*"; }
 }
 
-expect_exit() {
-  for _ in $(seq 1 50); do
-    kill -0 "$UI_RUNNER" 2> /dev/null || break
-    sleep 0.2
-  done
-  kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "$1: Mitcad did not exit"
-  UI_RUNNER=""
-  echo "ok   $1"
-}
-
 # The long design's row as logged last, and the name it shows.
 text_line() { grep -F "Projects text Shop/$LONG.mitcad: " "$UI_LOG" | tail -1; }
 shown_name() {
@@ -170,37 +160,41 @@ wait_text "Projects text Shop/$LONG.mitcad: \"$LONG\" " "the whole name shows af
 ui_key ctrl+q
 expect_exit "exited"
 
-echo "--- 3. Docked: the dock's edge dragged wider, restored at the next start"
-ui_start_app --open "$SHOP/plate.mitcad"
-UI_MARK=0 # a new log
-expand_shop
-ui_expect_log "Projects edge at " "the dock's edge is logged" 20
-before=$(grep -o "^Projects width [0-9]*" "$UI_LOG" | tail -1 | cut -d" " -f3)
-ui_mark
-ui_step "drag the dock's edge to the right" ui_drag_from "Projects edge" 300 0
-ui_expect_new "Projects panel: dock width " "the dock's width is remembered"
-dock=$(grep -o "Projects panel: dock width [0-9]* remembered" "$UI_LOG" | tail -1 | cut -d" " -f5)
-[ -n "$dock" ] && [ "$dock" -ge $((before + 200)) ] || ui_fail "the dock is ${dock:-?} px wide (was $before)"
-echo "ok   the dock is $dock px wide (was $before)"
-ui_key ctrl+q
-expect_exit "exited"
-# Without the docks' kept arrangement (mitcad#2070), which would give the
-# dock its width at quit instead: the remembered width's own restore, as at
-# a start with nothing kept.
-sed -i '/^\[dockState\]/,/^\[/{/^\[dockState\]/d;/^\[/!d}' "$UI_CONFIG/Mitcad/Mitcad.conf"
+# The window's default layout is Floating (mitcad#5991): the Docked part
+# chooses its layout and runs in the test's Docked run.
+if ui_layout_part docked; then
+  echo "--- 3. Docked: the dock's edge dragged wider, restored at the next start"
+  ui_start_app --chrome=docked --open "$SHOP/plate.mitcad"
+  UI_MARK=0 # a new log
+  expand_shop
+  ui_expect_log "Projects edge at " "the dock's edge is logged" 20
+  before=$(grep -o "^Projects width [0-9]*" "$UI_LOG" | tail -1 | cut -d" " -f3)
+  ui_mark
+  ui_step "drag the dock's edge to the right" ui_drag_from "Projects edge" 300 0
+  ui_expect_new "Projects panel: dock width " "the dock's width is remembered"
+  dock=$(grep -o "Projects panel: dock width [0-9]* remembered" "$UI_LOG" | tail -1 | cut -d" " -f5)
+  [ -n "$dock" ] && [ "$dock" -ge $((before + 200)) ] || ui_fail "the dock is ${dock:-?} px wide (was $before)"
+  echo "ok   the dock is $dock px wide (was $before)"
+  ui_key ctrl+q
+  expect_exit "exited"
+  # Without the docks' kept arrangement (mitcad#2070), which would give the
+  # dock its width at quit instead: the remembered width's own restore, as at
+  # a start with nothing kept.
+  sed -i '/^\[dockState\]/,/^\[/{/^\[dockState\]/d;/^\[/!d}' "$UI_CONFIG/Mitcad/Mitcad.conf"
 
-ui_start_app --open "$SHOP/plate.mitcad"
-UI_MARK=0 # a new log
-ui_expect_log "Projects panel: dock width $dock restored" "restored at the next start" 20
-restored=""
-for _ in $(seq 1 100); do
-  restored=$(grep -o "^Projects width [0-9]*" "$UI_LOG" | tail -1 | cut -d" " -f3)
-  [ -n "$restored" ] && [ "$restored" -ge $((dock - 10)) ] && break
-  sleep 0.2
-done
-[ -n "$restored" ] && [ "$restored" -ge $((dock - 10)) ] || ui_fail "the dock is ${restored:-?} px wide, not $dock"
-echo "ok   the dock is $restored px wide again"
-ui_key ctrl+q
-expect_exit "exited"
+  ui_start_app --chrome=docked --open "$SHOP/plate.mitcad"
+  UI_MARK=0 # a new log
+  ui_expect_log "Projects panel: dock width $dock restored" "restored at the next start" 20
+  restored=""
+  for _ in $(seq 1 100); do
+    restored=$(grep -o "^Projects width [0-9]*" "$UI_LOG" | tail -1 | cut -d" " -f3)
+    [ -n "$restored" ] && [ "$restored" -ge $((dock - 10)) ] && break
+    sleep 0.2
+  done
+  [ -n "$restored" ] && [ "$restored" -ge $((dock - 10)) ] || ui_fail "the dock is ${restored:-?} px wide, not $dock"
+  echo "ok   the dock is $restored px wide again"
+  ui_key ctrl+q
+  expect_exit "exited"
+fi
 
 ui_finish "UI projects rows test"

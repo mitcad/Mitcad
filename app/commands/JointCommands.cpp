@@ -112,13 +112,6 @@ std::function<bool(const CommandState&)> never() {
 // definition beyond the inputs.
 InputDef hidden(const QString& id) { return textInput(id, id).withVisible(never()); }
 
-bool isTurn(const QString& motion) { return motion.startsWith(QLatin1Char('r')); }
-
-QString motionLabel(const QString& motion) {
-  const QString axis = motion.right(1).toUpper();
-  return isTurn(motion) ? QObject::tr("Turn %1").arg(axis) : QObject::tr("Slide %1").arg(axis);
-}
-
 // A kind's free motions (reference/assemblies.md, "Kinds and frames").
 QStringList motionsOf(const QString& kind, const QString& slideAxis) {
   if (kind == QStringLiteral("revolute")) {
@@ -2483,7 +2476,8 @@ CommandDef jointCommand(const CommandContext& context) {
             const QJsonValue gap = threadsOf(state, context).value(QStringLiteral("default_gap"));
             return gap.isDouble() ? lengthText(gap.toDouble(), context) : QString();
           })
-          .withVisible([&context](const CommandState& state) { return gapOffered(state, context); }),
+          .withVisible(
+              askedWhenIdle(context, [&context](const CommandState& state) { return gapOffered(state, context); })),
       hidden(kGapKept),
   };
   def.inputs += {
@@ -2520,6 +2514,18 @@ CommandDef jointCommand(const CommandContext& context) {
   };
   def.editOptions = [](QJsonObject& command, const CommandState&) {
     addKindFollowing(command, KindNaming::Joints);
+  };
+  // The default name the panel shows (mitcad#6699), by the Type before the
+  // origins are picked.
+  def.nameQuery = [](const CommandState& state, bool editing) {
+    QJsonObject query{{QStringLiteral("def"), QJsonObject{{QStringLiteral("type"), QStringLiteral("joint")},
+                                                          {QStringLiteral("kind"), state.choice(QStringLiteral("kind"))}}}};
+    if (editing) {
+      addKindFollowing(query, KindNaming::Joints);
+    } else {
+      addKindNaming(query, KindNaming::Joints);
+    }
+    return query;
   };
   def.enabled = [&context] { return occurrenceCount(context) > 0; };
   // The handles stand on the joint's origin where the preview puts it.
@@ -2992,7 +2998,7 @@ CommandDef asBuiltJointCommand(const CommandContext& context) {
       // A click on a planar face near a corner or an edge's point picks
       // that point aimed along the face (mitcad#5789).
       sideOriginInput(QStringLiteral("origin"), QObject::tr("Motion Origin"),
-                  QObject::tr("Where the free motions turn and slide (B's coordinates when none)"), 0)
+                  QObject::tr("Where the free motions turn and slide; none: B's coordinates"), 0)
           .withOnPick(
               [](const SelectionItem& raw, CommandState& state, const CommandContext& context) {
                 pickFacePoint(QStringLiteral("origin"), raw, state, context);
@@ -3416,12 +3422,12 @@ CommandDef jointOriginCommand(const CommandContext& context) {
           .withVisible([](const CommandState& state) { return mountKindIs(state, {"foot"}); }),
       // A grid's system and the systems a foot fits (mitcad#3997).
       textInput(QStringLiteral("mount_system"), QObject::tr("System"), QString())
-          .withTooltip(QObject::tr("The grid's system: a name (openGrid Lite) or a design's text parameter; "
+          .withTooltip(QObject::tr("The grid's system: a name, like openGrid Lite, or a design's text parameter; "
                                    "empty: any foot fits"))
           .withVisible([](const CommandState& state) { return mountKindIs(state, {"grid"}); }),
       textInput(QStringLiteral("mount_systems"), QObject::tr("Systems"), QString())
-          .withTooltip(QObject::tr("The grid systems the foot fits, separated by commas (openGrid, openGrid Heavy); "
-                                   "empty: any grid"))
+          .withTooltip(QObject::tr("The grid systems the foot fits, with commas, like openGrid, openGrid Heavy; empty: "
+                                   "any grid"))
           .withVisible([](const CommandState& state) { return mountKindIs(state, {"foot"}); }),
       hidden(QStringLiteral("component")),
       hidden(QStringLiteral("override")),
@@ -3680,9 +3686,10 @@ CommandDef rigidGroupCommand(const CommandContext& context) {
 }
 
 // ---------------------------------------------------------------------------
-// Drive Joint: a free motion of a joint driven to a value. The command runs
-// while the inputs change (as sketch commands do) and OK keeps it: one undo
-// step, `Drive Joint1`.
+// Drive Joint: a free motion of a joint driven to a value. While the inputs
+// change the model previews the drive (mitcad#7018: the components where it
+// puts them, the design as it is), and OK runs it: one undo step, `Drive
+// Joint1`.
 
 namespace {
 
@@ -3727,11 +3734,15 @@ void takeCurrentValue(CommandState& state, const CommandContext& context) {
 
 // The driven motion's handle on the joint's frame B (where frame A is at
 // the value 0), in the design, at the occurrence of the joint's component
-// the view shows (mitcad#6481).
-HandleMaker driveHandle() {
-  return [](const CommandState& state, const CommandContext& context) -> std::optional<Manipulator> {
+// the view shows (mitcad#6481): where the preview shown has the frame, as
+// the drive may move the component it is on.
+std::function<std::optional<Manipulator>(const CommandState&, const CommandContext&, const QJsonObject&)>
+driveHandle() {
+  return [](const CommandState& state, const CommandContext& context,
+            const QJsonObject& preview) -> std::optional<Manipulator> {
     const QJsonObject joint = jointEntry(drivenJoint(state), context);
-    const QJsonObject frames = joint.value(QStringLiteral("frames")).toObject();
+    const QJsonObject shown = preview.value(QStringLiteral("frames")).toObject();
+    const QJsonObject frames = shown.isEmpty() ? joint.value(QStringLiteral("frames")).toObject() : shown;
     const QString motion = state.choice(QStringLiteral("motion"));
     if (frames.isEmpty() || motion.isEmpty()) {
       return std::nullopt;
@@ -3777,7 +3788,7 @@ CommandDef driveJointCommand(const CommandContext& context) {
   def.tooltip = QObject::tr("Moves a joint's free motion to a value: the components follow");
   def.keywords = {QStringLiteral("motion"), QStringLiteral("animate"), QStringLiteral("position"),
                   QStringLiteral("turn joint")};
-  def.sketchCommand = true;
+  def.previewedCommand = true;
   const auto turning = [](const CommandState& state) { return isTurn(state.choice(QStringLiteral("motion"))); };
   const auto sliding = [](const CommandState& state) {
     const QString motion = state.choice(QStringLiteral("motion"));
@@ -3803,11 +3814,11 @@ CommandDef driveJointCommand(const CommandContext& context) {
       valueInput(QStringLiteral("angle"), QObject::tr("Angle"), ValueKind::Angle, QStringLiteral("0 deg"))
           .withTooltip(QObject::tr("The angle the joint's turn goes to: the components follow"))
           .withVisible(turning)
-          .withManipulator(driveHandle()),
+          .withPreviewManipulator(driveHandle()),
       valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("0 mm"))
           .withTooltip(QObject::tr("The distance the joint's slide goes to: the components follow"))
           .withVisible(sliding)
-          .withManipulator(driveHandle()),
+          .withPreviewManipulator(driveHandle()),
   };
   def.enabled = [&context] { return anyFreeMotion(context); };
   // The joint selected before, else the newest one that has free motions.
@@ -3940,6 +3951,11 @@ QString inferredType(const CommandState& row, const CommandContext& context) {
   const auto found = known.constFind(key);
   if (found != known.constEnd()) {
     return *found;
+  }
+  // The rows are looked at while a preview computes too, when the model
+  // cannot be asked (mitcad#7558): not known then, and not remembered so.
+  if (context.modelBusy()) {
+    return QString();
   }
   const QString type = str(rowQuery(row, context), "type");
   if (known.size() > 256) {
@@ -4983,9 +4999,9 @@ CommandDef motionLinkCommand(const CommandContext& context) {
   const auto roller = [cam](const CommandState& state) {
     return cam(state) && state.choice(QStringLiteral("follower")) == QStringLiteral("roller");
   };
-  const auto followerTurns = [&context](const CommandState& state) {
+  const auto followerTurns = askedWhenIdle(context, [&context](const CommandState& state) {
     return isTurn(linkedMotion(state, QStringLiteral("b"), context));
-  };
+  });
   // A cam's follower touches the cam: its offset is only what is given.
   const auto keep = [cam](const CommandState& state) { return !cam(state) && state.checked(QStringLiteral("keep")); };
   InputDef profile = selectionInput(QStringLiteral("profile"), QObject::tr("Cam Profile"),
@@ -4998,16 +5014,17 @@ CommandDef motionLinkCommand(const CommandContext& context) {
   def.inputs = {
       choiceInput(QStringLiteral("coupling"), QObject::tr("Type"), kCouplings, QStringLiteral("gear"))
           .withTooltip(QObject::tr("How the follower follows the driver")),
-      jointPick(QStringLiteral("a"), QObject::tr("Driver"), QObject::tr("The joint that drives (a cam turns on a revolute joint)")),
+      jointPick(QStringLiteral("a"), QObject::tr("Driver"), QObject::tr("The joint that drives; a cam turns on a "
+                                                                        "revolute joint")),
       motionChoice(QStringLiteral("a"), QObject::tr("Driver Motion"), context),
       jointPick(QStringLiteral("b"), QObject::tr("Follower"), QObject::tr("The joint that follows")),
       motionChoice(QStringLiteral("b"), QObject::tr("Follower Motion"), context),
   };
   def.inputs += sizeInputs(QStringLiteral("ra"), QObject::tr("Driver Gear"), QStringLiteral("10 mm"),
-                           QObject::tr("Its pitch radius, or any size in proportion (its tooth count)"),
+                           QObject::tr("Its pitch radius, or any size in proportion, like its tooth count"),
                            couplingIs({QStringLiteral("gear")}));
   def.inputs += sizeInputs(QStringLiteral("rb"), QObject::tr("Follower Gear"), QStringLiteral("20 mm"),
-                           QObject::tr("Its pitch radius, or any size in proportion (its tooth count)"),
+                           QObject::tr("Its pitch radius, or any size in proportion, like its tooth count"),
                            couplingIs({QStringLiteral("gear")}));
   def.inputs += {checkInput(QStringLiteral("internal"), QObject::tr("Internal Gear"), false)
                      .withTooltip(QObject::tr("A ring gear: both turn the same way"))
@@ -5020,7 +5037,7 @@ CommandDef motionLinkCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("The travel per turn"))
           .withVisible(couplingIs({QStringLiteral("screw")})),
       valueInput(QStringLiteral("ratio"), QObject::tr("Ratio"), ValueKind::Unitless, QStringLiteral("1"))
-          .withTooltip(QObject::tr("The follower's value per the driver's (mm or radians each)"))
+          .withTooltip(QObject::tr("The follower's value per the driver's, each in mm or radians"))
           .withVisible(couplingIs({QStringLiteral("ratio")})),
       profile,
       choiceInput(QStringLiteral("follower"), QObject::tr("Follower"), kFollowers, QStringLiteral("knife"))
@@ -5032,7 +5049,7 @@ CommandDef motionLinkCommand(const CommandContext& context) {
   def.inputs += {
       tip,
       checkInput(QStringLiteral("reverse"), QObject::tr("Reverse"), false)
-          .withTooltip(QObject::tr("The follower the other way (a cam's: from its other side)")),
+          .withTooltip(QObject::tr("The follower the other way; a cam's follower from the cam's other side")),
       checkInput(QStringLiteral("keep"), QObject::tr("Keep Where They Are"), true)
           .withTooltip(QObject::tr("The offset that leaves the joints where they are now"))
           .withVisible([cam](const CommandState& state) { return !cam(state); }),
@@ -5201,6 +5218,19 @@ CommandDef motionLinkCommand(const CommandContext& context) {
   };
   def.editOptions = [](QJsonObject& command, const CommandState&) {
     addKindFollowing(command, KindNaming::MotionLinks);
+  };
+  // The default name the panel shows (mitcad#6699), by the Type before the
+  // joints are picked.
+  def.nameQuery = [](const CommandState& state, bool editing) {
+    const QJsonObject coupling{{QStringLiteral("type"), state.choice(QStringLiteral("coupling"))}};
+    QJsonObject query{{QStringLiteral("def"), QJsonObject{{QStringLiteral("type"), QStringLiteral("motion_link")},
+                                                          {QStringLiteral("coupling"), coupling}}}};
+    if (editing) {
+      addKindFollowing(query, KindNaming::MotionLinks);
+    } else {
+      addKindNaming(query, KindNaming::MotionLinks);
+    }
+    return query;
   };
   return def;
 }

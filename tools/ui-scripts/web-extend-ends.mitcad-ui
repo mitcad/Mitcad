@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: MIT
 # A Web's Extend Ends, on for a new web, and its mitred corner
-# (mitcad#1968), on web-extend-ends.json (a plate with four walls round
-# it, 122000 mm3, and on its top Sketch6 F12 with an L of two lines short
-# of the walls, c1 and c4):
+# (mitcad#1968), and a Web from a circle (mitcad#2364), on
+# web-extend-ends.json (a plate with four walls round it, 122000 mm3, and
+# on its top Sketch6 F12 with an L of two lines short of the walls, c1 and
+# c4, and Sketch7 F13 with a circle of radius 10, c1):
 #   1. Web, both lines picked, Depth (10 mm): the panel shows Extend Ends,
 #      checked, and End Offset with it.
 #   2. OK: each free end reaches the wall ahead of it, and the corner is
@@ -10,6 +11,9 @@
 #      2 x (51 + 49) / 2, the one along c4 up to the top wall (y = 90),
 #      2 x (61 + 59) / 2, 10 deep: 2200 mm3 more, one body.
 #   3. Undo takes it away in one step.
+#   4. Web on the circle, Depth: a closed curve is taken; OK: a ring wall 2
+#      thick along it, 10 high, joined to the plate: 2 pi 10 x 2 x 10 =
+#      400 pi mm3 more, one body, in one undo step.
 # Run by tools/ui-web-extend-ends-test.sh (Linux),
 # tools/ui-windows-web-extend-ends-test.ps1 (Windows) and
 # tools/ui-macos-web-extend-ends-test.sh (macOS).
@@ -52,3 +56,21 @@ command edit.undo
 wait-idle 60
 expect-model-bodies 1 122000
 expect-undo-depth ${baseline} 0
+
+# 4. Web on the circle, by a depth: the ring on the plate.
+mark
+command solid.web
+wait-log '^Command Web started'
+wait-log '^Sketch entity F13/c1 at ' 20
+wait-idle
+click-logged '^Sketch entity F13/c1 at '
+wait-log '^Web Curves: 1 sketch curve' 30
+qt-choice input_depth_type 'Depth'
+wait-log '^Preview Web: ok' 60
+wait-idle 60
+mark
+key Return
+wait-log '^Added web on 1 curve\(s\), thickness 2' 60
+wait-idle 60
+expect-model-bodies 1 123256.637061435917
+expect-undo-depth ${baseline} 1

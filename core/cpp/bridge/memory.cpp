@@ -24,13 +24,17 @@
 #endif
 #endif
 
+#include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <optional>
 #include <sstream>
 #include <string>
+#include <vector>
 
 #include "mitcad/geometry/guard.hpp"
 #include "mitcad_bridge/memory.h"
@@ -141,7 +145,223 @@ std::uint64_t in_use(std::uint64_t used, std::uint64_t limit, std::uint64_t& spa
 }
 #endif
 
+constexpr std::uint64_t kMiB = std::uint64_t{1} << 20;
+constexpr std::uint64_t kGiB = std::uint64_t{1} << 30;
+
+// A line of the registry's PagingFiles: the volume's letter (or '?', every
+// volume) and the maximum in bytes, 0 when the system manages the size.
+struct PageFileSetting {
+  wchar_t volume = L'?';
+  std::uint64_t maximum = 0;
+};
+
+wchar_t upper_letter(wchar_t letter) {
+  return letter >= L'a' && letter <= L'z' ? static_cast<wchar_t>(letter - L'a' + L'A') : letter;
+}
+
+std::optional<PageFileSetting> page_file_setting(std::wstring line) {
+  // The sizes stand last; a path can have spaces of its own.
+  std::vector<std::uint64_t> sizes; // the last one first
+  while (sizes.size() < 2) {
+    const std::size_t space = line.find_last_of(L' ');
+    if (space == std::wstring::npos) {
+      break;
+    }
+    const std::wstring word = line.substr(space + 1);
+    // (At most 12 digits: more MB than any disk has, and no overflow.)
+    if (word.empty() || word.size() > 12 || word.find_first_not_of(L"0123456789") != std::wstring::npos) {
+      break;
+    }
+    std::uint64_t megabytes = 0;
+    for (const wchar_t digit : word) {
+      megabytes = megabytes * 10 + static_cast<std::uint64_t>(digit - L'0');
+    }
+    sizes.push_back(megabytes);
+    line.resize(space);
+  }
+  const std::size_t colon = line.find(L':');
+  if (colon == std::wstring::npos || colon == 0) {
+    return std::nullopt;
+  }
+  PageFileSetting setting;
+  setting.volume = upper_letter(line[colon - 1]);
+  setting.maximum = sizes.empty() ? 0 : sizes.front() * kMiB;
+  return setting;
+}
+
+std::atomic<MemoryRefusalLog> refusal_log{nullptr};
+
+// How many opens of a design run on this thread, one inside another.
+int& opening_designs() {
+  thread_local int count = 0;
+  return count;
+}
+
+#if defined(_WIN32)
+// The lines of the registry's PagingFiles; none when it cannot be read.
+std::optional<std::vector<std::wstring>> page_file_settings() {
+  const wchar_t* const key = L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management";
+  DWORD bytes = 0;
+  if (RegGetValueW(HKEY_LOCAL_MACHINE, key, L"PagingFiles", RRF_RT_REG_MULTI_SZ, nullptr, nullptr, &bytes) !=
+      ERROR_SUCCESS) {
+    return std::nullopt;
+  }
+  std::vector<wchar_t> text(bytes / sizeof(wchar_t) + 2, L'\0');
+  bytes = static_cast<DWORD>(text.size() * sizeof(wchar_t));
+  if (RegGetValueW(HKEY_LOCAL_MACHINE, key, L"PagingFiles", RRF_RT_REG_MULTI_SZ, nullptr, text.data(), &bytes) !=
+      ERROR_SUCCESS) {
+    return std::nullopt;
+  }
+  std::vector<std::wstring> lines;
+  std::wstring line;
+  for (const wchar_t letter : text) {
+    if (letter != L'\0') {
+      line.push_back(letter);
+    } else if (!line.empty()) {
+      lines.push_back(line);
+      line.clear();
+    }
+  }
+  return lines;
+}
+
+// The page files in use, as EnumPageFilesW names them; `known` turns false
+// at one whose volume cannot be read.
+struct PageFiles {
+  std::uint64_t page = 0; // the size of a page
+  bool known = true;
+  std::vector<PageFile> files;
+};
+
+BOOL CALLBACK add_page_file(LPVOID context, PENUM_PAGE_FILE_INFORMATION info, LPCWSTR name) {
+  PageFiles& found = *static_cast<PageFiles*>(context);
+  const std::wstring path = name != nullptr ? name : L"";
+  const std::size_t colon = path.find(L":\\");
+  if (info == nullptr || colon == std::wstring::npos || colon == 0) {
+    found.known = false;
+    return FALSE;
+  }
+  PageFile file;
+  file.volume = upper_letter(path[colon - 1]);
+  file.size = static_cast<std::uint64_t>(info->TotalSize) * found.page;
+  const std::wstring root = std::wstring(1, file.volume) + L":\\";
+  ULARGE_INTEGER total{};
+  ULARGE_INTEGER unused{};
+  if (GetDiskFreeSpaceExW(root.c_str(), nullptr, &total, &unused) == 0) {
+    found.known = false;
+    return FALSE;
+  }
+  file.volume_size = static_cast<std::uint64_t>(total.QuadPart);
+  file.volume_free = static_cast<std::uint64_t>(unused.QuadPart);
+  found.files.push_back(file);
+  return TRUE;
+}
+
+// What the process can still commit, of which `available` now.
+CommitRoom system_commit_room(std::uint64_t available) {
+  PERFORMANCE_INFORMATION system{};
+  system.cb = static_cast<DWORD>(sizeof system);
+  if (GetPerformanceInfo(&system, static_cast<DWORD>(sizeof system)) == 0) {
+    return commit_room(available, 0, 0, std::nullopt);
+  }
+  PageFiles found;
+  found.page = static_cast<std::uint64_t>(system.PageSize);
+  std::optional<std::uint64_t> growth;
+  if (EnumPageFilesW(add_page_file, &found) != 0 && found.known) {
+    growth = page_file_growth(page_file_settings(), found.files,
+                              static_cast<std::uint64_t>(system.PhysicalTotal) * found.page);
+  }
+  return commit_room(available, static_cast<std::uint64_t>(system.CommitTotal) * found.page,
+                     static_cast<std::uint64_t>(system.CommitLimit) * found.page, growth);
+}
+#endif
+
 } // namespace
+
+std::optional<std::uint64_t> page_file_growth(const std::optional<std::vector<std::wstring>>& settings,
+                                              const std::vector<PageFile>& files, std::uint64_t physical) {
+  if (!settings) {
+    return std::nullopt;
+  }
+  std::uint64_t growth = 0;
+  for (const PageFile& file : files) {
+    std::optional<PageFileSetting> its;
+    for (const std::wstring& line : *settings) {
+      const std::optional<PageFileSetting> setting = page_file_setting(line);
+      if (setting && setting->volume == upper_letter(file.volume)) {
+        its = setting;
+        break;
+      }
+      if (setting && setting->volume == L'?' && !its) {
+        its = setting;
+      }
+    }
+    if (!its) {
+      continue;
+    }
+    // Microsoft's "How to determine the appropriate page file size for
+    // 64-bit versions of Windows": a system-managed page file's maximum.
+    const std::uint64_t maximum =
+        its->maximum != 0 ? its->maximum : std::min(std::max(3 * physical, 4 * kGiB), file.volume_size / 8);
+    const std::uint64_t disk = file.volume_free > kGiB ? file.volume_free - kGiB : 0;
+    growth += std::min(maximum > file.size ? maximum - file.size : 0, disk);
+  }
+  return growth;
+}
+
+// How a commit beyond the current limit behaves (mitcad#7468). Microsoft
+// gives no promise that it succeeds: Windows raises a page file once more
+// than 90 % of the limit is committed ("Introduction to page files"), an
+// allocation that meets the limit makes it try to grow the page file, and
+// "if expansion of the page file or the attempt to free memory do not allow
+// the allocation to complete, the allocation fails" (the ntdebugging blog's
+// "Commitment Failures, Not Just a Failed Love Story"). So the allocation
+// mostly waits for the growth, but it can fail while the page file could
+// still grow; Mozilla saw that in Firefox ("Improving Firefox stability
+// with this one weird trick", 2022), where the same allocation tried again
+// a moment later succeeded. A failed allocation in Rust ends the process,
+// so the guard keeps room for what a command takes meanwhile: one that
+// grows by 4 GiB a second or more is stopped when the next 0.1 s of it
+// (0.4 GiB and up) would not fit in what is left of the *current* limit
+// (memory_guard.rs's MEMORY_FAST); slower growth is left to Windows, which
+// has begun to extend the file at 90 %. All this is from the published
+// texts, not measured: the Windows ctest core.commit_past_limit_windows
+// (mitcad#7536) commits past the limit at several rates, below MEMORY_FAST
+// and without a pause, and its log says what waited, what failed and what
+// came when tried again.
+CommitRoom commit_room(std::uint64_t available, std::uint64_t total, std::uint64_t limit,
+                       std::optional<std::uint64_t> growth) {
+  // The two readings are a moment apart: a process that can have nearly all
+  // the system has left is held by nothing else.
+  constexpr std::uint64_t kApart = 256 * kMiB;
+  CommitRoom room;
+  room.left = available;
+  room.now = limit;
+  if (limit == 0 || !growth) {
+    return room;
+  }
+  room.most = limit + *growth;
+  const std::uint64_t system_left = limit > total ? limit - total : 0;
+  if (available + kApart >= system_left) {
+    room.left = available + *growth;
+  }
+  return room;
+}
+
+void set_memory_refusal_log(MemoryRefusalLog log) { refusal_log.store(log); }
+
+void log_memory_refusal(rust::Str line) {
+  const std::string text(line);
+  if (const MemoryRefusalLog log = refusal_log.load(); log != nullptr) {
+    log(text);
+  } else {
+    std::fprintf(stderr, "%s\n", text.c_str());
+  }
+}
+
+void begin_opening_design() { ++opening_designs(); }
+void end_opening_design() { --opening_designs(); }
+bool opening_design() { return opening_designs() > 0; }
 
 // A cgroup v2 memory limit the process runs under (mitcad#885): beyond it
 // the kernel kills a process of the cgroup rather than refuse memory (a
@@ -248,12 +468,18 @@ MemoryUse memory_use() {
       (job.BasicLimitInformation.LimitFlags & JOB_OBJECT_LIMIT_PROCESS_MEMORY) != 0) {
     tightest.consider(committed, static_cast<std::uint64_t>(job.ProcessMemoryLimit), "job memory limit");
   }
-  // The commit the system has left: allocations fail beyond it.
+  // The commit the system can still give, its page files grown
+  // (commit_room): allocations fail beyond it.
   MEMORYSTATUSEX status{};
   status.dwLength = static_cast<DWORD>(sizeof status);
   if (GlobalMemoryStatusEx(&status) != 0) {
-    tightest.consider(committed, committed + static_cast<std::uint64_t>(status.ullAvailPageFile),
-                      "memory the system can commit");
+    const auto available = static_cast<std::uint64_t>(status.ullAvailPageFile);
+    const CommitRoom room = system_commit_room(available);
+    tightest.consider(committed, committed + room.left, "memory the system can commit");
+    tightest.out.committed = committed;
+    tightest.out.commit_left = available;
+    tightest.out.commit_limit = room.now;
+    tightest.out.commit_limit_most = room.most;
   }
 #elif defined(__APPLE__)
   task_vm_info_data_t info{};

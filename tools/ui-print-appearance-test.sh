@@ -10,11 +10,10 @@
 # (tools/ui-scripts/print-appearance.json), in the Floating layout on the
 # light theme and the Docked one on the dark theme: a body picked, one face
 # clicked off, Exclude and the depth changed, OK, the card opened again with
-# the values, undo. The pictures of the card and of the relief stay in the
-# check's log folder (MITCAD_UI_LOG_DIR, else build/ui-print-appearance):
-# floating-light-relief.png, floating-light-exclude.png and the same for
-# docked-dark. tools/ui-print-appearance-look.sh takes the other two
-# variants as well.
+# the values, undo. The pictures of the card and of the relief go with the
+# work folder, unless UI_PICTURES names a folder that keeps them and each
+# run's log: tools/ui-print-appearance-look.sh does so, for a person's look
+# at all four variants.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-print-appearance-test.sh
@@ -23,11 +22,12 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-pictures=${UI_PICTURES:-${MITCAD_UI_LOG_DIR:-$root/build}/ui-print-appearance}
-mkdir -p "$root/build" "$pictures"
-pictures=$(cd "$pictures" && pwd)
+mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-print-appearance.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
+pictures=${UI_PICTURES:-$work/pictures}
+mkdir -p "$pictures"
+pictures=$(cd "$pictures" && pwd)
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=50
 export MITCAD_TEST_INPUT=$here/ui-scripts/print-appearance.mitcad-ui
 "$cli" run "$here/ui-scripts/print-appearance.json" --save "$work/plate.mitcad" > "$work/cli.log" 2>&1 || {
@@ -55,9 +55,6 @@ for variant in ${UI_VARIANTS:-floating-light docked-dark}; do
   ui_expect_log 'Print appearance: depth 0.8 mm, detail 0.4 mm, F1.b0 all but 1 face(s)' "the setting on the body ($variant)"
   ui_expect_log 'Command Print Appearance cancelled' "opened again with its values and canceled ($variant)"
   ui_expect_log 'TestDriver: done' "the picks, the depth, Exclude and undo ($variant)"
-  for picture in relief exclude; do
-    [ -s "$pictures/$variant-$picture.png" ] || ui_fail "no picture $variant-$picture.png"
-  done
-  cp -f "$UI_LOG" "$pictures/$variant.log"
+  [ -z "${UI_PICTURES:-}" ] || cp -f "$UI_LOG" "$pictures/$variant.log"
 done
-ui_finish "UI Print Appearance (pictures in $pictures)"
+ui_finish "UI Print Appearance${UI_PICTURES:+ (pictures in $pictures)}"

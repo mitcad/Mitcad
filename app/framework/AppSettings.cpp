@@ -302,6 +302,7 @@ ProjectsSettings ProjectsSettings::load() {
   projects.dockWidth = std::max(0, settings.value(QStringLiteral("projects/dockWidth")).toInt());
   projects.browseRoot = settings.value(QStringLiteral("projects/browseRoot")).toString();
   projects.browseFolder = settings.value(QStringLiteral("projects/browseFolder")).toString();
+  projects.previews = settings.value(QStringLiteral("projects/previews"), false).toBool();
   return projects;
 }
 
@@ -327,6 +328,10 @@ void ProjectsSettings::save() const {
   if (!browseRoot.isEmpty()) {
     settings.setValue(QStringLiteral("projects/browseRoot"), browseRoot);
     settings.setValue(QStringLiteral("projects/browseFolder"), browseFolder);
+  }
+  // Written once Show Previews was used (mitcad#7411).
+  if (previews || settings.contains(QStringLiteral("projects/previews"))) {
+    settings.setValue(QStringLiteral("projects/previews"), previews);
   }
 }
 

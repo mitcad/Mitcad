@@ -337,6 +337,58 @@ impl Stream {
     }
 }
 
+/// A body as the records of surface features name it
+/// ([`super::surface_ops::BodyRef`]): `classes` (a list's count and the tags
+/// before it), its class's tag, `kind` (0 a solid, 4 a surface body), its
+/// `number`, and a record of its face that the first of `features` made from
+/// one the others made.
+pub fn body_reference(d: &mut Vec<u8>, classes: &[u8], kind: u32, number: u32, features: &[u32]) {
+    const ENTRY: [u8; 8] = [0x6f, 0x84, 0, 0, 0x71, 0x84, 0x73, 0x04];
+    let entry = |d: &mut Vec<u8>, feature: u32| {
+        d.extend_from_slice(&ENTRY);
+        d.extend_from_slice(&feature.to_le_bytes());
+        d.extend_from_slice(&0x5210_4421u32.to_le_bytes());
+    };
+    d.extend_from_slice(classes);
+    d.extend_from_slice(&[0xa6, 0x82, 2, 0, 0]);
+    for v in [kind, number, number] {
+        d.extend_from_slice(&v.to_le_bytes());
+    }
+    d.extend_from_slice(&[0; 50]);
+    d.extend_from_slice(&super::faces::MARKER);
+    d.extend_from_slice(&[0, 0]);
+    for &f in features {
+        entry(d, f);
+    }
+    // Its place, and a neighbour's entry.
+    d.extend_from_slice(&1u32.to_le_bytes());
+    entry(d, 7);
+    d.extend_from_slice(&[0; 60]);
+}
+
+/// The piece a trim's record keeps: the centre of its box, its diagonal
+/// (metres) and its number.
+pub fn kept_piece(d: &mut Vec<u8>, centre: [f64; 3], diagonal: f64, number: u32) {
+    d.extend_from_slice(&[1, 0, 0x84, 0x84, 1, 0, 0, 0]);
+    for v in centre.into_iter().chain([diagonal]) {
+        d.extend_from_slice(&v.to_le_bytes());
+    }
+    d.extend_from_slice(&number.to_le_bytes());
+    d.extend_from_slice(&[0; 12]);
+}
+
+/// A scale's end: whether its factors are alike (1) or not (0), the factors,
+/// the word after them and how many bodies follow.
+pub fn scale_end(d: &mut Vec<u8>, uniform: u32, factors: [f64; 3], word: u32, bodies: u16) {
+    d.extend_from_slice(&uniform.to_le_bytes());
+    for f in factors {
+        d.extend_from_slice(&f.to_le_bytes());
+    }
+    d.extend_from_slice(&word.to_le_bytes());
+    d.extend_from_slice(&[0, 0]);
+    d.extend_from_slice(&bodies.to_le_bytes());
+}
+
 /// The top plane's rotation: the sketch's x along x, its y along -z, its
 /// normal along y.
 pub const TOP: [[f64; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]];

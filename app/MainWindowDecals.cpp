@@ -675,13 +675,14 @@ QImage MainWindow::decalPicture(const QString& name, const QString& sha256) {
                                           {QStringLiteral("name"), name}});
     picture = decodeImageFile(QByteArray::fromBase64(file.value(QStringLiteral("data")).toString().toLatin1()), &why);
   } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Decal %1 not read: %2").arg(name, errorText(e));
+    qWarning().noquote() << QStringLiteral("Decal %1 not read: %2")
+                                .arg(logname::file(name), logname::text(errorText(e)));
   }
   if (picture.isNull()) {
-    qWarning().noquote() << QStringLiteral("Decal %1 cannot be drawn: %2").arg(name, why);
+    qWarning().noquote() << QStringLiteral("Decal %1 cannot be drawn: %2").arg(logname::file(name), logname::text(why));
   } else {
     qDebug().noquote() << QStringLiteral("Decal %1 decoded: %2 x %3 pixels, %4")
-                              .arg(name)
+                              .arg(logname::file(name))
                               .arg(picture.width())
                               .arg(picture.height())
                               .arg(sha256.left(12));
@@ -731,7 +732,7 @@ void MainWindow::setDecalPanel(const std::optional<DecalPanel>& panel) {
       }
       if (m_decalPanelPicture.isNull()) {
         qDebug().noquote() << QStringLiteral("Decal panel image %1 not drawn: %2")
-                                  .arg(next.decal.name, why.isEmpty() ? QStringLiteral("not read") : why);
+                                  .arg(next.decal.name, why.isEmpty() ? QStringLiteral("not read") : logname::text(why));
       }
     }
   }

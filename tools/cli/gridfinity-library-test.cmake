@@ -11,13 +11,12 @@
 # recomputes within a time limit (baseplate-7x6.json,
 # baseplate-7x6-holes.json run with --timings, mitcad#2866); then, in the
 # library's folder, bins linked with their
-# options are seated in a baseplate's sockets and stacked on a bin with lip
-# notches without overlapping it (seated.json), placed on the
-# baseplate's grid by their foot frames (place.json), bins seated in a
+# options are stacked on a bin with lip notches without overlapping it
+# (seated.json), placed on a baseplate's grid by their foot frames (place.json), bins seated in a
 # closed carry case under its lid (case-seated.json), a baseplate placed
 # on a block's top by its base frame with a bin on it (on-face.json), and a baseplate with
-# three bins on its cells put on a print plate each and exported as one
-# 3MF (export.json; its plates read here); last, the bin design opened
+# three bins in its sockets, nothing overlapping, put on a print plate each
+# and exported as one 3MF (export.json; its plates read here); last, the bin design opened
 # again: a pocket cut into its first compartment's floor stays when the
 # bin gets wider, and Wall Thickness typed and cleared (edits.json).
 #
@@ -118,7 +117,7 @@ foreach(script baseplate-7x6 baseplate-7x6-holes)
   message(STATUS "gridfinity library: ${script}.json in ${total_ms} ms (limit ${recompute_limit_ms} ms)")
 endforeach()
 
-# Bins seated, stacked and placed, linked from the library's folder.
+# Bins stacked, placed and seated, linked from the library's folder.
 set(here "${designs}")
 cli(ok run "${SCRIPTS}/seated.json")
 cli(ok run "${SCRIPTS}/place.json")

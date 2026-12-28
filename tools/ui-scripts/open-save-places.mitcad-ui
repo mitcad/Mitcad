@@ -21,7 +21,6 @@ wait-log '^Open dialog: chose browse$' 10
 focus-dialog '^Open$'
 key ctrl+a
 type "${MITCAD_TEST_LOOSE}/gear.mitcad"
-sleep 300
 key Return
 focus-main
 wait-log '^Opened ${MITCAD_TEST_LOOSE:re}/gear\.mitcad$' 30

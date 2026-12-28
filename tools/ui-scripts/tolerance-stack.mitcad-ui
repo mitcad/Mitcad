@@ -1,0 +1,227 @@
+# SPDX-License-Identifier: MIT
+# Tolerance Stack (mitcad#7237), the shared input script of
+# tools/ui-tolerance-stack-test.sh (Linux),
+# tools/ui-windows-tolerance-stack-test.ps1 (Windows) and
+# tools/ui-macos-tolerance-stack-test.sh (macOS), on tolerance-stack.json
+# saved as tolerance-stack.mitcad in the work folder: the user guide's
+# shaft and housing, whose retaining ring (F6.b0) ends 0.3 mm below the
+# housing's rim (F1.b0). ASCII only: the Windows runner copies it as ASCII.
+#   1. Inspect > Tolerance Stack: the two faces of the gap, then the five
+#      dimensions as the user guide has them: the housing's depth by its
+#      parameter, the spacer between two edges, the bought parts typed.
+#      Before they add up to the gap no method passes; then 0.3 mm, -0.1 to
+#      0.7 in the worst case, which does not pass, and 0.1 to 0.5 by
+#      statistics, which does. The row under the pointer draws its arrow
+#      stronger.
+#   2. The table copied, saved as CSV (the same text) and printed to a PDF.
+#   3. OK keeps it as ToleranceStack1; duplicated; the copy with closer
+#      tolerances passes by every method, the first stays as it was.
+#   4. The first opened again, dark and in inches; saved (the runner finds
+#      both in the file).
+expect-ever 'View area' 600
+wait-idle 600
+window-resize 1280 900
+color-scheme light
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+expect-viewport
+
+# --- 1. The gap: the ring's top and the housing's rim.
+mark
+command inspect.tolerance_stack
+wait-log '^Command Tolerance Stack started' 20
+# What is missing, in the panel's own words; OK stays off meanwhile.
+wait-log '^Panel Tolerance Stack message: hint: Dimension 1: select its two ends, faces, edges or axes[.]$' 20
+click-pick 'face F6[.]b0/F6:top'
+wait-log '^Tolerance Stack Gap: 1 face' 20
+wait-log '^Panel Tolerance Stack message: hint: Select the other face of the gap[.]$' 20
+click-pick 'face F1[.]b0/F1:top'
+wait-log '^Tolerance Stack Gap: 2 faces' 20
+# The next clicks are the first dimension's.
+wait-log '^Panel Tolerance Stack selecting rows[.]0[.]picks: ' 20
+wait-idle 60
+
+# The housing's depth, by its parameter: alone it is far from the gap.
+qt-choice input_rows.0.from 'Dimension'
+wait-idle
+# A dimension's name, No limit: what the empty fields say, whole (mitcad#7516).
+wait-log '^Panel Tolerance Stack input rows[.]0[.]dimension at [0-9]+,[0-9]+$' 20
+expect-no-log '^Panel Tolerance Stack inputs clipped: .* placeholder [(]'
+type-in '^Panel Tolerance Stack input rows[.]0[.]name at ' 'Housing'
+qt-choice input_rows.0.sign 'Opens the Gap'
+type-in '^Panel Tolerance Stack input rows[.]0[.]dimension at ' 'housing_depth'
+key Tab
+qt-choice input_rows.0.tolerance 'Plus and Minus'
+wait-idle
+mark
+type-in '^Panel Tolerance Stack input rows[.]0[.]plus_minus at ' '0.15 mm'
+key Tab
+wait-log '^Inspect Tolerance Stack: nominal 52[.]3; model 0[.]3 does not add up; worst case 52[.]15 to 52[.]45 ' 60
+wait-idle 60
+
+# The first bearing, a bought part: typed.
+button '^Add Dimension$'
+wait-idle
+qt-choice input_rows.1.from 'Typed Value'
+wait-idle
+type-in '^Panel Tolerance Stack input rows[.]1[.]name at ' 'Bearing 1'
+type-in '^Panel Tolerance Stack input rows[.]1[.]value at ' '15 mm'
+key Tab
+qt-choice input_rows.1.tolerance 'Plus and Minus'
+wait-idle
+type-in '^Panel Tolerance Stack input rows[.]1[.]plus_minus at ' '0.05 mm'
+key Tab
+wait-idle 60
+
+# The spacer, between the bearings' edges it touches.
+mark
+button '^Add Dimension$'
+wait-log '^Panel Tolerance Stack message: hint: Dimension 3: select its two ends, faces, edges or axes[.]$' 20
+wait-idle
+click-pick 'edge F3[.]b0/E[{]F3:side0[|]F3:top[}]'
+wait-log '^Tolerance Stack Picks: 1 edge' 20
+click-pick 'edge F5[.]b0/E[{]F5:bottom[|]F5:side0[}]'
+wait-log '^Tolerance Stack Picks: 2 edges' 20
+wait-idle 60
+type-in '^Panel Tolerance Stack input rows[.]2[.]name at ' 'Spacer'
+qt-choice input_rows.2.tolerance 'Plus and Minus'
+wait-idle
+type-in '^Panel Tolerance Stack input rows[.]2[.]plus_minus at ' '0.1 mm'
+key Tab
+wait-idle 60
+
+# The second bearing and the ring.
+button '^Add Dimension$'
+wait-idle
+qt-choice input_rows.3.from 'Typed Value'
+wait-idle
+type-in '^Panel Tolerance Stack input rows[.]3[.]name at ' 'Bearing 2'
+type-in '^Panel Tolerance Stack input rows[.]3[.]value at ' '15 mm'
+key Tab
+qt-choice input_rows.3.tolerance 'Plus and Minus'
+wait-idle
+type-in '^Panel Tolerance Stack input rows[.]3[.]plus_minus at ' '0.05 mm'
+key Tab
+wait-idle 60
+button '^Add Dimension$'
+wait-idle
+qt-choice input_rows.4.from 'Typed Value'
+wait-idle
+type-in '^Panel Tolerance Stack input rows[.]4[.]name at ' 'Ring'
+type-in '^Panel Tolerance Stack input rows[.]4[.]value at ' '2 mm'
+key Tab
+wait-idle 60
+# Without a tolerance of its own: not calculated, and the panel says which.
+mark
+type-in '^Panel Tolerance Stack input least at ' '0.05 mm'
+key Tab
+wait-log '^Inspect Tolerance Stack: nominal 0[.]3; model 0[.]3 adds up; not calculated' 60
+wait-idle 60
+qt-choice input_rows.4.tolerance 'Plus and Minus'
+wait-idle
+type-in '^Panel Tolerance Stack input rows[.]4[.]plus_minus at ' '0.05 mm'
+key Tab
+wait-idle 60
+mark
+type-in '^Panel Tolerance Stack input largest at ' '0.6 mm'
+key Tab
+wait-log '^Inspect Tolerance Stack: nominal 0[.]3; model 0[.]3 adds up; worst case -0[.]1 to 0[.]7 fails, under 0[.]15, over 0[.]1; statistical 0[.]1 to 0[.]5 passes; simulated 0[.](09|1)[0-9]* to 0[.](49|5)[0-9]* passes; outside 0[.]0092 %; matters most Housing 37[.]5 %, Spacer 25[.]0 %, Bearing 1 12[.]5 %, Bearing 2 12[.]5 %, Ring 12[.]5 %; arrows 5$' 60
+wait-log '^Panel Tolerance Stack result Worst case: Gap = -0[.]1.mm to 0[.]7.mm, Result = Does not pass, Too small = up to 0[.]15.mm, Too large = up to 0[.]1.mm$' 20
+# Every row of the result whole in the panel's default width.
+wait-log '^Panel Tolerance Stack result: 26 rows, (?!.*cut: )' 20
+wait-idle 60
+
+# The row under the pointer draws its arrow stronger.
+mark
+hover-logged '^Panel Tolerance Stack result 5 Housing at '
+wait-log '^Panel Tolerance Stack result 5 Housing hovered: 0 places, its emphasis$' 20
+wait-log '^View wire emphasis: on$' 20
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/tolerance-stack-light.png'
+
+# --- 2. The table: copied, saved with the same text, printed. Its buttons
+#        show while Statistics above them is folded, as it starts.
+expect-ever '^Panel Tolerance Stack section Statistics folded at the start$'
+expect-never '^Panel Tolerance Stack section Statistics shown'
+mark
+click-logged '^Panel Tolerance Stack action table[.]0 at '
+wait-log '^Tolerance stack copied as CSV: [1-9][0-9]* line[(]s[)]$' 20
+expect-clipboard '(?m)^Housing,Opens,1,52[.]3,0[.]15,-0[.]15,Its own,37[.]50,56[.]25\r?$'
+expect-clipboard '(?m)^Worst case,-0[.]1,0[.]7,,Does not pass: '
+mark
+click-logged '^Panel Tolerance Stack action table[.]1 at '
+focus-dialog '^Save Tolerance Stack as CSV$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/tolerance-stack.csv"
+key Return
+expect-dialog-gone '^Save Tolerance Stack as CSV$'
+focus-main
+wait-log '^Tolerance stack saved as CSV: tolerance-stack[.]csv$' 20
+expect-clipboard-file "${MITCAD_TEST_WORK}/tolerance-stack.csv"
+set-env MITCAD_TEST_PRINT_PDF "${MITCAD_TEST_WORK}/tolerance-stack.pdf"
+mark
+click-logged '^Panel Tolerance Stack action table[.]2 at '
+wait-log '^Printed tolerance stack: [1-9][0-9]* page[(]s[)]$' 30
+wait-idle
+
+# --- 3. Kept, one undo step; duplicated; the copy with closer tolerances.
+capture-undo-depth before_ok
+mark
+button '^OK$'
+wait-log '^Kept Tolerance Stack as ToleranceStack1' 30
+wait-log '^Browser Root/Analysis/ToleranceStack1 at ' 30
+wait-idle 60
+expect-undo-depth ${before_ok} 1
+expect-no-log '^Browser eye Root/Analysis/ToleranceStack1 '
+mark
+context-menu-logged '^Browser Root/Analysis/ToleranceStack1 at ' 'Duplicate'
+wait-log '^Browser Root/Analysis/ToleranceStack1 [(]2[)] at ' 30
+wait-idle 60
+mark
+dblclick-logged '^Browser Root/Analysis/ToleranceStack1 [(]2[)] at '
+wait-log '^Editing analysis ToleranceStack1 [(]2[)] with Tolerance Stack' 20
+wait-log '^Inspect Tolerance Stack: nominal 0[.]3; .*worst case -0[.]1 to 0[.]7 fails' 60
+wait-idle 60
+type-in '^Panel Tolerance Stack input rows[.]0[.]plus_minus at ' '0.05 mm'
+key Tab
+wait-idle 60
+mark
+type-in '^Panel Tolerance Stack input rows[.]2[.]plus_minus at ' '0.05 mm'
+key Tab
+wait-log '^Inspect Tolerance Stack: nominal 0[.]3; model 0[.]3 adds up; worst case 0[.]05 to 0[.]55 passes; statistical 0[.]1[0-9]* to 0[.]4[0-9]* passes; simulated .* passes; .*matters most Housing 20[.]0 %, ' 60
+wait-idle 60
+button '^OK$'
+wait-idle 60
+capture-model-number closer '{"query":"tolerance_stack","name":"ToleranceStack1 (2)"}' worst_case.maximum
+expect-near ${closer} 0.55 1e-9 1e-9
+capture-model-number first '{"query":"tolerance_stack","name":"ToleranceStack1"}' worst_case.maximum
+expect-near ${first} 0.7 1e-9 1e-9
+
+# --- 4. The first again, dark and in inches.
+model-command '{"cmd":"set_units","length":"in"}'
+wait-idle 60
+color-scheme dark
+wait-idle 60
+mark
+dblclick-logged '^Browser Root/Analysis/ToleranceStack1 at '
+wait-log '^Editing analysis ToleranceStack1 with Tolerance Stack' 20
+wait-log '^Inspect Tolerance Stack: nominal 0[.]3; .*worst case -0[.]1 to 0[.]7 fails' 60
+wait-log '^Panel Tolerance Stack result Worst case: Gap = -0[.]0039.in to 0[.]0276.in, ' 20
+wait-idle 60
+mark
+hover-logged '^Panel Tolerance Stack result 5 Spacer at '
+wait-log '^View wire emphasis: on$' 20
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/tolerance-stack-dark-inch.png'
+mark
+key Escape
+wait-log '^Command Tolerance Stack cancell?ed' 20
+wait-idle 60
+mark
+command file.save
+wait-log 'Saved .*tolerance-stack[.]mitcad' 30
+wait-idle
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

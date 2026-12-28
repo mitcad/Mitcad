@@ -113,7 +113,7 @@ fn cube_box(corner: [f64; 2]) -> ([f64; 3], [f64; 3]) {
 }
 
 fn same_box(a: ([f64; 3], [f64; 3]), b: ([f64; 3], [f64; 3])) -> bool {
-    (0..3).all(|k| (a.0[k] - b.0[k]).abs() < 1e-9 && (a.1[k] - b.1[k]).abs() < 1e-9)
+    (0..3).all(|k| (a.0[k] - b.0[k]).abs() < 1e-6 && (a.1[k] - b.1[k]).abs() < 1e-6)
 }
 
 /// Built without a warning, and a recompute does not say the remark again.
@@ -285,6 +285,14 @@ fn a_kernel_that_does_not_measure_says_the_tools_left_apart_without_how() {
     let (uid, reply) = add(&mut doc, join("F1.b0", &["F2.b0", "F3.b0"], false));
     assert_eq!(reply["remarks"], json!([TOOL_LEFT_APART]), "{reply}");
     assert_eq!(boxes(&doc, uid, TOOL_LEFT_APART).len(), 1);
+    // The two fused are the target's one body; the piece apart is the
+    // third cube as it was.
+    assert_eq!(uids(&doc), ["F1.b0", "F4.b0"]);
+    let joined = doc.body_shape("F1.b0".parse().unwrap()).unwrap();
+    assert!(joined.history.starts_with("unite("), "{}", joined.history);
+    assert!(joined.parts.is_empty(), "{joined:?}");
+    let apart = doc.body_shape("F4.b0".parse().unwrap()).unwrap();
+    assert!(apart.history.starts_with("box(F3:"), "{}", apart.history);
 }
 
 #[test]

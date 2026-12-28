@@ -31,8 +31,13 @@
 //! A preview's ETag is its picture's hash; `If-None-Match` with it gets
 //! 304, and `/fake/library-previews` renders a library's current pictures
 //! again without a new version, as the service may (mitcad#4684), or has
-//! every picture refused (`refuse`). `/fake/library-newer` approves a newer
-//! version of a library with other pictures (mitcad#6793).
+//! every picture refused (`refuse`: 503; `too_many`: 429 with that many
+//! seconds of `Retry-After`, 0 none any more, mitcad#7304). `/fake/state`
+//! counts the pictures asked for with an account's sign-in and without one
+//! (`preview_reads`). `/fake/library-newer` approves a newer
+//! version of a library with other pictures (mitcad#6793), also one for a
+//! newer MitCad (`min_mitcad`, mitcad#7272), which only the version's
+//! manifest names, as in the service.
 //! `/fake/library-downloads` (`used_up`) has the daily download allowance
 //! of every account used up, or not: a version's blobs are then refused
 //! (429) in the service's words, its file list is not (mitcad#6917).
@@ -127,6 +132,8 @@ pub struct LibraryRow {
     pub project: String,
     pub space: String,
     pub publisher: String,
+    /// The service's staff marked it as MitCad's own (mitcad#7305).
+    pub official: bool,
     /// Oldest first.
     pub versions: Vec<LibraryVersionRow>,
     pub placement: Vec<PlacementRow>,
@@ -140,6 +147,11 @@ pub struct LibraryWorld {
     pub renders: u32,
     /// The pictures are refused now (503, mitcad#6793).
     pub refuse_previews: bool,
+    /// The pictures are refused now as too many requests, with this many
+    /// seconds of `Retry-After` (429, mitcad#7304); 0: they are not.
+    pub too_many_previews: u64,
+    /// The pictures asked for with a sign-in and without one (mitcad#7304).
+    pub preview_reads: (u32, u32),
     /// The accounts' downloads of the day are used up (429, mitcad#6917).
     pub downloads_used_up: bool,
     /// The votes, 1 or -1: by (library, component, account) (mitcad#1962).
@@ -583,6 +595,16 @@ impl World {
         }
     }
 
+    /// Marks the library `key` as MitCad's own, or takes the mark back, as
+    /// the service's staff do. False when there is none.
+    pub fn set_library_official(&mut self, key: &str, official: bool) -> bool {
+        let Some(index) = self.library_index(key) else {
+            return false;
+        };
+        self.libraries.libraries[index].official = official;
+        true
+    }
+
     /// The parts of closed libraries among a publication's `library_uses`
     /// (`SubscriberPart`, mitcad#6093).
     pub(super) fn subscriber_parts(&self, uses: &Value) -> Vec<Value> {
@@ -644,7 +666,8 @@ impl World {
                     .map(|_| preview_url(&library.key, &component.id));
                 let votes = self.libraries.vote_state(me, &library.key, &component.id);
                 let card = json!({
-                    "library": {"key": library.key, "name": manifest.name, "official": false,
+                    "library": {"key": library.key, "name": manifest.name,
+                                "official": library.official,
                                 "version": current.version, "access": current.access},
                     "key": component.id,
                     "name": component.name,
@@ -725,7 +748,7 @@ impl World {
         let mut page = json!({
             "key": library.key, "name": manifest.name, "description": manifest.description,
             "licence": manifest.license.clone().unwrap_or_default(), "authors": manifest.authors,
-            "official": false, "ups": 0, "downs": 0, "score": 0.0,
+            "official": library.official, "ups": 0, "downs": 0, "score": 0.0,
             "version": current.map(|c| c.version.clone()).unwrap_or_default(),
             "publisher": {"handle": "publisher", "name": self.name_of(&library.publisher)},
             "components": manifest.components.len(), "verified_components": 0, "my_vote": 0,
@@ -988,12 +1011,24 @@ impl World {
             }
             // A report of a component (mitcad#1962): no account needed.
             ("POST", ["reports"]) => self.report_component(me, &request.json()),
-            ("GET", ["libraries", _, "components", _, "preview"])
-                if self.libraries.refuse_previews =>
-            {
-                Response::empty(503)
-            }
             ("GET", ["libraries", key, "components", component, "preview"]) => {
+                let reads = &mut self.libraries.preview_reads;
+                if me.is_some() {
+                    reads.0 += 1;
+                } else {
+                    reads.1 += 1;
+                }
+                if self.libraries.refuse_previews {
+                    return Some(Response::empty(503));
+                }
+                if self.libraries.too_many_previews > 0 {
+                    let mut refused = Response::empty(429);
+                    refused.headers.push((
+                        "Retry-After".to_owned(),
+                        self.libraries.too_many_previews.to_string(),
+                    ));
+                    return Some(refused);
+                }
                 let Some(index) = self.library_index(key) else {
                     return Some(not_found());
                 };
@@ -1186,6 +1221,7 @@ impl World {
                     project: project.to_owned(),
                     space,
                     publisher: me.to_owned(),
+                    official: false,
                     versions: Vec::new(),
                     placement: Vec::new(),
                 });
@@ -1238,7 +1274,7 @@ impl World {
                     "licence": manifest.license.clone().unwrap_or_default(),
                     "version": l.current().map(|c| c.version.clone()).unwrap_or_default(),
                     "newest_version": newest.version, "newest_state": newest.state,
-                    "newest_reason": newest.reason, "official": false, "hidden": false,
+                    "newest_reason": newest.reason, "official": l.official, "hidden": false,
                     "ups": 0, "downs": 0, "score": 0.0, "project_id": l.project,
                     "updated_at": utc_text(newest.created),
                 }))
@@ -1363,8 +1399,14 @@ impl World {
     /// pictures of `library`'s current version again, without a new
     /// version: each component's preview a new picture (160 x 120, another
     /// colour) at the same address, with a new ETag. With `refuse` it only
-    /// has every picture refused (true) or sent again (false).
+    /// has every picture refused (true) or sent again (false), with
+    /// `too_many` refused as too many requests for that many seconds at a
+    /// time (0: sent again, mitcad#7304).
     pub(super) fn library_previews_control(&mut self, body: &Value) -> Response {
+        if let Some(seconds) = body["too_many"].as_u64() {
+            self.libraries.too_many_previews = seconds;
+            return Response::json(200, &json!({"too_many": seconds}));
+        }
         if let Some(refuse) = body["refuse"].as_bool() {
             self.libraries.refuse_previews = refuse;
             return Response::json(200, &json!({"refuse": refuse}));
@@ -1421,7 +1463,8 @@ impl World {
 
     /// `/fake/library-newer` (mitcad#6793): `library`'s current version
     /// approved again as the newer `version`, its designs the same and its
-    /// pictures others, `width` wide (3:4 high).
+    /// pictures others, `width` wide (3:4 high). With `min_mitcad` its
+    /// manifest names the oldest MitCad that can use it (mitcad#7272).
     pub(super) fn library_newer_control(&mut self, body: &Value) -> Response {
         let key = body["library"].as_str().unwrap_or("");
         let version = body["version"].as_str().unwrap_or("");
@@ -1445,6 +1488,12 @@ impl World {
         let access = current.access.clone();
         let mut manifest = current.manifest.clone();
         manifest["library_version"] = json!(version);
+        if let Some(manifest) = manifest.as_object_mut() {
+            manifest.remove("min_mitcad");
+            if let Some(oldest) = body.get("min_mitcad") {
+                manifest.insert("min_mitcad".to_owned(), oldest.clone());
+            }
+        }
         self.add_approved_version(key, &manifest, &design);
         self.set_library_access(key, version, &access);
         let at = self.libraries.libraries[index].versions.len() - 1;
@@ -1478,7 +1527,34 @@ impl World {
             return Response::error(409, "library_taken", "the library is there", None);
         }
         let key = self.add_approved_library(&ben, manifest, &body["design"].to_string());
+        // Files of its own beside or instead of that design (mitcad#7161):
+        // `files`, their texts by their paths.
+        for (path, text) in body["files"].as_object().into_iter().flatten() {
+            if let Some(text) = text.as_str() {
+                self.put_library_file(&key, &ben, path, text.as_bytes());
+            }
+        }
         Response::json(200, &json!({"library": key}))
+    }
+
+    /// Puts a file into the newest version of the library `key`, in place of
+    /// the one of its path.
+    fn put_library_file(&mut self, key: &str, publisher: &str, path: &str, data: &[u8]) {
+        let Some(index) = self.library_index(key) else {
+            return;
+        };
+        let project = self.libraries.libraries[index].project.clone();
+        let file = self.add_resource(&project, "file", path);
+        self.put_version(&file, publisher, data, &[]);
+        let sha = crate::workcopy::sha256_hex(data);
+        if let Some(version) = self.libraries.libraries[index].versions.last_mut() {
+            version.files.retain(|kept| kept.path != path);
+            version.files.push(VersionFile {
+                path: path.to_owned(),
+                content: (sha, data.len() as u64),
+                refs: Vec::new(),
+            });
+        }
     }
 
     /// `PUT /libraries/{key}/components/{component}/vote`.
@@ -1750,6 +1826,7 @@ impl World {
             project,
             space,
             publisher: publisher.to_owned(),
+            official: false,
             versions: vec![LibraryVersionRow {
                 version: parsed.library_version.clone(),
                 state: "approved".to_owned(),
@@ -1881,8 +1958,9 @@ const PIN_DESIGN: &str = r#"{
 /// libraries for subscribers (mitcad#6093), published by Ben Example:
 /// `precision-pins` 1.0.0 for Pro ("Precision pins": the Dowel pin in
 /// Fasteners/Pins) and `machine-pins` 1.0.0 for Enterprise ("Machine
-/// pins": the Index pin there), both in two sizes. Ada Example, who signs
-/// in, has no subscription until `/fake/library-subscription` gives one.
+/// pins": the Index pin there), both in two sizes and marked as MitCad's own
+/// (mitcad#7305), which `example-bolts` is not. Ada Example, who signs in,
+/// has no subscription until `/fake/library-subscription` gives one.
 pub fn seeded_subscriber_libraries() -> World {
     let mut world = library_world(BLOCK_DESIGN, &["1.0.0"]);
     world.libraries.subscriptions_on = true;
@@ -1902,6 +1980,7 @@ pub fn seeded_subscriber_libraries() -> World {
             PIN_DESIGN,
         );
         world.set_library_access(key, "1.0.0", access);
+        world.set_library_official(key, true);
     }
     world.log.clear();
     world

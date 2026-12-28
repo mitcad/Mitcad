@@ -11,6 +11,7 @@
 #include <QNetworkRequest>
 #include <QtLogging>
 
+#include "../mcp/LogNames.hpp"
 #include "TextureSource.hpp"
 
 namespace mitcad {
@@ -61,7 +62,7 @@ void NetworkTextureFetcher::get(const QUrl& url, qint64 maxBytes, QObject* conte
   const QPointer<QObject> guard(context);
   const QString refused = refusal(url);
   if (!refused.isEmpty()) {
-    qDebug().noquote() << QStringLiteral("Texture request refused: %1").arg(refused);
+    qDebug().noquote() << QStringLiteral("Texture request refused: %1").arg(logname::text(refused));
     TextureReply reply;
     reply.error = TextureReply::Error::Refused;
     reply.detail = refused;
@@ -155,7 +156,7 @@ void FileTextureFetcher::get(const QUrl& url, qint64 maxBytes, QObject* context,
   TextureReply reply;
   reply.detail = refusal(url);
   if (!reply.detail.isEmpty()) {
-    qDebug().noquote() << QStringLiteral("Texture request refused: %1").arg(reply.detail);
+    qDebug().noquote() << QStringLiteral("Texture request refused: %1").arg(logname::text(reply.detail));
     reply.error = TextureReply::Error::Refused;
   } else {
     qDebug().noquote() << QStringLiteral("Texture request %1").arg(url.toString());

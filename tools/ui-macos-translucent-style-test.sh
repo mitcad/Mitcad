@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/OcctViewer.cpp app/OcctViewer.hpp app/view/ViewController.cpp tools/cli
+# check-all sources: app/PickContext.cpp app/PickContext.hpp
 # check-all sources: tools/ui-scripts/translucent-style.mitcad-ui tools/ui-scripts/translucent-style.json
 # View › Visual Style › Translucent (mitcad#3256) in the shared Qt UI on
 # macOS, in the Floating and the Docked layout: the shared input script

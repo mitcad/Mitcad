@@ -48,6 +48,9 @@ struct PendingMountReplace {
   QJsonObject command;
   QString component;
   QString name;
+  // The occurrence replaced, its path from the root (mitcad#7326): the view
+  // goes to it while its mount face is asked for.
+  QString occurrence;
 };
 
 // Hands a pending replace to Mount Setup (build.mount_setup), which the

@@ -75,8 +75,8 @@ size of the error, the estimate beside it:
 
 **Its weak sides.** The highest lift comes out too high, by 0.19 at 100,000: a
 stall speed told too low, the unsafe side. Against 25 points of NACA Report 586
-(109,000 to 450,000) by 7 % in the mean: about 5 % with 4 to 6 % camber, 10 to
-15 % with little or none. And symmetric sections, as
+(109,000 to 450,000) that speed is 7 % too low in the mean: about 5 % with 4 to
+6 % camber, 10 to 15 % with little or none (`tests/airfoil/measured.rs`). And symmetric sections, as
 in a tail, lift too much at small angles from 100,000 to 200,000 and too little
 at 40,000: there the estimate was the nearer one in 40 of 50 runs, so a
 tailplane and a fin take it.
@@ -112,5 +112,5 @@ gap and a small Reynolds number make a real one weaker.
 
 `tests/airfoil/`, one binary (`core.airfoil`): thin airfoil theory's published
 values, chord and angle of sections read back within 0.1°, every angle of
-attack without a jump, the three NACA reports, 20 stored answers of the
+attack without a jump, NACA Reports 586 and 661, 20 stored answers of the
 trained model within 1e-5 and what it does not know, the standard atmosphere's tables.

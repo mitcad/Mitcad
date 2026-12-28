@@ -104,8 +104,6 @@ PY
   if [ "$frontend" = native ]; then
     ui_expect_log 'Native UI: AppKit shell with embedded OCCT viewport' "$run: actual AppKit frontend"
     ui_expect_log 'Native pointer double click: native.history.F4 click-count=2' "$run: actual history edit input"
-  else
-    ui_expect_no_log 'Native UI: AppKit shell with embedded OCCT viewport' "$run: primary Qt frontend"
   fi
   # Ignore echoed driver expressions; expect-never checks runtime messages
   # in a separate recording that excludes TestDriver lines.

@@ -5,6 +5,8 @@
 
 #include <algorithm>
 
+#include <QEvent>
+#include <QFontMetrics>
 #include <QIcon>
 #include <QImage>
 #include <QKeyEvent>
@@ -77,6 +79,44 @@ void MiddleElideComboBox::setShownLog(const QString& prefix) {
   m_logPrefix = prefix;
   m_loggedText.clear();
   update();
+}
+
+void FilledComboBox::optionsChanged() {
+  m_least = QSize();
+  updateGeometry();
+}
+
+void FilledComboBox::changeEvent(QEvent* event) {
+  // Another font or style has other widths.
+  m_least = QSize();
+  QComboBox::changeEvent(event);
+}
+
+QSize FilledComboBox::minimumSizeHint() const {
+  if (m_least.isValid()) {
+    return m_least;
+  }
+  // As QComboBox measures its options, a text's advance counted too: it can
+  // be wider than what the text paints.
+  const QFontMetrics metrics = fontMetrics();
+  int width = count() == 0 ? 7 * metrics.horizontalAdvance(QLatin1Char('x')) : 0;
+  int height = std::max(metrics.height(), 14) + 2;
+  for (int i = 0; i < count(); ++i) {
+    if (itemData(i).toString().startsWith(choiceHeadingPrefix())) {
+      continue; // not a choice: the closed field never shows it
+    }
+    const QString text = itemText(i);
+    int needed = std::max(metrics.horizontalAdvance(text), metrics.boundingRect(text).width());
+    if (!itemIcon(i).isNull()) {
+      needed += iconSize().width() + 4;
+      height = std::max(height, iconSize().height() + 2);
+    }
+    width = std::max(width, needed);
+  }
+  QStyleOptionComboBox option;
+  initStyleOption(&option);
+  m_least = style()->sizeFromContents(QStyle::CT_ComboBox, &option, QSize(width, height), this);
+  return m_least;
 }
 
 PickerComboBox::PickerComboBox(const QString& label, QWidget* parent) : MiddleElideComboBox(parent), m_label(label) {

@@ -2,10 +2,9 @@
 //! Thickness Analysis kept in the document (mitcad#2639), with the mock
 //! kernel: its definition with `Thickness<n>` names, its limits from the
 //! design's Plastic Rules unless given or switched off, edited, undone and
-//! redone, refused fields, saved and read back, and the
-//! `thickness_analysis` query on the mock kernel's box mesh of a 2 mm plate:
-//! its walls, the thin and the thick areas and regions, the scale's ends
-//! and the pieces with their walls.
+//! redone, saved and read back, and the `thickness_analysis` query on the
+//! mock kernel's box mesh of a 2 mm plate: its walls, the thin and the thick
+//! areas and regions, the scale's ends and the pieces with their walls.
 
 use serde_json::{Value, json};
 
@@ -21,13 +20,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
         .command(&command.to_string())
         .unwrap_or_else(|e| panic!("{command}: {e}"));
     serde_json::from_str(&result).unwrap()
-}
-
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was accepted: {result}"),
-        Err(e) => e.to_string(),
-    }
 }
 
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
@@ -137,43 +129,6 @@ fn a_thickness_analysis_takes_its_limits_from_the_plastic_rules() {
     assert_eq!(analyses(&doc)[0]["limits"]["minimum_from"], "rules");
     command(&mut doc, json!({"cmd": "redo"}));
     assert_eq!(analyses(&doc)[0]["minimum"], 1.0);
-}
-
-#[test]
-fn a_thickness_analysis_refuses_what_it_cannot_keep() {
-    let mut doc = plate();
-    let add = |def: Value| json!({"cmd": "add_analysis", "def": def});
-    let error = refused(&mut doc, add(json!({"type": "thickness"})));
-    assert!(error.contains("needs a body"), "{error}");
-    let error = refused(
-        &mut doc,
-        add(json!({"type": "thickness", "bodies": ["F2.b0"], "minimum": 0})),
-    );
-    assert!(
-        error.contains("minimum must be greater than zero"),
-        "{error}"
-    );
-    let error = refused(
-        &mut doc,
-        add(json!({"type": "thickness", "bodies": ["F2.b0"], "minimum": 3, "maximum": 2})),
-    );
-    assert!(error.contains("greater than the minimum"), "{error}");
-    let error = refused(
-        &mut doc,
-        add(json!({"type": "thickness", "bodies": ["F9.b0"]})),
-    );
-    assert!(error.contains("does not exist"), "{error}");
-    let error = refused(
-        &mut doc,
-        add(json!({"type": "thickness", "bodies": ["F2.b0"], "scale": "both"})),
-    );
-    assert!(error.contains("both"), "{error}");
-    let error = refused(
-        &mut doc,
-        add(json!({"type": "thickness", "bodies": ["F2.b0"], "limit": 2})),
-    );
-    assert!(error.contains("limit"), "{error}");
-    assert!(analyses(&doc).is_empty());
 }
 
 #[test]

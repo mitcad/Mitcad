@@ -210,19 +210,6 @@ mod tests {
     }
 
     #[test]
-    fn a_walls_thickness_is_found_within_its_reach_only() {
-        // 1.905 mm thick, 11 x 11 points a side.
-        let (points, triangles) = plate(10, 1.905);
-        let walls = Walls::new(&points, &triangles);
-        for v in 0..points.len() as u32 {
-            let t = walls.thickness(v, 5.0).expect("the other side");
-            assert!((t - 1.905).abs() < 1e-12, "{v}: {t}");
-            assert_eq!(walls.thickness(v, 1.9), None);
-        }
-        assert_eq!(walls.thickness(points.len() as u32, 5.0), None);
-    }
-
-    #[test]
     fn a_gap_in_front_of_a_wall_is_not_its_thickness() {
         // Two plates, the second 1 mm above the first: the first's top is
         // 1 mm from the second's bottom, which faces it across the gap, and

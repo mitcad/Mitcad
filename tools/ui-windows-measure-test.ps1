@@ -94,8 +94,8 @@ function Expect-Layout {
     Ui-Fail "Close is not at the bottom: Close $close, the panel's view or the history ending at $bottom"
   }
   Write-Host "ok   top to bottom: picks $pick, result $result, history $history, Close $close (under $bottom)"
-  if (Ui-LastLineWith 'Measure Keep as Dimension at') { Ui-Fail 'the panel still has Keep as Dimension' }
-  Write-Host 'ok   no Keep as Dimension: Measure measures'
+  if ("$(Ui-LogText)" -match 'Measure (Keep as Dimension|Annotate)') { Ui-Fail "the panel still has $($Matches[1])" }
+  Write-Host 'ok   no Keep as Dimension or Annotate: Measure measures'
   $width = [int](Ui-LastMatch '^Panel Measure width (\d+) of')
   if ($width -le 0 -or $width -gt 300) { Ui-Fail "the panel is $width wide, not within the default 300" }
   $controls = Ui-LastLineWith 'Measure controls'
@@ -108,7 +108,7 @@ function Expect-Layout {
   Write-Host "ok   $rows at $width"
 }
 
-Ui-StartApp 'measure' @('--open', $design)
+Ui-StartApp 'measure' @('--open', $design) -Docked
 Ui-Step 'fit (F6)'                         { Ui-Key 'F6' }
 Ui-ExpectLog 'Bodies shown: F2.b0' 'the cylinders shown'
 

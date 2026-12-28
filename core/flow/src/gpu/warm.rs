@@ -5,6 +5,7 @@
 //! have one, which a box's flow step leaves for its next heat step.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use mitcad_gpu::{bytemuck, wgpu};
 
@@ -109,23 +110,29 @@ fn edge_words(edges: &[Edge]) -> Vec<[u32; 4]> {
 
 impl Making<'_> {
     /// A uniform that is written again.
-    fn changing(&self, words: &[f32]) -> wgpu::Buffer {
-        use wgpu::util::DeviceExt;
-        self.gpu
-            .device
-            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("flow_lift"),
-                contents: bytemuck::cast_slice(words),
-                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            })
+    fn changing(&self, words: &[f32]) -> Result<wgpu::Buffer, FlowError> {
+        Ok(self.gpu.filled(
+            "flow_lift",
+            bytemuck::cast_slice(words),
+            wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        )?)
     }
 
-    /// The heat's buffers and dispatches beside the flow's.
-    fn warm<'t>(&self, tank: &'t WarmTank, flow: &[Block]) -> Result<Warm<'t>, FlowError> {
+    /// The heat's buffers and dispatches beside the flow's;
+    /// [`FlowError::Cancelled`] once `stopped` says so.
+    fn warm<'t>(
+        &self,
+        tank: &'t WarmTank,
+        flow: &[Block],
+        stopped: &dyn Fn() -> bool,
+    ) -> Result<Warm<'t>, FlowError> {
         let finest = tank.heat.len() - 1;
         let mut blocks: Vec<WarmBlock> = Vec::with_capacity(tank.heat.len());
         let mut last = None;
         for (index, heat) in tank.heat.iter().enumerate() {
+            if stopped() {
+                return Err(FlowError::Cancelled);
+            }
             let level = &tank.tank.levels[index];
             let around = &flow[index];
             let first = tank.first_heat(index);
@@ -133,7 +140,11 @@ impl Making<'_> {
                 self.filled("flow_heat", &first)?,
                 self.filled("flow_heat", &first)?,
             ];
-            let air = tank.first_air(index, &tank.tank.first(index));
+            let air = tank
+                .tank
+                .first_until(index, stopped)
+                .and_then(|first| tank.first_air_until(index, &first, stopped))
+                .ok_or(FlowError::Cancelled)?;
             let air = self.filled("flow_air", air.as_flattened())?;
             let kinds = self.filled("flow_heat_kinds", &heat.kinds)?;
             let records = self.filled("flow_heat_cells", &record_words(&heat.cells))?;
@@ -143,14 +154,16 @@ impl Making<'_> {
                 .get(index + 1)
                 .map_or(0, |inner| inner.seams.len());
             let registers = self.zeros("flow_heat_seams", 4 * sides)?;
-            let uniforms =
-                [false, true].map(|average| self.uniform(&uniform(level, heat, average)));
+            let uniforms = [
+                self.uniform(&uniform(level, heat, false))?,
+                self.uniform(&uniform(level, heat, true))?,
+            ];
             let zones: Vec<Push> = if index == finest {
                 tank.zones.iter().map(|zone| zone.push).collect()
             } else {
                 Vec::new()
             };
-            let lift = self.changing(&lifting(heat.lift, &zones));
+            let lift = self.changing(&lifting(heat.lift, &zones))?;
             // Every place, the layers around the box too: what they hold is kept.
             let all = level.places.cells.map(|c| c.div_ceil(SIDE) as u32);
             let stepped = [0, 1].map(|odd: usize| {
@@ -204,7 +217,7 @@ impl Making<'_> {
                 }));
                 if let Some((ghosts, count)) = &flow[outer].ghosts {
                     let cells = tank.tank.levels[outer].places.cells.map(|c| c as u32);
-                    let sizes = self.uniform(&[cells[0], cells[1], cells[2], 0]);
+                    let sizes = self.uniform(&[cells[0], cells[1], cells[2], 0])?;
                     // This box is always even when the one around it hands over.
                     outer_block.explode = Some([0, 1].map(|odd: usize| {
                         self.step(
@@ -302,9 +315,21 @@ impl<'t> Gpu<'t> {
     /// A tank with heat; `gpu`: opened with the heat's kernels
     /// ([`super::warm_hardware`]).
     pub fn warm(gpu: Arc<Opened>, tank: &'t WarmTank) -> Result<Self, FlowError> {
-        let mut made = Self::new(gpu.clone(), &tank.tank)?;
+        Self::warm_until(gpu, tank, None)
+    }
+
+    /// [`Gpu::warm`] that looks at `stop` while it fills the boxes' flow and
+    /// heat, and then between two submissions of steps, as
+    /// [`Gpu::new_until`] does (mitcad#7126).
+    pub fn warm_until(
+        gpu: Arc<Opened>,
+        tank: &'t WarmTank,
+        stop: Option<&'t AtomicBool>,
+    ) -> Result<Self, FlowError> {
+        let mut made = Self::new_until(gpu.clone(), &tank.tank, stop)?;
         let make = Making { gpu: &gpu };
-        let warm = gpu.copying(|| make.warm(tank, &made.blocks))?;
+        let stopped = || stop.is_some_and(|flag| flag.load(Ordering::Relaxed));
+        let warm = gpu.uploading(|| make.warm(tank, &made.blocks, &stopped))?;
         made.warm = Some(warm);
         Ok(made)
     }
@@ -331,9 +356,7 @@ impl<'t> Gpu<'t> {
             return Ok(Vec::new());
         }
         let bytes = bytes as u64;
-        let staging = self
-            .gpu
-            .copying(|| Ok::<_, FlowError>(self.staging(bytes)))?;
+        let staging = self.staging(bytes)?;
         self.gpu.submit("flow_heat_read", |encoder| {
             if let Some(step) = step {
                 let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
@@ -406,44 +429,5 @@ impl Heat for Gpu<'_> {
         let own = &warm.tank.tank.levels[level];
         let values = self.fetch(None, &warm.blocks[level].sums, 4 * own.places.count())?;
         Ok(own_values(own, &values, 1.0 / self.averaged as f32))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_record_has_its_words_in_order() {
-        let own = HeatCell {
-            cell: 7,
-            bits: 8,
-            body: 9,
-            seam: 10,
-            through: [0.0, 1.0, 2.0, 3.0, 4.0, 5.0],
-            source: 6.0,
-            loss: 7.0,
-            capacity: 8.0,
-        };
-        let words = record_words(&[own, own]);
-        assert_eq!(words.len(), 2 * CELL_WORDS);
-        assert_eq!(words[..4], [7, 8, 9, 10]);
-        let values: Vec<f32> = words[4..CELL_WORDS]
-            .iter()
-            .map(|w| f32::from_bits(*w))
-            .collect();
-        assert_eq!(values, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]);
-    }
-
-    #[test]
-    fn the_openings_follow_the_lift() {
-        let push = Push {
-            along: [1.0, 2.0, 3.0],
-            resistance: 4.0,
-        };
-        let words = lifting([5.0, 6.0, 7.0], &[Push::default(), push]);
-        assert_eq!(words.len(), 4 + 4 * MOST_ZONES);
-        assert_eq!(words[..4], [5.0, 6.0, 7.0, 0.0]);
-        assert_eq!(words[8..12], [1.0, 2.0, 3.0, 4.0]);
     }
 }

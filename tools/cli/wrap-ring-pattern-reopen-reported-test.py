@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 """The twice-wrapped ring of MitCad Cloud reports 2249 and 2267 patterned
 round the second wrap's axis, saved and opened again, with the time of
-each stage of the open (mitcad#5829; the design never committed), built by
-the real kernel.
+each stage of the open (mitcad#5803, mitcad#5829; the design never
+committed), built by the real kernel.
 
 Report 2267 sent a design that opened with many feature errors on Windows
 and took long to open on Linux. Its design is not among the test files;
@@ -16,8 +16,9 @@ later design adds:
 
 - a second Wrap Body: Body8 bent round the origin's z axis, its neutral
   face the largest of Extrude3's flat faces square to y, Bend By the
-  distance to the axis, Flip off (the picks of report 2249, as
-  wrap-body-again-reported-test.py resolves them);
+  distance to the axis, Flip off (the picks of report 2249, whose preview
+  MitCad 0.93.0 on Windows refused with "the body could not be wrapped: its
+  bent faces do not make a valid body");
 - a Circular Pattern of the bent Body8 round z, 63 times over 360 degrees,
   as new bodies: a woven torus of 63 rings.
 
@@ -27,22 +28,27 @@ known without the design.)
 The checks, in two mitcad-cli runs, each opening the design once
 (mitcad#6594: the picks were a run of their own, a third opening):
 
-- made, before its changes: the design as it is opens (its features in
-  error, if any, printed), Body8 of its volume and faces; Combine2 makes
-  its exact union once and no fuzzy one it refuses; the neutral face the
-  largest of Extrude3's flat ones;
-- made: the wrap and the pattern added (uids F900 and F901): both ok, no
-  feature in error that was not before, the bent Body8 one solid with as
-  many faces as before, 62 copies each of its volume (within a relative
-  1e-5), each copy's centre the bent Body8's turned round z by a multiple
-  of 360 / 63 degrees, one copy at each step; saved;
+- made: the design as it is, asked by query steps before anything is added
+  (its features in error, if any, printed): Body8 of its volume and faces,
+  Combine2 makes its exact union once and no fuzzy one it refuses, the
+  neutral face the largest of Extrude3's faces square to y. Then the wrap
+  (previewed, then added: Body8 bent once for both, mitcad#7461) and the
+  pattern added (uids F900 and F901): both
+  ok, WrapBody1 and the features after it with the statuses they had, no
+  feature in error that was not before; the bent Body8 one solid with as
+  many faces as before under the same names, valid where it was valid
+  before, of the volume the bend's stretch gives (its volume times 1 + h / R
+  at its centre's distance h from the neutral plane, within a relative
+  1e-5); 62 copies each of its volume (within the same), each copy's centre
+  the bent Body8's turned round z by a multiple of 360 / 63 degrees, one
+  copy at each step; saved;
 - reopened: the saved design opened again recomputes through the pattern
   with no feature in error that was not before (each one that is printed
-  with its error, the first first) and the same bodies (count, volumes,
-  places), the bent Body8 of its volume within a relative 1e-6 and with its
-  faces' names. This is also the reopening of the second wrap that
-  wrap-body-again-reported-test.py made in a run of its own before
-  mitcad#6594.
+  with its error, the first first), the same bodies (count, volumes,
+  places), the bent Body8 of its volume within a relative 1e-6 and its
+  faces under the same names. This is also the reopening of the second
+  wrap that wrap-body-again-reported-test.py made in a run of its own
+  before mitcad#6594.
 
 Each run prints its stages from MITCAD_LOG_TIMING (`stage <run>: ...`):
 the whole run, the features' evaluations together, what an open does
@@ -51,12 +57,18 @@ own work) and what only this test's run does (its script's steps, each
 query, writing, the command's report; mitcad#6112), and every feature
 and script step that took 0.5 s or more, the wrap and the pattern always; the reopened
 run's lines are the open's cost by feature that the ticket asks for, on
-whatever platform the check runs. The run made turns the shared union's
+whatever platform the check runs. The made run turns the shared union's
 trace on (MITCAD_UNION_TRACE) and prints its steps of a second or more:
 Combine2, the join of the eleven wrapped tiles into Body8, was most of the
 open's time, 40.6 of 50.7 s, for it made five unions of all the tiles and
 kept the first (mitcad#6112). Its exact union is now made once, and no
-fuzzy one that is then refused; Body8 is as it was. The bend's "space map:" lines are
+fuzzy one that is then refused; Body8 is as it was. What followed that
+union, its faces named, merged and named again, took 6.3 s beside its 6.8 s
+(mitcad#7342): the pieces of split faces are now numbered once, in the union
+that is taken, and the made run prints how long the union, the merge of its
+faces and that numbering took. The numbering took 4.2 s beside a union of
+7.8 s; each face is now measured once for all its names, on several threads,
+and it takes less than half the union's time (mitcad#7386). The bend's "space map:" lines are
 printed from every run, passed or failed, and a feature's error is printed
 in full, so a log from a machine whose result differs shows the first
 failing feature and the step of the bend that failed.
@@ -83,7 +95,9 @@ IDS = ("34cebc7f", "afe81895")  # the design, the report's zip
 SKIP = "wrap ring pattern reopen reported: skipped"
 
 BODY = "F51.b1"  # Body8
+LATER = ["F50", "F51", "F67", "F70", "F73", "F78", "F76", "F79"]  # WrapBody1 and the features after it
 SLAB = "F73:"  # Extrude3's faces
+NEUTRAL = "F73:end(r{c3[c6,c4],c4[c3,c5],c5[c4,c6],c6[c5,c3]})"  # the largest square to y
 AXIS = "z"
 WRAP = "F900"  # the second wrap
 PATTERN = "F901"  # its circular pattern
@@ -97,20 +111,20 @@ FACES = 178
 SAME = 1e-7  # relative: Body8's volume the same body's
 REOPENED = 1e-6  # relative: the bent Body8's volume after reopening
 SHOWN = 500.0  # ms: a feature's evaluation or a script's step printed from this long on
-# The neutral face, the largest of Extrude3's flat faces square to y (the
-# test checks that it still is).
-NEUTRAL = "F73:end(r{c3[c6,c4],c4[c3,c5],c5[c4,c6],c6[c5,c3]})"
 
 BODIES = {"query": "bodies", "properties": True}
 TIMELINE = {"query": "timeline"}
+FACE_LIST = {"query": "faces", "body": BODY}
+CHECK = {"query": "check_geometry", "bodies": [BODY], "intersections": False}
 PLANES = {"query": "faces", "body": BODY, "geometry": True, "surface": "plane"}
-FACE_NAMES = {"query": "faces", "body": BODY}
 
 # MITCAD_LOG_TIMING's lines (core/model recompute.rs, model-api script.rs).
 EVALUATED = re.compile(r"^Timing evaluate (\S+) (.*): ([0-9.]+) ms$")
+# The bend's line of a body it bends (geometry/src/space_map.cpp).
+BENT = re.compile(r"^space map: prepared: (\d+) faces, ")
 # mitcad-cli's stages of a run (RunStage, tools/cli/import.hpp): those of
 # the design's opening, and the others, which only a run has.
-STAGE = re.compile(r"^Timing run (.+): ([0-9.]+) ms$")
+STAGE = re.compile(r"^Timing run (.+): ([0-9.]+) ms, processor .*$")
 # A script step's time (core/model-api script.rs).
 SCRIPT_STEP = re.compile(r"^Timing script steps\[(\d+)\] (.*): ([0-9.]+) ms, processor .*$")
 OPENING = ("read", "links", "recompute", "connectors")
@@ -120,22 +134,34 @@ OPENING = ("read", "links", "recompute", "connectors")
 UNION_TRACE = "union-trace: "
 SLOW_STEP = 1.0  # s: a union step printed from this long on
 SLOWEST_STEPS = 12  # union steps printed per run
+NUMBERING = "numbering the pieces of its split faces"
+NUMBERED = "the pieces of its split faces are numbered"
+# The trace's line a step on a union's faces begins with, and the step
+# (mitcad#7342).
+FACE_STEPS = (
+    ("making the union, fuzzy value", "the unions"),
+    ("union at fuzzy 0.0e+00: 0 of the shapes lie outside it", "the names of the exact union's faces as made"),
+    ("its faces are named as made", "the merge of its faces"),
+    ("its faces are merged", "the names of the merged faces"),
+    (NUMBERING, "the numbers of its split faces' pieces"),
+    (NUMBERED, "the names of its edges"),
+)
+NUMBERING_PART = 0.5  # of the unions' time: the most the last two may take (mitcad#7386)
 
 
 def staged_run(name, cli, work, design, steps, queries=(), save=None, union_trace=False):
     """mitcad-cli run of `steps` on `design` with `queries` asked after it,
-    with MITCAD_LOG_TIMING on: (whether it ran, the answers of the steps
-    that are queries and then of `queries`, its output without the timing
-    and trace lines). Its stages and its "space map:"
+    with MITCAD_LOG_TIMING on: (whether it ran, the answers of the script's
+    query steps and then of `queries`, its output without the timing and
+    trace lines). Its stages and its "space map:"
     lines are printed either way. With `union_trace` the shared union's
     trace is on (MITCAD_UNION_TRACE) and its steps that took a second or
     more are printed (print_union_steps)."""
     script = os.path.join(work, f"{name}-script.json")
-    steps = [{"comment": f"mitcad#5829: {name}."}] + list(steps)
     with open(script, "w", encoding="utf-8") as f:
-        json.dump(steps, f, indent=1)
-    steps_answers = os.path.join(work, f"{name}-steps-answers.json")
-    arguments = [cli, "run", script, "--open", design, "--answers", steps_answers]
+        json.dump([{"comment": f"mitcad#5829: {name}."}] + list(steps), f, indent=1)
+    step_answers = os.path.join(work, f"{name}-answers.json")
+    arguments = [cli, "run", script, "--open", design, "--answers", step_answers]
     answers = []
     for i, query in enumerate(queries):
         asked = os.path.join(work, f"{name}-query{i}.json")
@@ -176,8 +202,13 @@ def staged_run(name, cli, work, design, steps, queries=(), save=None, union_trac
                    if not line.startswith(("Timing ", UNION_TRACE)))
     if process.returncode != 0:
         return False, [], kept
-    asked_steps = [answer for step, answer in zip(steps, load(steps_answers)) if "query" in step]
-    return True, asked_steps + [load(path) for path in answers], kept
+    # The second wrap's bends: its preview's (or the reopening's), which OK
+    # takes over (mitcad#7461).
+    bends = sum(int(m.group(1)) == FACES for m in map(BENT.match, stderr.splitlines()) if m)
+    check(bends == 1, f"{name}: Body8 was bent {bends} times, not once")
+    # (The answers without the comment put first.)
+    asked = [answer for step, answer in zip(steps, load(step_answers)[1:]) if "query" in step]
+    return True, asked + [load(path) for path in answers], kept
 
 
 def print_union_steps(name, lines, ended):
@@ -206,15 +237,21 @@ def print_union_steps(name, lines, ended):
 
 def check_join(name, lines):
     """The shared unions of JOIN's evaluation (mitcad#6112): the exact one
-    of each set of shapes made once, and no fuzzy one made and refused."""
+    of each set of shapes made once, and no fuzzy one made and refused; the
+    pieces of split faces numbered once for each set, in the union taken
+    (mitcad#7342). Prints the time of the union, of each step on its faces
+    after it and of the numbering, which takes less than NUMBERING_PART of
+    the unions' (mitcad#7386)."""
     joined = []
+    came = []  # when each line of `joined` came, and the line after it
     inside = False
-    for _, line in lines:
+    for k, (when, line) in enumerate(lines):
         begun = re.match(r"^Timing evaluate (\S+) ", line)
         if begun:
             inside = begun.group(1) == JOIN and line.strip().endswith(": started")
         elif inside and line.startswith(UNION_TRACE):
             joined.append(line.strip()[len(UNION_TRACE):])
+            came.append((when, lines[k + 1][0] if k + 1 < len(lines) else when))
     made = [m.group(1) for m in (re.match(r"union at fuzzy (\S+): \d+ solids", line) for line in joined) if m]
     sets = sum(bool(re.match(r"joining \d+ shapes", line)) for line in joined)
     exact = made.count("0.0e+00")
@@ -226,6 +263,22 @@ def check_join(name, lines):
     check(0 < exact <= sets, f"{JOIN} made {exact} exact unions of {sets} sets of shapes, not one each:\n  {trace}")
     taken = sum(bool(re.match(r"the union at fuzzy \S+ is taken", line)) for line in joined)
     check(len(made) - exact <= taken, f"{JOIN} made fuzzy unions it then refused:\n  {trace}")
+    took = {}
+    for begins, what in FACE_STEPS:
+        spent = sum(after - when for line, (when, after) in zip(joined, came) if line.startswith(begins))
+        took[begins] = spent
+        print(f"stage {name}:   {JOIN}: {what}: {spent:.1f} s")
+    for line in joined:
+        if line.startswith(NUMBERED):
+            print(f"stage {name}:     {line[:250]}")
+    unions = took[FACE_STEPS[0][0]]
+    numbering = took[NUMBERING] + took[NUMBERED]
+    check(numbering <= NUMBERING_PART * unions,
+          f"{JOIN} took {numbering:.1f} s to number the pieces of split faces, more than {NUMBERING_PART} of its "
+          f"unions' {unions:.1f} s")
+    numbered = sum(line.startswith(NUMBERING) for line in joined)
+    check(0 < numbered <= sets, f"{JOIN} numbered the pieces of split faces {numbered} times for {sets} sets of "
+                                f"shapes, not once each:\n  {trace}")
 
 
 def print_stages(name, seconds, stderr):
@@ -300,6 +353,19 @@ def names_of(answer):
     return sorted(n for f in faces or [] for n in f.get("names") or [])
 
 
+def checked(answer):
+    """OCCT's check of Body8: (kind, valid)."""
+    found = [b for b in (answer or {}).get("bodies") or [] if b.get("body") == BODY]
+    check(len(found) == 1, f"Body8 not checked: {str(answer)[:300]}")
+    return found[0].get("kind"), found[0].get("valid")
+
+
+def statuses(answer):
+    """The statuses of the features LATER in a timeline's answer."""
+    features = answer.get("features", answer) if isinstance(answer, dict) else answer
+    return {f.get("uid"): f.get("status") for f in features if f.get("uid") in LATER}
+
+
 def copies_of(answer, known):
     return sorted((b for b in bodies_of(answer) if b.get("uid", "").startswith(PATTERN + ".")
                    and b.get("uid") not in known), key=lambda b: b["uid"])
@@ -346,71 +412,97 @@ def main():
     check(sum(f.get("type") == "wrap_body" for f in stored["features"]) == 1,
           "the design holds a second wrap already")
 
-    # The design as it is, then the second wrap and its pattern, saved: one
-    # opening. (The union's trace on: Combine2, the join of the eleven
-    # wrapped tiles, took most of the open; its steps say which unions it
-    # made.)
+    # The design as it is; then the second wrap and its pattern, saved.
+    # (The union's trace on: Combine2, the join of the eleven wrapped
+    # tiles, takes much of the open; its steps say which unions it made.)
     wrap = {"type": "wrap_body", "bodies": [BODY], "neutral": {"body": BODY, "face": NEUTRAL}, "axis": AXIS}
     pattern = {"type": "circular_pattern", "objects": {"type": "bodies", "bodies": [BODY]}, "axis": AXIS,
                "quantity": QUANTITY, "angle": 2.0 * math.pi, "combine": False}
     steps = [
-        {"query": BODIES},
-        {"query": PLANES},
-        {"query": TIMELINE},
-        {"expect": {"body": BODY, "faces": FACES, "has_face": NEUTRAL, "explain": [PLANES]}},
+        {"expect": {"body": BODY, "volume": VOLUME, "faces": FACES, "tolerance": SAME}},
+        {"expect": {"body": BODY, "has_face": NEUTRAL, "explain": [PLANES]}},
+        {"query": BODIES}, {"query": FACE_LIST}, {"query": PLANES}, {"query": CHECK}, {"query": TIMELINE},
+        {"preview": {"cmd": "add_feature", "def": wrap}},
         {"cmd": "add_feature", "uid": WRAP, "def": wrap},
         {"expect": {"feature": WRAP, "status": "ok"}},
         {"expect": {"body": BODY, "faces": FACES}},
+        {"query": BODIES}, {"query": FACE_LIST}, {"query": CHECK},
         {"cmd": "add_feature", "uid": PATTERN, "def": pattern},
         {"expect": {"feature": PATTERN, "status": "ok"}},
     ]
     saved = os.path.join(work, "ring-patterned.mitcad")
-    ran, answers, output = staged_run("made", cli, work, design, steps, [BODIES, TIMELINE, FACE_NAMES], save=saved,
+    ran, answers, output = staged_run("made", cli, work, design, steps, [BODIES, TIMELINE], save=saved,
                                       union_trace=True)
-    ran_or_fail("the design, the second wrap and its pattern", ran, output)
-    bodies, planes, timeline, bodies_made, timeline_made, names_made = answers
+    ran_or_fail("the second wrap and its pattern", ran, output)
+    (plain_bodies, plain_faces, planes, plain_check, plain_timeline,
+     bent_bodies, bent_faces, bent_check, made_bodies, made_timeline) = answers
 
-    body = body_of(bodies, BODY)
+    # As it is: Body8, and the neutral face of Extrude3's planar faces
+    # square to y, the largest of them.
+    body = body_of(plain_bodies, BODY)
     check(body.get("kind") == "solid", f"Body8 is {body.get('kind')}, not a solid")
-    check(body.get("faces") == FACES and abs(float(body["volume"]) - VOLUME) <= SAME * VOLUME,
-          f"Body8 has {body.get('faces')} faces and {body['volume']} mm3, not {FACES} and {VOLUME}")
-    known = {b.get("uid") for b in bodies_of(bodies)}
-    failed, features = failed_features("the design as it is", timeline)
+    known = {b.get("uid") for b in bodies_of(plain_bodies)}
+    names = names_of(plain_faces)
+    _, valid = checked(plain_check)
+    failed, features = failed_features("the design as it is", plain_timeline)
     before = {uid for uid, _ in failed}
     for _, line in failed:
         print(f"     in error as the design is: {line}")
     planes = planes.get("faces", []) if isinstance(planes, dict) else planes
     slab = [f for f in planes or [] if any(n.startswith(SLAB) for n in f.get("names") or [])
             and "normal" in f and abs(abs(f["normal"][1]) - 1.0) <= SQUARE]
-    neutral = next((f for f in slab if NEUTRAL in f["names"]), None)
-    if neutral is None:
+    if not slab:
         listed = [(f.get("names"), f.get("normal")) for f in planes or [] if "normal" in f]
-        fail(f"the neutral face is no planar face of Extrude3 square to y; Body8's planar faces: {str(listed)[:1500]}")
-    largest = max(f.get("area", 0.0) for f in slab)
-    check(neutral.get("area", 0.0) >= largest * (1.0 - TOLERANCE),
-          f"the neutral face is {neutral.get('area')} mm2, the largest of Extrude3's flat faces {largest} mm2")
-    print(f"ok   the design: {features} features, {features - len(before)} ok, Body8 {body['faces']} faces; "
-          f"the neutral face {NEUTRAL} at y = {neutral['origin'][1]:.6f}, the axis {AXIS}")
+        fail(f"Body8 has no planar face of Extrude3 square to y; its planar faces: {str(listed)[:1500]}")
+    neutral = max(slab, key=lambda f: f.get("area", 0.0))
+    check(NEUTRAL in neutral["names"], f"the largest face of Extrude3 square to y is {neutral['names']}, "
+                                       f"not {NEUTRAL}")
+    level = neutral["origin"][1]
+    print(f"ok   the design: {features} features, {features - len(before)} ok, Body8 {body['faces']} faces, "
+          f"valid {valid}; the neutral face {NEUTRAL} at y = {level:.6f}, the axis {AXIS}")
 
-    ring = body_of(bodies_made, BODY)
-    check(ring.get("kind") == "solid", f"the bent Body8 is {ring.get('kind')}, not a solid")
-    features = no_new_errors("the second wrap and its pattern", timeline_made, before)
-    volume = check_copies("made", ring, copies_of(bodies_made, known))
-    print(f"ok   made: the bent Body8 one solid of {volume:.6f} mm3, {QUANTITY - 1} copies round z as large, "
+    # The second wrap: R is the neutral plane's distance to the axis, h the
+    # distance of Body8's centre beyond it.
+    plain_volume = float(body["volume"])
+    radius = abs(level)
+    h = (body["center"][1] - level) * (1.0 if level > 0.0 else -1.0)
+    expected = plain_volume * (1.0 + h / radius)
+    bent = body_of(bent_bodies, BODY)
+    check(bent.get("kind") == "solid", f"the bent Body8 is {bent.get('kind')}, not a solid")
+    check(names_of(bent_faces) == names, "the bent Body8's face names differ from Body8's before the wrap")
+    bent_kind, bent_valid = checked(bent_check)
+    check(bent_kind == "solid", f"OCCT's check: the bent Body8 is {bent_kind}")
+    check(bent_valid or not valid, "the bent Body8 is not valid, Body8 was")
+    got = float(bent["volume"])
+    check(abs(got - expected) <= TOLERANCE * expected,
+          f"the bent Body8 is {got} mm3, the stretch gives {expected} (Body8 {plain_volume} mm3, h {h} mm)")
+    print(f"ok   bent again: one solid of {got:.6f} mm3 ({expected:.6f} expected), {bent['faces']} faces "
+          f"under their names, valid {bent_valid}")
+
+    # Its pattern.
+    ring = body_of(made_bodies, BODY)
+    check(ring.get("kind") == "solid" and abs(float(ring["volume"]) - got) <= TOLERANCE * got,
+          f"patterned: the bent Body8 is {ring.get('kind')} of {ring['volume']} mm3, not a solid of {got}")
+    features = no_new_errors("the second wrap and its pattern", made_timeline, before)
+    was, now = statuses(plain_timeline), statuses(made_timeline)
+    check(sorted(was) == sorted(LATER), f"the design's timeline has only {sorted(was)} of {sorted(LATER)}")
+    check(now == was, f"the earlier features' statuses changed: {json.dumps(was)} -> {json.dumps(now)}")
+    volume = check_copies("made", ring, copies_of(made_bodies, known))
+    print(f"ok   made: {QUANTITY - 1} copies of the bent Body8 round z as large, "
           f"{features} features, none in error that was not before; saved")
 
     # Opened again: the whole timeline recomputed from the file.
     ran, answers, output = staged_run("reopened", cli, work, saved,
                                       [{"expect": {"feature": WRAP, "status": "ok"}},
                                        {"expect": {"feature": PATTERN, "status": "ok"}}],
-                                      [BODIES, TIMELINE, FACE_NAMES])
+                                      [BODIES, TIMELINE, FACE_LIST])
     ran_or_fail("the saved design opened again", ran, output)
     again = body_of(answers[0], BODY)
     check(abs(float(again["volume"]) - volume) <= REOPENED * volume,
           f"reopened: the bent Body8 is {again['volume']} mm3, not {volume}")
-    check(names_made and names_of(answers[2]) == names_of(names_made), "reopened: the bent Body8's face names differ")
     check(len(bodies_of(answers[0])) == len(known) + QUANTITY - 1,
           f"reopened: {len(bodies_of(answers[0]))} bodies, not {len(known) + QUANTITY - 1}")
+    check(names_of(answers[2]) == names, "reopened: the bent Body8's face names differ")
     check_copies("reopened", again, copies_of(answers[0], known))
     features = no_new_errors("the saved design opened again", answers[1], before)
     print(f"ok   reopened: {features} features, none in error that was not before; the bent Body8 and its "

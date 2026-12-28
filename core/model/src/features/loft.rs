@@ -97,7 +97,7 @@ pub enum LoftSectionDef {
     },
     /// The area a closed profile of sketch curves of one sketch or several
     /// bounds (mitcad#3212, `curve_loop.rs`): a section as a `Profile`
-    /// is, one loop without holes.
+    /// is, one profile, its holes as a sketch profile's (mitcad#7383).
     ProfileCurves { entries: Vec<ProfileCurves> },
     /// The curve of a curve feature (mitcad#5021, `{"type":
     /// "feature_curve", "feature": "F7"}`): a curve section as `Curves`
@@ -118,6 +118,20 @@ impl LoftSectionDef {
             self,
             Self::Curves { .. } | Self::Edges { .. } | Self::FeatureCurve { .. }
         )
+    }
+
+    /// Whether Replace Component marked it, or a sketch of its curves
+    /// (mitcad#7250): a mark no longer says which sketch, curve feature or
+    /// point it was, so two marked sections may be equal and still be two.
+    fn is_marked(&self) -> bool {
+        match self {
+            Self::Profile { sketch, .. } | Self::Curves { sketch, .. } => sketch.is_missing(),
+            Self::FeatureCurve { feature } => feature.is_missing(),
+            Self::ProfileCurves { entries } => entries.iter().any(|e| e.sketch.is_missing()),
+            Self::Point { point } => point.is_marked(),
+            // A mark on a face or an edge keeps the old name.
+            Self::Face { .. } | Self::Edges { .. } => false,
+        }
     }
 
     fn kind(&self) -> &'static str {
@@ -639,7 +653,7 @@ impl FeatureInfo for LoftDef {
         for section in &self.sections {
             match section {
                 LoftSectionDef::Profile { sketch, .. } => {
-                    references.features.insert(*sketch);
+                    references.feature(*sketch);
                 }
                 LoftSectionDef::Face { body, face } => {
                     references.body(*body);
@@ -652,7 +666,7 @@ impl FeatureInfo for LoftDef {
                     sketch: feature, ..
                 }
                 | LoftSectionDef::FeatureCurve { feature } => {
-                    references.features.insert(*feature);
+                    references.feature(*feature);
                 }
                 // A chain of a body's edges (mitcad#2377), free edges too
                 // (mitcad#2395).
@@ -757,7 +771,7 @@ impl FeatureInfo for LoftDef {
             if section.is_point() && self.closed {
                 return Err(at("a closed loft has no point sections".to_owned()));
             }
-            if self.sections[..i].contains(section) {
+            if !section.is_marked() && self.sections[..i].contains(section) {
                 return Err(at("it is listed more than once".to_owned()));
             }
             match section {
@@ -1010,14 +1024,15 @@ enum Found<S> {
 
 impl<K: Kernel> Evaluate<K> for LoftDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
+        // Curves of other components (mitcad#5438), by their links: also the
+        // sections of a linked sketch (mitcad#7076).
+        super::path::take_path_links(ctx, &self.datum_links);
         if self.sections.iter().any(LoftSectionDef::is_curves) {
             return self.curve_loft(ctx);
         }
         let ends = self.ends(ctx)?;
         let participants = participant_bodies(ctx, self.operation, &self.participants)?;
         let found = self.found_sections(ctx)?;
-        // Curves of other components (mitcad#5438), by their links.
-        super::path::take_path_links(ctx, &self.datum_links);
         let centerline: Option<Vec<PathCurve>> = match &self.centerline {
             Some(path) => {
                 let pieces = path
@@ -1078,6 +1093,9 @@ impl<K: Kernel> Evaluate<K> for LoftDef {
             perpendicular_at: self.inner_tangency.clone(),
         };
         let tool = ctx.kernel.loft(&spec).map_err(|e| e.to_string())?;
+        // (mitcad#7054, mitcad#7069) Sections wider than a bend of the center
+        // line, or that run backwards in one ([`super::sweep::GEOMETRY_NOTES`]).
+        ctx.warn_notes(&tool);
         if self.surface {
             // A sheet body: one body of the whole shell.
             let mut output = FeatureOutput {
@@ -1094,6 +1112,8 @@ impl<K: Kernel> Evaluate<K> for LoftDef {
     /// the edges of its tool that run from section to section, which the
     /// loft panel draws while it is open; none where the kernel gives none.
     fn preview_lines(&self, ctx: &mut EvalContext<'_, K>, tool: &K::Shape) -> Vec<Vec<[f64; 3]>> {
+        // The sections where the loft has them (mitcad#7079).
+        super::path::take_path_links(ctx, &self.datum_links);
         self.connection_lines(ctx, tool).unwrap_or_default()
     }
 }
@@ -1220,11 +1240,20 @@ impl LoftDef {
                     link,
                 } => {
                     // A section of another component's sketch through the
-                    // occurrence it was picked at (mitcad#3553).
+                    // occurrence it was picked at (mitcad#3553); one saved
+                    // without a link by the path's (mitcad#7083,
+                    // `link_saved_profiles`).
+                    let home = ctx.component();
+                    let as_path = || {
+                        ctx.env
+                            .feature(*sketch)
+                            .filter(|f| f.component != home)
+                            .and_then(|_| self.datum_links.get(sketch).cloned())
+                    };
                     let profile = ProfileRef {
                         sketch: *sketch,
                         region: region.clone(),
-                        link: link.clone(),
+                        link: link.clone().or_else(as_path),
                     };
                     let (output, mut regions) =
                         profile_regions(ctx, std::slice::from_ref(&profile)).map_err(at)?;
@@ -1264,14 +1293,14 @@ impl LoftDef {
                     Found::Face(shape, face)
                 }
                 LoftSectionDef::Point { point } => Found::Point(ctx.point(point).map_err(at)?),
-                // The area a profile of curves bounds (mitcad#3212).
+                // The area a profile of curves bounds (mitcad#3212); its
+                // holes loft as a sketch profile's do (mitcad#7383).
                 LoftSectionDef::ProfileCurves { entries } => {
                     let (output, mut regions) =
                         curve_loop::profile_regions(ctx, entries).map_err(at)?;
-                    if regions.len() != 1 || regions[0].loops.len() != 1 {
+                    if regions.len() != 1 {
                         return Err(at(
-                            "a loft section of curves is one closed loop of them, without holes"
-                                .to_owned(),
+                            "a loft section of curves is one closed profile of them".to_owned()
                         ));
                     }
                     Found::Region(output.frame, regions.remove(0))
@@ -1703,13 +1732,33 @@ impl LoftDef {
                     _ => None,
                 };
                 if let Some((face, body)) = developed {
-                    let shapes = match body {
-                        Some(body) => vec![(body, ctx.surface_body(body).map_err(at)?)],
-                        None => ctx.surface_bodies(),
+                    // A linked sketch's face is on a body of its component
+                    // (mitcad#7079), moved as the curves are.
+                    let home = ctx.env.feature(*sketch).map(|f| f.component);
+                    let linked = ctx.datum_placement(*sketch).map_err(at)?.zip(home);
+                    let shapes = match (linked, body) {
+                        (Some((_, home)), Some(body)) => {
+                            let shape = ctx.body_in(home, body).map_err(at)?;
+                            ctx.require_surfaces(body, &shape).map_err(at)?;
+                            vec![(body, shape)]
+                        }
+                        (Some((_, home)), None) => {
+                            let mut shapes = ctx.bodies_in(home);
+                            shapes.retain(|(uid, shape)| ctx.require_surfaces(*uid, shape).is_ok());
+                            shapes
+                        }
+                        (None, Some(body)) => vec![(body, ctx.surface_body(body).map_err(at)?)],
+                        (None, None) => ctx.surface_bodies(),
                     };
-                    let (_, shape, renamed) =
+                    let (_, mut shape, renamed) =
                         super::sketch::face_body(ctx.kernel, &face, shapes).map_err(at)?;
-                    *slot = Some((shape, renamed.unwrap_or(face)));
+                    if let Some((transform, _)) = linked {
+                        shape = ctx
+                            .kernel
+                            .transform_shape(&shape, &transform, None)
+                            .map_err(|e| at(e.to_string()))?;
+                    }
+                    *slot = Some((shape, renamed.map_or(face, |found| found.name)));
                 }
             } else if let LoftSectionDef::Edges {
                 body,
@@ -1854,8 +1903,9 @@ impl LoftDef {
                     "a loft of curve sections has only curve sections".to_owned()
                 ));
             };
-            // A 3D sketch's curves where it has them (mitcad#1550).
-            let (frame, pieces) = curves.curves(ctx).map_err(at)?;
+            // A 3D sketch's curves where it has them (mitcad#1550), a linked
+            // sketch's where its link shows them (mitcad#7076).
+            let (frame, pieces) = curves.curves_in_place(ctx).map_err(at)?;
             let mut chains = super::path::wall_chains(pieces, &frame).map_err(at)?;
             if chains.len() != 1 {
                 return Err(at(format!(

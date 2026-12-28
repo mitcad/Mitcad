@@ -10,8 +10,7 @@ use super::effects::names_participants;
 use super::extrude::{Operation, apply_operation, check_participants, participant_bodies};
 use super::geom_ref::PathRef;
 use super::mapping::map_params;
-use super::path::{self, CurvePath, SketchCurves};
-use super::spatial_path::SpatialPath;
+use super::path::{self, CurvePath};
 use super::sweep::{PathExtent, ProfileAt, SweepPlace};
 use super::{
     ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
@@ -20,9 +19,11 @@ use super::{
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::{Curve3, Kernel};
 use crate::links::OccurrenceLink;
+use crate::notice::FeatureError;
 use crate::parameters::ParamId;
 use crate::sweeps::{FOLDS_RESOLVED, PathCurve, PipeCorners, PipeSection, PipeSpec};
 use crate::transform::Transform;
+use mitcad_model_base::curves::end_tangents;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -128,76 +129,6 @@ fn check_sizes(section: PipeSection, size: f64, thickness: Option<f64>) -> Resul
 /// Curves meeting at a smaller angle than this (radians) join smoothly:
 /// the pipe shell takes no corner there either.
 const CORNER_ANGLE: f64 = 1.0e-2;
-
-/// The directions of a curve at its start and at its end, along its run;
-/// none for a point or a closed curve.
-fn end_tangents(curve: &Curve3) -> Option<([f64; 3], [f64; 3])> {
-    use mitcad_vec3::{add, cross, scale, sub};
-    match curve {
-        Curve3::Point(_) | Curve3::Conic { closed: true, .. } => None,
-        Curve3::Line { start, end } => {
-            let d = sub(*end, *start);
-            Some((d, d))
-        }
-        Curve3::Conic {
-            normal,
-            x_axis,
-            major,
-            minor,
-            start,
-            end,
-            ..
-        } => {
-            let y_axis = cross(*normal, *x_axis);
-            let at = |t: f64| {
-                add(
-                    scale(*x_axis, -major * t.sin()),
-                    scale(y_axis, minor * t.cos()),
-                )
-            };
-            Some((at(*start), at(*end)))
-        }
-        Curve3::Helix {
-            axis,
-            x_axis,
-            radius,
-            pitch,
-            start,
-            end,
-            ..
-        } => {
-            let y_axis = cross(*axis, *x_axis);
-            let rise = scale(*axis, pitch / std::f64::consts::TAU);
-            let at = |t: f64| {
-                add(
-                    add(
-                        scale(*x_axis, -radius * t.sin()),
-                        scale(y_axis, radius * t.cos()),
-                    ),
-                    rise,
-                )
-            };
-            Some((at(*start), at(*end)))
-        }
-        Curve3::BSpline {
-            degree,
-            poles,
-            weights,
-            knots,
-        } => {
-            let p = *degree as usize;
-            if p == 0 || poles.len() <= p || knots.len() != poles.len() + p + 1 {
-                let (first, last) = (poles.first()?, poles.last()?);
-                let d = sub(*last, *first);
-                return Some((d, d));
-            }
-            let (t0, t1) = (knots[p], knots[poles.len()]);
-            let h = (t1 - t0) * 1.0e-6;
-            let at = |t: f64| path::bspline_point(p, poles, weights, knots, t);
-            Some((sub(at(t0 + h), at(t0)), sub(at(t1), at(t1 - h))))
-        }
-    }
-}
 
 /// Whether the directions `a` and `b` differ by more than [`CORNER_ANGLE`].
 fn turns(a: [f64; 3], b: [f64; 3]) -> bool {
@@ -536,6 +467,36 @@ impl Fold {
     }
 }
 
+/// The refusal of a pipe the geometry did not build (`error`), with the
+/// likely cause, the folds of the path. (mitcad#6957) Where the geometry says
+/// that the section reaches the center of a bend, the folds say it with the
+/// curve's name instead; without one of them (a pipe along a part of its
+/// path, a section that ends at the center) the curve (`place`) is named
+/// after the geometry's words.
+fn refusal(error: String, folds: &[Fold], place: impl Fn() -> String) -> String {
+    let said: Vec<String> = folds.iter().map(Fold::warning).collect();
+    let said = said.join("; ");
+    if !path::reaches_a_bend(&error) {
+        return if folds.is_empty() {
+            error
+        } else {
+            format!("{error}: {said}")
+        };
+    }
+    if folds.iter().any(|fold| matches!(fold, Fold::Bend { .. })) {
+        let mut error = FeatureError::from_text(&error);
+        let detail = format!("{}: {said}", error.agent_text());
+        error.message = format!("the pipe could not be built: {said}");
+        return error.with_detail(detail).into();
+    }
+    let named = path::bend_named(&error, &place());
+    if folds.is_empty() {
+        named
+    } else {
+        format!("{named}: {said}")
+    }
+}
+
 /// Where the path bends tighter than the section reaches from it, or a
 /// straight piece is too short for the miters at its ends (mitcad#1497):
 /// the pipe there folds through itself. One fold for each such curve of
@@ -549,12 +510,15 @@ fn tight_bends(
     place: &dyn Fn(&PathCurve) -> String,
 ) -> Vec<Fold> {
     let reach = section_reach(section, size, is_planar(path));
-    // Rounding errors of a bend or a piece drawn to the limit.
+    // Rounding errors of a bend or a piece drawn to the limit. (mitcad#6957)
+    // A section that ends at the center of a bend within the tolerance of the
+    // geometry (`kAxisTouch` in geometry/src/bend_reach.hpp) does not fold.
     let slack = 1.0e-9 * reach.max(1.0);
+    let touch = slack.max(1.0e-6);
     let mut problems = Vec::new();
     for (i, piece) in path.iter().enumerate() {
         if let Some(radius) = smallest_bend(&piece.curve)
-            && radius < reach - slack
+            && radius < reach - touch
         {
             problems.push(Fold::Bend {
                 radius,
@@ -982,11 +946,11 @@ impl PipeDef {
         };
         let tool = match ctx.kernel.pipe(&spec) {
             Ok(tool) => tool,
-            Err(e) if bends.is_empty() => return Err(e.to_string()),
-            // The likely cause with the failure.
             Err(e) => {
-                let said: Vec<String> = bends.iter().map(Fold::warning).collect();
-                return Err(format!("{e}: {}", said.join("; ")));
+                let names: &EvalContext<'_, K> = ctx;
+                return Err(refusal(e.to_string(), &bends, || {
+                    self.path.curve_in_words(names)
+                }));
             }
         };
         // (mitcad#1697) Where the pipe passes through itself, the geometry
@@ -1010,27 +974,16 @@ impl PipeDef {
         Ok(tool)
     }
 
-    /// A curve of the path for a message a person reads (mitcad#1612: no
-    /// sketch ids or edge names): a curve of the sketch by the sketch's
-    /// name (`a curve of Sketch2`), an edge of the path, or a piece of the
-    /// path.
+    /// A curve of the path for a message a person reads
+    /// ([`CurvePath::curve_in_words`]).
     fn place<K: Kernel>(&self, ctx: &EvalContext<'_, K>, _piece: &PathCurve) -> String {
-        match &self.path {
-            CurvePath::Sketch(SketchCurves { sketch, .. })
-            | CurvePath::Spatial(SpatialPath { sketch, .. })
-            | CurvePath::Path(
-                PathRef::SketchCurve { sketch, .. } | PathRef::SketchCurves { sketch, .. },
-            ) => format!("a curve of {}", ctx.feature_name(*sketch)),
-            CurvePath::Path(PathRef::Edges { .. }) => "an edge of the path".to_owned(),
-            CurvePath::Path(_) => "a piece of the path".to_owned(),
-        }
+        self.path.curve_in_words(ctx)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::notice::FeatureError;
 
     fn line(name: &str, a: [f64; 3], b: [f64; 3]) -> PathCurve {
         PathCurve {

@@ -29,8 +29,6 @@ ui_start_display
 
 # run_layout <name> <chrome>: the script in one layout.
 run_layout() {
-  mkdir -p "$work/$1"
-  export MITCAD_TEST_WORK=$work/$1
   ui_start_app --ui=qt --no-mcp "--chrome=$2" --open "$work/component-colors-none.mitcad"
   for _ in $(seq 1 600); do
     kill -0 "$UI_RUNNER" 2> /dev/null || break
@@ -44,6 +42,8 @@ run_layout() {
   ui_expect_log 'TestDriver: done' "component colors None ($1)"
 }
 
-run_layout docked docked
+if ui_layout_part docked; then
+  run_layout docked docked
+fi
 run_layout floating floating
 ui_finish 'UI component colors None'

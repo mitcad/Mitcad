@@ -1,0 +1,176 @@
+# SPDX-License-Identifier: MIT
+# Assembly instructions (mitcad#7285) on explode-view.json: Base:1, Lid:1 on
+# it and Pin:1 on the lid; the drawing Drawing1 without views, no exploded
+# view.
+#   1. Create Drawing with the kind Assembly Instructions: it says there is
+#      no exploded view and Auto Explode makes Explode1 from the dialog; A4
+#      and portrait at first; two steps per page: the cover, the parts page
+#      and two pages of steps, one undo step after Auto Explode's.
+#   2. Explode Step's Note, on a step added in the Explode panel; the
+#      instructions follow.
+#   3. Create Instructions… of the Explode panel: Create Drawing at the kind
+#      with that view and the choices made last; Parts page off.
+#   4. Base View's Step under Exploded View: gray while assembled, then the
+#      steps by number and name; a step turns Shaded on; the placed view's
+#      own Step, back to All Steps and to another step.
+#   5. Saved (the wrapper checks the file with
+#      assembly-instructions-check.json).
+# Run by tools/ui-assembly-instructions-test.sh (Linux),
+# tools/ui-windows-assembly-instructions-test.ps1 (Windows) and
+# tools/ui-macos-assembly-instructions-test.sh (macOS).
+wait-idle
+# The same rows of the Browser on every platform (as explode-view.mitcad-ui):
+# folded by Collapse All, then the Drawings folder opened for Drawing1.
+expect-ever '^Browser opened (folded|expanded): ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Drawings at '
+wait-log '^Browser Root/Drawings/Drawing1 at ' 30
+wait-idle
+capture-undo-depth start
+
+# 1. The kind, Auto Explode from the dialog, two steps per page.
+mark
+command file.create_drawing
+focus-dialog '^Create Drawing$'
+wait-log '^Create Drawing dialog opened'
+qt-choice drawingKind 'Assembly Instructions'
+expect-widget-property drawingNoSteps text 'There is no exploded view yet. Each of its steps is a page of the instructions.'
+expect-widget-property drawingSize currentText A4
+expect-widget-property drawingOrientation currentText Portrait
+expect-widget-property drawingStepsPerPage currentText 1
+expect-widget-property drawingPartsPage checked true
+expect-widget-property drawingCover checked true
+button '^Auto Explode$' drawingAutoExplode
+wait-log '^Create Drawing: Auto Explode, 1 exploded view[(]s[)]$' 30
+expect-widget-property drawingExplode currentText Explode1
+qt-choice drawingStepsPerPage 2
+button '^OK$'
+focus-main
+wait-log '^Create Drawing dialog: assembly instructions of Explode1, A4 portrait, 2 step[(]s[)] per page, parts page on, cover on$'
+wait-log '^Assembly instructions made: 4 page[(]s[)], 3 step[(]s[)]$' 30
+wait-log '^Drawing opened: D2 .* Instructions, sheet 1 of 4$' 30
+wait-idle
+expect-setting createDrawing/instructionsStepsPerPage 2
+expect-undo-depth ${start} 2
+expect-model-text '{"query":"drawing","drawing":"D2"}' sheets.0.page.kind '^cover$'
+expect-model-text '{"query":"drawing","drawing":"D2"}' sheets.1.page.kind '^parts$'
+expect-model-text '{"query":"drawing","drawing":"D2"}' sheets.2.page.kind '^steps$'
+mark
+command drawing.close
+wait-log '^Drawing closed'
+wait-idle
+
+# 2. A step with a note.
+mark
+command assemble.explode
+wait-log '^Explode panel Explode1: 3 step'
+focus-dialog '^Explode$'
+wait-idle
+mark
+button '^Add Step$' explodeAddStep
+wait-log '^Editing explode view Explode1 with Explode Step$'
+focus-main
+wait-idle
+mark
+click-logged '^Browser Root/Lid:1 at '
+wait-log '^Manipulator Explode Step distance at ' 30
+wait-idle
+type-in '^Panel Explode Step input distance at ' '15 mm'
+wait-idle
+type-in '^Panel Explode Step input note at ' 'Turn the lid until it clicks.'
+wait-idle
+mark
+button '^OK$'
+wait-log '^Browser Exploded Views: Explode1 \[4 steps, shown\]$' 30
+wait-idle
+expect-undo-depth ${start} 3
+expect-model-text '{"query":"explode_views"}' 0.steps.3.note '^Turn the lid until it clicks[.]$'
+expect-model-text '{"query":"explode_views"}' 0.steps.3.instruction '^1$'
+expect-model-text '{"query":"drawing","drawing":"D2"}' sheets.3.page.kind '^steps$'
+
+# 3. Create Instructions… in the Explode panel (the driver matches a label
+#    without its …).
+mark
+focus-dialog '^Explode$'
+button '^Create Instructions$' explodeCreateInstructions
+focus-dialog '^Create Drawing$'
+expect-widget-property drawingKind currentText 'Assembly Instructions'
+expect-widget-property drawingExplode currentText Explode1
+expect-widget-property drawingStepsPerPage currentText 2
+qt-choice drawingStepsPerPage 1
+button '^Parts page$' drawingPartsPage
+expect-widget-property drawingPartsPage checked false
+button '^OK$'
+wait-log '^Create Drawing dialog: assembly instructions of Explode1, A4 portrait, 1 step[(]s[)] per page, parts page off, cover on$'
+wait-log '^Assembly instructions made: 5 page[(]s[)], 4 step[(]s[)]$' 30
+wait-log '^Drawing opened: D3 .* Instructions 2, sheet 1 of 5$' 30
+wait-idle
+mark
+focus-dialog '^Explode$'
+key Escape
+wait-log '^Explode panel Explode1 closed$'
+focus-main
+wait-idle
+expect-undo-depth ${start} 4
+mark
+command drawing.close
+wait-log '^Drawing closed'
+wait-idle
+
+# 4. The Step of a base view.
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-idle
+mark
+command drawing.base_view
+wait-log '^Drawing tool: Base View'
+wait-idle
+expect-widget-property drawingOption_explode_step enabled false
+mark
+qt-choice drawingOption_explode Explode1
+wait-log '^Drawing Base View Step: 4 step[(]s[)] to choose from$'
+wait-idle
+expect-widget-property drawingOption_explode_step enabled true
+expect-widget-property drawingOption_explode_step currentText 'All Steps'
+mark
+qt-choice drawingOption_explode_step '2: Lid:1'
+wait-log '^Drawing option explode_step: 2$'
+wait-log '^Drawing option shaded: on$'
+wait-idle
+mark
+drawing-sheet-click 150 150
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_view")(?=.*"explode_step":2)'
+wait-log '^Drawing view 1 at ' 60
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-idle
+expect-model-text '{"query":"drawing","drawing":"D1"}' sheets.0.views.0.explode_step '^2$'
+mark
+click-logged '^Drawing view 1 at '
+wait-log '^Drawing view 1 selected'
+wait-log '^Drawing panel drawingViewExplodeStep (at |out of sight)'
+wait-idle
+expect-widget-property drawingViewExplodeStep currentText '2: Lid:1'
+mark
+qt-choice drawingViewExplodeStep 'All Steps'
+wait-log '^Drawing view step: all$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"explode_step":0)'
+wait-idle
+expect-no-log '^Drawing command refused'
+expect-model-text '{"query":"drawing","drawing":"D1"}' sheets.0.views.0.explode_step '^null$'
+mark
+qt-choice drawingViewExplodeStep '1: Step 4'
+wait-log '^Drawing view step: 1$'
+wait-idle
+expect-model-text '{"query":"drawing","drawing":"D1"}' sheets.0.views.0.explode_step '^1$'
+
+# 5. Saved.
+command file.save
+wait-log '^Saved '
+expect-never 'Recompute failed|TestDriver: FAIL'

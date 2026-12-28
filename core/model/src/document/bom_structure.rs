@@ -30,9 +30,11 @@
 //! measured geometry and material): in the parts-only view across the
 //! whole design, in the structured view equal siblings under one parent
 //! (an assembly row by what it holds, which is then listed once below
-//! it). Rows of different BOM Structures are never combined, so a
-//! Reference stays apart from what is counted; the quantities add up and
-//! the items are numbered again in the grouped order.
+//! it). Equal library parts are combined so without it too
+//! (mitcad#7319, `bom_parts.rs`). Rows of different BOM Structures are
+//! never combined, so a Reference stays apart from what is counted; the
+//! quantities add up and the items are numbered again in the grouped
+//! order.
 
 use std::collections::BTreeMap;
 
@@ -81,7 +83,7 @@ impl BomStructure {
     }
 
     /// Its children are listed in neither view below it.
-    fn closed(self) -> bool {
+    pub(super) fn closed(self) -> bool {
         matches!(self, Self::Purchased | Self::Reference)
     }
 }
@@ -219,6 +221,26 @@ impl<K: Kernel> Document<K> {
     /// `group_identical` (mitcad#2215; the module's documentation says
     /// how).
     pub fn bom_view_grouped(&self, view: BomView, group_identical: bool) -> BomViewList {
+        self.bom_view_below(ComponentUid::ROOT, view, group_identical, true)
+    }
+
+    /// The parts-only view's rows of what `top` holds (mitcad#7285, the
+    /// parts of its assembly instructions): the whole design's for the
+    /// root. Without the masses and volumes, which are not worked out.
+    pub fn bom_parts_below(&self, top: ComponentUid) -> Vec<BomViewRow> {
+        self.bom_view_below(top, BomView::Parts, false, false).rows
+    }
+
+    /// [`Self::bom_view_grouped`] of what `top` holds; its own bodies are
+    /// rows of their own, as the root's are. Without `measured` no mass or
+    /// volume is worked out.
+    fn bom_view_below(
+        &self,
+        top: ComponentUid,
+        view: BomView,
+        group_identical: bool,
+        measured: bool,
+    ) -> BomViewList {
         let walk = Walk {
             structures: self.bom_structures(),
             masses: std::cell::RefCell::new(BTreeMap::new()),
@@ -226,14 +248,18 @@ impl<K: Kernel> Document<K> {
         };
         let mut rows = Vec::new();
         match view {
-            BomView::Structured => walk.structured(ComponentUid::ROOT, 1, "", 1, 0, &mut rows),
+            BomView::Structured => walk.structured(top, 1, "", 1, 0, &mut rows),
             BomView::Parts => {
                 let mut found: Vec<(ComponentUid, usize, BomStructure)> = Vec::new();
-                walk.parts(ComponentUid::ROOT, 1, 0, &mut found);
+                walk.parts(top, 1, 0, &mut found);
                 let mut number = 0;
                 for (component, placed, structure) in found {
                     let reference = structure == BomStructure::Reference;
-                    let (mass, volume) = walk.mass(component, 0);
+                    let (mass, volume) = if measured {
+                        walk.mass(component, 0)
+                    } else {
+                        (None, 0.0)
+                    };
                     if !reference {
                         number += 1;
                     }
@@ -258,11 +284,15 @@ impl<K: Kernel> Document<K> {
             .iter()
             .filter(|r| r.level == 1 && r.item.is_some())
             .count();
-        for body in self.own_bodies_sorted(ComponentUid::ROOT) {
+        for body in self.own_bodies_sorted(top) {
             number += 1;
-            let (mass, volume) = walk.body_mass(body);
+            let (mass, volume) = if measured {
+                walk.body_mass(body)
+            } else {
+                (None, 0.0)
+            };
             rows.push(BomViewRow {
-                component: ComponentUid::ROOT,
+                component: top,
                 body: Some(body),
                 level: 1,
                 item: Some(number.to_string()),
@@ -271,30 +301,25 @@ impl<K: Kernel> Document<K> {
                 structure: BomStructure::Normal,
                 mass,
                 volume,
-                members: vec![(ComponentUid::ROOT, Some(body))],
+                members: vec![(top, Some(body))],
                 needs: vec![BomNeed {
-                    component: ComponentUid::ROOT,
+                    component: top,
                     body: Some(body),
                     quantity: 1,
                 }],
             });
         }
-        // Components with Modeled Threads count with those without
-        // (mitcad#6716).
-        let same = if self
-            .assembly()
-            .components
-            .iter()
-            .any(|c| self.state().has_modeled_threads(c.uid))
-        {
-            self.counted_as(&self.parts_list())
-        } else {
-            BTreeMap::new()
-        };
+        // Equal library parts count together, however they were inserted
+        // (mitcad#7319), with modeled threads or without (mitcad#6716).
+        let same = self.counted_components();
         if group_identical || !same.is_empty() {
             rows = self.grouped_view_rows(view, rows, group_identical, &same);
         }
-        let (mass, volume) = walk.mass(ComponentUid::ROOT, 0);
+        let (mass, volume) = if measured {
+            walk.mass(top, 0)
+        } else {
+            (None, 0.0)
+        };
         BomViewList { rows, mass, volume }
     }
 
@@ -323,7 +348,7 @@ impl<K: Kernel> Document<K> {
             if let Some((level, joined)) = skipping {
                 if row.level > level {
                     // Its parts are needed all the same (mitcad#6166).
-                    let at = self.equal_row_below(view, &row, &out, joined);
+                    let at = self.equal_row_below(view, &row, &out, joined, same);
                     out[at].0.needs.extend(row.needs);
                     continue;
                 }
@@ -394,15 +419,17 @@ impl<K: Kernel> Document<K> {
 
     /// Where the parts of `row` are counted (mitcad#6166), a row below an
     /// assembly that joined the kept row `joined`: the kept row below that
-    /// one of the same component, else of an equal part; `joined` itself
-    /// when there is none.
+    /// one of the same component or one it counts as (`same`), else of an
+    /// equal part; `joined` itself when there is none.
     fn equal_row_below(
         &self,
         view: BomView,
         row: &BomViewRow,
         kept: &[KeyedRow],
         joined: usize,
+        same: &BTreeMap<ComponentUid, ComponentUid>,
     ) -> usize {
+        let counted = |component| same.get(&component).copied().unwrap_or(component);
         let level = kept[joined].0.level;
         let below: Vec<(usize, &KeyedRow)> = kept
             .iter()
@@ -413,10 +440,10 @@ impl<K: Kernel> Document<K> {
                 other.level == row.level && other.structure == row.structure
             })
             .collect();
-        let same = below
-            .iter()
-            .find(|(_, (other, _, _))| other.component == row.component && other.body == row.body);
-        if let Some((at, _)) = same {
+        let one = below.iter().find(|(_, (other, _, _))| {
+            counted(other.component) == counted(row.component) && other.body == row.body
+        });
+        if let Some((at, _)) = one {
             return *at;
         }
         let Some((key, whole)) = self.view_row_signature(view, row) else {
@@ -455,10 +482,11 @@ impl<K: Kernel> Document<K> {
         key.map(|key| (key, whole))
     }
 
-    /// A component's bodies at the marker, in the order of their ids.
+    /// A component's bodies at the marker, in the order of their ids,
+    /// without those that are only references (mitcad#7196).
     fn own_bodies_sorted(&self, component: ComponentUid) -> Vec<BodyUid> {
         let mut bodies: Vec<BodyUid> = self
-            .component_bodies(component)
+            .physical_component_bodies(component)
             .into_iter()
             .filter(|body| self.body_shape(*body).is_some())
             .collect();

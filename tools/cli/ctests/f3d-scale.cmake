@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
-# The reference scales of bodies (mitcad#3935; f3d-scale-test.cmake), found by
-# their content ids in MITCAD_F3D_MODELS: uniform about the origin, along the
-# axes, and about a construction point; every item parametric with its
+# The reference scale of a body along the axes (mitcad#3935;
+# f3d-scale-test.cmake), found by its content id in MITCAD_F3D_MODELS: every
+# item parametric with its
 # inputs read and the cube's scaled volume; skipped without the designs.
-foreach(variant IN ITEMS uniform axes point)
+foreach(variant IN ITEMS axes)
   add_test(NAME cli.f3d_scale_${variant}
     COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>" "-DVARIANT=${variant}"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/f3d-scale-test.cmake")

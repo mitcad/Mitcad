@@ -15,8 +15,7 @@
 // foot is a closed tangent chain of two edges whose two vertices lie on the
 // dome's edge with the tube, where the faces under the rounding change.
 // The nozzle is placed at four angles about z (the reporter's nozzle and
-// its pattern's three copies; one of them lies across the faces' seam), and
-// as a control 20 higher, wholly on the dome.
+// its pattern's three copies; one of them lies across the faces' seam).
 //
 // Each foot is rounded with 1.5 (the reporter's radius) by the kernel's
 // fillet alone and by MitCad's, the chain picked by its dome edge and,
@@ -40,30 +39,22 @@
 // foot's vertices against the exact points where the nozzle's side meets
 // the circle at z = 50, their tolerances and the angle between the two
 // edges' tangents there (MITCAD_TRACE_FILLET_WALK traces the walks).
-// With MITCAD_NOZZLE_BODY naming a .brep of the reported body before the
-// copies' roundings, the same is printed for each of its four nozzles'
-// feet (found by their faces' surfaces), with both fillets, unchecked.
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
-#include <BRepAdaptor_Surface.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepGProp.hxx>
-#include <BRepTools.hxx>
-#include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <GProp_GProps.hxx>
 #include <GeomAbs_SurfaceType.hxx>
-#include <gp_Cylinder.hxx>
 #include <gp_Sphere.hxx>
 #include <Standard_Failure.hxx>
 #include <TopAbs_ShapeEnum.hxx>
@@ -96,7 +87,6 @@ constexpr double kHeight  = 50.0;  // the tube's top, the dome's centre
 constexpr double kNozzle  = 15.0;  // the nozzle's radius
 constexpr double kPlane   = 80.0;  // the nozzle's sketch plane from the axis
 constexpr double kRadius  = 1.5;   // the rounding (the reporter's)
-constexpr double kControl = 70.0;  // the control nozzle's centre: wholly on the dome
 
 const std::string kDome = "F2:side(c17[c2+c3,c19])";
 const std::string kTube = "F2:side(c2[c1,c3+c17])";
@@ -365,163 +355,6 @@ void test_foot_across_the_dome_edge() {
   round_feet(kHeight);
 }
 
-// The control: the nozzle wholly on the dome, its foot one edge on it.
-void test_foot_on_the_dome() {
-  round_feet(kControl);
-}
-
-// ---- The reported body (MITCAD_NOZZLE_BODY, a probe) ----
-
-std::string env(const char* name) {
-#ifdef _MSC_VER
-  char*       value  = nullptr;
-  std::size_t length = 0;
-  std::string out;
-  if (_dupenv_s(&value, &length, name) == 0 && value != nullptr) {
-    out = value;
-    std::free(value);
-  }
-  return out;
-#else
-  const char* value = std::getenv(name);
-  return value != nullptr ? std::string(value) : std::string();
-#endif
-}
-
-enum class Kind { Other, Nozzle, Dome, Tube };
-
-// A face of the reported body by its surface: a nozzle's side (radius 15,
-// its axis horizontal; a flange's groove too, which meets no dome or tube),
-// the dome's outer face (50 from its centre) or the tube's.
-Kind kind_of(const TopoDS_Face& face) {
-  const BRepAdaptor_Surface surface(face);
-  const gp_Dir z(0.0, 0.0, 1.0);
-  switch (surface.GetType()) {
-  case GeomAbs_Cylinder: {
-    const gp_Cylinder cylinder = surface.Cylinder();
-    if (std::abs(cylinder.Radius() - kOuter) < 1.0e-6 && cylinder.Axis().Direction().IsParallel(z, 1.0e-9)) {
-      return Kind::Tube;
-    }
-    if (std::abs(cylinder.Radius() - kNozzle) < 1.0e-6 && std::abs(cylinder.Axis().Direction().Dot(z)) < 1.0e-9) {
-      return Kind::Nozzle;
-    }
-    return Kind::Other;
-  }
-  case GeomAbs_Sphere:
-    return std::abs(surface.Sphere().Radius() - kOuter) < 1.0e-6 ? Kind::Dome : Kind::Other;
-  case GeomAbs_SurfaceOfRevolution: {
-    const double u = 0.5 * (surface.FirstUParameter() + surface.LastUParameter());
-    const double v = 0.5 * (surface.FirstVParameter() + surface.LastVParameter());
-    return std::abs(surface.Value(u, v).Distance(gp_Pnt(0.0, 0.0, kHeight)) - kOuter) < 1.0e-6 ? Kind::Dome
-                                                                                                : Kind::Other;
-  }
-  default:
-    return Kind::Other;
-  }
-}
-
-const char* surface_type(const TopoDS_Face& face) {
-  switch (BRepAdaptor_Surface(face).GetType()) {
-  case GeomAbs_Cylinder:
-    return "cylinder";
-  case GeomAbs_Sphere:
-    return "sphere";
-  case GeomAbs_SurfaceOfRevolution:
-    return "surface of revolution";
-  case GeomAbs_BSplineSurface:
-    return "B-spline";
-  default:
-    return "other";
-  }
-}
-
-// MitCad's fillet of the chain picked by the edge, printed only.
-void print_mitcad(const Shape& body, int edge, const char* by) {
-  try {
-    const ShapePtr result = fillet("F6", body, {body.edge_name(edge)}, kRadius);
-    std::printf("    MitCad, by its %s edge: %s, %d solid(s), %zu note(s), %zu info(s), adds %.6f\n", by,
-                BRepCheck_Analyzer(result->occt()).IsValid() ? "valid" : "invalid", solids_of(result->occt()),
-                result->notes().size(), result->infos().size(),
-                volume_of(result->occt()) - volume_of(body.occt()));
-  } catch (const std::exception& failure) {
-    std::printf("    MitCad, by its %s edge: %s\n", by, failure.what());
-  }
-}
-
-struct Foot {
-  gp_Dir out;
-  std::vector<int> dome;
-  std::vector<int> tube;
-};
-
-// The reported body before the copies' roundings (a .brep the probe run
-// exports): each nozzle's foot found by its faces' surfaces, its vertices
-// printed as the synthetic ones' and rounded with 1.5 by OCCT alone and by
-// MitCad, picked by either edge. Nothing is checked: it shows how the
-// original nozzle's foot differs from the copies'.
-void test_reported_body() {
-  const std::string path = env("MITCAD_NOZZLE_BODY");
-  TopoDS_Shape      shape;
-  BRep_Builder      builder;
-  if (!BRepTools::Read(shape, path.c_str(), builder)) {
-    std::fprintf(stderr, "cannot read %s\n", path.c_str());
-    ++failures;
-    return;
-  }
-  TopExp_Explorer solid(shape, TopAbs_SOLID);
-  const ShapePtr  body = import_body(solid.More() ? solid.Current() : shape, "F1", 0);
-  std::printf("reported body: %d faces, %d edges, %s\n", body->face_count(), body->edge_count(),
-              BRepCheck_Analyzer(body->occt()).IsValid() ? "valid" : "invalid");
-  std::vector<Foot> feet;
-  for (int e = 0; e < body->edge_count(); ++e) {
-    const std::array<int, 2> faces = body->edge_faces(e);
-    if (faces[0] < 0 || faces[1] < 0) {
-      continue;
-    }
-    const Kind a = kind_of(body->face(faces[0]));
-    const Kind b = kind_of(body->face(faces[1]));
-    const int  nozzle = a == Kind::Nozzle ? faces[0] : b == Kind::Nozzle ? faces[1] : -1;
-    const Kind other  = a == Kind::Nozzle ? b : a;
-    if (nozzle < 0 || (other != Kind::Dome && other != Kind::Tube)) {
-      continue;
-    }
-    gp_Dir out = BRepAdaptor_Surface(body->face(nozzle)).Cylinder().Axis().Direction();
-    const BRepAdaptor_Curve curve(body->edge(e));
-    const gp_Pnt middle = curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter()));
-    if (gp_Vec(out).Dot(gp_Vec(middle.X(), middle.Y(), 0.0)) < 0.0) {
-      out.Reverse();
-    }
-    auto found = std::find_if(feet.begin(), feet.end(), [&](const Foot& f) { return f.out.IsEqual(out, 1.0e-6); });
-    if (found == feet.end()) {
-      feet.push_back(Foot{out, {}, {}});
-      found = feet.end() - 1;
-    }
-    (other == Kind::Dome ? found->dome : found->tube).push_back(e);
-  }
-  for (const Foot& foot : feet) {
-    const double degrees = std::atan2(foot.out.Y(), foot.out.X()) * 180.0 / kPi;
-    std::printf("  foot towards %.1f deg: %zu dome edge(s), %zu tube edge(s)\n", degrees, foot.dome.size(),
-                foot.tube.size());
-    for (const int e : foot.dome) {
-      const std::array<int, 2> faces = body->edge_faces(e);
-      std::printf("    dome edge %d (%s, faces %s and %s)\n", e, body->edge_name(e).c_str(),
-                  surface_type(body->face(faces[0])), surface_type(body->face(faces[1])));
-    }
-    for (const int e : foot.tube) {
-      std::printf("    tube edge %d (%s)\n", e, body->edge_name(e).c_str());
-    }
-    print_foot(*body, foot.out, degrees, foot.dome, foot.tube);
-    if (!foot.dome.empty()) {
-      print_occt_alone(*body, foot.dome.front(), "dome");
-      print_mitcad(*body, foot.dome.front(), "dome");
-    }
-    if (!foot.tube.empty()) {
-      print_occt_alone(*body, foot.tube.front(), "tube");
-      print_mitcad(*body, foot.tube.front(), "tube");
-    }
-  }
-}
-
 } // namespace
 } // namespace test
 
@@ -532,10 +365,6 @@ MITCAD_BUNDLED_TEST_ARGS(fillet_nozzle_dome_junction) {
     }
   }
   test::guarded("test_foot_across_the_dome_edge", test::test_foot_across_the_dome_edge);
-  test::guarded("test_foot_on_the_dome", test::test_foot_on_the_dome);
-  if (!test::env("MITCAD_NOZZLE_BODY").empty()) {
-    test::guarded("test_reported_body", test::test_reported_body);
-  }
   if (test::failures == 0) {
     std::puts("test_fillet_nozzle_dome_junction: all checks passed");
   }

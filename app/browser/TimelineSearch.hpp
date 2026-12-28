@@ -9,6 +9,7 @@ namespace mitcad {
 // What a timeline search looks at of a feature (mitcad#179).
 struct TimelineSearchItem {
   QString name;
+  QString shownName; // as its row shows it, where that is not `name` (mitcad#7050); found by either
   QString type;      // sketch, fillet, construction_plane, ...
   QString component; // the component's name
   bool failed = false;

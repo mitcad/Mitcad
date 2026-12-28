@@ -6,7 +6,9 @@
 #include <cmath>
 #include <cstddef>
 #include <exception>
+#include <memory>
 #include <stdexcept>
+#include <utility>
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Curve2d.hxx>
@@ -543,6 +545,40 @@ std::vector<double> vanishing_parameters(const TopoDS_Edge& edge, const TopoDS_F
     out.clear();
   }
   return out;
+}
+
+ShapePtr with_edges_split(const Shape& input, const std::map<int, std::vector<double>>& at,
+                          std::vector<TopoDS_Shape>& faces, std::string* why) {
+  faces.clear();
+  if (at.empty()) {
+    return nullptr;
+  }
+  Ancestors edge_faces;
+  TopExp::MapShapesAndUniqueAncestors(input.occt(), TopAbs_EDGE, TopAbs_FACE, edge_faces);
+  std::string kernel_fault;
+  std::string own_fault;
+  try {
+    OCC_CATCH_SIGNALS
+    std::optional<SplitShape> built = split_by_kernel(input, at, edge_faces, kernel_fault);
+    if (!built) {
+      built = split_by_pieces(input, at, edge_faces, own_fault);
+    }
+    if (built) {
+      std::vector<Shape::NamedFace> named;
+      for (int f = 0; f < input.face_count(); ++f) {
+        named.push_back({built->faces[static_cast<std::size_t>(f)], input.face_names(f)});
+      }
+      ShapePtr body = std::make_shared<Shape>(built->shape, named);
+      faces = std::move(built->faces);
+      return body;
+    }
+  } catch (const Standard_Failure& failure) {
+    own_fault = std::string("the split raised: ") + failure.what();
+  }
+  if (why != nullptr) {
+    *why = "split by the kernel's splitter: " + kernel_fault + "; by the edges' pieces: " + own_fault;
+  }
+  return nullptr;
 }
 
 std::optional<VanishingSplit> split_at_vanishing_points(const Shape& input, const std::vector<FilletSet>& sets,

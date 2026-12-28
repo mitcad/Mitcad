@@ -79,9 +79,4 @@ one radius whose axes cross).
   outside the patch, the wall's top rounded with 3 at its edges only (its
   flat side runs on above the block and is cut): the same valid solid with
   and without the patch.
-- `cli.fillet_tangent_seam_reported`: the reported design (from
-  `MITCAD_MITCAD_REPORTED`, never committed), its Fillet2 of 1 mm and a
-  chamfer of 1 mm in its place: each one valid solid without a note, adding
-  2.139248 and 4.970703 mm3 ((1 - pi/4) r^2 L = 2.146 and r^2 L / 2 = 5,
-  less the ends the cylinders cut off).
 - The OCCT test groups were not run for this patch.

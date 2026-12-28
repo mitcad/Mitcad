@@ -1,0 +1,22 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of tools/ui-motion-relief-test.sh (mitcad#7385), written by mitcad-cli: an assembly of many bodies, which the 3D view draws lighter while its camera moves. Part:1 (C1, O1): a 10 mm cube F1.b0; in the root a 12 x 10 component pattern of it, 20 mm apart (120 copies, drawn as one instanced set), and beside it, from x = 300 on, a cube F3.b0 and a 12 x 10 pattern of that body (120 bodies, each drawn alone)."},
+  {"cmd": "create_component", "name": "Part"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 10, "width": 10, "height": 10, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "add_feature", "def": {"type": "rectangular_pattern",
+    "objects": {"type": "components", "occurrences": ["O1"]},
+    "direction1": {"axis": "x", "quantity": 12, "distance": 20},
+    "direction2": {"axis": "y", "quantity": 10, "distance": 20},
+    "distance_type": "spacing"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [300, 0],
+    "length": 10, "width": 10, "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "rectangular_pattern",
+    "objects": {"type": "bodies", "bodies": ["F3.b0"]},
+    "direction1": {"axis": "x", "quantity": 12, "distance": 20},
+    "direction2": {"axis": "y", "quantity": 10, "distance": 20},
+    "distance_type": "spacing"}},
+  {"expect": {"feature": "F4", "status": "ok"}}
+]

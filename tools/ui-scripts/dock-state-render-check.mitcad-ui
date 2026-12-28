@@ -14,8 +14,6 @@
 expect-ever '^Dock state restored: .*browserDock right.*timelineDock floating ' 20
 expect-ever 'View area' 30
 wait-idle
-sleep 300
-wait-idle
 
 # 1. As kept outside the workspace.
 expect-dock browserDock shown

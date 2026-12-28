@@ -17,7 +17,9 @@
 #   5. Edit 3DSketch1: the planes stay drawn, and Symmetric's plane step
 #      takes Plane1 clicked in the view.
 #   6. Hide planes while sketching turned off while Sketch1 is open: the
-#      planes are drawn at once; a new sketch then keeps them.
+#      planes are drawn at once; a new sketch then keeps them. Its plane
+#      pick marks the construction plane under the pointer too ("View plane
+#      hover cue: plane F1").
 # No light bulb changes and no undo step is made by any of it.
 # Preferences is a dialog on Windows and Linux (applied with OK). Return
 # (OK) is pressed in the empty search field (mitcad#2187).
@@ -162,6 +164,13 @@ mark
 command sketch.create
 wait-log '^Create Sketch: select a plane$'
 wait-idle
+# A pause: the pick may move the view to clear the origin planes of the
+# cards, or not, and a hover does not wait for the view's rest.
+sleep 500
+expect-ever '^Datum F1 at '
+hover-logged '^Datum F1 at '
+wait-log '^Create Sketch hover: plane F1$' 20
+wait-log '^View plane hover cue: plane F1$' 20
 click-logged '^Datum xy at '
 wait-log '^Sketch started on xy, origin ' 20
 wait-log '^Sketch axes drawn: '

@@ -119,14 +119,16 @@ bool is_cylinder_of(const TopoDS_Shape& face, double radius) {
   return surface.GetType() == GeomAbs_Cylinder && std::abs(surface.Cylinder().Radius() - radius) < 1e-6;
 }
 
-// The edges between two of the tubes' outer faces.
+// The edges between two of the tubes' outer faces (not a tube's own seam
+// edge, whose one face is listed twice).
 std::vector<TopoDS_Edge> tube_edges_of(const TopoDS_Shape& body) {
   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_of;
   TopExp::MapShapesAndAncestors(body, TopAbs_EDGE, TopAbs_FACE, faces_of);
   std::vector<TopoDS_Edge> edges;
   for (int i = 1; i <= faces_of.Extent(); ++i) {
     const NCollection_List<TopoDS_Shape>& faces = faces_of(i);
-    if (faces.Extent() == 2 && is_cylinder_of(faces.First(), kTube) && is_cylinder_of(faces.Last(), kTube)) {
+    if (faces.Extent() == 2 && !faces.First().IsSame(faces.Last()) && is_cylinder_of(faces.First(), kTube) &&
+        is_cylinder_of(faces.Last(), kTube)) {
       edges.push_back(TopoDS::Edge(faces_of.FindKey(i)));
     }
   }
@@ -141,9 +143,8 @@ void test_three_roundings_meeting_past_the_tip() {
   const std::vector<TopoDS_Edge> edges  = tube_edges_of(body);
   std::printf("frame corner: %d faces, volume %.4f, %d edges between two tubes\n",
               port::count_of(body, TopAbs_FACE), before, static_cast<int>(edges.size()));
-  // (Three chains: six edges as DRAW builds the body, nine where the
-  // Booleans here split each chain once more; the same rounding.)
-  CHECK(edges.size() >= 6 && edges.size() <= 9);
+  // (Three chains of two edges each.)
+  CHECK(edges.size() == 6);
   const TopoDS_Shape result = port::rounded(body, edges, kRound);
   const bool         ok     = port::valid(result);
   CHECK(ok);

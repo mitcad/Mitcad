@@ -14,9 +14,11 @@
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/ModelMessages.hpp"
+#include "../mcp/LogNames.hpp"
 #include "AxisReference.hpp"
 #include "FlowStudyPanels.hpp"
 #include "SimulationResults.hpp"
+#include "KeptInUnit.hpp"
 #include "SimulationUnits.hpp"
 
 #include <algorithm>
@@ -102,7 +104,8 @@ void MainWindow::registerSimulatePropellerCommands() {
                   {{QStringLiteral("thrust_per_length"), QStringLiteral("Thrust along the Blade")},
                    {QStringLiteral("angle_of_attack"), QStringLiteral("Angle of Attack")}},
                   QStringLiteral("thrust_per_length"))
-          .withTooltip(tr("What the blades are colored by along the radius"))};
+          .withTooltip(tr("What the blades are colored by along the radius")),
+      simulationColorScaleInput()}; // mitcad#6725
   results.fill = [this](CommandState& state, const QJsonObject&, bool opening) {
     const QString last = str(
         m_simulationDisplays.value(simulationStudy()).value(QStringLiteral("flow")).toObject(), "quantity");
@@ -154,6 +157,7 @@ QString MainWindow::showPropellerResults(const QString& study, const QJsonObject
   mesh.max = simulate::toShown(mesh.max, unit);
   mesh.unit = unit.name;
   mesh.rigid = true;
+  mesh.colorScale = simulate::colorScaleOf(str(display, "colors"));
   mesh.title = mesh.quantity == QLatin1String("angle_of_attack") ? tr("Angle of attack")
                                                                  : tr("Thrust along the blade");
   // The thrust: an arrow along the axis from the front of the bodies, the
@@ -207,6 +211,11 @@ CommandDef MainWindow::propellerPointCommand() {
       return tr("%1 (%2)").arg(text, simulate::flowUnit(unit, simulate::unitsFor(lengthUnit())).name);
     };
   };
+  // Its text as Repeat takes it to another design (mitcad#7325).
+  const auto kept = [this](const QString& unit) {
+    return simulate::keptIn(
+        [this, unit](const CommandState&) { return simulate::flowUnit(unit, simulate::unitsFor(lengthUnit())); });
+  };
   const auto blade = [](const CommandState& state) { return state.object(QStringLiteral("blade")); };
   const auto read = [blade](const CommandState& state) { return !blade(state).isEmpty(); };
   def.inputs = {
@@ -217,13 +226,16 @@ CommandDef MainWindow::propellerPointCommand() {
       valueInput(QStringLiteral("flight_speed"), tr("Flight Speed (m/s)"), ValueKind::Unitless, QStringLiteral("0"))
           .withStepMinimum(0.0)
           .withLabel(unitLabel(tr("Flight Speed"), QStringLiteral("m/s")))
+          .withKept(kept(QStringLiteral("m/s")))
           .withTooltip(tr("The speed along the axis; 0: standing still")),
       valueInput(QStringLiteral("height"), tr("Height above the Sea (m)"), ValueKind::Unitless, QStringLiteral("0"))
           .withLabel(unitLabel(tr("Height above the Sea"), QStringLiteral("m")))
+          .withKept(kept(QStringLiteral("m")))
           .withHeading(tr("Air"))
           .withTooltip(tr("The standard air is thinner higher up")),
       valueInput(QStringLiteral("temperature"), tr("Temperature (°C)"), ValueKind::Unitless, QStringLiteral("15"))
           .withLabel(unitLabel(tr("Temperature"), QStringLiteral("°C")))
+          .withKept(kept(QStringLiteral("°C")))
           .withTooltip(tr("The air's temperature there")),
       noteInput(QStringLiteral("blades"),
                 [this, blade](const CommandState& state) {
@@ -307,7 +319,7 @@ CommandDef MainWindow::propellerPointCommand() {
     state.setObject(QStringLiteral("blade"), found);
     state.setObject(QStringLiteral("blade_problem"), problem);
     qInfo().noquote() << (found.isEmpty()
-                              ? QStringLiteral("Propeller blades of %1 not read: %2").arg(study, str(problem, "text"))
+                              ? QStringLiteral("Propeller blades of %1 not read: %2").arg(study, logname::text(str(problem, "text")))
                               : QStringLiteral("Propeller blades of %1: %2 blades, %3, %4 sections")
                                     .arg(study)
                                     .arg(found.value(QStringLiteral("blades")).toInt())
@@ -404,7 +416,7 @@ CommandDef MainWindow::propellerPointCommand() {
     if (!runModelCommand({{QStringLiteral("cmd"), QStringLiteral("edit_simulation_study")},
                           {QStringLiteral("name"), study},
                           {kPropeller, point}})) {
-      qInfo().noquote() << QStringLiteral("Propeller operating point refused: %1").arg(m_lastError);
+      qInfo().noquote() << QStringLiteral("Propeller operating point refused: %1").arg(logname::text(m_lastError));
       return false;
     }
     qInfo().noquote() << QStringLiteral("Propeller operating point of %1: %2")

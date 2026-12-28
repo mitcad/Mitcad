@@ -22,9 +22,13 @@
 //!   tool's or a pattern point's `occurrence`; at the top level, the whole
 //!   definition's: an edge frame's `occurrence`, a body transfer's `link`);
 //! - the link or path beside its field (`plane` and `plane_link`, a move's
-//!   `from` and `from_occurrence`);
+//!   `from` and `from_occurrence`), or in an object beside it (a converted
+//!   3D sketch's `support` and `planar.plane_link`, mitcad#7076);
 //! - the link its body or feature has in a map of links (`links`,
 //!   `tool_links`, `object_links`, `body_links`, `datum_links`);
+//! - the link of the feature's profiles of the same sketch: a surface
+//!   sweep's `curves`, a revolution's axis, a path along it (mitcad#7075,
+//!   as `EvalContext::new` reads them);
 //! - else none: the feature reads it in its own component, so it is not
 //!   seen through a replaced occurrence and stays as it is.
 //!
@@ -57,15 +61,34 @@
 //! ([`Picked::Frame`]): it goes by the frame's name, as a joint's does, so
 //! the frames of one part may go to several features, on several paths
 //! ([`FrameTo`]), and the whole reference is written anew, not its text.
+//!
+//! An origin plane or axis of a component inside the old one, which a
+//! construction plane names by its id (`"xy"`) and links in its
+//! `origin_links` (mitcad#7081), is a pick of its own kind too
+//! ([`Picked::Origin`]): every component has the same, so its link goes to
+//! the replacement's component paired with that one, bodies in it or not
+//! ([`Outcomes::origins`]). Without a counterpart it is marked as other
+//! picks are, its link with the marker. The replaced component's own origin
+//! is the occurrence's: it stays, and is no pick, as a joint's.
+//!
+//! So is one read through a link or an occurrence path (mitcad#7089): the
+//! one beside its field (a sketch's `plane` and `plane_link`, the `axis` of
+//! a move or a pattern of components, the `plane` of a mirror of
+//! components), or its object's own (a point of a Pattern at Points, an
+//! origin a sketch projects: [`ORIGIN_FIELDS`]). Its path leads to the
+//! paired component; marked, it is cut at the replaced occurrence.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use super::{Element, ReplaceMatch};
+use crate::datum::{DatumKind, OriginDatum};
 use crate::def_json::TEXT_FIELDS;
 use crate::features::{FeatureDef, GeomRef, component_pattern};
 use crate::ids::{BodyUid, FeatureUid, OccurrenceUid};
+use crate::links::OccurrenceLink;
 use crate::topo::{EdgeName, FaceName, REPLACED_ROLE, RoleKey, TopoName, VertexName};
 
 /// Where a feature type keeps the links and occurrence paths through which
@@ -78,16 +101,19 @@ pub(super) struct Places {
     /// object's picks are seen through it.
     pub own: &'static [&'static str],
     /// Fields that are the link or path of another field of their object:
-    /// (`plane`, `plane_link`).
+    /// (`plane`, `plane_link`), or in an object beside that field, the names
+    /// joined by a dot (`support`, `planar.plane_link`; [`field`]).
     pub beside: &'static [(&'static str, &'static str)],
     /// Maps of links by body.
     pub bodies: &'static [&'static str],
     /// Maps of links by feature, each with the map by body that the link
     /// of a pick marked on the replacement's body moves to.
     pub features: &'static [(&'static str, &'static str)],
-    /// Its `source` objects are projections' (a sketch's): one marked
-    /// becomes the marker face's name, its body beside it, as a projection
-    /// of a face is written.
+    /// It has projections (a sketch's, and those a converted 3D sketch
+    /// keeps; [`is_projection`]): the `source` of one marked becomes the
+    /// marker face's name, its body beside it, as a projection of a face is
+    /// written. Another `source` (a 3D sketch's attachment's) is a
+    /// reference as any.
     pub projections: bool,
     /// Fields that are a path (`PathRef`), which has no place for a face:
     /// one marked becomes a path along the marker's edge (mitcad#6580).
@@ -97,16 +123,27 @@ pub(super) struct Places {
     /// written: one marked names the feature of the marker's body, which is
     /// of another type, so that its feature stays and fails.
     pub ids: &'static [&'static str],
+    /// Maps of links by origin plane or axis (`xy`, `y`), each with the map
+    /// by body that the link of one marked moves to (mitcad#7081).
+    pub origins: &'static [(&'static str, &'static str)],
 }
 
 impl Places {
     /// A field that is a link or a path.
     fn is_path(&self, key: &str) -> bool {
-        self.own.contains(&key) || self.beside.iter().any(|(_, path)| *path == key)
+        self.own.contains(&key)
+            || self
+                .beside
+                .iter()
+                .any(|(_, path)| path.rsplit('.').next() == Some(key))
     }
 
     fn is_map(&self, key: &str) -> bool {
         self.bodies.contains(&key) || self.features.iter().any(|(map, _)| *map == key)
+    }
+
+    fn is_origin_map(&self, key: &str) -> bool {
+        self.origins.iter().any(|(map, _)| *map == key)
     }
 }
 
@@ -147,8 +184,9 @@ const LINKS: &[&str] = &["links"];
 const DATUM_LINKS: &[(&str, &str)] = &[("datum_links", "links")];
 /// A Pipe's or a Loft's links of the curves of other components its paths
 /// run along (mitcad#5438): by feature, with no map by body, so a marked
-/// pick's link stays where it is.
+/// pick's link goes: it may link only what a path runs along (mitcad#7062).
 const PATH_LINKS: &[(&str, &str)] = &[("datum_links", "")];
+const ORIGIN_LINKS: &[(&str, &str)] = &[("origin_links", "links")];
 const LINK: &[&str] = &["link"];
 const OCCURRENCE: &[&str] = &["occurrence"];
 
@@ -165,17 +203,26 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
             projections: true,
             ..Places::default()
         }),
-        // Each source's own link (mitcad#1543).
+        // Each source's own link (mitcad#1543), the plane's of a sketch
+        // converted from a planar one, kept in its planar records
+        // (mitcad#7076), and each projection's kept there (mitcad#7068).
         D::SpatialSketch(_) => Links::At(Places {
             own: LINK,
+            beside: &[("support", "planar.plane_link")],
+            projections: true,
             ..Places::default()
         }),
-        // A weld's parts in other components (mitcad#2644) and a Blend
-        // Curve's edges (mitcad#3118) too.
+        // A weld's parts in other components (mitcad#2644), the second by a
+        // link of its own beside it (mitcad#7511).
+        D::Weld(_) => Links::At(Places {
+            beside: &[("other", "other_link")],
+            bodies: LINKS,
+            ..Places::default()
+        }),
+        // A Blend Curve's edges (mitcad#3118) too.
         // A primitive on another component's face (mitcad#4306).
         D::Derive(_)
         | D::IsoparametricCurve(_)
-        | D::Weld(_)
         | D::BlendCurve(_)
         | D::Box(_)
         | D::Cylinder(_)
@@ -187,13 +234,19 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
             bodies: LINKS,
             ..Places::default()
         }),
-        D::ConstructionPlane(_) | D::ConstructionAxis(_) | D::ConstructionPoint(_) => {
-            Links::At(Places {
-                bodies: LINKS,
-                features: DATUM_LINKS,
-                ..Places::default()
-            })
-        }
+        // A plane's origin planes and axes of another component too
+        // (mitcad#7081).
+        D::ConstructionPlane(_) => Links::At(Places {
+            bodies: LINKS,
+            features: DATUM_LINKS,
+            origins: ORIGIN_LINKS,
+            ..Places::default()
+        }),
+        D::ConstructionAxis(_) | D::ConstructionPoint(_) => Links::At(Places {
+            bodies: LINKS,
+            features: DATUM_LINKS,
+            ..Places::default()
+        }),
         // And a Flex item's custom profile's own link (mitcad#3585).
         D::Flex(_) => Links::At(Places {
             own: LINK,
@@ -234,6 +287,7 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         | D::Emboss(_)
         | D::Helix(_)
         | D::CellGrid(_)
+        | D::LivingHinge(_)
         | D::SheetFace(_)
         | D::SheetCut(_)
         | D::SheetPerforate(_) => Links::At(Places {
@@ -265,6 +319,7 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
                 ("from", "from_occurrence"),
                 ("to", "to_occurrence"),
                 ("point", "point_occurrence"),
+                ("pivot_point", "pivot_point_occurrence"),
                 ("coordinate_system", "coordinate_system_occurrence"),
                 ("origin", "origin_occurrence"),
                 ("z_axis", "z_axis_occurrence"),
@@ -289,8 +344,10 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
             ..Places::default()
         }),
         // A pattern of components' axes and the objects it measures from
-        // and patterns to, each with its path (mitcad#6559).
+        // and patterns to, each with its path (mitcad#6559); the link of
+        // the sketch profile a boundary is (mitcad#7076).
         D::RectangularPattern(_) => Links::At(Places {
+            own: LINK,
             beside: &[
                 ("axis", "occurrence"),
                 ("from", "from_occurrence"),
@@ -352,6 +409,7 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         | D::BoundarySurface(_)
         | D::MatchSurface(_)
         | D::FairSurface(_)
+        | D::RebuildSurface(_)
         | D::PlasticRule(_)
         | D::Boss(_)
         | D::Lip(_)
@@ -455,11 +513,16 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         // Bump Bending's bend, sketch and rules are its component's
         // (mitcad#5823).
         D::SheetBumpBend(_) => Links::None,
+        // A Jog's body and line are its component's (mitcad#7240).
+        D::SheetJog(_) => Links::None,
         // Flatten's body, faces, edges and seam are its component's
         // (mitcad#6260).
         D::Flatten(_) => Links::None,
         // Infill Zones' body is its component's (mitcad#6068).
         D::InfillZones(_) => Links::None,
+        // A Silhouette Curve's faces, bodies and direction are its
+        // component's (mitcad#7003).
+        D::SilhouetteCurve(_) => Links::None,
         // A hub's spline mating a shaft component's (mitcad#6486), and its
         // keyway (mitcad#6886): the feature it names, its link beside it.
         D::ShaftSpline(_) | D::ShaftGroove(_) => Links::At(Places {
@@ -473,6 +536,9 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         D::FlattenBoard(_) => Links::None,
         // A Bend Again's body and Flatten Board are its component's.
         D::BendAgain(_) => Links::None,
+        // A Wing Structure's wing and its spars' curves are its component's
+        // (mitcad#7196).
+        D::WingStructure(_) => Links::None,
     }
 }
 
@@ -505,6 +571,9 @@ pub(super) enum Picked {
     },
     /// The pattern a pattern of components follows (mitcad#6583).
     Pattern(FeatureUid),
+    /// An origin plane, an origin axis or the origin of a component inside
+    /// the old one (mitcad#7081).
+    Origin(OriginDatum),
 }
 
 /// A pick of the replaced component's geometry in a definition.
@@ -582,7 +651,8 @@ pub(super) type ElementKey = (Option<BodyUid>, String, Through);
 /// no counterpart for becomes (mitcad#2707): a face of the replacement's
 /// body that no face is (`F9:replaced`), so that its feature stays and
 /// fails, or its projection is lost, until it is given other geometry, as
-/// an unmatched face does ([`FaceName::replaced`]).
+/// an unmatched face does ([`FaceName::replaced`]). A field that takes no
+/// face gets an edge instead (`marks::settle`, mitcad#7062).
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Marker {
     pub body: BodyUid,
@@ -600,17 +670,10 @@ impl Marker {
         Value::Object(map)
     }
 
-    /// The marker as a reference to a face, for a field that takes a plane
-    /// (`plane`), else to an edge between it and itself, which a field for
-    /// an axis or a point takes (mitcad#6937).
-    pub(super) fn geometry(self, plane: bool) -> GeomRef {
+    /// The marker as a reference to its face.
+    pub(super) fn geometry(self) -> GeomRef {
         let Self { body, face } = self;
-        if plane {
-            GeomRef::Face { body, face }
-        } else {
-            let edge = EdgeName::new(face.clone(), face);
-            GeomRef::Edge { body, edge }
-        }
+        GeomRef::Face { body, face }
     }
 
     /// The marker as a path (mitcad#6580): along an edge of the
@@ -631,7 +694,7 @@ pub(super) type FrameKey = (FeatureUid, String, Through);
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct FrameTo {
     /// The frame on the replacement's derived part, or its joint origin;
-    /// marked, a face or an edge of the replacement that is not there.
+    /// marked, a face of the replacement that is not there.
     pub to: GeomRef,
     /// The path inside the replacement to the component that has the frame
     /// (empty: the replacement itself). None: marked.
@@ -656,16 +719,32 @@ pub(super) struct Outcomes {
     /// empty: the replacement itself).
     pub frame_tails: HashMap<(FeatureUid, Through), Vec<OccurrenceUid>>,
     /// The mount frames the feature being re-pointed picks as a derived
-    /// part's own. Set for each feature: what it reads a frame as (a plane,
-    /// an axis) says where its pick can go.
+    /// part's own. Set for each feature.
     pub frames: HashMap<FrameKey, FrameTo>,
+    /// The origins of components inside the old one (mitcad#7081): the path
+    /// inside the replacement to the component paired with each, bodies in
+    /// it or not. The others are marked ([`Outcomes::origin_marker`]).
+    pub origins: HashMap<Through, Vec<OccurrenceUid>>,
+    /// What an origin without a counterpart becomes, when there is one.
+    pub origin_marker: Option<Marker>,
 }
 
 impl Outcomes {
-    /// Whether a mount frame leads to `inside`, a path inside the
-    /// replacement.
-    fn frame_leads(&self, inside: &[OccurrenceUid]) -> bool {
-        self.frame_tails.values().any(|tail| tail == inside)
+    /// What an origin seen `through` becomes when the component it is of has
+    /// no counterpart.
+    fn marker_of_origin(&self, through: Through) -> Option<Marker> {
+        self.origin_marker
+            .clone()
+            .filter(|_| !self.origins.contains_key(&through))
+    }
+
+    /// Whether a mount frame or an origin leads to `inside`, a path inside
+    /// the replacement.
+    fn leads(&self, inside: &[OccurrenceUid]) -> bool {
+        self.frame_tails
+            .values()
+            .chain(self.origins.values())
+            .any(|tail| tail == inside)
             || self
                 .frames
                 .values()
@@ -674,12 +753,63 @@ impl Outcomes {
 }
 
 /// The fields of an object that names a sketch's geometry, a feature's
-/// curve or a mount frame (`{"sketch": "F4", "curve": "c2"}`, a path's
-/// `reversed` too, `{"feature": "F5"}`, `{"mount": "F7:mount(slot)"}`),
-/// besides its own link.
-const FEATURE_OBJECT: [&str; 8] = [
-    "sketch", "curve", "curves", "point", "feature", "at", "reversed", "mount",
+/// curve, a mount frame or a datum (`{"sketch": "F4", "curve": "c2"}`, a
+/// path's `chain` and `reversed` too, `{"feature": "F5"}`, `{"mount":
+/// "F7:mount(slot)"}`, a 3D sketch's `{"spatial_sketch": "F6", ...}`, a
+/// projection's `{"datum": "F8"}`), besides its own link.
+const FEATURE_OBJECT: [&str; 11] = [
+    "sketch",
+    "curve",
+    "curves",
+    "point",
+    "feature",
+    "at",
+    "reversed",
+    "mount",
+    "chain",
+    "spatial_sketch",
+    "datum",
 ];
+
+/// Those of them that name the feature.
+const NAMES_FEATURE: [&str; 5] = ["sketch", "feature", "mount", "spatial_sketch", "datum"];
+
+/// The fields whose text is an origin of the component their object's own
+/// link or path leads to (mitcad#7089): a Pattern at Points' point, the
+/// datum a sketch projects. Another text read through such a path need not
+/// be (an Envelope's `orientation` is its own component's).
+const ORIGIN_FIELDS: [&str; 2] = ["datum", "point"];
+
+/// The path the text of the field `key` is an origin through: the one
+/// beside the field, else for [`ORIGIN_FIELDS`] the one it is read through.
+fn origin_path(beside: Option<Path>, key: &str, path: Option<Path>) -> Option<Path> {
+    beside.or(path.filter(|_| ORIGIN_FIELDS.contains(&key)))
+}
+
+/// Whether an object is a sketch's projection, not a 3D sketch's source.
+fn is_projection(map: &Map<String, Value>) -> bool {
+    map.contains_key("entities")
+}
+
+/// Whether `map` is a profile region (a profile reference or a Loft's
+/// section, `{"sketch": "F4", "region": "r{c1}"}`) or a Loft's section of a
+/// sketch's or a curve feature's curves.
+fn is_profile(map: &Map<String, Value>) -> bool {
+    map.contains_key("region")
+        || matches!(
+            map.get("type").and_then(Value::as_str),
+            Some("curves" | "feature_curve")
+        )
+}
+
+/// The sketch of a definition's `profiles`, as it names it.
+fn profiles_sketch(map: &Map<String, Value>) -> Option<&str> {
+    map.get("profiles")?
+        .as_array()?
+        .first()?
+        .get("sketch")?
+        .as_str()
+}
 
 fn path_of(text: &str) -> Option<Vec<OccurrenceUid>> {
     if text.trim().is_empty() {
@@ -690,22 +820,26 @@ fn path_of(text: &str) -> Option<Vec<OccurrenceUid>> {
         .collect()
 }
 
-/// A link (`{"source": "O1/O4", "target": "O2"}`).
+/// The link an object is (`{"source": "O1/O4", "target": "O2"}`, with the
+/// saved `position` it is seen in, if any: mitcad#7094). Read as the type
+/// itself, which refuses other fields, so that a field it gets is known
+/// here too.
+fn link_of(map: &Map<String, Value>) -> Option<OccurrenceLink> {
+    if map.is_empty() {
+        return None;
+    }
+    OccurrenceLink::deserialize(map).ok()
+}
+
 fn is_link(map: &Map<String, Value>) -> bool {
-    !map.is_empty()
-        && map.iter().all(|(key, value)| {
-            (key == "source" || key == "target") && value.as_str().and_then(path_of).is_some()
-        })
+    link_of(map).is_some()
 }
 
 fn link_source(value: &Value) -> Option<Vec<OccurrenceUid>> {
-    let map = value.as_object().filter(|m| is_link(m))?;
-    Some(
-        map.get("source")
-            .and_then(Value::as_str)
-            .and_then(path_of)
-            .unwrap_or_default(),
-    )
+    value
+        .as_object()
+        .and_then(link_of)
+        .map(|link| link.source.0)
 }
 
 /// A link's source or an occurrence path.
@@ -716,6 +850,21 @@ fn path_value(value: &Value) -> Option<Vec<OccurrenceUid>> {
     }
 }
 
+/// The field of `map` at a place of [`Places::beside`]: its own
+/// (`plane_link`), or one of an object in it (`planar.plane_link`).
+fn field<'v>(map: &'v Map<String, Value>, place: &str) -> Option<&'v Value> {
+    let mut names = place.split('.');
+    let first = map.get(names.next()?)?;
+    names.try_fold(first, |value, name| value.get(name))
+}
+
+/// [`field`], to change.
+fn field_mut<'v>(map: &'v mut Map<String, Value>, place: &str) -> Option<&'v mut Value> {
+    let mut names = place.split('.');
+    let first = map.get_mut(names.next()?)?;
+    names.try_fold(first, |value, name| value.get_mut(name))
+}
+
 /// The text of a reference to a mount frame (`{"mount":
 /// "F7:mount(end_b)"}`).
 fn mount_text(value: &Value) -> Option<&str> {
@@ -723,32 +872,8 @@ fn mount_text(value: &Value) -> Option<&str> {
     map.get("mount")?.as_str()
 }
 
-/// Puts `with` in the place of every reference to the mount frame `mount`
-/// (`F7:mount(end_b)`) in `value`; whether there was one.
-pub(super) fn put_for_mount(value: &mut Value, mount: &str, with: &Value) -> bool {
-    if mount_text(value) == Some(mount) {
-        *value = with.clone();
-        return true;
-    }
-    let mut changed = false;
-    match value {
-        Value::Object(map) => {
-            for item in map.values_mut() {
-                changed |= put_for_mount(item, mount, with);
-            }
-        }
-        Value::Array(items) => {
-            for item in items {
-                changed |= put_for_mount(item, mount, with);
-            }
-        }
-        _ => {}
-    }
-    changed
-}
-
 /// A top-level field's name for people: `plane`, `projections 2`.
-fn slot_name(key: &str, item: Option<usize>) -> String {
+pub(super) fn slot_name(key: &str, item: Option<usize>) -> String {
     let key = key.replace('_', " ");
     match item {
         Some(i) => format!("{key} {}", i + 1),
@@ -767,8 +892,9 @@ fn slot_of(slot: Option<&str>, key: &str, item: Option<usize>) -> String {
 struct Moves {
     /// The bodies a body became.
     bodies: BTreeMap<BodyUid, BTreeSet<BodyUid>>,
-    /// The path inside the replacement of a mount frame just re-pointed,
-    /// for the path it was read through ([`Outcomes::frame_tails`]).
+    /// The path inside the replacement of a mount frame
+    /// ([`Outcomes::frame_tails`]) or an origin ([`Outcomes::origins`]) just
+    /// re-pointed, for the path it was read through.
     frame: Option<Vec<OccurrenceUid>>,
     /// Where the frames of a derived part went that were read through the
     /// part's link in a map (mitcad#6937): the link goes with each.
@@ -783,6 +909,13 @@ pub(super) struct Picks<'a> {
     body_links: BTreeMap<BodyUid, Path>,
     /// The paths of the maps of links by feature.
     feature_links: BTreeMap<FeatureUid, Path>,
+    /// The origin planes and axes of components inside the old one, and how
+    /// each is seen (mitcad#7081).
+    origins: BTreeMap<OriginDatum, Through>,
+    /// The paths of the profiles' own links by their sketch (mitcad#7075):
+    /// the feature's other picks in that sketch without a link are seen
+    /// through it too.
+    profile_links: BTreeMap<FeatureUid, Path>,
 }
 
 impl<'a> Picks<'a> {
@@ -794,8 +927,11 @@ impl<'a> Picks<'a> {
             places,
             body_links: BTreeMap::new(),
             feature_links: BTreeMap::new(),
+            origins: BTreeMap::new(),
+            profile_links: BTreeMap::new(),
         };
         picks.read_maps(value);
+        picks.read_profiles(value);
         picks
     }
 
@@ -807,11 +943,22 @@ impl<'a> Picks<'a> {
         }
     }
 
-    /// The maps of links by body and by feature of `value`.
+    /// The maps of links by body, by feature and by origin of `value`.
     fn read_maps(&mut self, value: &Value) {
         match value {
             Value::Object(map) => {
                 for (key, item) in map {
+                    if self.places.is_origin_map(key) {
+                        for (origin, link) in item.as_object().into_iter().flatten() {
+                            let path = self.path(&link_source(link).unwrap_or_default());
+                            if let Path::Inside(tail) = path
+                                && let Some(origin) = OriginDatum::parse(origin)
+                            {
+                                self.origins.insert(origin, Through::Inside(tail));
+                            }
+                        }
+                        continue;
+                    }
                     let by_body = self.places.bodies.contains(&key.as_str());
                     let by_feature = self.places.features.iter().any(|(m, _)| m == key);
                     match item.as_object() {
@@ -832,6 +979,32 @@ impl<'a> Picks<'a> {
             Value::Array(items) => {
                 for item in items {
                     self.read_maps(item);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The links of the profiles in `value`, each by its sketch; the first
+    /// one, where a Loft's sections see one sketch at several places.
+    fn read_profiles(&mut self, value: &Value) {
+        match value {
+            Value::Object(map) => {
+                if map.contains_key("region")
+                    && let Some(sketch) = map.get("sketch").and_then(Value::as_str)
+                    && let Ok(sketch) = sketch.parse::<FeatureUid>()
+                    && let Some(path) = self.own_path(map)
+                {
+                    self.profile_links.entry(sketch).or_insert(path);
+                    return;
+                }
+                for item in map.values() {
+                    self.read_profiles(item);
+                }
+            }
+            Value::Array(items) => {
+                for item in items {
+                    self.read_profiles(item);
                 }
             }
             _ => {}
@@ -864,7 +1037,7 @@ impl<'a> Picks<'a> {
             .beside
             .iter()
             .filter(|(field, _)| *field == key)
-            .find_map(|(_, path)| Some((*path, path_value(map.get(*path)?)?)))
+            .find_map(|(_, path)| Some((*path, path_value(field(map, path)?)?)))
             .map(|(place, p)| (place, self.path(&p)))
     }
 
@@ -872,7 +1045,55 @@ impl<'a> Picks<'a> {
         TEXT_FIELDS.contains(&key)
             || self.places.is_path(key)
             || self.places.is_map(key)
+            || self.places.is_origin_map(key)
             || self.is_follow(key)
+    }
+
+    /// The origin plane or axis of a component inside the old one that
+    /// `text`, a reference, is, and how it is seen: through `at`, the link
+    /// or path it is read through (mitcad#7089, [`origin_path`]), else
+    /// through its link in a map (mitcad#7081).
+    fn origin(&self, text: &str, at: Option<Path>) -> Option<(OriginDatum, Through)> {
+        let origin = OriginDatum::parse(text)?;
+        let through = match at {
+            Some(Path::Inside(tail)) => Through::Inside(tail),
+            // The occurrence's own, or another component's.
+            Some(Path::Replaced | Path::Other) => return None,
+            None => *self.origins.get(&origin)?,
+        };
+        Some((origin, through))
+    }
+
+    /// Records the origin `text` is, read through `at`, if any.
+    fn scan_origin(&self, text: &str, at: Option<Path>, slot: &str, found: &mut Found) -> bool {
+        let Some((origin, through)) = self.origin(text, at) else {
+            return false;
+        };
+        found.picks.push(Pick {
+            slot: slot.to_owned(),
+            text: text.to_owned(),
+            picked: Picked::Origin(origin),
+            through,
+        });
+        true
+    }
+
+    /// The marker that takes the place of the origin `text`, read through
+    /// `at`, without a counterpart: a face for a plane, an edge for an axis
+    /// or a point.
+    fn marked_origin(&self, text: &str, at: Option<Path>, outcomes: &Outcomes) -> Option<Value> {
+        let (origin, through) = self.origin(text, at)?;
+        let marker = outcomes.marker_of_origin(through)?;
+        let geometry = if origin.kind() == DatumKind::Plane {
+            marker.geometry()
+        } else {
+            let edge = EdgeName::new(marker.face.clone(), marker.face.clone());
+            GeomRef::Edge {
+                body: marker.body,
+                edge,
+            }
+        };
+        serde_json::to_value(geometry).ok()
     }
 
     /// The pattern followed, read and re-pointed on its own
@@ -971,6 +1192,8 @@ impl<'a> Picks<'a> {
             Picked::Feature(uid) | Picked::Pattern(uid) | Picked::Frame { part: uid, .. } => {
                 inside(uid)
             }
+            // Read only where it is ([`Picks::origin`]).
+            Picked::Origin(_) => true,
         }
     }
 
@@ -984,8 +1207,9 @@ impl<'a> Picks<'a> {
     }
 
     /// How a pick is seen: through `path` (its object's or field's), else
-    /// its body's or feature's link; None: through an occurrence that keeps
-    /// the component, or none (the feature's own component).
+    /// its body's or feature's link, else that of the profiles of the same
+    /// sketch; None: through an occurrence that keeps the component, or none
+    /// (the feature's own component).
     fn through(
         &self,
         path: Option<Path>,
@@ -995,9 +1219,13 @@ impl<'a> Picks<'a> {
         let keyed = match picked {
             Picked::Body(b) => self.body_links.get(b),
             Picked::Element { .. } => body.and_then(|b| self.body_links.get(&b)),
-            Picked::Feature(uid) | Picked::Frame { part: uid, .. } => self.feature_links.get(uid),
-            // Through its own path alone ([`Picks::followed`]).
-            Picked::Pattern(_) => None,
+            Picked::Feature(uid) | Picked::Frame { part: uid, .. } => self
+                .feature_links
+                .get(uid)
+                .or_else(|| self.profile_links.get(uid)),
+            // Through its own path alone ([`Picks::followed`]), or its own
+            // link ([`Picks::origin`]).
+            Picked::Pattern(_) | Picked::Origin(_) => None,
         };
         path.or_else(|| keyed.copied())
             .and_then(|path| self.seen(path, picked))
@@ -1068,6 +1296,9 @@ impl<'a> Picks<'a> {
         body: Option<BodyUid>,
         found: &mut Found,
     ) -> bool {
+        if self.scan_origin(text, None, slot, found) {
+            return false;
+        }
         let Some(mut picked) = self.classify(text) else {
             return false;
         };
@@ -1105,10 +1336,15 @@ impl<'a> Picks<'a> {
             if self.skipped(key) || key == "body" {
                 continue;
             }
-            let path = self.beside(map, key).or(path);
+            let beside = self.beside(map, key);
+            let path = beside.or(path);
             match item {
                 Value::String(text) => {
-                    elements |= self.scan_text(text, path, &slot_of(slot, key, None), body, found);
+                    let slot = slot_of(slot, key, None);
+                    if self.scan_origin(text, origin_path(beside, key, path), &slot, found) {
+                        continue;
+                    }
+                    elements |= self.scan_text(text, path, &slot, body, found);
                 }
                 Value::Array(items) => {
                     for (i, item) in items.iter().enumerate() {
@@ -1175,8 +1411,8 @@ impl<'a> Picks<'a> {
             Value::Array(items) => {
                 let mut changed = false;
                 for item in items {
-                    if let Some((marker, kept)) = self.marker_of(item, path, outcomes) {
-                        *item = marker.reference(kept);
+                    if let Some(marked) = self.marked_item(item, path, outcomes) {
+                        *item = marked;
                         changed = true;
                         continue;
                     }
@@ -1244,18 +1480,15 @@ impl<'a> Picks<'a> {
         let (text, path, kept) = match value {
             Value::String(text) => (text.as_str(), path, Map::new()),
             Value::Object(map)
-                if ["sketch", "feature", "mount"]
-                    .iter()
-                    .any(|k| map.contains_key(*k))
+                if NAMES_FEATURE.iter().any(|k| map.contains_key(*k))
                     && map.keys().all(|k| {
                         FEATURE_OBJECT.contains(&k.as_str())
                             || self.places.own.contains(&k.as_str())
                     }) =>
             {
-                let text = map
-                    .get("sketch")
-                    .or_else(|| map.get("feature"))
-                    .or_else(|| map.get("mount"))
+                let text = NAMES_FEATURE
+                    .iter()
+                    .find_map(|k| map.get(*k))
                     .and_then(Value::as_str)?;
                 let kept: Map<String, Value> = map
                     .iter()
@@ -1266,6 +1499,27 @@ impl<'a> Picks<'a> {
             }
             _ => return None,
         };
+        // An origin a sketch projects (mitcad#7089); one that is a field's
+        // text is [`Picks::marked_origin`]'s.
+        if value.is_object()
+            && let Some((_, through)) = self.origin(text, path)
+        {
+            return outcomes
+                .marker_of_origin(through)
+                .map(|marker| (marker, kept));
+        }
+        self.marked_feature(text, path, outcomes)
+            .map(|marker| (marker.clone(), kept))
+    }
+
+    /// The marker of the sketch, construction geometry or curve feature
+    /// `text` names, when it has no counterpart.
+    fn marked_feature<'o>(
+        &self,
+        text: &str,
+        path: Option<Path>,
+        outcomes: &'o Outcomes,
+    ) -> Option<&'o Marker> {
         let Some(Picked::Feature(uid)) = self.classify(text) else {
             return None;
         };
@@ -1273,10 +1527,54 @@ impl<'a> Picks<'a> {
         if outcomes.features.contains_key(&(uid, through)) {
             return None;
         }
-        outcomes
-            .marked
-            .get(&(uid, through))
-            .map(|marker| (marker.clone(), kept))
+        outcomes.marked.get(&(uid, through))
+    }
+
+    /// Marks `map`, a profile (a region, curves of a sketch as a profile, a
+    /// Loft's section of curves), when its sketch or curve feature has no
+    /// counterpart (mitcad#7075); whether it did. A profile has no place for
+    /// a face or an edge, so it names [`FeatureUid::MISSING`] instead, its
+    /// region or curves kept and its link gone, as there is nothing left to
+    /// see through it.
+    fn mark_profile(
+        &self,
+        map: &mut Map<String, Value>,
+        path: Option<Path>,
+        outcomes: &Outcomes,
+    ) -> bool {
+        let path = self.own_path(map).or(path);
+        let Some(key) = ["sketch", "feature"]
+            .into_iter()
+            .find(|key| map.contains_key(*key))
+        else {
+            return false;
+        };
+        let marked = map
+            .get(key)
+            .and_then(Value::as_str)
+            .is_some_and(|text| self.marked_feature(text, path, outcomes).is_some());
+        if marked {
+            map.insert(
+                key.to_owned(),
+                Value::String(FeatureUid::MISSING.to_string()),
+            );
+            for own in self.places.own {
+                map.remove(*own);
+            }
+        }
+        marked
+    }
+
+    /// What takes the place of `value`, an item of a list, when it has no
+    /// counterpart.
+    fn marked_item(&self, value: &Value, path: Option<Path>, outcomes: &Outcomes) -> Option<Value> {
+        value
+            .as_str()
+            .and_then(|text| self.marked_origin(text, None, outcomes))
+            .or_else(|| {
+                let (marker, kept) = self.marker_of(value, path, outcomes)?;
+                Some(marker.reference(kept))
+            })
     }
 
     /// Re-points one text, as [`Picks::scan_text`] read it.
@@ -1320,7 +1618,9 @@ impl<'a> Picks<'a> {
                 format!("{new}{}", &text[old.to_string().len()..])
             }
             // The whole reference is written anew ([`Picks::apply_frame`]).
-            Picked::Frame { .. } => return false,
+            // An origin keeps its name; its link moves
+            // ([`Picks::lead_origins`]).
+            Picked::Frame { .. } | Picked::Origin(_) => return false,
             Picked::Element { element, .. } => {
                 let Some(landed) = outcomes.elements.get(&(at.body, text.clone(), through)) else {
                     return false;
@@ -1357,8 +1657,15 @@ impl<'a> Picks<'a> {
         if is_link(map) {
             return false;
         }
+        if is_profile(map) && self.mark_profile(map, path, outcomes) {
+            return true;
+        }
         let own = self.own_place(map);
         let path = own.map(|(_, path)| path).or(path);
+        // The sketch of the profiles, which the curves swept beside them are
+        // of too (mitcad#7075).
+        let profiled = profiles_sketch(map).map(str::to_owned);
+        let section_of_curves = map.get("type").and_then(Value::as_str) == Some("profile_curves");
         let mut at = Landing {
             body: self.object_body(map),
             ..Landing::default()
@@ -1367,18 +1674,46 @@ impl<'a> Picks<'a> {
         // A projection of a sketch's geometry without a counterpart: a
         // projection of the marker face, on its body.
         let mut marked_body: Option<BodyUid> = None;
+        let projection = self.places.projections && is_projection(map);
         let keys: Vec<String> = map.keys().cloned().collect();
         for key in keys {
             if self.skipped(&key) || key == "body" {
                 continue;
             }
             let beside = self.beside_place(map, &key);
-            let path = beside.map(|(_, path)| path).or(path);
+            let beside_path = beside.map(|(_, path)| path);
+            let path = beside_path.or(path);
             let Some(item) = map.get_mut(&key) else {
                 continue;
             };
+            // An origin of a component inside (mitcad#7089): marked, or
+            // where its path leads now.
+            let origin_at = origin_path(beside_path, &key, path);
+            if let Some(marked) = item
+                .as_str()
+                .and_then(|text| self.marked_origin(text, origin_at, outcomes))
+            {
+                *item = marked;
+                changed = true;
+                continue;
+            }
+            let origin_tail = origin_at
+                .and_then(|_| self.origin(item.as_str()?, origin_at))
+                .and_then(|(_, through)| outcomes.origins.get(&through));
+            // The curves beside marked profiles are marked as they are, so
+            // that both stay of one sketch.
+            if key == "curves"
+                && let Value::Object(curves) = item
+                && profiled.is_some()
+                && curves.get("sketch").and_then(Value::as_str) == profiled.as_deref()
+                && self.mark_profile(curves, path, outcomes)
+            {
+                changed = true;
+                continue;
+            }
+            let profile_curves = key == "profile_curves" || (section_of_curves && key == "entries");
             if let Some((marker, kept)) = self.marker_of(item, path, outcomes) {
-                if key == "source" && self.places.projections && item.is_object() {
+                if key == "source" && projection && item.is_object() {
                     *item = Value::String(marker.face.to_string());
                     marked_body = Some(marker.body);
                 } else if self.places.paths.contains(&key.as_str()) {
@@ -1391,15 +1726,22 @@ impl<'a> Picks<'a> {
                 changed = true;
                 continue;
             }
-            let outer = moves.frame.take();
+            let outer = std::mem::replace(&mut moves.frame, origin_tail.cloned());
             match item {
                 Value::String(text) => {
                     changed |= self.apply_text(text, path, &mut at, outcomes, moves);
                 }
                 Value::Array(items) => {
                     for item in items {
-                        if let Some((marker, kept)) = self.marker_of(item, path, outcomes) {
-                            *item = marker.reference(kept);
+                        if profile_curves
+                            && let Value::Object(entry) = item
+                            && self.mark_profile(entry, path, outcomes)
+                        {
+                            changed = true;
+                            continue;
+                        }
+                        if let Some(marked) = self.marked_item(item, path, outcomes) {
+                            *item = marked;
                             changed = true;
                             continue;
                         }
@@ -1413,12 +1755,12 @@ impl<'a> Picks<'a> {
                 }
                 other => changed |= self.apply_value(other, path, outcomes, moves),
             }
-            // The path a mount frame here was read through; one of an
-            // object further out is that object's to change.
+            // The path a mount frame or an origin here was read through; one
+            // of an object further out is that object's to change.
             if let Some((place, _)) = beside.or(own)
                 && let Some(tail) = moves.frame.take()
             {
-                changed |= self.lead_to(map.get_mut(place), &tail);
+                changed |= self.lead_to(field_mut(map, place), &tail);
             }
             if moves.frame.is_none() {
                 moves.frame = outer;
@@ -1455,8 +1797,9 @@ impl<'a> Picks<'a> {
         match value {
             Value::Object(map) => {
                 let mut changed = self.move_marked(map, outcomes, moves);
+                changed |= self.lead_origins(map, outcomes);
                 for (key, item) in map.iter_mut() {
-                    if self.is_follow(key) {
+                    if self.is_follow(key) || self.places.is_origin_map(key) {
                         continue;
                     }
                     if self.places.is_map(key) {
@@ -1492,9 +1835,9 @@ impl<'a> Picks<'a> {
 
     /// The links of marked features (in a map by feature) go to the map by
     /// body of the same object, keyed by their marker's body: the marker is
-    /// a face of that body, read through the same link. So does the link of
-    /// a derived part for its marked frames; its key goes in
-    /// [`Picks::rekey`].
+    /// a face of that body, read through the same link; without such a map
+    /// they go. So does the link of a derived part for its marked frames; its
+    /// key goes in [`Picks::rekey`].
     fn move_marked(
         &self,
         map: &mut Map<String, Value>,
@@ -1503,10 +1846,6 @@ impl<'a> Picks<'a> {
     ) -> bool {
         let mut changed = false;
         for (by_feature, by_body) in self.places.features {
-            // No map by body (a path's links, mitcad#5438).
-            if by_body.is_empty() {
-                continue;
-            }
             let mut moved: Vec<(BodyUid, Value)> = Vec::new();
             if let Some(Value::Object(links)) = map.get_mut(*by_feature) {
                 let keys: Vec<String> = links.keys().cloned().collect();
@@ -1516,8 +1855,7 @@ impl<'a> Picks<'a> {
                     };
                     if let Some(frames) = moves.part_frames.get(&uid) {
                         for frame in frames {
-                            if let GeomRef::Face { body, .. } | GeomRef::Edge { body, .. } =
-                                &frame.to
+                            if let GeomRef::Face { body, .. } = &frame.to
                                 && let Some(link) = links.get(&key)
                             {
                                 moved.push((*body, link.clone()));
@@ -1548,6 +1886,10 @@ impl<'a> Picks<'a> {
                 continue;
             }
             changed = true;
+            // No map by body (a path's links, mitcad#5438).
+            if by_body.is_empty() {
+                continue;
+            }
             let target = map
                 .entry((*by_body).to_owned())
                 .or_insert_with(|| Value::Object(Map::new()));
@@ -1556,6 +1898,47 @@ impl<'a> Picks<'a> {
                     if let Value::Object(fields) = &mut link {
                         self.shorten_link(fields, outcomes);
                     }
+                    links.entry(body.to_string()).or_insert(link);
+                }
+            }
+        }
+        changed
+    }
+
+    /// The links of the origins of components inside the old one
+    /// (mitcad#7081): through the replacement's component paired with it;
+    /// without one, in the map by body of the same object, keyed by the
+    /// marker's body and cut at the replaced occurrence, as
+    /// [`Picks::move_marked`] moves a feature's.
+    fn lead_origins(&self, map: &mut Map<String, Value>, outcomes: &Outcomes) -> bool {
+        let mut changed = false;
+        for (by_origin, by_body) in self.places.origins {
+            let mut marked: Vec<(BodyUid, Value)> = Vec::new();
+            if let Some(Value::Object(links)) = map.get_mut(*by_origin) {
+                let keys: Vec<String> = links.keys().cloned().collect();
+                for key in keys {
+                    let Some((_, through)) = self.origin(&key, None) else {
+                        continue;
+                    };
+                    if let Some(tail) = outcomes.origins.get(&through) {
+                        changed |= self.lead_to(links.get_mut(&key), tail);
+                    } else if let Some(marker) = &outcomes.origin_marker
+                        && let Some(mut link) = links.remove(&key)
+                    {
+                        self.lead_to(Some(&mut link), &[]);
+                        marked.push((marker.body, link));
+                    }
+                }
+            }
+            if marked.is_empty() {
+                continue;
+            }
+            changed = true;
+            let target = map
+                .entry((*by_body).to_owned())
+                .or_insert_with(|| Value::Object(Map::new()));
+            if let Value::Object(links) = target {
+                for (body, link) in marked {
                     links.entry(body.to_string()).or_insert(link);
                 }
             }
@@ -1578,9 +1961,10 @@ impl<'a> Picks<'a> {
             return false;
         }
         let inside = &path[at + 1..];
-        // Where a mount frame leads already (mitcad#6933): a path inside the
-        // replacement, never one inside the old component.
-        if outcomes.frame_leads(inside) {
+        // Where a mount frame (mitcad#6933) or an origin (mitcad#7089) leads
+        // already: a path inside the replacement, never one inside the old
+        // component.
+        if outcomes.leads(inside) {
             return false;
         }
         let tail = outcomes.tails.get(inside).map_or(&[][..], Vec::as_slice);
@@ -1985,6 +2369,7 @@ fn map_vertex(vertex: &VertexName, f: &mut Rename<'_>) -> Option<VertexName> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::features::joint::OccurrencePath;
     use serde_json::json;
 
     #[test]
@@ -2004,6 +2389,18 @@ mod tests {
             path_value(&json!({"source": "O1/O4", "target": "O2"})),
             Some(vec![OccurrenceUid(1), OccurrenceUid(4)])
         );
+        // Every field a link has in its JSON form (mitcad#7094).
+        let link = OccurrenceLink {
+            source: OccurrencePath(vec![OccurrenceUid(1), OccurrenceUid(4)]),
+            target: OccurrencePath(vec![OccurrenceUid(2)]),
+            position: Some(3),
+        };
+        assert_eq!(
+            path_value(&serde_json::to_value(&link).unwrap()),
+            Some(vec![OccurrenceUid(1), OccurrenceUid(4)])
+        );
+        assert_eq!(path_value(&json!({"position": 3})), Some(Vec::new()));
+        assert_eq!(path_value(&json!({})), None);
         assert_eq!(
             path_of("O1/O4"),
             Some(vec![OccurrenceUid(1), OccurrenceUid(4)])
@@ -2077,6 +2474,86 @@ mod tests {
         );
         let path = crate::features::PathRef::from_value(value["path"].take()).unwrap();
         assert!(path.is_replaced());
+    }
+
+    #[test]
+    fn a_profile_without_a_counterpart_names_no_sketch_and_the_picks_beside_it_follow() {
+        // mitcad#7075: F4 of the component O1 places is not on its
+        // replacement, F5 is there as F15; O2 keeps the old component.
+        let replaced = BTreeSet::from([OccurrenceUid(1)]);
+        let own = BTreeSet::from([FeatureUid(4), FeatureUid(5)]);
+        let (inside, tails) = (BTreeSet::new(), HashMap::new());
+        let scope = Scope {
+            replaced: &replaced,
+            own: &own,
+            inside: &inside,
+            parts: &BTreeSet::new(),
+            tails: &tails,
+        };
+        let marker = Marker {
+            body: BodyUid::new(FeatureUid(12), 0),
+            face: FaceName::new(FeatureUid(12), REPLACED_ROLE, None),
+        };
+        let outcomes = Outcomes {
+            features: HashMap::from([((FeatureUid(5), Through::Replaced), FeatureUid(15))]),
+            marked: HashMap::from([((FeatureUid(4), Through::Replaced), marker)]),
+            ..Outcomes::default()
+        };
+        let places = Places {
+            own: LINK,
+            features: PATH_LINKS,
+            ..Places::default()
+        };
+        let none = FeatureUid::MISSING.to_string();
+        let apply = |mut value: Value| {
+            Picks::new(&scope, places, &value).apply(&mut value, &outcomes);
+            value
+        };
+        let profile = |sketch: &str, at: &str| json!({"sketch": sketch, "region": "r{c1}", "link": {"source": at}});
+        // Both of a sketch without a counterpart; a panel's slot too.
+        assert_eq!(
+            apply(json!({"profiles": [profile("F4", "O1")],
+                         "panel_slots": [{"profile": profile("F4", "O1"), "slot": 0}],
+                         "curves": {"sketch": "F4", "curves": ["c3"], "chain": true}})),
+            json!({"profiles": [{"sketch": none, "region": "r{c1}"}],
+                   "panel_slots": [{"profile": {"sketch": none, "region": "r{c1}"}, "slot": 0}],
+                   "curves": {"sketch": none, "curves": ["c3"], "chain": true}})
+        );
+        // Both to the sketch the replacement has, an axis there too.
+        assert_eq!(
+            apply(json!({"profiles": [profile("F5", "O1")],
+                         "curves": {"sketch": "F5", "curves": ["c3"]},
+                         "axis": {"sketch": "F5", "curve": "c4"}})),
+            json!({"profiles": [profile("F15", "O1")],
+                   "curves": {"sketch": "F15", "curves": ["c3"]},
+                   "axis": {"sketch": "F15", "curve": "c4"}})
+        );
+        // Through an occurrence that keeps the component: as it was.
+        let kept = json!({"profiles": [profile("F4", "O2")],
+                          "curves": {"sketch": "F4", "curves": ["c3"]}});
+        assert_eq!(apply(kept.clone()), kept);
+        // Curves as a profile, seen through the link of a path.
+        let link = json!({"F4": {"source": "O1"}});
+        let portions = json!([{"curve": "c1", "at": [1.0, 2.0, 3.0]}]);
+        let done = apply(json!({
+            "datum_links": link,
+            "profile_curves": [{"sketch": "F4", "curves": ["c1"], "portions": portions}],
+            "sections": [
+                {"type": "profile_curves", "entries": [{"sketch": "F4", "curves": ["c1"]}]},
+                {"type": "curves", "sketch": "F4", "curves": ["c1"]},
+                {"type": "feature_curve", "feature": "F4"}],
+        }));
+        assert_eq!(
+            done["profile_curves"],
+            json!([{"sketch": none, "curves": ["c1"], "portions": portions}])
+        );
+        assert_eq!(
+            done["sections"],
+            json!([
+                {"type": "profile_curves", "entries": [{"sketch": none, "curves": ["c1"]}]},
+                {"type": "curves", "sketch": none, "curves": ["c1"]},
+                {"type": "feature_curve", "feature": none}])
+        );
     }
 
     #[test]
@@ -2156,12 +2633,314 @@ mod tests {
     }
 
     #[test]
+    fn a_converted_sketch_s_plane_is_seen_through_its_kept_link() {
+        // mitcad#7076: a planar sketch turned into a 3D sketch keeps the
+        // link of its plane among its planar records. Every link such a
+        // sketch can have is one its pick is seen through.
+        let on = |source: u32| json!({"source": format!("O{source}"), "target": ""});
+        let face =
+            |source: u32| json!({"body": "F2.b0", "face": "F2:end(r{c1})", "link": on(source)});
+        let def: FeatureDef = crate::test_support::def(json!({
+            "type": "spatial_sketch",
+            "support": {"face": "F3:end(r{c1})", "body": "F3.b0"},
+            "points": [{"id": "p1", "at": [0, 0, 0]}, {"id": "p2", "at": [1, 0, 0]},
+                       {"id": "p3", "at": [2, 0, 0]}],
+            "curves": [{"id": "c4", "type": "reference",
+                        "source": {"feature": "F4", "link": on(2)}}],
+            "constraints": [
+                {"id": "k5", "type": "attach", "point": "p1",
+                 "source": {"datum": "F5", "link": on(1)}},
+                {"id": "k6", "type": "on_face", "point": "p2", "source": face(3)},
+                {"id": "k7", "type": "on_plane", "points": ["p3"], "plane": {"face": face(4)}}],
+            "planar": {"plane_link": on(6),
+                       "projections": [{"source": {"sketch": "F6", "curve": "c1"},
+                                        "entities": ["p3"], "link": on(5)}]}}))
+        .map_params(&mut |slot, _| Err::<crate::parameters::ParamId, _>(slot.to_owned()))
+        .expect("no values");
+        let places = places_of(&def).expect("its places");
+        let (mut value, _) = crate::def_json::to_json(&def).expect("its JSON form");
+        let own: BTreeSet<FeatureUid> = (2..=6).map(FeatureUid).collect();
+        let (inside, tails) = (
+            BTreeSet::new(),
+            HashMap::from([(vec![OccurrenceUid(9)], 0)]),
+        );
+        let links = def.links();
+        assert_eq!(links.len(), 6);
+        for link in &links {
+            let replaced = BTreeSet::from([link.link.source.0[0]]);
+            let scope = Scope {
+                replaced: &replaced,
+                own: &own,
+                inside: &inside,
+                parts: &BTreeSet::new(),
+                tails: &tails,
+            };
+            let found = Picks::new(&scope, places, &value).scan(&value).picks;
+            assert_eq!(found.len(), 1, "{:?}: {found:?}", link.key);
+            assert_eq!(found[0].through, Through::Replaced);
+        }
+
+        // Its plane goes to F13's face, the link with it; of a mount frame
+        // the path leads to the occurrence that has its counterpart.
+        let replaced = BTreeSet::from([OccurrenceUid(6)]);
+        let scope = Scope {
+            replaced: &replaced,
+            own: &own,
+            inside: &inside,
+            parts: &BTreeSet::new(),
+            tails: &tails,
+        };
+        let (old, new) = (
+            BodyUid::new(FeatureUid(3), 0),
+            BodyUid::new(FeatureUid(13), 0),
+        );
+        let outcomes = Outcomes {
+            features: HashMap::from([((FeatureUid(5), Through::Replaced), FeatureUid(15))]),
+            frame_tails: HashMap::from([(
+                (FeatureUid(5), Through::Replaced),
+                vec![OccurrenceUid(7), OccurrenceUid(8)],
+            )]),
+            elements: HashMap::from([(
+                (Some(old), "F3:end(r{c1})".to_owned(), Through::Replaced),
+                Landed {
+                    body: new,
+                    text: "F13:end(r{c1})".to_owned(),
+                    matched: Some(ReplaceMatch::Name),
+                },
+            )]),
+            ..Outcomes::default()
+        };
+        let kept = value["curves"].clone();
+        assert!(Picks::new(&scope, places, &value).apply(&mut value, &outcomes));
+        assert_eq!(
+            value["support"],
+            json!({"face": "F13:end(r{c1})", "body": "F13.b0"})
+        );
+        assert_eq!(value["planar"]["plane_link"]["source"], "O6");
+        assert_eq!(value["curves"], kept);
+        value["support"] = json!("F5");
+        assert!(Picks::new(&scope, places, &value).apply(&mut value, &outcomes));
+        assert_eq!(value["support"], "F15");
+        assert_eq!(value["planar"]["plane_link"]["source"], "O6/O7/O8");
+    }
+
+    #[test]
+    fn an_origin_s_link_goes_with_the_component_inside_or_to_its_marker() {
+        // mitcad#7081: O1 places the replacement. Its O7 is paired with O3
+        // inside the old one; O4 there has no counterpart. O2 keeps the old
+        // component, and the origin of O1 itself is the occurrence's own.
+        let replaced = BTreeSet::from([OccurrenceUid(1)]);
+        let none = BTreeSet::new();
+        let tails = HashMap::from([(vec![OccurrenceUid(3)], 0), (vec![OccurrenceUid(4)], 1)]);
+        let scope = Scope {
+            replaced: &replaced,
+            own: &none,
+            inside: &none,
+            parts: &none,
+            tails: &tails,
+        };
+        let outcomes = Outcomes {
+            origins: HashMap::from([(Through::Inside(Some(0)), vec![OccurrenceUid(7)])]),
+            origin_marker: Some(Marker {
+                body: BodyUid::new(FeatureUid(12), 0),
+                face: FaceName::new(FeatureUid(12), REPLACED_ROLE, None),
+            }),
+            ..Outcomes::default()
+        };
+        let places = Places {
+            bodies: LINKS,
+            origins: ORIGIN_LINKS,
+            ..Places::default()
+        };
+        let link = |source: &str| json!({"source": source, "target": "O9"});
+        let mut value = json!({
+            "definition": {"type": "angle", "line": "y", "plane": "xy",
+                           "others": ["yz", "xz", "x"]},
+            "origin_links": {"xy": link("O1/O3"), "y": link("O1/O4"), "yz": link("O1"),
+                             "xz": link("O2/O3")},
+        });
+        let picks = Picks::new(&scope, places, &value);
+        let mut found: Vec<(OriginDatum, Through)> = picks
+            .scan(&value)
+            .picks
+            .into_iter()
+            .map(|p| {
+                let Picked::Origin(origin) = p.picked else {
+                    panic!("an origin: {p:?}");
+                };
+                assert_eq!(
+                    (p.slot.as_str(), p.text.as_str()),
+                    ("definition", origin.id())
+                );
+                (origin, p.through)
+            })
+            .collect();
+        found.sort();
+        assert_eq!(
+            found,
+            [
+                (OriginDatum::Xy, Through::Inside(Some(0))),
+                (OriginDatum::Y, Through::Inside(Some(1))),
+            ]
+        );
+        assert!(picks.apply(&mut value, &outcomes));
+        assert_eq!(
+            value,
+            json!({
+                "definition": {"type": "angle",
+                               "line": {"body": "F12.b0",
+                                        "edge": "E{F12:replaced|F12:replaced}"},
+                               "plane": "xy", "others": ["yz", "xz", "x"]},
+                "origin_links": {"xy": link("O1/O7"), "yz": link("O1"), "xz": link("O2/O3")},
+                "links": {"F12.b0": link("O1")},
+            })
+        );
+    }
+
+    #[test]
+    fn an_origin_s_path_goes_with_the_component_inside_or_it_is_marked() {
+        // mitcad#7089: O1 places the replacement. Its O7 is paired with O3
+        // inside the old one; O4 there has no counterpart. O2 keeps the old
+        // component.
+        let replaced = BTreeSet::from([OccurrenceUid(1)]);
+        let none = BTreeSet::new();
+        let tails = HashMap::from([(vec![OccurrenceUid(3)], 0), (vec![OccurrenceUid(4)], 1)]);
+        let scope = Scope {
+            replaced: &replaced,
+            own: &none,
+            inside: &none,
+            parts: &none,
+            tails: &tails,
+        };
+        let outcomes = Outcomes {
+            origins: HashMap::from([(Through::Inside(Some(0)), vec![OccurrenceUid(7)])]),
+            origin_marker: Some(Marker {
+                body: BodyUid::new(FeatureUid(12), 0),
+                face: FaceName::new(FeatureUid(12), REPLACED_ROLE, None),
+            }),
+            ..Outcomes::default()
+        };
+        let link = |source: &str| json!({"source": source, "target": ""});
+        let face = json!({"body": "F12.b0", "face": "F12:replaced"});
+        let edge = json!({"body": "F12.b0", "edge": "E{F12:replaced|F12:replaced}"});
+        let sketch = |plane: Value, at: &str, source: Value, from: &str| {
+            let mut projection = json!({"source": source, "entities": ["p1"], "link": link(from)});
+            if projection["source"].is_string() {
+                projection["body"] = json!("F12.b0");
+            }
+            json!({"type": "sketch", "plane": plane, "plane_link": link(at),
+                   "entities": [{"id": "p1", "type": "point", "at": [0, 0], "reference": true}],
+                   "projections": [projection]})
+        };
+        let points = |first: Value, at: &str| {
+            json!({"type": "pattern_at_points", "objects": {"type": "bodies", "bodies": ["F20.b0"]},
+                   "targets": [{"point": "origin", "occurrence": "O1/O3"},
+                               {"point": first, "occurrence": at},
+                               {"point": "origin", "occurrence": "O1"},
+                               {"point": "origin", "occurrence": "O2/O4"}]})
+        };
+        let frames = |from: Value, at: &str| {
+            json!({"type": "move", "bodies": ["F20.b0"],
+                   "transform": {"type": "frame_to_frame",
+                        "from": {"coordinate_system": from, "coordinate_system_occurrence": at},
+                        "to": {"origin": "origin", "origin_occurrence": "O1/O3",
+                               "z_axis": "x"}}})
+        };
+        let turned = |axis: Value, at: &str| {
+            json!({"type": "move", "bodies": ["F20.b0"],
+                   "transform": {"type": "rotate", "axis": axis, "axis_occurrence": at,
+                                 "angle": "30 deg"}})
+        };
+        let pivoted = |point: &str, at: &str| {
+            json!({"type": "move", "bodies": ["F20.b0"],
+                   "transform": {"type": "free_values", "x": 1, "y": 0, "z": 0, "x_angle": 0,
+                                 "y_angle": 0, "z_angle": 0, "pivot_kind": "point",
+                                 "pivot_point": point, "pivot_point_occurrence": at}})
+        };
+        // The box is square to its own component's plane, whatever it holds.
+        let envelope = json!({"type": "envelope", "occurrence": "O1/O4", "shape": "box",
+                              "orientation": "xz"});
+        let datum = |name: &str| json!({"datum": name});
+        let cases: [(Value, &[&str], Value); 8] = [
+            (
+                sketch(json!("xy"), "O1/O3", datum("y"), "O1/O4"),
+                &["plane", "projections 1"],
+                sketch(json!("xy"), "O1/O7", json!("F12:replaced"), "O1"),
+            ),
+            (
+                sketch(json!("xz"), "O1/O4", datum("origin"), "O1/O3"),
+                &["plane", "projections 1"],
+                sketch(face.clone(), "O1", datum("origin"), "O1/O7"),
+            ),
+            // The replaced component's own and that of one that stays.
+            (
+                sketch(json!("xy"), "O1", datum("y"), "O2/O3"),
+                &[],
+                sketch(json!("xy"), "O1", datum("y"), "O2/O3"),
+            ),
+            (
+                points(json!("origin"), "O1/O4"),
+                &["targets 1", "targets 2"],
+                {
+                    let mut after = points(edge.clone(), "O1");
+                    after["targets"][0]["occurrence"] = json!("O1/O7");
+                    after
+                },
+            ),
+            (frames(json!("xy"), "O1/O4"), &["transform", "transform"], {
+                let mut after = frames(face, "O1");
+                after["transform"]["to"]["origin_occurrence"] = json!("O1/O7");
+                after
+            }),
+            (
+                turned(json!("z"), "O1/O4"),
+                &["transform"],
+                turned(edge, "O1"),
+            ),
+            (
+                pivoted("origin", "O1/O3"),
+                &["transform"],
+                pivoted("origin", "O1/O7"),
+            ),
+            (envelope.clone(), &[], envelope),
+        ];
+        let numbered = |value: &Value| -> FeatureDef {
+            let id = crate::parameters::ParamId::from_raw(1);
+            crate::test_support::def(value.clone())
+                .map_params(&mut |_, _| Ok::<_, ()>(id))
+                .expect("its values")
+        };
+        let written = |def: &FeatureDef| crate::def_json::to_json(def).unwrap().0;
+        for (before, slots, after) in cases {
+            let def = numbered(&before);
+            let places = places_of(&def).expect("its places");
+            let mut value = written(&def);
+            let picks = Picks::new(&scope, places, &value);
+            let found: Vec<String> = picks
+                .scan(&value)
+                .picks
+                .into_iter()
+                .map(|p| {
+                    assert!(matches!(p.picked, Picked::Origin(_)), "{before}: {p:?}");
+                    p.slot
+                })
+                .collect();
+            assert_eq!(found, slots, "{before}");
+            // Without a pick the definition is not touched at all.
+            if !slots.is_empty() {
+                assert!(picks.apply(&mut value, &outcomes), "{before}");
+            }
+            assert_eq!(value, written(&numbered(&after)));
+        }
+    }
+
+    #[test]
     fn a_derived_part_s_frames_go_each_to_its_own_place_with_the_part_s_link() {
         // mitcad#6937: O1 places the replacement of the component of F7, a
         // derived part. Its end_a is on the replacement's derived part F13,
         // its end_b a joint origin (F14) in the component of O7/O8 inside
-        // the replacement; side (read as a plane) and bore (as an axis) are
-        // marked on the body of F12. O2 keeps the old component.
+        // the replacement; side and bore are marked on the body of F12. O2
+        // keeps the old component.
         let replaced = BTreeSet::from([OccurrenceUid(1)]);
         let own = BTreeSet::from([FeatureUid(7)]);
         let (inside, tails) = (BTreeSet::new(), HashMap::new());
@@ -2185,8 +2964,8 @@ mod tests {
             frames: [
                 ("end_a", on_part, Some(Vec::new())),
                 ("end_b", GeomRef::Datum(FeatureUid(14)), Some(within)),
-                ("side", marker.clone().geometry(true), None),
-                ("bore", marker.geometry(false), None),
+                ("side", marker.clone().geometry(), None),
+                ("bore", marker.geometry(), None),
             ]
             .into_iter()
             .map(|(name, to, tail)| {
@@ -2244,7 +3023,7 @@ mod tests {
                     "plane2": "F14",
                     "others": [
                         {"body": "F12.b0", "face": "F12:replaced"},
-                        {"body": "F12.b0", "edge": "E{F12:replaced|F12:replaced}"},
+                        {"body": "F12.b0", "face": "F12:replaced"},
                     ],
                 },
                 "datum_links": {"F13": link("O1"), "F14": link("O1/O7/O8")},
@@ -2255,21 +3034,6 @@ mod tests {
                 "axis_occurrence": "O2",
             })
         );
-    }
-
-    #[test]
-    fn a_reference_is_put_for_a_mount_frame_wherever_it_is() {
-        let with = json!("xy");
-        let mut value = json!({"a": {"mount": "F7:mount(end_b)"},
-                               "b": [{"at": {"mount": "F7:mount(end_b)"}}],
-                               "c": {"mount": "F7:mount(end_a)"}, "name": "F7:mount(end_b)"});
-        assert!(put_for_mount(&mut value, "F7:mount(end_b)", &with));
-        assert_eq!(
-            value,
-            json!({"a": "xy", "b": [{"at": "xy"}], "c": {"mount": "F7:mount(end_a)"},
-                   "name": "F7:mount(end_b)"})
-        );
-        assert!(!put_for_mount(&mut value, "F7:mount(end_b)", &with));
     }
 
     #[test]

@@ -509,6 +509,24 @@ fn a_loft_section_and_a_sheet_face_take_another_components_regions() {
         "{feature}"
     );
     assert_eq!(feature["def"]["sections"][0]["link"], link, "{feature}");
+    // The sections lie where the design shows Support's sketches.
+    let sections: Vec<[f64; 3]> = s
+        .doc
+        .kernel()
+        .loft_frames
+        .borrow()
+        .iter()
+        .rfind(|(feature, _)| *feature == lofted)
+        .map(|(_, frames)| frames.iter().map(|f| avant_at().apply_point(f.origin)))
+        .expect("the loft reached the kernel")
+        .collect();
+    assert_eq!(sections.len(), 2, "{sections:?}");
+    for (at, z) in sections.iter().zip([7.0, 37.0]) {
+        assert!(
+            (0..3).all(|i| (at[i] - [100.0, 0.0, z][i]).abs() < 1e-6),
+            "{sections:?}"
+        );
+    }
 
     // Sheet Face: Avant's rules, Support's square as the panel, 1 thick.
     let rules = add(

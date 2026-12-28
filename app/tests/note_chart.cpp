@@ -114,6 +114,33 @@ int noteChartTests() {
   const QPointF middle = chartPlace(QPointF(std::sqrt(decades.x.front() * decades.x.back()), 100.0), decades, plot);
   CHECK(nearlyEqual(middle.x(), 110.0) && nearlyEqual(middle.y(), 70.0));
 
+  // Named marks (mitcad#6852): each name over its mark, else beside or under
+  // it, on no other mark or name and inside the plot; the log has them.
+  const std::vector<QRectF> names = mitcad::chartNamePlaces(
+      {QPointF(60.0, 80.0), QPointF(66.0, 80.0), QPointF(205.0, 24.0), QPointF(120.0, 60.0)},
+      {QSizeF(40.0, 10.0), QSizeF(40.0, 10.0), QSizeF(40.0, 10.0), QSizeF()}, plot);
+  CHECK(names.size() == 4);
+  CHECK(names[0].bottom() < 80.0 && nearlyEqual(names[0].center().x(), 60.0));
+  CHECK(!names[1].isNull() && !names[1].intersects(names[0]) && !names[1].contains(QPointF(60.0, 80.0)));
+  CHECK(!names[2].isNull() && plot.contains(names[2]) && !names[2].contains(QPointF(205.0, 24.0)));
+  CHECK(names[3].isNull());
+  // One wider than the plot has no place.
+  CHECK(mitcad::chartNamePlaces({QPointF(60.0, 80.0)}, {QSizeF(400.0, 10.0)}, plot).front().isNull());
+  NoteChart peaks;
+  peaks.logarithmic = true;
+  peaks.xTitle = QStringLiteral("Frequency (Hz)");
+  peaks.yTitle = QStringLiteral("Acceleration (g)");
+  mitcad::NoteChartSeries response;
+  response.points = {{10.0, 5.0}, {209.0, 196.0}, {500.0, 3.0}};
+  response.marks = {{209.0, 196.0}, {418.0, 8.0}, {450.0, 4.0}};
+  response.markNames = QStringList{QStringLiteral("Mode 1"), QStringLiteral("Mode 2"), QString()};
+  peaks.series = {response};
+  CHECK(chartLog(peaks).startsWith(QStringLiteral("Frequency (Hz) / Acceleration (g): ")));
+  CHECK(chartLog(peaks).endsWith(QStringLiteral("; marks Mode 1 at 209, Mode 2 at 418")));
+  NoteChart unnamed = peaks;
+  unnamed.series[0].markNames.clear();
+  CHECK(unnamed != peaks);
+
   // Load–Displacement's chart: from the unloaded start through every step,
   // the displacement in the shown unit, the load in %.
   const QJsonArray curve{
@@ -134,19 +161,27 @@ int noteChartTests() {
                                                     {QStringLiteral("tensile_strength"), 400.0}}},
       {QStringLiteral("min_tensile_factor"), QJsonObject{{QStringLiteral("value"), 1.51124}}},
   };
-  const QStringList lines = mitcad::simulate::strengthLines(resultsCase, {QStringLiteral("MPa"), 1.0});
+  const QStringList lines = mitcad::simulate::strengthLines(resultsCase, {QStringLiteral("MPa"), 1.0}, true);
   CHECK(lines.size() == 2);
   // A number and its unit stay on one line (mitcad#6612).
   CHECK(lines.value(0) == QStringLiteral("Largest von Mises stress 264.7\u00a0MPa: 66.2\u00a0% of the tensile strength "
                                          "there (400\u00a0MPa)"));
   CHECK(lines.value(1) == QStringLiteral("Lowest tensile strength over the stress: 1.51"));
+  // Over the strength: at the largest pull of a tensile test the stress over
+  // the section as it has become is R_m · eⁿ, 122 % for a mild steel (n 0.2).
+  const QJsonObject pulled{
+      {QStringLiteral("max_von_mises"), QJsonObject{{QStringLiteral("value"), 488.6},
+                                                    {QStringLiteral("tensile_strength"), 400.0}}},
+  };
+  CHECK(mitcad::simulate::strengthLines(pulled, {QStringLiteral("MPa"), 1.0}, true).size() == 2);
+  CHECK(mitcad::simulate::strengthLines(pulled, {QStringLiteral("MPa"), 1.0}, false).size() == 1);
   // None given (a material without a tensile strength): no lines.
   const QJsonObject without{
       {QStringLiteral("max_von_mises"), QJsonObject{{QStringLiteral("value"), 264.6825},
                                                     {QStringLiteral("tensile_strength"), QJsonValue()}}},
       {QStringLiteral("min_tensile_factor"), QJsonValue()},
   };
-  CHECK(mitcad::simulate::strengthLines(without, {QStringLiteral("MPa"), 1.0}).isEmpty());
+  CHECK(mitcad::simulate::strengthLines(without, {QStringLiteral("MPa"), 1.0}, true).isEmpty());
   return failures;
 }
 

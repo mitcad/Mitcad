@@ -1,0 +1,7 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- MitCad icon: 24 x 24, dark outline, blue solids, orange actions. A flanged joint: two flanges held by bolts. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#2b3a4a" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M2.5 9 H8.5 V15 H2.5 Z M15.5 9 H21.5 V15 H15.5 Z" fill="#9cc0ec"/>
+  <path d="M8.5 3.5 H11.5 V20.5 H8.5 Z M12.5 3.5 H15.5 V20.5 H12.5 Z" fill="#c9ddf6"/>
+  <path d="M6.5 6 H17.5 M6.5 18 H17.5" stroke="#e07b1a" stroke-width="1.8"/>
+</svg>

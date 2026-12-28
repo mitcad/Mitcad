@@ -8,9 +8,9 @@
 # (also run by tools/ui-windows-drafting-text-test.ps1 and
 # tools/ui-macos-drafting-text-test.sh) on the design that mitcad-cli makes
 # (tools/ui-scripts/drafting-text.json: Drawing1 with one A3 sheet): Text
-# writes a line, Text Style makes Notes current with a fixed height,
-# Multiline Text and Multileader take their text in the in-place editor,
-# and a double-click on the multiline text edits it there.
+# Style makes Notes current with a fixed height, Multiline Text and
+# Multileader take their text in the in-place editor, and a double-click on
+# the multiline text edits it there.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drafting-text-test.sh
@@ -35,5 +35,5 @@ kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'drafting text driver timed out';
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'Drafting text editor gave 2 lines' 'the editor gave two lines'
 ui_expect_log 'Drafting text double-clicked: MTEXT' 'a double-click started Edit Text'
-ui_expect_log 'TestDriver: done' 'a text written, a style made current, texts given in place and edited'
+ui_expect_log 'TestDriver: done' 'a style made current, texts given in place and edited'
 ui_finish 'UI drafting text'

@@ -10,7 +10,7 @@
 namespace mitcad::forms {
 
 // The edits of a design's form held until they are applied together
-// (mitcad#6708; Edit Parameters' Form tab with Update at once off): the
+// (mitcad#6708; Edit Parameters' Form tab with Update on each change off): the
 // values its `configure` commands give, by parameter, null for a formula
 // back. The design's own `form` query tries them (`values`), so that the
 // form follows them without computing the design, and one `configure`

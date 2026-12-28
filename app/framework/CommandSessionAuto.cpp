@@ -195,7 +195,9 @@ bool CommandSession::retryFlippedOperation(const QJsonObject& report) {
     // Neither works: the user's operation and its failure, as before.
     qDebug().noquote() << QStringLiteral("%1: flipped, %2 does not work either, %3 = %4 kept")
                               .arg(m_def.name, labelOf(current), slot->def->label, labelOf(m_flipOperation));
-    setOperation(m_flipOperation, m_flipObjects, false);
+    // (With the command's reaction: the tried operation had its own, which
+    // may have taken other areas, mitcad#7363.)
+    setOperation(m_flipOperation, m_flipObjects, true);
     runPreview();
     return true;
   case AutoOperationPolicy::FlipAction::Try:

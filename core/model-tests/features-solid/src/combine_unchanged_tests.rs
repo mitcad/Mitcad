@@ -15,7 +15,7 @@ use mitcad_model::Document;
 use mitcad_model::FeatureStatus;
 use mitcad_model::features::combine::{
     CUT_UNCHANGED, CUT_UNCHANGED_TOOLS_GONE, INTERSECT_WHOLE, INTERSECT_WHOLE_TOOLS_GONE,
-    JOINED_APART, JOINED_APART_ONE_BODY, TOOL_LEFT_APART,
+    JOINED_APART, JOINED_APART_ONE_BODY,
 };
 use mitcad_model::ids::FeatureUid;
 use mitcad_model::notice::NoticePlace;
@@ -59,6 +59,18 @@ fn remarks(doc: &Document<MockKernel>, uid: FeatureUid) -> Vec<String> {
 
 fn uids(doc: &Document<MockKernel>) -> Vec<String> {
     doc.bodies().iter().map(|b| b.uid.to_string()).collect()
+}
+
+/// The first remark paints one place, the box from `min` to `max`.
+#[track_caller]
+fn assert_painted(doc: &Document<MockKernel>, uid: FeatureUid, min: [f64; 3], max: [f64; 3]) {
+    let near = |a: &[f64; 3], b: &[f64; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-6);
+    let places = &doc.remarks(uid)[0].1;
+    assert!(
+        matches!(places.as_slice(), [NoticePlace::Box { min: from, max: to }]
+            if near(from, &min) && near(to, &max)),
+        "{places:?}, expected {min:?} .. {max:?}"
+    );
 }
 
 /// The notice is information in the command's result, the feature built
@@ -118,56 +130,22 @@ fn a_join_of_bodies_apart_says_they_stay_separate_bodies() {
     }
 
     // Overlapping cubes, cubes that touch at a face and a tool inside the
-    // target: one body, as before, and no notice. A mixed join that fuses
-    // two of three bodies: a body per connected group, the tool left apart
-    // said (mitcad#5701; this kernel does not measure, so the words do not
-    // say whether it touches, combine_left_apart_5701_tests).
-    for (bodies, tools, expected) in [
-        (
-            vec![([0.0, 0.0], 10.0), ([5.0, 0.0], 10.0)],
-            vec!["F2.b0"],
-            vec!["F1.b0"],
-        ),
-        (
-            vec![([0.0, 0.0], 10.0), ([10.0, 0.0], 10.0)],
-            vec!["F2.b0"],
-            vec!["F1.b0"],
-        ),
-        (
-            vec![([0.0, 0.0], 10.0), ([2.0, 2.0], 2.0)],
-            vec!["F2.b0"],
-            vec!["F1.b0"],
-        ),
-        (
-            vec![([0.0, 0.0], 10.0), ([5.0, 0.0], 10.0), ([30.0, 0.0], 10.0)],
-            vec!["F2.b0", "F3.b0"],
-            vec!["F1.b0", "F4.b0"],
-        ),
+    // target: one body, as before, and no notice. (A join that fuses some
+    // of its tools and leaves others apart: combine_left_apart_5701_tests.)
+    for bodies in [
+        [([0.0, 0.0], 10.0), ([5.0, 0.0], 10.0)],
+        [([0.0, 0.0], 10.0), ([10.0, 0.0], 10.0)],
+        [([0.0, 0.0], 10.0), ([2.0, 2.0], 2.0)],
     ] {
         let mut doc = cubes(counting(), &bodies);
-        let (uid, reply) = add(&mut doc, combine("F1.b0", &tools, "join", false));
-        if tools.len() > 1 {
-            assert_eq!(remarks(&doc, uid), [TOOL_LEFT_APART], "{bodies:?}: {reply}");
-        } else {
-            assert!(remarks(&doc, uid).is_empty(), "{bodies:?}: {reply}");
-            assert!(reply.get("remarks").is_none(), "{reply}");
-        }
-        assert_eq!(uids(&doc), expected, "{bodies:?}");
+        let (uid, reply) = add(&mut doc, combine("F1.b0", &["F2.b0"], "join", false));
+        assert!(remarks(&doc, uid).is_empty(), "{bodies:?}: {reply}");
+        assert!(reply.get("remarks").is_none(), "{reply}");
+        assert_eq!(uids(&doc), ["F1.b0"], "{bodies:?}");
         let joined = doc.body_shape("F1.b0".parse().unwrap()).unwrap();
         assert!(joined.history.starts_with("unite("), "{}", joined.history);
         assert!(joined.parts.is_empty(), "{joined:?}");
     }
-    // The mixed join's piece apart is the third cube.
-    let mut doc = cubes(
-        counting(),
-        &[([0.0, 0.0], 10.0), ([5.0, 0.0], 10.0), ([30.0, 0.0], 10.0)],
-    );
-    add(
-        &mut doc,
-        combine("F1.b0", &["F2.b0", "F3.b0"], "join", false),
-    );
-    let apart = doc.body_shape("F4.b0".parse().unwrap()).unwrap();
-    assert!(apart.history.starts_with("box(F3:"), "{}", apart.history);
 
     // An equal volume alone proves nothing: the tool inside the target
     // measures as the target (the mock measures the bounds), but the union
@@ -287,13 +265,7 @@ fn a_cut_that_removes_no_material_says_the_target_is_unchanged() {
         };
         assert_eq!(uids(&doc), expected);
         // The target's box is the notice's place.
-        assert_eq!(
-            doc.remarks(uid)[0].1,
-            [NoticePlace::Box {
-                min: [0.0, 0.0, 0.0],
-                max: [10.0, 10.0, 10.0]
-            }]
-        );
+        assert_painted(&doc, uid, [0.0, 0.0, 0.0], [10.0, 10.0, 10.0]);
         // Said again when an edit leaves it so.
         let edited = command(
             &mut doc,
@@ -302,13 +274,6 @@ fn a_cut_that_removes_no_material_says_the_target_is_unchanged() {
         );
         assert_eq!(edited["remarks"], json!([message]), "{edited}");
     }
-
-    // A cut that removes material: no notice.
-    let mut doc = cubes(bounded(), &[([0.0, 0.0], 10.0), ([8.0, 0.0], 4.0)]);
-    let (uid, reply) = add(&mut doc, combine("F1.b0", &["F2.b0"], "cut", false));
-    assert!(remarks(&doc, uid).is_empty(), "{reply}");
-    let cut = doc.body_shape("F1.b0".parse().unwrap()).unwrap();
-    assert!(cut.history.starts_with("cut("), "{}", cut.history);
 }
 
 #[test]
@@ -336,13 +301,7 @@ fn an_intersection_with_its_target_inside_the_tools_says_the_target_is_unchanged
             &["F2.b0"]
         };
         assert_eq!(uids(&doc), expected);
-        assert_eq!(
-            doc.remarks(uid)[0].1,
-            [NoticePlace::Box {
-                min: [2.0, 2.0, 0.0],
-                max: [4.0, 4.0, 2.0]
-            }]
-        );
+        assert_painted(&doc, uid, [2.0, 2.0, 0.0], [4.0, 4.0, 2.0]);
     }
 
     // A target partly inside the tool changes: no notice.

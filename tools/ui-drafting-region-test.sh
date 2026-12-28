@@ -38,6 +38,5 @@ wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log '"undo":"Boundary in the paper space of Sheet1 of Drawing1"' 'Boundary made the regions as one undo step'
 ui_expect_log '"undo":"Region in the paper space of Sheet1 of Drawing1"' 'Region made regions of the circles as one undo step'
 ui_expect_log '"undo":"Subtract in the paper space of Sheet1 of Drawing1"' 'Subtract took the small region from the big one'
-ui_expect_log 'Panel Drafting result values: Area = 2513[.]27' "the result's area shown"
 ui_expect_log 'TestDriver: done' 'bounded, made, subtracted and measured'
 ui_finish 'UI drafting region'

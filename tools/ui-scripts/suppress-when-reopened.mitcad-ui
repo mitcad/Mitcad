@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: MIT
+# The design that suppress-when.mitcad-ui saved, opened again (mitcad#7370):
+# Base11's condition is in its fx badge and its dialog, Wedge suppresses it,
+# and Remove Condition keeps it suppressed.
+wait-idle
+expect-ever '^Timeline fx Base11 at '
+expect-model-bodies 1 8000
+mark
+qt-choice configurationChooser_Armour_Config 'Wedge'
+wait-log '^Configuration chosen: Armour_Config = Wedge$'
+wait-idle
+expect-model-bodies 0 0
+capture-undo-depth wedge
+mark
+context-menu-logged '^Timeline Base11 at ' 'Suppress When'
+focus-dialog '^Suppress Base11 When$'
+expect-widget-property bindingCondition text "Armour_Config == 'Wedge'"
+button '^Remove Condition$'
+wait-log '^Suppress When of Base11 removed$'
+focus-main
+expect-undo-depth ${wedge} 1
+expect-model-text '{"query": "timeline"}' features.name=Base11.suppressed_when '^null$'
+expect-model-text '{"query": "timeline"}' features.name=Base11.suppressed '^true$'
+expect-never 'TestDriver: FAIL'

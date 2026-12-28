@@ -391,7 +391,7 @@ def main():
     elif args.files:
         changed = {name.replace(os.sep, "/") for name in args.files}
     else:
-        merge = lclib.git(root, "merge-base", args.ref or "HEAD", args.base).strip()
+        merge = lclib.git(root, "merge-base", args.ref, args.base).strip() if args.ref else lclib.merge_base(root, args.base)
         changed = changed_names(root, merge, args.ref)
     run_schemas = changed is None or any(schema_file(name) for name in changed)
     run_fields = merge is not None and any(rust_file(name) for name in changed)

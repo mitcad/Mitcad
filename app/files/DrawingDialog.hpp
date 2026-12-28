@@ -27,6 +27,9 @@ struct DrawingChoice {
   QString drawing;
   // A DXF file's length unit (mitcad#1408): the design's unless chosen.
   QString dxfUnit;
+  // An inspection table's blank cells as fields of the PDF's form
+  // (mitcad#6963).
+  bool fillableFields = true;
 };
 
 // A drawing of the design the dialog can write: its id and name.

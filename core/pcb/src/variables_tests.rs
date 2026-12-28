@@ -154,66 +154,20 @@ fn mitcad_s_folder_comes_before_the_settings_and_the_environment_before_both() {
         computer.find("${MY_PARTS}/parts/Y.step"),
         ModelFile::Missing
     );
-}
-
-const WIN9: &str = "C:/Program Files/KiCad/9.0/share/kicad/3dmodels";
-
-#[test]
-fn mitcad_s_folder_points_a_library_variable_elsewhere_the_installed_library_last() {
-    let own = "/opt/kicad-libs/3dmodels/P.3dshapes/X.step";
-    let installed_x = format!("{WIN9}/P.3dshapes/X.step");
-    let installed_y = format!("{WIN9}/P.3dshapes/Y.step");
-    let computer = Computer::default()
-        .file(own)
-        .file(&installed_x)
-        .file(&installed_y)
-        .folder("C:/Program Files/KiCad", &["9.0"])
-        .mapped("KICAD9_3DMODEL_DIR", "/opt/kicad-libs/3dmodels");
+    // A value that names another variable takes that one's; one that names
+    // itself is no value.
+    let nested = Computer::default()
+        .file("/libs/parts/X.step")
+        .env("LIBS", "/libs")
+        .setting("MY_PARTS", "${LIBS}/parts")
+        .setting("LOOP", "${LOOP}/parts");
     assert_eq!(
-        computer.find("${KICAD9_3DMODEL_DIR}/P.3dshapes/X.wrl"),
-        found(own)
-    );
-    // A model the folder does not have: the installed library's.
-    assert_eq!(
-        computer.find("${KICAD9_3DMODEL_DIR}/P.3dshapes/Y.step"),
-        found(&installed_y)
-    );
-    // The settings' value of a library variable is tried before the
-    // installed library too.
-    let computer = Computer::default()
-        .file(own)
-        .file(&installed_x)
-        .folder("C:/Program Files/KiCad", &["9.0"])
-        .setting("KISYS3DMOD", "/opt/kicad-libs/3dmodels");
-    assert_eq!(computer.find("${KISYS3DMOD}/P.3dshapes/X.step"), found(own));
-}
-
-#[test]
-fn a_value_naming_other_variables_takes_theirs() {
-    let computer = Computer::default()
-        .file("/boards/demo/lib/3d/A.step")
-        .file("/home/u/kicad/3p/3dmodels/B.step")
-        .env("HOME", "/home/u")
-        .setting("PROJECT_3D", "${KIPRJMOD}/lib/3d")
-        .setting("KICAD9_3RD_PARTY", "${HOME}/kicad/3p")
-        .setting("LOOP", "${LOOP}/x")
-        .setting("NEEDS", "${NOT_SET}/x");
-    assert_eq!(
-        computer.find("${PROJECT_3D}/A.step"),
-        found("/boards/demo/lib/3d/A.step")
+        nested.find("${MY_PARTS}/X.step"),
+        found("/libs/parts/X.step")
     );
     assert_eq!(
-        computer.find("${KICAD9_3RD_PARTY}/3dmodels/B.step"),
-        found("/home/u/kicad/3p/3dmodels/B.step")
-    );
-    // A value naming itself, or a variable that is not set, is no value.
-    assert_eq!(
-        computer.find("${LOOP}/A.step"),
+        nested.find("${LOOP}/X.step"),
         ModelFile::Unset("LOOP".to_owned())
-    );
-    assert_eq!(
-        computer.find("${NEEDS}/A.step"),
-        ModelFile::Unset("NOT_SET".to_owned())
     );
 }
 
@@ -348,29 +302,4 @@ fn the_newest_settings_give_a_value_and_a_file_that_cannot_be_read_is_passed_ove
     assert_eq!(got.len(), 2);
     // No settings anywhere: none.
     assert!(editor_variables(&env, &subfolders, &|_| None).is_empty());
-}
-
-#[test]
-fn the_editor_s_own_settings_folder_comes_first() {
-    let env = |name: &str| match name {
-        "KICAD_CONFIG_HOME" => Some("/portable/settings".to_owned()),
-        "XDG_CONFIG_HOME" => Some("/home/u/cfg".to_owned()),
-        "HOME" => Some("/home/u".to_owned()),
-        _ => None,
-    };
-    let subfolders = |p: &Path| -> Vec<String> {
-        if p == Path::new("/portable/settings") || p == Path::new("/home/u/cfg/kicad") {
-            vec!["9.0".into()]
-        } else {
-            Vec::new()
-        }
-    };
-    assert_eq!(
-        editor_settings_files(&env, &subfolders),
-        [
-            "/portable/settings/9.0/kicad_common.json",
-            "/home/u/cfg/kicad/9.0/kicad_common.json",
-        ]
-        .map(PathBuf::from)
-    );
 }

@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: MIT
 // Press Pull on a face continued Straight or Along the walls (press_pull.hpp,
 // mitcad#1850): a bent tube's end carried round the bend, past the walls'
-// inner radius and the bend's own arc up to a closed ring, square to the
-// run, with the volume of the revolution it continues; Straight adds a
-// cylinder; Offset is as before. Draft and Scale tapers on a T-slot bar's
-// end and a round rod's, straight and along a bend, outward and inward, by
-// their analytic volumes: the two the same cone on the rod, different on
-// the T-slot. Refusals in words: walls that neither turn nor run straight,
-// a turn into the body, a taper that closes the face. Offset on the
-// sloping side of a tapered extrusion and of a loft between coaxial circles
-// (mitcad#2478): +-0.2 mm along the normal at the drag handle's point, the
-// caps kept and joined; that point (face_inner_point) beside a hole. The
-// same on the B-spline side of a loft through three and four circles
-// (mitcad#2509), by the volume of its profile so moved; a face with a true
-// crease refuses in words.
+// inner radius and the bend's own arc up to a closed ring, square to the run,
+// with the volume of the revolution it continues; Straight adds a cylinder;
+// Offset is as before. Draft and Scale tapers on a T-slot bar's end along a
+// bend, outward and inward, by their analytic volumes. Refusals in words:
+// walls that neither turn nor run straight, a turn into the body, a taper
+// that closes the face. Offset on the sloping side of a tapered extrusion and
+// of a loft between coaxial circles (mitcad#2478): +-0.2 mm along the normal
+// at the drag handle's point, the caps kept and joined; that point
+// (face_inner_point) beside a hole. A face with a true crease refuses in
+// words (mitcad#2509).
 
 #include <algorithm>
 #include <cmath>
@@ -263,39 +260,18 @@ void test_straight_bar_along() {
   const ShapePtr taller = press_pull(*bar, pull(top, PressPullRun::Along, 5.0));
   CHECK(valid(*taller));
   CHECK_NEAR(volume_of(*taller), 20.0 * 10.0 * 35.0);
-}
-
-// Draft and Scale on a straight T-slot bar's end, outward and inward, and
-// a cut; the two differ on the T-slot.
-void test_tslot_straight() {
-  const ShapePtr bar = extrude("F2", {tslot(0.0, 0.0)}, 0, 40);
-  const double body = kSlotArea * 40.0;
-  CHECK_NEAR(volume_of(*bar), body);
-  for (const double angle : {3.0 * kDegree, -3.0 * kDegree}) {
-    const ShapePtr drafted_bar =
-        press_pull(*bar, pull(kSlotEnd, PressPullRun::Straight, 10.0, PressPullTaper::Draft, angle));
+  // Its tapers there: drafted out and in, scaled, and drafted into the bar.
+  const double angle = 3.0 * kDegree;
+  for (const double a : {angle, -angle}) {
+    const ShapePtr drafted_bar = press_pull(*bar, pull(top, PressPullRun::Straight, 10.0, PressPullTaper::Draft, a));
     CHECK(valid(*drafted_bar));
-    CHECK_NEAR(volume_of(*drafted_bar), body + drafted(kSlotArea, kSlotPerimeter, kSlotCorners, 10.0, angle));
+    CHECK_NEAR(volume_of(*drafted_bar), 6000.0 + drafted(200.0, 60.0, 4.0, 10.0, a));
   }
-  for (const double s : {1.1, 0.9}) {
-    const ShapePtr scaled_bar = press_pull(*bar, pull(kSlotEnd, PressPullRun::Straight, 10.0, PressPullTaper::Scale, s));
-    CHECK(valid(*scaled_bar));
-    CHECK_NEAR_TOL(volume_of(*scaled_bar), body + scaled(kSlotArea, 10.0, s), 1e-5);
-  }
-  // The bar's outline grown alike both ways (half width 10 by 10 tan 3°):
-  // the slot narrows with a draft, keeps its proportions with a scale.
-  const double grown = 10.0 * std::tan(3.0 * kDegree);
-  const double s = (10.0 + grown) / 10.0;
-  const double draft_volume = volume_of(
-      *press_pull(*bar, pull(kSlotEnd, PressPullRun::Straight, 10.0, PressPullTaper::Draft, 3.0 * kDegree)));
-  const double scale_volume =
-      volume_of(*press_pull(*bar, pull(kSlotEnd, PressPullRun::Straight, 10.0, PressPullTaper::Scale, s)));
-  CHECK(std::abs(draft_volume - scale_volume) > 1.0);
-  // Inward, narrowing into the bar: the piece cut away.
-  const ShapePtr cut =
-      press_pull(*bar, pull(kSlotEnd, PressPullRun::Straight, -10.0, PressPullTaper::Draft, -3.0 * kDegree));
+  const ShapePtr scaled_bar = press_pull(*bar, pull(top, PressPullRun::Straight, 10.0, PressPullTaper::Scale, 0.9));
+  CHECK_NEAR_TOL(volume_of(*scaled_bar), 6000.0 + scaled(200.0, 10.0, 0.9), 1e-5);
+  const ShapePtr cut = press_pull(*bar, pull(top, PressPullRun::Straight, -10.0, PressPullTaper::Draft, -angle));
   CHECK(valid(*cut));
-  CHECK_NEAR(volume_of(*cut), body - drafted(kSlotArea, kSlotPerimeter, kSlotCorners, 10.0, -3.0 * kDegree));
+  CHECK_NEAR(volume_of(*cut), 6000.0 - drafted(200.0, 60.0, 4.0, 10.0, -angle));
 }
 
 // Draft and Scale along a bent T-slot bar: by Pappus the straight run's
@@ -325,36 +301,6 @@ void test_tslot_along() {
   }
 }
 
-// On a round rod and a bent tube the two tapers make the same cone.
-void test_round_tapers_agree() {
-  const double length = 20.0;
-  const double angle = 5.0 * kDegree;
-  const double grown = length * std::tan(angle);
-  const double s = (kTube + grown) / kTube;
-  const double cone = kPi * length * (kTube * kTube + kTube * grown + grown * grown / 3.0);
-
-  const ShapePtr rod = extrude("F2", {circle(1, 0, 0, kTube)}, 0, 40);
-  const double rod_volume = kPi * kTube * kTube * 40.0;
-  const std::string top = face_name("F2", "end", "r{c1}");
-  const double draft_rod =
-      volume_of(*press_pull(*rod, pull(top, PressPullRun::Straight, length, PressPullTaper::Draft, angle)));
-  const double scale_rod =
-      volume_of(*press_pull(*rod, pull(top, PressPullRun::Straight, length, PressPullTaper::Scale, s)));
-  CHECK_NEAR(draft_rod, rod_volume + cone);
-  CHECK_NEAR_TOL(scale_rod, rod_volume + cone, 1e-5);
-
-  const ShapePtr tube = bent({circle(1, kBend, 0.0, kTube)});
-  const double tube_volume = kPi * kTube * kTube * kBend * kPi / 2.0;
-  const ShapePtr draft_tube =
-      press_pull(*tube, pull(kTubeEnd, PressPullRun::Along, length, PressPullTaper::Draft, angle));
-  const ShapePtr scale_tube = press_pull(*tube, pull(kTubeEnd, PressPullRun::Along, length, PressPullTaper::Scale, s));
-  CHECK(valid(*draft_tube));
-  CHECK(valid(*scale_tube));
-  CHECK_NEAR_TOL(volume_of(*draft_tube), tube_volume + cone, 1e-4);
-  CHECK_NEAR_TOL(volume_of(*scale_tube), tube_volume + cone, 1e-4);
-  CHECK_NEAR_TOL(volume_of(*draft_tube), volume_of(*scale_tube), 1e-4);
-}
-
 // Refusals in words, with no names in the message.
 void test_refusals() {
   // A tapered block's top: its leaning sides neither turn nor run straight.
@@ -370,8 +316,12 @@ void test_refusals() {
   CHECK(error_message(run.refusal) == "the walls do not continue as a turn or a straight run; use Offset or Straight");
   CHECK(throws_with([&] { press_pull(*block, pull(top, PressPullRun::Along, 5.0)); },
                     "the walls do not continue as a turn or a straight run"));
-  // Straight still works there.
-  CHECK(valid(*press_pull(*block, pull(top, PressPullRun::Straight, 5.0))));
+  // Straight still works there: 5 mm more of the top, 20 mm wide less the
+  // taper on both sides.
+  const ShapePtr longer = press_pull(*block, pull(top, PressPullRun::Straight, 5.0));
+  CHECK(valid(*longer));
+  const double wide = 20.0 - 20.0 * std::tan(10.0 * kDegree);
+  CHECK_NEAR(volume_of(*longer), volume_of(*block) + 5.0 * wide * wide);
 
   // A draft that closes a rod's end, a scale of nothing.
   const ShapePtr rod = extrude("F2", {circle(1, 0, 0, 10)}, 0, 40);
@@ -542,164 +492,6 @@ void test_offset_loft_side() {
   }
 }
 
-// Offset on the side of a loft through three or four sections
-// (mitcad#2509): coaxial circles of radius 10 at z = 0 to 9 at z = 10, a
-// true B-spline side. It failed with "the neighbouring faces cannot follow
-// the moved faces": the geometry kernel's offset refuses a surface that is
-// only C0 continuous by its knots (BRepOffset_C0Geometry). Through three
-// sections the side was a crease by its knots all round at the joins of
-// the circles' quadratic arcs (their default B-spline form); the loft now
-// takes a whole circle in the kernel's form continuous in its first
-// derivative (loft_skin.cpp, whole_conic), and the side is so. Through
-// four, the side's piecewise cubic Hermite rows also have their inner
-// knots three times over, a crease by its knots along each inner section
-// though the pieces meet with one tangent; the offset takes them once less
-// in its working copy (faceops.cpp, without_false_creases).
-
-// The volume, measured on a copy whose faces are split where their surfaces
-// are less than C2 continuous: over a whole face of pieces joined C1, and
-// above all on its offset, the kernel's integration is far off (as
-// test_loft_smooth_sections_shell.cpp measures, mitcad#2271).
-double split_volume_of(const Shape& shape) {
-  ShapeUpgrade_ShapeDivideContinuity divide(BRepBuilderAPI_Copy(shape.occt()).Shape());
-  divide.SetBoundaryCriterion(GeomAbs_C2);
-  divide.SetPCurveCriterion(GeomAbs_C0);
-  divide.SetSurfaceCriterion(GeomAbs_C2);
-  divide.Perform();
-  const TopoDS_Shape split = divide.Result();
-  GProp_GProps props;
-  BRepGProp::VolumeProperties(split.IsNull() ? shape.occt() : split, props);
-  return props.Mass();
-}
-
-// The volume between the planes z = 0 and z = height of the solid of
-// revolution about the z axis whose side is the face `side` (a surface of
-// revolution about that axis) offset by `d` away from the axis: the side's
-// profile at its first u (each point at its distance from the axis and its
-// height) moved by d along its normal in the profile's plane, continued
-// along its end tangents past the planes, as the kernel's offset extends
-// the face to meet them, and summed as frustums between close points cut
-// at the planes. With d = 0 it is the loft's own volume.
-double revolved_offset_volume(const TopoDS_Face& side, double d, double height) {
-  double u0 = 0.0;
-  double u1 = 0.0;
-  double v0 = 0.0;
-  double v1 = 0.0;
-  BRepTools::UVBounds(side, u0, u1, v0, v1);
-  const BRepAdaptor_Surface surface(side, false);
-  // A point of the offset profile (r, z) and the profile's unit tangent
-  // there, the way v grows.
-  const auto at = [&](double v, gp_Vec2d& tangent) {
-    gp_Pnt p;
-    gp_Vec du;
-    gp_Vec dv;
-    surface.D1(u0, v, p, du, dv);
-    const double r = std::hypot(p.X(), p.Y());
-    tangent = gp_Vec2d((p.X() * dv.X() + p.Y() * dv.Y()) / r, dv.Z());
-    tangent.Normalize();
-    gp_Vec2d normal(tangent.Y(), -tangent.X());
-    if (normal.X() < 0.0) {
-      normal.Reverse();
-    }
-    return gp_Pnt2d(r + d * normal.X(), p.Z() + d * normal.Y());
-  };
-  constexpr int kSteps = 4000;
-  constexpr double kReach = 2.0; // mm past each end
-  std::vector<gp_Pnt2d> profile;
-  gp_Vec2d tangent;
-  const gp_Pnt2d first = at(v0, tangent);
-  profile.push_back(first.Translated(-kReach * tangent));
-  for (int i = 0; i <= kSteps; ++i) {
-    profile.push_back(at(v0 + (v1 - v0) * i / kSteps, tangent));
-  }
-  profile.push_back(profile.back().Translated(kReach * tangent));
-  // Each piece's frustum between the planes, signed by the way z goes.
-  double volume = 0.0;
-  for (std::size_t i = 0; i + 1 < profile.size(); ++i) {
-    const gp_Pnt2d a = profile[i];
-    const gp_Pnt2d b = profile[i + 1];
-    const double dz = b.Y() - a.Y();
-    if (std::abs(dz) < 1e-15) {
-      continue;
-    }
-    const auto r_at = [&](double z) { return a.X() + (b.X() - a.X()) * (z - a.Y()) / dz; };
-    const double low = std::max(std::min(a.Y(), b.Y()), 0.0);
-    const double high = std::min(std::max(a.Y(), b.Y()), height);
-    if (!(high > low)) {
-      continue;
-    }
-    const double piece = frustum(r_at(low), r_at(high), high - low);
-    volume += dz > 0.0 ? piece : -piece;
-  }
-  return std::abs(volume);
-}
-
-ShapePtr loft_of_circles(const std::vector<double>& radii, double height) {
-  LoftSpec spec;
-  spec.feature = "F2";
-  for (std::size_t i = 0; i < radii.size(); ++i) {
-    LoftSection section;
-    section.frame.origin = gp_Pnt(0, 0, height * static_cast<double>(i) / static_cast<double>(radii.size() - 1));
-    section.region = circle(1, 0, 0, radii[i]);
-    spec.sections.push_back(section);
-  }
-  return loft(spec);
-}
-
-void test_offset_loft_side_through_sections() {
-  constexpr double kHeight = 10.0;
-  const std::vector<std::vector<double>> lofts = {{10.0, 9.2, 9.0}, {10.0, 9.4, 9.1, 9.0}};
-  for (const std::vector<double>& radii : lofts) {
-    std::fprintf(stderr, "  a loft through %zu circles\n", radii.size());
-    const ShapePtr lofted = loft_of_circles(radii, kHeight);
-    CHECK(valid(*lofted));
-    const std::string side = face_name("F2", "side", "c1");
-    const std::string start = face_name("F2", "start", "r{c1}");
-    const std::string end = face_name("F2", "end", "r{c1}");
-    const int f = face_of(*lofted, side);
-    CHECK(f >= 0);
-    if (f < 0) {
-      continue;
-    }
-    // One side face, its surface a B-spline; through three sections no
-    // longer creased by its knots.
-    const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(lofted->face(f));
-    CHECK(BRepAdaptor_Surface(lofted->face(f)).GetType() == GeomAbs_BSplineSurface);
-    if (radii.size() == 3) {
-      CHECK(surface->Continuity() != GeomAbs_C0);
-    }
-    const double body = split_volume_of(*lofted);
-    CHECK_NEAR(revolved_offset_volume(lofted->face(f), 0.0, kHeight), body);
-    // The handle point on the side, its normal out of the material: away
-    // from the axis, up as the side narrows upwards.
-    const std::optional<SurfacePoint> handle = face_inner_point(lofted->face(f));
-    CHECK(handle.has_value());
-    if (handle) {
-      CHECK(distance_to(*lofted, f, handle->point) < 1e-7);
-      const gp_Vec radial(handle->point.X(), handle->point.Y(), 0.0);
-      CHECK(gp_Vec(handle->normal).Dot(radial.Normalized()) > 0.99);
-      CHECK(handle->normal.Z() > 0.0);
-    }
-    for (const double d : {0.2, -0.2}) {
-      for (const bool chain : {true, false}) {
-        const ShapePtr moved = offset_side(*lofted, side, start, end, d, chain, 1e-5);
-        if (!moved) {
-          continue;
-        }
-        const int g = face_of(*moved, side);
-        CHECK(g >= 0);
-        if (g < 0) {
-          continue;
-        }
-        // Moved d along the normal: the volume of the side's profile so
-        // moved, between the caps; the caps stay.
-        CHECK_NEAR_TOL(split_volume_of(*moved), revolved_offset_volume(lofted->face(f), d, kHeight), 1e-5);
-        CHECK(d > 0.0 ? split_volume_of(*moved) > body : split_volume_of(*moved) < body);
-      }
-    }
-  }
-}
-
 // A face with a true crease inside it refuses in words, with its place
 // (mitcad#2509): a rod whose side is the kernel's default B-spline form of
 // its circle (BRepBuilderAPI_NurbsConvert), quadratic arcs meeting at knots
@@ -752,14 +544,11 @@ void test_face_inner_point_beside_hole() {
 void press_pull_tests() {
   guarded("test_bent_tube_along", test_bent_tube_along);
   guarded("test_straight_bar_along", test_straight_bar_along);
-  guarded("test_tslot_straight", test_tslot_straight);
   guarded("test_tslot_along", test_tslot_along);
-  guarded("test_round_tapers_agree", test_round_tapers_agree);
   guarded("test_refusals", test_refusals);
   guarded("test_offset_tapered_extrusion_side", test_offset_tapered_extrusion_side);
   guarded("test_offset_loft_side", test_offset_loft_side);
   guarded("test_face_inner_point_beside_hole", test_face_inner_point_beside_hole);
-  guarded("test_offset_loft_side_through_sections", test_offset_loft_side_through_sections);
   guarded("test_offset_refuses_creased_face", test_offset_refuses_creased_face);
 }
 

@@ -14,7 +14,12 @@
 #   3. the step with the most thrust, 165 mm, marked in the table (a
 #      propeller standing still has no efficiency to choose by); then the one
 #      with the least shaft power, 135 mm; Use These Values puts its pitch
-#      into the design.
+#      into the design;
+#   4. a range of the most steps, fifty, stopped by the toolbar's Solve, which
+#      is Cancel Range while it runs (mitcad#6426), as wide as it is, and
+#      works with the panel open;
+#   5. the range again, stopped by Cancel beside its progress, which does the
+#      same.
 expect-ever 'View area' 30
 window-resize 1280 800
 wait-idle
@@ -75,6 +80,36 @@ mark
 click-logged '^Panel Parameter Range action use[.]0 at '
 # Factor follows Pitch by its expression: its value changes too.
 wait-log '^Flow study Propeller1 values used: step 1: Pitch, Factor$'
+wait-idle
+
+# 4. A long range, stopped by the button that started nothing itself.
+type-in '^Panel Parameter Range input steps at ' '50'
+key Tab
+wait-log '^Panel Parameter Range note solve: 50 step'
+mark
+click-logged '^Panel Parameter Range action solve[.]0 at '
+wait-log '^Flow study Propeller1 range started: '
+capture width '^Ribbon button simulate[.]solve shows simulate[.]cancel_range: Cancel, ([0-9]+) px$'
+# Past the double-click's time since the button changed: a click within it is
+# held back, and nothing shows when it has passed.
+sleep 700
+# The range's own panel is open: a click on a button that is off does nothing.
+expect-command-enabled simulate.cancel_range true
+click-logged '^Ribbon button simulate[.]solve at '
+wait-log '^Simulation work canceling: ' 30
+wait-log '^Flow study Propeller1 range cancelled: [0-9]+ step[(]s[)]$' 30
+wait-log '^Ribbon button simulate[.]solve shows simulate[.]solve: Solve, ${width} px$' 30
+wait-idle
+
+# 5. The range again, stopped by Cancel beside its progress.
+mark
+click-logged '^Panel Parameter Range action solve[.]0 at '
+wait-log '^Flow study Propeller1 range started: '
+wait-log "^Message band full: progress Solving Propeller1's range: " 30
+button '^Cancel$'
+wait-log '^Message band action Cancel pressed: ' 30
+wait-log "^Simulation work canceling: Canceling Propeller1's parameter range" 30
+wait-log '^Flow study Propeller1 range cancelled: [0-9]+ step[(]s[)]$' 30
 wait-idle
 button '^Close$'
 wait-idle

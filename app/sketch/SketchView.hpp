@@ -161,6 +161,8 @@ public:
   virtual QMargins overlayInsets() const = 0;
   virtual std::vector<QRect> coveredRects() const = 0;
   virtual QRectF uncoveredArea() const = 0;
+  // The bottom of the rows of cards at the view's top (0: none).
+  virtual int topCardsBottom() const { return 0; }
   virtual void setBadgeWidth(int width) = 0;
   virtual void setBadgeArea(const QRect& area) = 0;
   virtual bool backgroundDark() const = 0;

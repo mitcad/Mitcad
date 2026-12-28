@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT
 //! Baseline and progressive JPEG files (ITU T.81, Huffman coding, 8-bit
-//! samples): only the first component (the luma, or the grey of a grey
-//! image) is transformed back to pixels; the others are read past.
+//! samples). For the brightness only the first component (the luma, or the
+//! grey of a grey image) is transformed back to pixels, the others read
+//! past; for the colours (mitcad#7204) all three are.
 //! Restart markers are followed. A progressive file's scans (mitcad#6169)
-//! are gathered into the first component's coefficients, transformed at the
+//! are gathered into the components' coefficients, transformed at the
 //! end. Lossless, arithmetic-coded, 12-bit and four-component (CMYK) files
 //! are refused in words.
 
-use super::check_size;
+use super::{Decoded, Pixel, check_size};
 use crate::grey::Grey;
 
 /// The natural place of each coefficient in the zig-zag order.
@@ -29,6 +30,45 @@ struct Component {
     h: usize,
     v: usize,
     quant: usize,
+}
+
+/// A component's samples, block by block, `width` a row.
+struct Plane {
+    samples: Vec<f32>,
+    width: usize,
+}
+
+/// A progressive file's coefficients of a component, 64 a block (natural
+/// order, not yet multiplied by the quantizers), `across` blocks a row.
+struct Coefficients {
+    values: Vec<i16>,
+    across: usize,
+}
+
+/// A file's decoded components: the first, or all three of a colour image.
+struct Frame {
+    width: usize,
+    height: usize,
+    components: Vec<Component>,
+    planes: Vec<Plane>,
+    /// The three components are red, green and blue, not luma and chroma.
+    rgb: bool,
+}
+
+impl Frame {
+    /// Component `k`'s sample (0 to 255) at the image's pixel `(x, y)`.
+    fn sample(&self, k: usize, x: usize, y: usize, most: (usize, usize)) -> f32 {
+        let (c, plane) = (&self.components[k], &self.planes[k]);
+        let (px, py) = (x * c.h / most.0, y * c.v / most.1);
+        plane.samples[py * plane.width + px]
+    }
+
+    /// The components' largest sampling factors, across and down.
+    fn most(&self) -> (usize, usize) {
+        let h = self.components.iter().map(|c| c.h).max().unwrap_or(1);
+        let v = self.components.iter().map(|c| c.v).max().unwrap_or(1);
+        (h, v)
+    }
 }
 
 /// A Huffman table by the code lengths' first and last codes (T.81 F.2.2.3).
@@ -234,7 +274,62 @@ fn idct(coef: &[f32; 64], table: &[[f32; 8]; 8], out: &mut [f32; 64]) {
     }
 }
 
+/// The image's brightness: its first component.
 pub(super) fn decode(data: &[u8]) -> Result<Grey, String> {
+    let frame = read(data, false)?;
+    let most = frame.most();
+    let mut values = Vec::with_capacity(frame.width * frame.height);
+    for y in 0..frame.height {
+        for x in 0..frame.width {
+            values.push(frame.sample(0, x, y, most) / 255.0);
+        }
+    }
+    Ok(Grey {
+        width: frame.width,
+        height: frame.height,
+        values,
+    })
+}
+
+/// The image's colours (mitcad#7204): luma and chroma after JFIF (BT.601,
+/// the chroma's samples repeated where there are fewer), or red, green and
+/// blue as they are; grey for an image of one component.
+pub(super) fn decode_colour(data: &[u8]) -> Result<Decoded<[u8; 4]>, String> {
+    let frame = read(data, true)?;
+    let most = frame.most();
+    let mut values = Vec::with_capacity(frame.width * frame.height);
+    for y in 0..frame.height {
+        for x in 0..frame.width {
+            let first = frame.sample(0, x, y, most);
+            let [r, g, b] = if frame.planes.len() < 3 {
+                [first; 3]
+            } else {
+                let second = frame.sample(1, x, y, most);
+                let third = frame.sample(2, x, y, most);
+                if frame.rgb {
+                    [first, second, third]
+                } else {
+                    let (cb, cr) = (second - 128.0, third - 128.0);
+                    [
+                        first + 1.402 * cr,
+                        first - 0.344_136 * cb - 0.714_136 * cr,
+                        first + 1.772 * cb,
+                    ]
+                }
+            };
+            values.push(<[u8; 4]>::of(r, g, b, 255.0));
+        }
+    }
+    Ok(Decoded {
+        width: frame.width,
+        height: frame.height,
+        values,
+    })
+}
+
+/// The file's components: the first alone, or with `colour` all of an
+/// image of three.
+fn read(data: &[u8], colour: bool) -> Result<Frame, String> {
     if !data.starts_with(&[0xff, 0xd8]) {
         return Err("the image is no JPEG file".to_owned());
     }
@@ -244,15 +339,18 @@ pub(super) fn decode(data: &[u8]) -> Result<Grey, String> {
     let mut components: Vec<Component> = Vec::new();
     let (mut width, mut height) = (0usize, 0usize);
     let mut restart_interval = 0usize;
-    // The first component's samples, block by block.
-    let mut plane: Vec<f32> = Vec::new();
-    let mut plane_width = 0usize;
+    // The components decoded: the first `wanted`.
+    let mut wanted = 1usize;
+    let mut planes: Vec<Plane> = Vec::new();
     let mut decoded = false;
-    // A progressive file's coefficients of the first component, 64 a block
-    // (natural order, not yet multiplied by the quantizers), and its scans.
+    // A progressive file's coefficients of them, and its scans.
     let mut progressive = false;
-    let mut coefficients: Vec<i16> = Vec::new();
+    let mut coefficients: Vec<Coefficients> = Vec::new();
     let mut scans = 0usize;
+    // What the file says of its colours: a JFIF header (luma and chroma) and
+    // an Adobe one's transform (0: none, the components are the colours).
+    let mut jfif = false;
+    let mut transform: Option<u8> = None;
     let table = idct_table();
     let mut at = 2;
     loop {
@@ -316,6 +414,8 @@ pub(super) fn decode(data: &[u8]) -> Result<Grey, String> {
                 }
             }
             0xdd => restart_interval = u16_at(segment, 0)?,
+            0xe0 if segment.starts_with(b"JFIF\0") => jfif = true,
+            0xee if segment.starts_with(b"Adobe") => transform = segment.get(11).copied(),
             // Baseline, extended sequential and progressive frames.
             0xc0..=0xc2 => {
                 if !components.is_empty() {
@@ -349,6 +449,9 @@ pub(super) fn decode(data: &[u8]) -> Result<Grey, String> {
                     return Err(BROKEN.to_owned());
                 }
                 check_size(width as u64, height as u64)?;
+                if colour && components.len() == 3 {
+                    wanted = 3;
+                }
             }
             0xc3 | 0xc5..=0xc7 | 0xc9..=0xcb | 0xcd..=0xcf => {
                 return Err("a JPEG image of this coding cannot be read".to_owned());
@@ -370,18 +473,37 @@ pub(super) fn decode(data: &[u8]) -> Result<Grey, String> {
                 let v_max = components.iter().map(|c| c.v).max().unwrap_or(1);
                 let mcu_x = width.div_ceil(8 * h_max);
                 let mcu_y = height.div_ceil(8 * v_max);
-                if plane.is_empty() {
-                    plane_width = mcu_x * components[0].h * 8;
-                    plane = vec![0.0; plane_width * mcu_y * components[0].v * 8];
+                if planes.is_empty() {
+                    planes = components[..wanted]
+                        .iter()
+                        .enumerate()
+                        .map(|(k, c)| {
+                            let width = mcu_x * c.h * 8;
+                            // (A chroma no scan gives is no colour.)
+                            let empty = if k == 0 { 0.0 } else { 128.0 };
+                            Plane {
+                                samples: vec![empty; width * mcu_y * c.v * 8],
+                                width,
+                            }
+                        })
+                        .collect();
                 }
                 scans += 1;
                 if progressive && scans > MOST_SCANS {
                     return Err(BROKEN.to_owned());
                 }
-                if progressive && scan.iter().any(|s| s.0 == 0) {
-                    let across = mcu_x * components[0].h;
+                if progressive && scan.iter().any(|s| s.0 < wanted) {
                     if coefficients.is_empty() {
-                        coefficients = vec![0; across * mcu_y * components[0].v * 64];
+                        coefficients = components[..wanted]
+                            .iter()
+                            .map(|c| {
+                                let across = mcu_x * c.h;
+                                Coefficients {
+                                    values: vec![0; across * mcu_y * c.v * 64],
+                                    across,
+                                }
+                            })
+                            .collect();
                     }
                     let part = segment.get(1 + 2 * count..4 + 2 * count).ok_or(SHORT)?;
                     let ends = progressive_scan(
@@ -398,11 +520,11 @@ pub(super) fn decode(data: &[u8]) -> Result<Grey, String> {
                             refines: part[2] >> 4 != 0,
                             low: u32::from(part[2] & 15),
                         },
-                        (&mut coefficients, across),
+                        &mut coefficients,
                     )?;
                     at = next_marker(data, ends);
-                    decoded = true;
-                } else if scan.iter().any(|s| s.0 == 0) {
+                    decoded |= scan.iter().any(|s| s.0 == 0);
+                } else if scan.iter().any(|s| s.0 < wanted) {
                     let ends = scan_blocks(
                         data,
                         start,
@@ -413,10 +535,10 @@ pub(super) fn decode(data: &[u8]) -> Result<Grey, String> {
                         (&dc, &ac),
                         restart_interval,
                         &table,
-                        (&mut plane, plane_width),
+                        &mut planes,
                     )?;
                     at = next_marker(data, ends);
-                    decoded = true;
+                    decoded |= scan.iter().any(|s| s.0 == 0);
                 } else {
                     at = next_marker(data, start);
                 }
@@ -429,43 +551,41 @@ pub(super) fn decode(data: &[u8]) -> Result<Grey, String> {
     if !decoded {
         return Err("the JPEG file has no image data".to_owned());
     }
-    let first = &components[0];
     if progressive {
-        let across = plane_width / 8;
-        let q = &quant[first.quant];
         let mut coef = [0.0f32; 64];
         let mut samples = [0.0f32; 64];
-        for (n, block) in coefficients.as_chunks::<64>().0.iter().enumerate() {
-            for (k, &place) in ZIGZAG.iter().enumerate() {
-                coef[place] = f32::from(block[place]) * f32::from(q[k]);
-            }
-            idct(&coef, &table, &mut samples);
-            let (bx, by) = (n % across, n / across);
-            for y in 0..8 {
-                let row = (by * 8 + y) * plane_width + bx * 8;
-                plane[row..row + 8].copy_from_slice(&samples[y * 8..y * 8 + 8]);
+        for ((c, plane), of) in components.iter().zip(&mut planes).zip(&coefficients) {
+            let q = &quant[c.quant];
+            for (n, block) in of.values.as_chunks::<64>().0.iter().enumerate() {
+                for (k, &place) in ZIGZAG.iter().enumerate() {
+                    coef[place] = f32::from(block[place]) * f32::from(q[k]);
+                }
+                idct(&coef, &table, &mut samples);
+                let (bx, by) = (n % of.across, n / of.across);
+                for y in 0..8 {
+                    let row = (by * 8 + y) * plane.width + bx * 8;
+                    plane.samples[row..row + 8].copy_from_slice(&samples[y * 8..y * 8 + 8]);
+                }
             }
         }
     }
-    let h_max = components.iter().map(|c| c.h).max().unwrap_or(1);
-    let v_max = components.iter().map(|c| c.v).max().unwrap_or(1);
-    let mut values = vec![1.0f32; width * height];
-    for y in 0..height {
-        let py = y * first.v / v_max;
-        for x in 0..width {
-            let px = x * first.h / h_max;
-            values[y * width + x] = plane[py * plane_width + px] / 255.0;
-        }
-    }
-    Ok(Grey {
+    let rgb = !jfif
+        && match transform {
+            Some(transform) => transform == 0,
+            None => components.iter().map(|c| c.id).eq(*b"RGB"),
+        };
+    Ok(Frame {
         width,
         height,
-        values,
+        components,
+        planes,
+        rgb,
     })
 }
 
-/// One scan's blocks decoded; the first component's transformed into
-/// `plane`. Returns where the scan's bits were left.
+/// One scan's blocks decoded; those of the components `planes` holds (the
+/// first ones) transformed into them. Returns where the scan's bits were
+/// left.
 #[allow(clippy::too_many_arguments)]
 fn scan_blocks(
     data: &[u8],
@@ -477,11 +597,10 @@ fn scan_blocks(
     tables: (&[Option<Huffman>], &[Option<Huffman>]),
     restart_interval: usize,
     table: &[[f32; 8]; 8],
-    out: (&mut [f32], usize),
+    planes: &mut [Plane],
 ) -> Result<usize, String> {
     let (mcu_x, mcu_y, h_max, v_max, width, height) = frame;
     let (dc, ac) = tables;
-    let (plane, plane_width) = out;
     let mut bits = Bits::new(data, start);
     let mut predictors = vec![0i32; scan.len()];
     let mut coef = [0.0f32; 64];
@@ -517,12 +636,12 @@ fn scan_blocks(
             coef[ZIGZAG[k]] = bits.receive_extend(size) as f32 * f32::from(q[k]);
             k += 1;
         }
-        if let (0, Some((bx, by))) = (index, place) {
+        if let (Some(plane), Some((bx, by))) = (planes.get_mut(index), place) {
             idct(&coef, table, &mut samples);
             for y in 0..8 {
-                let row = (by * 8 + y) * plane_width + bx * 8;
-                if row + 8 <= plane.len() {
-                    plane[row..row + 8].copy_from_slice(&samples[y * 8..y * 8 + 8]);
+                let row = (by * 8 + y) * plane.width + bx * 8;
+                if row + 8 <= plane.samples.len() {
+                    plane.samples[row..row + 8].copy_from_slice(&samples[y * 8..y * 8 + 8]);
                 }
             }
         }
@@ -579,9 +698,9 @@ struct ScanPart {
     low: u32,
 }
 
-/// One scan of a progressive file read into the first component's
-/// coefficients (`out`: they and the number of blocks across). Returns
-/// where the scan's bits were left.
+/// One scan of a progressive file read into the coefficients of the
+/// components `coefficients` holds (the first ones). Returns where the
+/// scan's bits were left.
 #[allow(clippy::too_many_arguments)]
 fn progressive_scan(
     data: &[u8],
@@ -592,11 +711,10 @@ fn progressive_scan(
     tables: (&[Option<Huffman>], &[Option<Huffman>]),
     restart_interval: usize,
     part: ScanPart,
-    out: (&mut [i16], usize),
+    coefficients: &mut [Coefficients],
 ) -> Result<usize, String> {
     let (mcu_x, mcu_y, h_max, v_max, width, height) = frame;
     let (dc, ac) = tables;
-    let (coefficients, across_blocks) = out;
     // The mean values go in scans of their own; only those hold several
     // components.
     let mean = part.first == 0;
@@ -620,11 +738,12 @@ fn progressive_scan(
      -> Result<(), String> {
         let (index, dc_id, ac_id) = scan[s];
         let mut other = [0i16; 64];
-        let from = (by * across_blocks + bx) * 64;
-        let coef: &mut [i16] = if index == 0 {
-            coefficients.get_mut(from..from + 64).ok_or(BROKEN)?
-        } else {
-            &mut other
+        let coef: &mut [i16] = match coefficients.get_mut(index) {
+            Some(of) => {
+                let from = (by * of.across + bx) * 64;
+                of.values.get_mut(from..from + 64).ok_or(BROKEN)?
+            }
+            None => &mut other,
         };
         if mean {
             if part.refines {

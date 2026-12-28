@@ -13,7 +13,7 @@
 #       log of untranslated texts, runs tools/ui-scripts/command-walk.mitcad-ui
 #       (every menu filled, the Browser's context menus, every command
 #       opened and closed again, the sketch's and a drawing's commands):
-#       with PART "all" the whole script, as Windows and macOS run it; with
+#       with PART "all" the whole script, as macOS runs it; with
 #       another PART the script's sections that name it or "all"
 #       (ui_command_walk_steps). It fails on a command that crashes MitCad,
 #       leaves something open or cannot be closed (the walk steps,

@@ -24,12 +24,15 @@ use std::path::{Path, PathBuf};
 use gix::ObjectId;
 use mitcad_model::DocState;
 use mitcad_model::modeled_threads::DesignThreads;
+use mitcad_model::piping_parts::{DesignEnds, design_ends, lacks_open_values, row_ends};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::api;
+use super::flow::IndexedFlow;
+use super::kept_designs::DesignState;
 use super::manifest::{LIBRARY_MANIFEST, Manifest, ManifestComponent, valid_path};
 use super::parts::{DesignFrame, design_frames};
-use super::{LibraryRepo, api};
 use crate::VcsError;
 
 /// The index at a library's root, beside the manifest.
@@ -57,6 +60,14 @@ pub struct IndexedDesign {
     /// them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub threads: Option<IndexedThreads>,
+    /// Its flow data (mitcad#7193); none in an index written before it kept
+    /// them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flow: Option<IndexedFlow>,
+    /// Its pipe ends in each of its sizes (mitcad#7161), for a piping
+    /// component; none in an index written before it kept them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pipe_ends: Option<Vec<DesignEnds>>,
 }
 
 /// The threads of a design as the index keeps them.
@@ -118,11 +129,13 @@ impl IndexedDesign {
             choices,
             frames,
             threads: Some(IndexedThreads::of(&state)),
+            flow: Some(IndexedFlow::of(&state)),
+            pipe_ends: None,
         })
     }
 
     /// The entry read as the design is.
-    fn read(&self) -> DesignRead {
+    pub(super) fn read(&self) -> DesignRead {
         DesignRead {
             json: self.choices.clone().unwrap_or_else(
                 || json!({"format": "mitcad", "version": 2, "parameters": [], "features": []}),
@@ -130,6 +143,8 @@ impl IndexedDesign {
             text: None,
             frames: self.frames.clone(),
             threads: self.threads,
+            flow: self.flow.clone(),
+            pipe_ends: self.pipe_ends.clone(),
             state: OnceCell::new(),
         }
     }
@@ -209,8 +224,19 @@ fn indexed_component(
         .components
         .iter()
         .any(|c| c.path == component.path && !c.parts.is_empty());
-    let entry = IndexedDesign::of(data, of_parts)?;
+    let mut entry = IndexedDesign::of(data, of_parts)?;
     let whole = DesignRead::of(data).ok_or_else(|| "it is not a design".to_owned())?;
+    // A piping component's ends in every size (mitcad#7161).
+    let piping = manifest
+        .components
+        .iter()
+        .find(|c| c.path == component.path && c.piping.is_some());
+    if let Some(piping) = piping
+        && let Some(state) = whole.state()
+    {
+        let length = super::piping::length_option(piping);
+        entry.pipe_ends = Some(design_ends(state, &piping.name, length.as_deref())?);
+    }
     if api::answers(manifest, component, &whole) != api::answers(manifest, component, &entry.read())
     {
         return Err("its sizes and options cannot be kept in the index".to_owned());
@@ -229,12 +255,16 @@ pub(super) struct DesignRead {
     frames: Option<Vec<DesignFrame>>,
     /// Its threads, when they are the index's.
     threads: Option<IndexedThreads>,
+    /// Its flow data, when they are the index's.
+    flow: Option<IndexedFlow>,
+    /// Its pipe ends, when they are the index's (mitcad#7161).
+    pipe_ends: Option<Vec<DesignEnds>>,
     /// Read when it is first asked for.
     state: OnceCell<Option<DocState>>,
 }
 
 impl DesignRead {
-    fn of(data: &[u8]) -> Option<Self> {
+    pub fn of(data: &[u8]) -> Option<Self> {
         let text = std::str::from_utf8(data)
             .ok()?
             .trim_start_matches('\u{feff}')
@@ -244,12 +274,14 @@ impl DesignRead {
             text: Some(text),
             frames: None,
             threads: None,
+            flow: None,
+            pipe_ends: None,
             state: OnceCell::new(),
         })
     }
 
     /// The design's state (of an index: its parameters and table).
-    pub fn state(&self) -> Option<DocState> {
+    pub fn state(&self) -> Option<&DocState> {
         let read = || {
             let state = match &self.text {
                 Some(text) => mitcad_model::file::load_state(text),
@@ -257,7 +289,7 @@ impl DesignRead {
             };
             state.ok().map(|(state, _)| state)
         };
-        self.state.get_or_init(read).clone()
+        self.state.get_or_init(read).as_ref()
     }
 
     /// The design's threads as it is saved (mitcad#6716); None when an
@@ -266,7 +298,57 @@ impl DesignRead {
         if self.text.is_none() {
             return self.threads;
         }
-        self.state().as_ref().map(IndexedThreads::of)
+        self.state().map(IndexedThreads::of)
+    }
+
+    /// The design's flow data as the index keeps them (mitcad#7193); None
+    /// when an index that does not keep them is all that was read.
+    pub fn flow(&self) -> Option<IndexedFlow> {
+        if self.text.is_none() {
+            return self.flow.clone();
+        }
+        self.state().map(IndexedFlow::of)
+    }
+
+    /// How long the design's text is; nothing for an index's.
+    pub fn text_bytes(&self) -> usize {
+        self.text.as_ref().map_or(0, String::len)
+    }
+
+    /// Its state alone, the rest let go; None for a design that has none.
+    pub fn into_state(self) -> Option<DesignState> {
+        self.state()?;
+        Some(DesignState {
+            whole: self.text.is_some(),
+            threads: self.threads,
+            state: self.state.into_inner()??,
+        })
+    }
+
+    /// The design's pipe ends in each of its sizes (mitcad#7161), `length`
+    /// the option its pipe is cut to length by; None when they cannot be
+    /// read, or an index that does not keep them is all that was read.
+    pub fn pipe_ends(&self, label: &str, length: Option<&str>) -> Option<Vec<DesignEnds>> {
+        if self.text.is_none() {
+            return self.pipe_ends.clone();
+        }
+        let state = self.state()?;
+        // (A component does not leave Piping for its many choices: its rows
+        // are there, as in an index written before it had the choices.)
+        design_ends(state, label, length)
+            .or_else(|_| row_ends(state, label, length))
+            .ok()
+    }
+
+    /// Whether these are an index's pipe ends written before an index had
+    /// the values of the options that the rows leave open (mitcad#7429):
+    /// the design says the rest.
+    pub fn lacks_open_values(&self, length: Option<&str>) -> bool {
+        self.text.is_none()
+            && self.pipe_ends.as_ref().is_some_and(|sizes| {
+                self.state()
+                    .is_some_and(|state| lacks_open_values(state, sizes, length))
+            })
     }
 
     /// Whether the design itself was read, with its features.
@@ -280,52 +362,6 @@ impl DesignRead {
             Some(frames) => frames.clone(),
             None => design_frames(&self.json),
         }
-    }
-}
-
-/// The designs of a library's version, each read from the version's index
-/// when that has it, else from its file.
-pub(super) struct Designs<'a> {
-    repo: &'a LibraryRepo,
-    commit: ObjectId,
-    /// Read when the first design is asked for.
-    index: OnceCell<LibraryIndex>,
-}
-
-impl<'a> Designs<'a> {
-    pub fn new(repo: &'a LibraryRepo, commit: ObjectId) -> Self {
-        Self {
-            repo,
-            commit,
-            index: OnceCell::new(),
-        }
-    }
-
-    /// A component's design; None when it cannot be read.
-    pub fn read(&self, component: &ManifestComponent) -> Option<DesignRead> {
-        // A version without an index, or with one this build does not
-        // read, is read from its designs.
-        let index = self.index.get_or_init(|| {
-            self.repo
-                .read(self.commit, LIBRARY_INDEX)
-                .ok()
-                .flatten()
-                .and_then(|data| LibraryIndex::parse(&data).ok())
-                .unwrap_or_default()
-        });
-        if let Some(entry) = index.designs.get(&component.path)
-            && (component.parts.is_empty() || entry.frames.is_some())
-            && let Ok(Some(id)) = self.repo.blob_id(self.commit, &component.path)
-            && id == entry.design
-        {
-            return Some(entry.read());
-        }
-        self.whole(component)
-    }
-
-    /// A component's design read from its file, whatever the index has.
-    pub fn whole(&self, component: &ManifestComponent) -> Option<DesignRead> {
-        DesignRead::of(&self.repo.read(self.commit, &component.path).ok()??)
     }
 }
 
@@ -391,11 +427,22 @@ pub(super) fn folder_problem(dir: &Path, manifest: &Manifest) -> Option<String> 
         // name; it has no entry in either.
         Ok(index) => {
             let mut whole = LibraryIndex::of(manifest, &|p| folder_design(dir, p)).0;
-            // An index written before it kept the threads (mitcad#6716)
-            // still answers for the rest.
+            // An index written before it kept the threads (mitcad#6716) or
+            // the flow data (mitcad#7193) still answers for the rest.
             for (path, entry) in &mut whole.designs {
                 if index.designs.get(path).is_some_and(|e| e.threads.is_none()) {
                     entry.threads = None;
+                }
+                if index.designs.get(path).is_some_and(|e| e.flow.is_none()) {
+                    entry.flow = None;
+                }
+                // Nor the pipe ends (mitcad#7161).
+                if index
+                    .designs
+                    .get(path)
+                    .is_some_and(|e| e.pipe_ends.is_none())
+                {
+                    entry.pipe_ends = None;
                 }
             }
             (index != whole).then(|| {

@@ -192,6 +192,10 @@ struct Rewritten {
     /// Interference checks (mitcad#2685) whose bodies' occurrence paths
     /// follow it: the analysis and its definition with the new paths.
     interferences: Vec<(usize, crate::document::InterferenceAnalysis)>,
+    /// Tolerance stacks (mitcad#7237) whose direction's or picks'
+    /// occurrence paths follow it: the analysis and its definition with the
+    /// new paths.
+    tolerance_stacks: Vec<(usize, crate::document::ToleranceStackAnalysis)>,
     /// New features of the new parent, each right after the feature at
     /// the index it was split from.
     inserted: Vec<(usize, FeatureEntry)>,
@@ -597,6 +601,16 @@ fn rewrite_references(
                     }
                 }
             }
+            // The pull reference's path (mitcad#7292), as Draft Analysis'.
+            AnalysisDef::Manufacturing(check) => {
+                if let Some(path) = &check.occurrence {
+                    let mut moved = path.0.clone();
+                    if absolute_all(rewrites, &mut moved) {
+                        out.analyses.push((i, false, OccurrencePath(moved)));
+                        updates.push(analysis.name.clone());
+                    }
+                }
+            }
             // A cloud by its name and a body by its uid (mitcad#2240): no
             // occurrence path.
             AnalysisDef::PointCloudDeviation(_) => {}
@@ -697,6 +711,24 @@ fn rewrite_references(
             // Bodies and faces by uid and name (mitcad#5960): no
             // occurrence path.
             AnalysisDef::SurfaceType(_) => {}
+            // The direction's path and each pick's (mitcad#7237), rewritten
+            // whole.
+            AnalysisDef::ToleranceStack(stack) => {
+                let mut moved = stack.clone();
+                let mut changed = false;
+                if let Some(path) = &mut moved.occurrence {
+                    changed |= absolute_all(rewrites, &mut path.0);
+                }
+                for pick in moved.picks_mut() {
+                    if let Some(path) = &mut pick.occurrence {
+                        changed |= absolute_all(rewrites, &mut path.0);
+                    }
+                }
+                if changed {
+                    out.tolerance_stacks.push((i, moved));
+                    updates.push(analysis.name.clone());
+                }
+            }
         }
     }
     for (i, item) in state.display.isolated.iter().enumerate() {
@@ -1604,6 +1636,7 @@ fn take_changes(state: &mut DocState, changes: &Rewritten) {
             AnalysisDef::Section(section) => section.occurrence = Some(path.clone()),
             AnalysisDef::Print(_) => {}
             AnalysisDef::Draft(draft) => draft.occurrence = Some(path.clone()),
+            AnalysisDef::Manufacturing(check) => check.occurrence = Some(path.clone()),
             AnalysisDef::PointCloudDeviation(_) => {}
             AnalysisDef::MinRadius(_) => {}
             // Rewritten whole below (mitcad#2519).
@@ -1621,6 +1654,8 @@ fn take_changes(state: &mut DocState, changes: &Rewritten) {
             AnalysisDef::Symmetry(_) => {}
             // No occurrence path (mitcad#5960).
             AnalysisDef::SurfaceType(_) => {}
+            // Rewritten whole below (mitcad#7237).
+            AnalysisDef::ToleranceStack(_) => {}
         }
     }
     for (i, moved) in &changes.minimum_distances {
@@ -1646,6 +1681,11 @@ fn take_changes(state: &mut DocState, changes: &Rewritten) {
     for (i, moved) in &changes.symmetries {
         if let AnalysisDef::Symmetry(symmetry) = &mut state.analyses[*i].def {
             symmetry.clone_from(moved);
+        }
+    }
+    for (i, moved) in &changes.tolerance_stacks {
+        if let AnalysisDef::ToleranceStack(stack) = &mut state.analyses[*i].def {
+            stack.clone_from(moved);
         }
     }
     for (i, text) in &changes.isolated {

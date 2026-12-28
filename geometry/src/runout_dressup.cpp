@@ -1142,7 +1142,7 @@ ShapePtr face_end_sweep(const std::string& feature, const Shape& body, const Sha
         }
       }
     }
-    return failed("face end: no edge of the cap on the dressup's faces; the cap's neighbours:" + around);
+    return failed("face end: no edge of the cap on the dressup's faces; the cap's neighbors:" + around);
   }
   BRepBuilderAPI_Copy copy(bundle);
   const TopoDS_Shape cross = copy.Shape();

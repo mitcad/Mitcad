@@ -16,17 +16,17 @@
 //
 // Cases: no cut; the cut ending at p = -2.8, short of N (the reporter's
 // design: the rounding ends partly on the start face, partly on the cut
-// face); the cut moved past the origin to p = 2, cutting N and C too (the
-// reporter's variant that built before); and the reporter's cut with the
-// cut's vertical edge and the end face's left edge rounded with 9 first
-// (the other order of the design's two fillets). Each: one valid closed
-// solid without a note, holding the whole input, within the input's box,
-// no face left on N's plane, the rounding's face named after the picked
-// edge, and the volume added F's prism less what lies past the cut, within
-// 1e-5 (1e-4 after the other rounding, which comes within 0.3 of the ball's
-// contact on A at the far end). Before, the rounding was built on the body
-// with N continued down past its far edge: the ball kept to N's plane and
-// hung beside C as a sheet.
+// face); and the reporter's cut with the cut's vertical edge and the end
+// face's left edge rounded with 9.5 first, the rounding then 14.2 (GitHub
+// #608, below). Each: one valid closed solid without a note, holding the whole
+// input, within the input's box, no face left on N's plane, the rounding's
+// face named after the picked edge, and the volume added F's prism less what
+// lies past the cut (and past the earlier rounding), within 1e-5. Before, the
+// rounding was built on the body with N continued down past its far edge: the
+// ball kept to N's plane and hung beside C as a sheet.
+//
+// And a ring that narrows to nothing, its outer edge going on tangentially
+// into a rounded rim (mitcad#7347): elbow() below.
 
 #include <algorithm>
 #include <cmath>
@@ -52,6 +52,8 @@
 #include "mitcad/geometry/dressup.hpp"
 #include "mitcad/geometry/extrude.hpp"
 #include "mitcad/geometry/profile.hpp"
+#include "mitcad/geometry/revolve.hpp"
+#include "mitcad/geometry/user_error.hpp"
 #include "bundled_test.hpp"
 
 namespace test {
@@ -70,8 +72,6 @@ constexpr double kDepth = 25.0;
 constexpr double kRadius = 11.9;
 // The cut's line in (x, z): through (p, 0) and (kLeft, kCutDepth).
 constexpr double kCutDepth = 8.3;
-// The other fillet's radius.
-constexpr double kOther = 9.0;
 
 double volume_of(const TopoDS_Shape& shape) {
   GProp_GProps props;
@@ -436,19 +436,6 @@ void test_rounding_ending_on_the_start_and_the_cut_face() {
   round_and_check("cut short of the narrow face", *body, added_volume(true, -2.8), 1e-5);
 }
 
-void test_rounding_ending_on_the_cut_face_past_the_origin() {
-  const ShapePtr body = block(true, 2.0);
-  round_and_check("cut past the origin", *body, added_volume(true, 2.0), 1e-5);
-}
-
-void test_rounding_after_the_other_fillet() {
-  // The cut's vertical edge with the left face and the end face's left
-  // edge, rounded with 9 as F6.
-  if (const ShapePtr body = other_rounded(kOther)) {
-    round_and_check("after the other fillet", *body, added_volume(true, -2.8), 1e-4);
-  }
-}
-
 // GitHub #608 (mitcad#2330): the rounding with 14.2 (its contact on A at
 // x = -12.0) after the other fillet with 9.5, whose rounding of the end
 // face's left edge reaches A as far as x = -9.5, past that contact (its
@@ -533,6 +520,136 @@ void test_other_fillet_after_the_rounding_reaching_past_its_contact() {
   }
 }
 
+// A pressed elbow's rim (mitcad#7347): a tube of radius 11 down from
+// z = -13.2, its bend, a quarter turn of 13.2 about the axis through
+// (13.2, 0, -13.2) along y, and a rim turned about x from x = 10.6 on. The
+// rim's flat ring at x = 10.6 reaches 14.1323 from the x axis and goes on
+// tangentially into its rounded edge of 2.0882. The bend meets that plane
+// where it still turns, so that the ring narrows to nothing towards the tube.
+ShapePtr elbow() {
+  constexpr double kTube = 11.0;
+  constexpr double kBend = 13.2;
+  constexpr double kRing = 10.6;
+  constexpr double kRimEnd = 27.0;
+  constexpr double kFlat = 14.1323;
+  constexpr double kRimEdge = 2.0882;
+
+  RevolveSpec tube;
+  tube.feature = "F3";
+  tube.frame.x_axis = gp_Dir(0, 0, -1);
+  tube.frame.y_axis = gp_Dir(-1, 0, 0);
+  Region bar;
+  bar.name = "r{a1[a4,a2],a2[a1,a3],a3[a2,a4],a4[a3,a1]}";
+  Loop bar_loop;
+  bar_loop.segments = {line("a1[a4,a2]", kBend, 0.0, 30.0, 0.0), line("a2[a1,a3]", 30.0, 0.0, 30.0, kTube),
+                       line("a3[a2,a4]", 30.0, kTube, kBend, kTube), line("a4[a3,a1]", kBend, kTube, kBend, 0.0)};
+  bar.loops.push_back(bar_loop);
+  tube.regions = {bar};
+  tube.axis = gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, -1));
+  tube.angle1 = 2.0 * kPi;
+
+  RevolveSpec bend;
+  bend.feature = "F6";
+  bend.frame.origin = gp_Pnt(0, 0, -kBend);
+  Region round;
+  round.name = "r{c5}";
+  Segment circle;
+  circle.name = "c5";
+  circle.kind = SegmentKind::Circle;
+  circle.center = gp_Pnt2d(0, 0);
+  circle.radius = kTube;
+  Loop round_loop;
+  round_loop.segments = {circle};
+  round.loops.push_back(round_loop);
+  bend.regions = {round};
+  bend.axis = gp_Ax1(gp_Pnt(kBend, 0, -kBend), gp_Dir(0, 1, 0));
+  bend.angle1 = 0.5 * kPi;
+
+  RevolveSpec rim;
+  rim.feature = "F9";
+  rim.frame.y_axis = gp_Dir(0, 0, -1);
+  Region outline;
+  outline.name = "r{c20[c29,c21],c21[c20,c22],c22[c21,c26],c26[c22,c29],c29[c26,c20]}";
+  Segment edge;
+  edge.name = "c29[c26,c20]";
+  edge.kind = SegmentKind::Arc;
+  edge.center = gp_Pnt2d(kRing + kRimEdge, kFlat);
+  edge.radius = kRimEdge;
+  edge.start_angle = 0.5 * kPi;
+  edge.end_angle = kPi;
+  edge.start = gp_Pnt2d(kRing + kRimEdge, kFlat + kRimEdge);
+  edge.end = gp_Pnt2d(kRing, kFlat);
+  Loop outline_loop;
+  outline_loop.segments = {
+      line("c20[c29,c21]", kRing, kFlat, kRing, 0.0), line("c21[c20,c22]", kRing, 0.0, kRimEnd, 0.0),
+      line("c22[c21,c26]", kRimEnd, 0.0, kRimEnd, kFlat + kRimEdge),
+      line("c26[c22,c29]", kRimEnd, kFlat + kRimEdge, kRing + kRimEdge, kFlat + kRimEdge), edge};
+  outline.loops.push_back(outline_loop);
+  rim.regions = {outline};
+  rim.axis = gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0));
+  rim.angle1 = 2.0 * kPi;
+
+  const ShapePtr straight = revolve(tube);
+  const ShapePtr bent = boolean(BooleanOp::Join, {straight.get()}, *revolve(bend)).pieces.at(0).shape;
+  return boolean(BooleanOp::Join, {bent.get()}, *revolve(rim)).pieces.at(0).shape;
+}
+
+// The edge of the elbow's ring and bend rounded (mitcad#7347), wider than the
+// ring is near its ends. With the reported 2.0882 the ball rolls on from the
+// ring over the rim's rounded edge and all round the tube: one valid solid,
+// the volume added that of the kernel's rounding of the same body alone.
+// (Before, the edge's normal planes turned back past the ball where it bends
+// tightly, and the build crashed in the geometry kernel: port patches 6599
+// and 6748.) No ball of 25 fits, as the rim is 16.4 long: refused with the
+// narrow face's words, and by no crash. That refusal is nearly all of this
+// test's time, about 11 of its 12 s (mitcad#7571), where the rounding built
+// takes 0.4 s: it comes after every way past the narrow ring has failed, each
+// on a body or from a start of its own; a build that failed before is not
+// made again (geometry.fillet_failed_build_left_out).
+void test_ring_narrowing_to_nothing_on_an_elbow() {
+  const ShapePtr body = elbow();
+  CHECK(BRepCheck_Analyzer(body->occt()).IsValid());
+  std::string picked;
+  for (int e = 0; e < body->edge_count(); ++e) {
+    const std::string name = body->edge_name(e);
+    if (name.find("F6:side(c5)") != std::string::npos && name.find("F9:side(c20[") != std::string::npos) {
+      picked = name;
+    }
+  }
+  CHECK(!picked.empty());
+  if (picked.empty()) {
+    return;
+  }
+  FilletSet set;
+  set.edges = {picked};
+  set.radius = 2.0882;
+  try {
+    const ShapePtr rounded = fillet("F12", *body, {set});
+    CHECK(closed(rounded->occt()));
+    CHECK(BRepCheck_Analyzer(rounded->occt()).IsValid());
+    CHECK(rounded->notes().empty());
+    const double added = volume_of(rounded->occt()) - volume_of(body->occt());
+    std::printf("elbow: added %.6f\n", added);
+    CHECK_NEAR_TOL(added, 119.956, 1e-3);
+  } catch (const std::exception& error) {
+    std::fprintf(stderr, "elbow: the fillet failed: %s\n", error.what());
+    CHECK(false);
+  }
+
+  set.radius = 25.0;
+  std::string said;
+  try {
+    fillet("F12", *body, {set});
+  } catch (const std::exception& error) {
+    said = error.what();
+  }
+  std::printf("elbow, 25: %s\n", said.c_str());
+  CHECK(error_message(said).find("the fillet is wider than the face beside its edge") != std::string::npos);
+  // (A crash the kernel's handler caught, by its names on each platform.)
+  CHECK(said.find("SIGSEGV") == std::string::npos);
+  CHECK(said.find("ACCESS_VIOLATION") == std::string::npos);
+}
+
 } // namespace
 } // namespace test
 
@@ -540,13 +657,11 @@ MITCAD_BUNDLED_TEST(fillet_narrow_face_tangent_beyond) {
   test::guarded("test_rounding_over_the_round_face", test::test_rounding_over_the_round_face);
   test::guarded("test_rounding_ending_on_the_start_and_the_cut_face",
                 test::test_rounding_ending_on_the_start_and_the_cut_face);
-  test::guarded("test_rounding_ending_on_the_cut_face_past_the_origin",
-                test::test_rounding_ending_on_the_cut_face_past_the_origin);
-  test::guarded("test_rounding_after_the_other_fillet", test::test_rounding_after_the_other_fillet);
   test::guarded("test_rounding_after_the_other_fillet_reaching_past_its_contact",
                 test::test_rounding_after_the_other_fillet_reaching_past_its_contact);
   test::guarded("test_other_fillet_after_the_rounding_reaching_past_its_contact",
                 test::test_other_fillet_after_the_rounding_reaching_past_its_contact);
+  test::guarded("test_ring_narrowing_to_nothing_on_an_elbow", test::test_ring_narrowing_to_nothing_on_an_elbow);
   if (test::failures == 0) {
     std::puts("test_fillet_narrow_face_tangent_beyond: all checks passed");
   }

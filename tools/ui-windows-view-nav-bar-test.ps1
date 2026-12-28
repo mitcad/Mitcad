@@ -20,9 +20,9 @@
 #      Snap to grid is the bar's Snap to Grid.
 #   5. Preferences > 3D View > Show the navigation bar off hides the bar,
 #      on shows it again.
-# The drop-down's list is a popup, which session 0 closes at once
-# (tools/ui-windows-lib.ps1); the Linux counterpart,
-# tools/ui-view-nav-bar-test.sh, chooses a style in it.
+# The bar's list opens by its click and is closed with Esc; the style is
+# chosen by its command here, in the list by the Linux counterpart,
+# tools/ui-view-nav-bar-test.sh.
 # The bar's buttons are clicked through Bar-Click: the bar moves when the
 # start hint leaves the message band, and a click that missed the moved
 # button is sent again to its new place, as the app logged it (mitcad#5331,
@@ -37,7 +37,7 @@ param(
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
 
 Ui-Init $App $Out $QtBin @{ 'sketch.create' = 'F7'; 'view.snap_grid' = 'F8'; 'view.grid' = 'F3';
-  'view.style.wireframe' = 'Shift+F5'; 'view.style.visible_edges' = 'Shift+F6'; 'view.iso' = 'F12';
+  'view.style.wireframe' = 'Shift+F5'; 'view.style.visible_edges' = 'Shift+F11'; 'view.iso' = 'F12';
   'view.style.wireframe_visible' = 'Shift+F7';
   'tools.preferences.view3d' = 'Shift+F8' } -StepPause 0
 
@@ -174,7 +174,7 @@ function Round([string]$Layout, [string]$Chrome, [string]$Place) {
   $script:UiMark = 0
   Expect-States 'on' 'on' 'Wireframe with Visible Edges Only' "${Layout}: the style kept after a restart"
   Ui-Mark
-  Ui-Step 'Shaded with Visible Edges Only (Shift+F6)' { Ui-Key 'shift+F6' }
+  Ui-Step 'Shaded with Visible Edges Only (Shift+F11)' { Ui-Key 'shift+F11' }
   Expect-States 'on' 'on' 'Shaded with Visible Edges Only' "${Layout}: the default style again"
 
   Write-Host '--- Fit'

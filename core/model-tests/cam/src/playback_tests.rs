@@ -154,6 +154,19 @@ fn a_session_gives_the_stock_anywhere_as_changes() {
         // from it.
         shown = expand(&runs(&whole["heights"]));
     }
+    // In finer units than a micrometre: the same heights.
+    let fine = query(
+        &doc,
+        json!({"query": "cam_playback", "setup": 1, "max_nodes": 20000, "per_mm": 100_000,
+                                   "at": {"done": 7, "fraction": 1.0}}),
+    );
+    let fine = expand(&runs(&fine["heights"]));
+    assert_eq!(fine.len(), shown.len());
+    assert!(
+        fine.iter()
+            .zip(&shown)
+            .all(|(fine, micrometres)| (fine - 100 * micrometres).abs() <= 50)
+    );
     // At the end something was cut; the tip is the last move's end.
     let end = query(
         &doc,
@@ -856,4 +869,33 @@ fn the_leftover_is_the_operations_stock_to_leave_when_they_agree() {
                "changes": {"stock_to_leave": 0.1}}),
     );
     assert_eq!(leftover(&doc), json!({"value": 0.0, "agreed": false}));
+}
+
+#[test]
+fn a_canceled_comparison_keeps_nothing_and_the_next_answer_is_whole() {
+    let doc = &mut part();
+    // The session, without a comparison.
+    let first = query(
+        doc,
+        json!({"query": "cam_playback", "setup": 1, "max_nodes": 20000, "at": {"done": 0}}),
+    );
+    let session = first["session"].as_u64().unwrap();
+    let total = first["moves"].as_u64().unwrap() as usize;
+    let ask = json!({"query": "cam_playback", "setup": 1, "max_nodes": 20000,
+                     "at": {"done": total}, "session": session, "compare": {}});
+    let monitor = std::sync::Arc::new(mitcad_model::RecomputeMonitor::new());
+    monitor.cancel();
+    doc.set_monitor(Some(monitor));
+    let refused = doc.query(&ask.to_string()).unwrap_err().to_string();
+    assert!(refused.contains("canceled"), "{refused}");
+    doc.set_monitor(None);
+    // The session was kept, and the stock the canceled answer had with it
+    // was not taken as given.
+    let next = query(doc, ask);
+    assert_eq!(next["session"], json!(session));
+    assert_eq!(next["full"], json!(true));
+    assert!(next["heights"].is_array(), "{next}");
+    let whole = compared(doc, None, total, json!({}));
+    assert_eq!(next["compare"]["classes"], whole["compare"]["classes"]);
+    assert_eq!(next["compare"]["report"], whole["compare"]["report"]);
 }

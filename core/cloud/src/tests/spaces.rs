@@ -595,10 +595,11 @@ fn a_local_project_moves_as_a_project_per_folder() {
 }
 
 #[test]
-fn an_owners_folders_are_never_shown_to_others() {
+fn the_stand_in_never_shows_an_owners_folders_to_others() {
     // mitcad-cloud#52: a personal space's folders organise its owner's
     // projects; anyone else sees a project at the space's top, its path
-    // from the project down.
+    // from the project down. (The client's own part is the folder made
+    // and the project moved into it.)
     let fake = FakeService::start(seeded_groups());
     sign_in(&fake);
     let root = personal_root(&fake);

@@ -29,11 +29,11 @@
   {"cmd":"edit_feature","uid":"F5","def":{"type":"sheet_contour_flange","body":"F3.b0","boundary":{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c2[c1,c3]"}},"boundaries":[{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c1[c4,c2]"}},{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c3[c2,c4]"}},{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c4[c3,c1]"}}],"sketch":"F4","curves":["c1","c4"],"corner_gap":0}},
   {"expect":{"feature":"F5","status":"error","error_contains":"need a Corner Gap above 0"}},
   {"expect":{"body":"F3.b0","volume":1200}},
-  {"comment":"The loop again with the rules' corner relief at flange corners: the first bends open at the plate's corners and the relief is cut there; the later bends and walls stay mitred. The folded sheet and its Flat Pattern are valid."},
+  {"comment":"The loop again with the rules' corner relief at flange corners: the first bends open at the plate's corners and the relief is cut there; the later bends and walls stay mitred. The first bends run to each other's tangent line (s = 1): 2 (38 + 28) = 132 mm wide, not 132 - 8G; at each corner the relief is a disc of diameter 1 where the tangent lines meet, a quarter of it (pi/16 mm2) in the plate and one in each first bend (0.75/0.72 mm3 per mm2). The plate 1064, walls 13 (140 - 8G) + 240, bends 272 - 8G mm wide, less 4 (pi/16)(1 + 1.5/0.72) mm3 folded and 3 pi/4 mm2 flat."},
   {"cmd":"edit_feature","uid":"F5","def":{"type":"sheet_contour_flange","body":"F3.b0","boundary":{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c2[c1,c3]"}},"boundaries":[{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c1[c4,c2]"}},{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c3[c2,c4]"}},{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c4[c3,c1]"}}],"sketch":"F4","curves":["c1","c4"]}},
   {"expect":{"feature":"F5","status":"ok","body":"F3.b0","volume":3664.688498459967}},
   {"cmd":"edit_feature","uid":"F1","def":{"type":"sheet_rules","flange_corner_relief":true,"thickness":1,"bend_radius":1,"allowance":{"type":"k_factor","k":0.44},"reference_side":"front","bend_relief":{"type":"round","width":1,"depth":2},"corner_relief":{"type":"round","width":1,"depth":2}}},
-  {"expect":{"feature":"F5","status":"ok","bodies":1}},
+  {"expect":{"feature":"F5","status":"ok","bodies":1,"body":"F3.b0","volume":3675.5955029373004}},
   {"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"status":"valid"}}},
-  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","regions":[{}]}}}
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":3650.5587026835365,"regions":[{}]}}}
 ]

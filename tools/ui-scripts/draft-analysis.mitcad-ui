@@ -18,9 +18,10 @@
 #      and against trade places.
 #   3. Pull Direction: Plane1 from the browser (along Y, flipped): the
 #      walls square to Y release, everything else needs draft.
-#   4. OK keeps it as Draft1, shown; its light bulb hides and shows it; a
-#      double-click edits it with its settings; saved (the runner checks
-#      the file); deleted from its context menu and undone.
+#   4. OK keeps it as Draft1, shown; a double-click edits it with its
+#      settings; saved (the runner checks the file).
+#      (Its light bulb, Delete and Undo, the same for every kept analysis:
+#      accessibility-analysis.mitcad-ui.)
 expect-ever 'View area' 600
 wait-idle 600
 command view.fit
@@ -71,18 +72,6 @@ wait-idle 60
 expect-undo-depth ${before_ok} 1
 expect-no-log '^Section analysis at '
 
-# The light bulb hides and shows it.
-mark
-click-logged '^Browser eye Root/Analysis/Draft1 at '
-wait-log '^Visibility Root/Analysis/Draft1: hidden' 20
-wait-log '^Print overlay: none' 30
-wait-idle 60
-mark
-click-logged '^Browser eye Root/Analysis/Draft1 at '
-wait-log '^Visibility Root/Analysis/Draft1: shown' 20
-wait-log 'legend Draft1: ' 60
-wait-idle 60
-
 # A double-click edits it with its settings; Esc leaves it as it was.
 mark
 dblclick-logged '^Browser Root/Analysis/Draft1 at '
@@ -99,17 +88,4 @@ mark
 command file.save
 wait-log 'Saved .*draft-part[.]mitcad' 30
 wait-idle
-
-# Deleted from its context menu, and undone.
-mark
-context-menu-logged '^Browser Root/Analysis/Draft1 at ' 'Delete'
-wait-log '^Context menu: Edit Draft Analysis [|] Hide [|] Rename [|] Delete' 20
-wait-log '^Deleted analysis Draft1' 20
-wait-log '^Print overlay: none' 30
-wait-idle 60
-mark
-key ctrl+z
-wait-log '^Undo: Delete Draft1' 20
-wait-log 'legend Draft1: ' 60
-wait-idle 60
 expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

@@ -273,7 +273,7 @@ fn checks_refuse_in_words() {
     plain.aerodynamics.speed = Some(10.0);
     assert_eq!(
         plain.check().unwrap_err(),
-        "Bracket: only an aerodynamics study takes an aircraft's surfaces, flight and mass"
+        "Bracket: only an aircraft study takes an aircraft's surfaces, flight and mass"
     );
     // Kept, but not to be solved yet.
     let mut empty = glider();
@@ -718,7 +718,7 @@ fn the_document_keeps_an_aerodynamics_study() {
     let mut study = SimulationStudy::new("", vec![body.clone()]);
     study.kind = StudyKind::Aerodynamics;
     let name = doc.add_simulation_study(study).unwrap();
-    assert_eq!(name, "Aerodynamics1");
+    assert_eq!(name, "Aircraft1");
     assert_eq!(doc.simulation_check(&name).unwrap(), ["no wing is chosen"]);
     let why = doc.simulation_surfaces(&name).err().unwrap().to_string();
     assert!(why.contains("no wing is chosen"), "{why}");
@@ -740,24 +740,102 @@ fn the_document_keeps_an_aerodynamics_study() {
     assert_ne!(doc.simulation_key(&name).unwrap(), key);
     // A box is no wing.
     let why = doc.simulation_surfaces(&name).err().unwrap().to_string();
-    assert!(why.starts_with("Aerodynamics1: Wing: "), "{why}");
-    let Ok(PreparedAerodynamics::Job(job)) = doc.prepare_aerodynamics_solve(&name, None) else {
-        panic!("a job");
+    assert!(why.starts_with("Aircraft1: Wing: "), "{why}");
+    // The bodies are read in the job (mitcad#6426), refused as here.
+    doc.kernel().mesh_tolerances.borrow_mut().clear();
+    let prepare = || match doc.prepare_aerodynamics_solve(&name, None) {
+        Ok(PreparedAerodynamics::Job(job)) => job,
+        _ => panic!("a job"),
     };
+    assert_eq!(prepare().run().unwrap_err(), why);
+    let job = prepare();
+    assert!(doc.kernel().mesh_tolerances.borrow().is_empty());
     assert_eq!(job.progress(), None);
     job.cancel();
     assert_eq!(
         job.run().unwrap_err(),
-        "Aerodynamics1: the analysis was cancelled"
+        "Aircraft1: the analysis was canceled"
     );
     assert!(doc.aerodynamics_results(&name).is_none());
     // Another flight needs a solve.
     let why = doc.live_aerodynamics(&name).err().unwrap().to_string();
-    assert_eq!(why, "Aerodynamics1: solve it first");
+    assert_eq!(why, "Aircraft1: solve it first");
     assert!(matches!(
         doc.prepare_simulation_solve(&name, None),
         Err(e) if e.to_string().contains("without a mesh")
     ));
+}
+
+/// A new study is named as the app calls its kind (mitcad#7166), as New Study
+/// offers it (the unit test study_names).
+#[test]
+fn new_studies_are_named_as_the_app_calls_them() {
+    let doc = Document::new(MockKernel::default());
+    for (kind, name) in [
+        ("static", "Static1"),
+        ("modal", "Modal1"),
+        ("buckling", "Buckling1"),
+        ("thermal", "Thermal1"),
+        ("thermal_stress", "ThermalStress1"),
+        ("nonlinear", "Nonlinear1"),
+        ("topology", "Topology1"),
+        ("print_strength", "PrintStrength1"),
+        ("propeller", "Propeller1"),
+        ("pump", "Pump1"),
+        ("aerodynamics", "Aircraft1"),
+        ("fatigue", "Fatigue1"),
+        ("vibration", "Vibration1"),
+        ("drop", "DropTest1"),
+        ("cooling", "Cooling1"),
+    ] {
+        let kind: StudyKind = serde_json::from_value(json!(kind)).expect("a kind");
+        assert_eq!(doc.next_simulation_name(kind), name);
+    }
+}
+
+/// A design saved with an Aerodynamics1 (mitcad#7166) opens with that name, its
+/// file form unchanged and its results current; a new study beside it is
+/// Aircraft1.
+#[test]
+fn a_study_with_the_former_name_opens_with_its_results() {
+    let mut doc = Document::new(MockKernel::default());
+    let block: crate::features::FeatureDef<crate::ValueInput> = serde_json::from_value(json!({
+        "type": "box", "plane": {"type": "origin", "plane": "xy"},
+        "corner": [0, 0], "length": 200, "width": 1000, "height": 20, "operation": "new_body"
+    }))
+    .unwrap();
+    doc.add_feature(&block, None).unwrap();
+    let body = StudyBody {
+        body: doc.bodies()[0].uid,
+        occurrence: Default::default(),
+    };
+    let mut study = SimulationStudy::new("Aerodynamics1", vec![body]);
+    study.kind = StudyKind::Aerodynamics;
+    study.aerodynamics.speed = Some(9.0);
+    doc.add_simulation_study(study).unwrap();
+    // The results as a solve leaves them in the folder, by the study's key.
+    let folder = ResultsFolder::new(unique_temp_dir("aerodynamics-former-name"));
+    let mut results = solved(&glider());
+    results.key = doc.simulation_key("Aerodynamics1").unwrap();
+    folder.write_light(&results).unwrap();
+    // The study made here waits for its Solve (mitcad#7414); the one opened
+    // below has them.
+    let early = doc.current_aerodynamics_results("Aerodynamics1", Some(&folder));
+    assert!(early.unwrap().is_none());
+
+    let saved = doc.to_json();
+    assert!(saved.contains("Aerodynamics1") && saved.contains("\"aerodynamics\""));
+    let mut opened = Document::from_json(&saved, MockKernel::default()).unwrap();
+    assert_eq!(opened.to_json(), saved);
+    opened.recompute();
+    let found = opened
+        .current_aerodynamics_results("Aerodynamics1", Some(&folder))
+        .unwrap();
+    assert_eq!(found.as_deref(), Some(&results));
+    assert_eq!(
+        opened.next_simulation_name(StudyKind::Aerodynamics),
+        "Aircraft1"
+    );
 }
 
 /// The sections read are cut along the flight; the air across a wing swept
@@ -793,6 +871,21 @@ fn a_swept_wings_sections_are_those_across_the_sweep() {
     aircraft.surfaces.remove(1);
     let told = swept_alone(&aircraft).expect("told");
     assert!(told.contains("swept and has no tailplane"), "{told}");
+    // Among the warnings, which the Results panel shows, not the notes.
+    let mut alone = study.aerodynamics.clone();
+    alone.surfaces.remove(1);
+    // Without a mass the flight is the one at the speed given.
+    alone.speed = Some(15.0);
+    aircraft.controls.retain(|c| c.surface == 0);
+    let nothing = Balance {
+        mass: None,
+        notes: Vec::new(),
+    };
+    let key = "0a1b".to_owned();
+    let (results, _) =
+        solve_aerodynamics(&alone, key, &aircraft, &nothing, &Control::none()).expect("solved");
+    assert!(results.aero.warnings.contains(&told), "{:?}", results.aero);
+    assert!(!results.notes.contains(&told));
     let mut straight = read(&study);
     straight.surfaces.remove(1);
     assert_eq!(swept_alone(&straight), None);

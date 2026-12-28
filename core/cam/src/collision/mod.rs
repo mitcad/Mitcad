@@ -1565,6 +1565,8 @@ fn cut_fields(
     op: &crate::program::ProgramOp,
 ) {
     let cutting = parts.iter().position(|p| p.cutting);
+    // (An undercut tool's head counts whole at a rapid.)
+    let cutter = &if at.rapid { cutter.whole() } else { *cutter };
     for field in fields.iter_mut() {
         let removal = field.cut(cutter, &at.leg);
         let (Some(pi), true) = (cutting, at.rapid && removal.cut(RAPID_TOLERANCE)) else {

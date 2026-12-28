@@ -13,7 +13,10 @@
 #   4. A click with no tool selects the circle, Delete deletes it.
 #   5. Finish Sketch: the edit is one undo step (Edit Sketch1); the Sketch
 #      tab and the palette go.
-#   6. Opened again, a line drawn, Cancel Sketch: the sketch as it was.
+#   6. Opened again, a line drawn, its chain still running with the Length
+#      field untouched: Ctrl+Z ends the chain and takes the line back,
+#      Ctrl+Y brings it again (mitcad#7294). Cancel Sketch: the sketch as
+#      it was.
 # Sheet points are in sheet millimetres (y up), clear of the view and of
 # the sketch's axes.
 # Run by tools/ui-drawing-sketch-editor-test.sh (Linux, hidden Xvfb).
@@ -132,10 +135,22 @@ wait-log '^Sketch tool Line'
 drawing-sheet-click 110 200
 drawing-sheet-click 150 200
 wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.5.id' '^c[0-9]+$'
+expect-focus-widget sketchField_length
+mark
+key ctrl+z
+wait-log '^Line chain ended$'
+wait-log '^Undo: '
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.5.id' '^null$'
+expect-no-log '^Sketch tool ended'
+key ctrl+y
+wait-log '^Redo: '
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.5.id' '^c[0-9]+$'
 focus-widget drawingSheet
 key Escape
 wait-idle
-expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.5.id' '^c[0-9]+$'
 mark
 command sketch.cancel
 wait-log '^Drawing sketch editor: closed$'

@@ -2,11 +2,12 @@
 //! Hangul on drawing sheets and the KS drafting coverage (mitcad#4011,
 //! docs/user-guide.md "KS drawings"): a Hangul text is one em a syllable
 //! wide where the sheet fits and places it, a title block filled in Hangul
-//! keeps every value inside its field, the SVG (what File › Print prints)
-//! and the DXF keep the text as it is, and the PDF writes it in its Korean
-//! font. A KS sheet is the ISO dimensioning standard on an A-series sheet
-//! in third angle projection: the sizes, the projection symbol and the
-//! dimension placement that mapping rests on are checked here.
+//! keeps every value inside its field, and the SVG (what File › Print
+//! prints) keeps the text as it is (the DXF: `hangul_export_tests`; the
+//! PDF's Korean font: `pdf`). A KS sheet is the ISO dimensioning standard
+//! on an A-series sheet in third angle projection: the sizes, the
+//! projection symbol and the dimension placement that mapping rests on are
+//! checked here.
 
 use crate::compose::{fitted, projection_symbol};
 use crate::sheet::{Anchor, Group, Item, Sheet, font_size, is_wide, text_width};
@@ -139,16 +140,19 @@ fn the_iso_template_filled_in_hangul_in_third_angle_is_a_ks_sheet() {
         );
     }
     // The block's projection symbol is the third angle one.
-    if let Some(p) = filled.template.title_block.projection_symbol {
-        let at = [min[0] + p[0], min[1] + p[1]];
-        let mut third = Group::new("title-block");
-        projection_symbol(&mut third, Projection::ThirdAngle, at);
-        let mut first = Group::new("title-block");
-        projection_symbol(&mut first, Projection::FirstAngle, at);
-        assert_ne!(third.items, first.items);
-        for item in &third.items {
-            assert!(block.items.contains(item), "{item:?}");
-        }
+    let p = filled
+        .template
+        .title_block
+        .projection_symbol
+        .expect("the ISO template's projection symbol");
+    let at = [min[0] + p[0], min[1] + p[1]];
+    let mut third = Group::new("title-block");
+    projection_symbol(&mut third, Projection::ThirdAngle, at);
+    let mut first = Group::new("title-block");
+    projection_symbol(&mut first, Projection::FirstAngle, at);
+    assert_ne!(third.items, first.items);
+    for item in &third.items {
+        assert!(block.items.contains(item), "{item:?}");
     }
 }
 
@@ -175,7 +179,7 @@ fn ks_sheet_sizes_are_the_a_series_and_the_standard_is_iso() {
 }
 
 #[test]
-fn hangul_texts_reach_the_svg_dxf_and_pdf_readable() {
+fn hangul_texts_reach_the_svg_as_they_are() {
     let sheet = note_sheet(&["M10 볼트 체결", "주: 모서리 C0.5"]);
     // The SVG keeps the text and falls back to a sans-serif font that has
     // Hangul where Helvetica and Arial have none.
@@ -183,35 +187,4 @@ fn hangul_texts_reach_the_svg_dxf_and_pdf_readable() {
     assert!(svg.contains(">M10 볼트 체결</text>"), "{svg}");
     assert!(svg.contains("주: 모서리 C0.5"), "{svg}");
     assert!(svg.contains("sans-serif"), "{svg}");
-    // The DXF: the texts as they are, written as \U+ escapes and read back.
-    let drawing = crate::dxf::drawing(&sheet);
-    let contents: Vec<String> = drawing
-        .entities
-        .iter()
-        .filter_map(|e| match &e.geometry {
-            mitcad_dxf::Geometry::Text(t) => Some(t.content.clone()),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(contents, ["M10 볼트 체결", "주: 모서리 C0.5"]);
-    let written = mitcad_dxf::write_string(&drawing, &mitcad_dxf::WriteOptions::default()).unwrap();
-    assert!(written.contains("M10 \\U+BCFC\\U+D2B8"), "{written}");
-    let read = mitcad_dxf::read_str(&written).unwrap();
-    let back: Vec<String> = read
-        .entities
-        .iter()
-        .filter_map(|e| match &e.geometry {
-            mitcad_dxf::Geometry::Text(t) => Some(t.content.clone()),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(back, contents);
-    // The PDF: no character lost to '?', the Korean font named, the title
-    // in UTF-16.
-    let pdf = crate::pdf::write(&[sheet], "도면1");
-    let pdf = String::from_utf8_lossy(&pdf);
-    assert!(pdf.contains("/Encoding /UniKS-UCS2-H"), "{pdf}");
-    assert!(pdf.contains("<BCFCD2B8> Tj"), "{pdf}");
-    assert!(pdf.contains("/Title <FEFFB3C4BA740031>"), "{pdf}");
-    assert!(!pdf.contains("(?"), "{pdf}");
 }

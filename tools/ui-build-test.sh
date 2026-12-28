@@ -101,8 +101,8 @@
 # state in place of fixed seconds, 7 and 8 in one start (the library's
 # v1.1.0 fetched before 7 opens the design again), and the parts on a new
 # design (11's second, 12, 14) in a new design (Ctrl+N) of the start
-# before, not a start of their own; 13's design opened (Ctrl+O) in that
-# start too. Checks that proved again what another step or test proves
+# before, not a start of their own; 11's first design and 13's opened
+# (Ctrl+O) in that start too. Checks that proved again what another step or test proves
 # went (named where they were): the first pick on the root's XY placed and
 # undone in 2, the miter chosen and taken back and the corner's offset
 # typed and taken back in 2, a click on another face and back in 3, From
@@ -130,7 +130,7 @@ UI_BUILD_PART=${UI_BUILD_PART:-main}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-build.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-build.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 export MITCAD_LIBRARIES_DIR=$WORK/cache
 LIB=$WORK/test-profiles
@@ -494,19 +494,6 @@ no_inspect() {
 last_end_a() {
   grep "^Inspect $1: " "$UI_LOG" | tail -1 | sed -n 's/.*; end A at \([^;]*\);.*/\1/p'
 }
-# shot NAME: with UI_BUILD_SHOTS set, a screenshot of the test display
-# there as NAME.png.
-shot() {
-  [ -n "${UI_BUILD_SHOTS:-}" ] || return 0
-  mkdir -p "$UI_BUILD_SHOTS"
-  ui_sync
-  if command -v import > /dev/null; then
-    import -window root "$UI_BUILD_SHOTS/$1.png"
-  else
-    ui_capture "$UI_BUILD_SHOTS/$1.png"
-  fi
-  echo "note: screenshot $UI_BUILD_SHOTS/$1.png"
-}
 # new_design: a new design (Ctrl+N) in a document window of its own
 # (mitcad#1172), Component1 its host, in the application already running:
 # in place of a start of its own for each part on a new design
@@ -535,22 +522,18 @@ mkdir -p "$UI_CONFIG/Mitcad"
 printf '\n[view]\nanimate=false\n' >> "$UI_CONFIG/Mitcad/Mitcad.conf"
 if [ "$UI_BUILD_PART" = linear ]; then
 # On a design with only its root, the active component, and one profile 400
-# long on the XY plane, placed as 3's first one.
-ui_start_app --open "$WORK/start.mitcad" --no-native-dialogs
-ui_step "the BUILD tab"                    ui_click_tab "BUILD"
-ui_mark
-ui_step "Profile (command search)"         ui_command "Profile"
-ui_expect_new "Command Profile started" "Profile started"
-ui_step "a typed length of 400"            ui_type_in "Panel Profile input length" "400"
-ui_show_origin
-ui_step "on the XY plane"                  ui_click_logged "Datum xy"
-ui_expect_new "Inspect Profile: place " "the preview"
-ui_mark
-ui_step "Place (Enter)"                    ui_key Return
-ui_expect_new "Placed Profile 20 test as " "the profile placed" 30
-B1=$(placed_body)
+# long standing at the origin, as 3's first one, placed by mitcad-cli.
+cat > "$WORK/linear.json" <<EOF
+[{"cmd": "build_place", "part": {"library": "test-profiles", "url": "$LIB", "rev": "HEAD", "component": "p20-test"},
+  "at": {"point": [0, 0, 0]}, "length": 400}]
+EOF
+printf '{"query": "bodies"}\n' > "$WORK/bodies-query.json"
+"$CLI" run "$WORK/linear.json" --save "$WORK/linear.mitcad" --query "$WORK/bodies-query.json" "$WORK/linear.bodies" \
+  > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli: the profile"; }
+B1=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))[0]["uid"])' "$WORK/linear.bodies")
 [ -n "$B1" ] || ui_fail "no body of the profile"
-ui_step "Close (Escape)"                   ui_key Escape
+ui_start_app --open "$WORK/linear.mitcad" --no-native-dialogs
+ui_step "the BUILD tab"                    ui_click_tab "BUILD"
 ui_step "fit the view (F6)"                ui_key F6
 
 echo "--- 6. Linear Component: a rail, a carriage and a slider"
@@ -808,7 +791,7 @@ ui_step "a typed length of 400"            ui_type_in "Panel Profile input lengt
 ui_expect_new "BUILD length typed: detached from the auto length" "typing a length detaches it"
 ui_show_origin
 ui_step "on the XY plane"                  ui_click_logged "Datum xy"
-ui_expect_new "Inspect Profile: place " "the preview"
+ui_expect_new "BUILD plane chosen: plane xy" "the click chose the plane"
 ui_mark
 ui_step "Place (Enter)"                    ui_key Return
 ui_expect_new "Placed Profile 20 test as " "the first profile placed" 30
@@ -935,13 +918,11 @@ echo "ok   $found of the second profile runs to the third: bound"
 preview_flush B "the fourth at the second one's far end"
 # The preview's body ends at the third profile, in each mode (mitcad#431).
 expect_body_length "the body to the third profile's face"
-shot "431-bound-face"
 ui_mark
 ui_step "to the centre (Tab)"              ui_key Tab
 ui_expect_new "Profile: Length = Auto: to its center" "Tab: to the centre"
 ui_expect_new "(bound, auto: to the center to " "bound to the third profile's centre"
 expect_body_length "the body to the third profile's centre"
-shot "431-bound-centre"
 # Through it and back to the face in one step (mitcad#5989: the through
 # mode's body length was the same rule as the face's and the centre's).
 ui_mark
@@ -1026,7 +1007,7 @@ ui_expect_new "Command Ends started" "Ends started"
 END3=$({ faces_of "$B3" ":end_b"; faces_of "$B3" ":end_a"; faces_of "$B3" "$SIDE"; } | head -1)
 [ -n "$END3" ] || ui_fail "no face of the third profile ($B3) to pick"
 ui_step "the third profile's $END3"        pick_face "$B3" "$END3"
-ui_expect_new "Inspect Ends: " "the part's ends"
+ui_expect_new "Inspect Ends: C" "the part's ends"
 ui_step "a bore in the end"                ui_choose "Panel Ends input machining" 1
 ui_mark
 ui_step "OK (Enter)"                       ui_key Return
@@ -1397,16 +1378,21 @@ no_placement "a failed Shift+click makes nothing"
 ui_mark
 ui_step "Close (Escape)"                   ui_key Escape
 ui_expect_new "Closed Profile after 1" "Close keeps the one placed"
-ui_stop_app
 
 echo "--- 11. The first profile anywhere on a plane, and Move on a placed one (mitcad#1196)"
 # A design with only its root and a block (F1.b0) on the XY plane away
-# from the origin.
+# from the origin, opened (Ctrl+O) in 9's start, in a document window of its
+# own.
 design "$WORK/plane.mitcad" << 'EOF'
 [{"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
   "corner": [250, 250], "length": 100, "width": 100, "height": 40, "operation": "new_body"}}]
 EOF
-ui_start_app --open "$WORK/plane.mitcad" --no-native-dialogs
+ui_focus_main
+ui_mark
+ui_step "open (Ctrl+O)"                    ui_key ctrl+o
+ui_type_path "Open" "$WORK/plane.mitcad"
+ui_focus_main
+ui_expect_new "Opened $WORK/plane.mitcad" "the design with the block opened"
 ui_step "the BUILD tab"                    ui_click_tab "BUILD"
 # The origin shown first, so that the fit takes in it and the block.
 ui_show_origin
@@ -1562,7 +1548,7 @@ echo "--- 12. Middle of Gap: a profile centred in a free stretch of a side"
 # mitcad#1401: a side with a cross member at its middle; a click near the
 # middle of one half snaps to the middle of that free stretch (its marker
 # "middle of gap", marked as the snap taken), From Middle of Gap, Offset
-# 0, and the profile is placed there. In a new design of 11's start
+# 0, and the profile is placed there. In a new design of 9's start
 # (mitcad#5989: it had a start of its own on a design with only its root;
 # the snaps are a side's, whatever component hosts the profiles, and
 # placing in the root is 3's, 11's and 13's).
@@ -1572,9 +1558,7 @@ ui_mark
 ui_step "Profile (command search)"         ui_command "Profile"
 ui_expect_new "Command Profile started" "Profile started"
 ui_step "a typed length of 600"            ui_type_in "Panel Profile input length" "600"
-ui_show_origin
-ui_step "on the XY plane"                  ui_click_logged "Datum xy"
-ui_expect_new "Inspect Profile: place " "the preview"
+ui_expect_new "Inspect Profile: place grounded, length 600.00 mm" "the preview at the origin"
 ui_mark
 ui_step "Place (Enter)"                    ui_key Return
 ui_expect_new "Placed " "the side placed" 30
@@ -1644,7 +1628,7 @@ echo "--- 13. Length to a face: an upright on a base ends level with the first o
 # top 100 higher, beside it, its length to the first one's top face
 # (Length: Auto: to a face you pick, then To Face): 400 long, bound; Face
 # Offset 10 ends it 10 above; placed, the design keeps a bound length to
-# that face with the offset. Opened (Ctrl+O) in 11's start, in a document
+# that face with the offset. Opened (Ctrl+O) in 9's start, in a document
 # window of its own (mitcad#5989: it had a start of its own).
 design "$WORK/split.mitcad" << 'EOF'
 [{"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
@@ -1657,15 +1641,13 @@ ui_type_path "Open" "$WORK/split.mitcad"
 ui_focus_main
 ui_expect_new "Opened $WORK/split.mitcad" "the design with the block opened"
 ui_step "the BUILD tab"                    ui_click_tab "BUILD"
-ui_show_origin
 ui_step "fit the view (F6)"                ui_key F6
 ui_mark
 ui_step "Profile (command search)"         ui_command "Profile"
 ui_expect_new "Command Profile started" "Profile started"
 expect_row length_mode=to_face shown "Length to a face offered on the ground"
 ui_step "a typed length of 500"            ui_type_in "Panel Profile input length" "500"
-ui_step "on the XY plane"                  ui_click_logged "Datum xy"
-ui_expect_new "Inspect Profile: place " "the preview"
+ui_expect_new "Inspect Profile: place grounded, length 500.00 mm" "the preview at the origin"
 ui_mark
 ui_step "Place (Enter)"                    ui_key Return
 ui_expect_new "Placed " "the first upright placed" 30
@@ -1741,9 +1723,7 @@ ui_mark
 ui_step "Profile (command search)"         ui_command "Profile"
 ui_expect_new "Command Profile started" "Profile started"
 ui_step "a typed length of 600"            ui_type_in "Panel Profile input length" "600"
-ui_show_origin
-ui_step "on the XY plane"                  ui_click_logged "Datum xy"
-ui_expect_new "Inspect Profile: place " "the preview"
+ui_expect_new "Inspect Profile: place grounded, length 600.00 mm" "the preview at the origin"
 ui_mark
 ui_step "Place (Enter)"                    ui_key Return
 ui_expect_new "Placed " "the side placed" 30

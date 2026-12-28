@@ -206,20 +206,28 @@ fn a_file_s_classes_take_the_version_s_layout() {
 
 /// A dimension's version (280, first in `AcDbDimension`, R2010 on) read
 /// from a file is written back only from R2010 on: an R2000 reader
-/// discards the drawing at it ("Unexpected DXF group code: 280").
+/// discards the drawing at it ("Unexpected DXF group code: 280"). It is
+/// written once and first: a strict reader discards the drawing when it
+/// comes after the other groups. The dimension reads back the same.
 #[test]
 fn a_dimension_s_version_is_written_from_r2010() {
-    for (version, kept) in [("AC1015", false), ("AC1024", true), ("AC1027", true)] {
+    for (version, kept) in [
+        ("AC1015", false),
+        ("AC1024", true),
+        ("AC1027", true),
+        ("AC1032", true),
+    ] {
         let d = read(&dxf(&format!(
             "0|SECTION|2|HEADER|9|$ACADVER|1|{version}|0|ENDSEC\n\
              0|SECTION|2|ENTITIES|0|DIMENSION|5|30|8|0|100|AcDbEntity|100|AcDbDimension\n\
-             280|0|10|10|20|5|30|0|11|5|21|6|31|0|70|1|3|Standard\n\
+             280|0|10|10|20|5|30|0|11|5|21|6|31|0|70|1|71|5|3|Standard\n\
              100|AcDbAlignedDimension|13|0|23|0|33|0|14|10|24|0|34|0\n\
              0|ENDSEC|0|EOF"
         )))
         .unwrap()
         .drafting;
-        let all = records(&write(&d, &WriteOptions::default()));
+        let written = write(&d, &WriteOptions::default());
+        let all = records(&written);
         let dims = of_kind(&all, "DIMENSION");
         assert_eq!(dims.len(), 1, "{version}");
         let codes: Vec<i32> = dims[0].iter().map(|g| g.0).collect();
@@ -233,6 +241,16 @@ fn a_dimension_s_version_is_written_from_r2010() {
             "{version}: {:?}",
             dims[0]
         );
+        if kept {
+            assert_eq!(value(dims[0], 280).map(str::trim), Some("0"), "{version}");
+            let versions = codes.iter().filter(|c| **c == 280).count();
+            assert_eq!(versions, 1, "{version}: {codes:?}");
+            // Read again, the same dimension.
+            let again = read(written.as_bytes()).unwrap().drafting;
+            let dimension = |d: &Drafting| (**d.model.iter().next().unwrap()).clone();
+            assert!(matches!(dimension(&d).kind, EntityKind::Dimension(_)));
+            assert_eq!(dimension(&again), dimension(&d), "{version}");
+        }
     }
 }
 

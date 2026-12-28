@@ -20,7 +20,6 @@ command view.top
 command view.fit
 expect-model-bodies 1 32000
 wait-idle
-screenshot '${MITCAD_TEST_WORK}/pick-list-start.png'
 
 # 1. Held still on the square: the profile, then the top face behind it.
 mark
@@ -28,7 +27,6 @@ hold-pick 'profile F2/'
 wait-log '^Pick list at [0-9]+,[0-9]+: [0-9]+ items: profile r\{.*\} of F2 \[Sketch1: Profile\]; face F1:top of F1\.b0 \[Body1: Face\]'
 wait-log '^Pick list row 1 profile r\{.*\} of F2 \[Sketch1: Profile\] at '
 wait-log '^Pick list row 2 face F1:top of F1\.b0 \[Body1: Face\] at '
-screenshot '${MITCAD_TEST_WORK}/pick-list-open.png'
 expect-no-log '^Selected: '
 mark
 key Escape
@@ -60,7 +58,6 @@ wait-log '^Pick list row 2 face F1:top of F1\.b0 \[Body1: Face\] at '
 expect-no-log '^Selected: '
 hover-logged '^Pick list row 2 face '
 wait-log '^Pick list hover face F1:top of F1\.b0$'
-screenshot '${MITCAD_TEST_WORK}/pick-list-hover-face.png'
 click-logged '^Pick list row 2 face '
 wait-log '^Pick list chose face F1:top of F1\.b0 \[Body1: Face\]$'
 wait-log '^Selected: 1 face \[face F1:top of F1\.b0\]$'
@@ -72,7 +69,6 @@ wait-log '^Pick list row 1 profile .* at '
 click-logged '^Pick list row 1 profile ' ctrl
 wait-log '^Pick list chose profile '
 wait-log '^Selected: 1 face, 1 profile '
-screenshot '${MITCAD_TEST_WORK}/pick-list-added.png'
 
 # 5. A click elsewhere in the view (its home button) closes the list.
 mark

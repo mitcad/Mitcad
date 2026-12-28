@@ -112,10 +112,11 @@ fn converge_box(
 }
 
 /// Each solve's mesh finer than the one before, the last one the results'
-/// and its change within the tolerance when it converged.
+/// and its change within the study's `tolerance` when it converged.
 fn check_history(
     results: &mitcad_fea::store::StoredResults,
     history: &serde_json::Value,
+    tolerance: f64,
     max_solves: usize,
 ) {
     let steps = history["steps"].as_array().expect("steps");
@@ -134,7 +135,7 @@ fn check_history(
         Some(results.mesh.nodes.len() as u64)
     );
     if history["converged"] == json!(true) {
-        assert!(last["change"].as_f64().unwrap() <= 0.02, "{history}");
+        assert!(last["change"].as_f64().unwrap() <= tolerance, "{history}");
     } else {
         assert_eq!(steps.len(), max_solves, "{history}");
     }
@@ -148,14 +149,19 @@ fn check_history(
 
 #[test]
 fn a_study_with_convergence_refines_everywhere_until_it_settles() {
+    // A wide tolerance, which the box meets before its last solve: one that
+    // did not reach the solver would go on to the fourth.
     let convergence = StudyConvergence {
         watch: ConvergenceWatch::MaxDisplacement,
+        tolerance: 0.2,
         max_solves: 4,
         ..StudyConvergence::default()
     };
     let (results, history) = converge_box(convergence);
     assert_eq!(history["refinement"], "global");
-    check_history(&results, &history, 4);
+    check_history(&results, &history, 0.2, 4);
+    assert_eq!(history["converged"], json!(true), "{history}");
+    assert!(history["steps"].as_array().unwrap().len() < 4, "{history}");
 }
 
 #[test]
@@ -168,7 +174,7 @@ fn a_study_with_convergence_refines_where_the_error_is_large() {
     };
     let (results, history) = converge_box(convergence);
     assert_eq!(history["refinement"], "local");
-    check_history(&results, &history, 3);
+    check_history(&results, &history, 0.02, 3);
     // The estimated error falls as the mesh is refined.
     let steps = history["steps"].as_array().unwrap();
     let first = steps[0]["error"].as_f64().unwrap();

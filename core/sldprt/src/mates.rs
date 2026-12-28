@@ -1258,19 +1258,6 @@ mod tests {
         assert_eq!(chosen.len(), 4);
     }
 
-    /// The oldest templates' third default plane, Side, is the plane
-    /// across x as Right is (mitcad#2930).
-    #[test]
-    fn the_side_plane_of_the_oldest_templates() {
-        let mut span = vec![0u8; 4];
-        span.extend(name_bytes("Side@Wing-1@Assembly"));
-        span.extend([0u8; 4]);
-        assert_eq!(
-            super::default_planes(&span),
-            vec![([1.0, 0.0, 0.0], "Wing-1@Assembly".to_owned())]
-        );
-    }
-
     fn name_bytes(name: &str) -> Vec<u8> {
         let mut d = vec![0xff, 0xfe, 0xff, name.len() as u8];
         for u in name.encode_utf16() {
@@ -1356,28 +1343,15 @@ mod tests {
                 radius: 0.005
             })
         );
-    }
-
-    #[test]
-    fn a_cone_side() {
-        let mut d = vec![0x55; 8];
-        for _ in 0..3 {
-            d.extend_from_slice(&UNSET.to_le_bytes());
-        }
-        d.extend_from_slice(&2u32.to_le_bytes());
-        d.extend_from_slice(&13000u32.to_le_bytes());
-        // Extent, point, direction, half-angle, radius (whose first byte
-        // is 0, as a cylinder's flag after its radius would be).
-        for v in [-1.0, 1.0, 1.0, -1.0, 0.01, 0.02, 0.03, 0.0, 0.0, 1.0] {
-            d.extend_from_slice(&f64::to_le_bytes(v));
-        }
-        d.extend_from_slice(&std::f64::consts::FRAC_PI_4.to_le_bytes());
-        d.extend_from_slice(&0.015_625f64.to_le_bytes());
-        d.extend_from_slice(&[1, 0, 0, 0]);
-        d.extend_from_slice(&[0x55; 16]);
-        let a = anchors(&d);
+        // A cone's: its half-angle, then its radius (whose first byte is 0
+        // here, as a cylinder's flag after its radius would be).
+        let mut cone = d[..28 + 80].to_vec();
+        cone.extend_from_slice(&std::f64::consts::FRAC_PI_4.to_le_bytes());
+        cone.extend_from_slice(&0.015_625f64.to_le_bytes());
+        cone.extend_from_slice(&[1, 0, 0, 0]);
+        cone.extend_from_slice(&[0x55; 16]);
         assert_eq!(
-            a[0].entity.shape,
+            anchors(&cone)[0].entity.shape,
             Some(Shape::Axis {
                 point: [0.01, 0.02, 0.03],
                 direction: [0.0, 0.0, 1.0],

@@ -36,7 +36,7 @@ UI_SCREEN_HEIGHT=1100
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-view-hint-whole.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-view-hint-whole.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_LIBRARIES_DIR=$work/cache
 lib=$work/test-ground
@@ -128,16 +128,19 @@ run() {
   fi
   check_at 301 "$layout, wide" wide
   check_at 302 "$layout, narrow" narrow
-  cp "$UI_LOG" "$work/$layout.log"
 }
 
 ui_start_display
 unset MITCAD_TEST_COLOR_SCHEME
 run Floating --chrome=floating
-run Docked
+if ui_layout_part docked; then
+  run Docked
+fi
 # Place On's accent fill in the dark theme (mitcad#5767), the scheme asked
 # for at start: MitCad's own palette where the platform keeps its own.
 export MITCAD_TEST_COLOR_SCHEME=dark
-run Docked-dark
-unset MITCAD_TEST_COLOR_SCHEME
+if ui_layout_part docked; then
+  run Docked-dark
+  unset MITCAD_TEST_COLOR_SCHEME
+fi
 ui_finish 'UI view hint whole'

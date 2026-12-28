@@ -41,33 +41,5 @@
   {"expect": {"feature": "F6", "status": "ok"}},
   {"expect": {"body": "F6.b0", "faces": 1, "has_face": "F6:boundary"}},
   {"cmd": "add_feature", "def": {"type": "offset_surface", "body": "F6.b0", "distance": 0.01}},
-  {"expect": {"feature": "F7", "status": "ok"}},
-
-  {"comment": "The reporter's controls, unchanged: a surface Loft (F8) through the same chains with Tangent Edges Merge, offset by 0.01 mm (F9) and thickened by 2 mm (F10); a network of the two arcs alone (F12, the lines of F11 between the arcs' ends) offset by 0.01 mm (F13)."},
-  {"cmd": "add_feature", "def": {"type": "loft", "sections": [
-    {"type": "curves", "sketch": "F1", "curves": ["c11", "c12", "c13"]},
-    {"type": "curves", "sketch": "F1", "curves": ["c14", "c15", "c16"]}],
-    "surface": true, "operation": "new_body", "tangent_edges": "merge"}},
-  {"expect": {"feature": "F8", "status": "ok"}},
-  {"cmd": "add_feature", "def": {"type": "offset_surface", "body": "F8.b0", "distance": 0.01}},
-  {"expect": {"feature": "F9", "status": "ok"}},
-  {"cmd": "add_feature", "def": {"type": "thicken", "bodies": ["F8.b0"], "thickness": 2, "operation": "new_body"}},
-  {"expect": {"feature": "F10", "status": "ok"}},
-  {"cmd": "add_feature", "def": {"type": "spatial_sketch", "support": "xy",
-    "points": [
-      {"id": "p1", "at": [0, 0, 30]}, {"id": "p2", "at": [80, 0, 25]},
-      {"id": "p3", "at": [0, 10, 40]}, {"id": "p4", "at": [80, 20, 45]}],
-    "curves": [
-      {"id": "c5", "type": "line", "start": "p1", "end": "p2"},
-      {"id": "c6", "type": "line", "start": "p3", "end": "p4"}]}},
-  {"cmd": "add_feature", "def": {"type": "boundary_surface",
-    "u": [{"sketch": "F1", "curves": ["c12"]}, {"sketch": "F1", "curves": ["c15"]}],
-    "v": [{"sketch": "F11", "curves": ["c5"]}, {"sketch": "F11", "curves": ["c6"]}]}},
-  {"expect": {"feature": "F12", "status": "ok"}},
-  {"cmd": "add_feature", "def": {"type": "offset_surface", "body": "F12.b0", "distance": 0.01}},
-  {"expect": {"feature": "F13", "status": "ok"}},
-
-  {"comment": "Shell (F14) of the network's thickened solid (F5): its front face, the network's face moved 2 mm, removed and a wall of 0.5 mm inside. The network's faces reach the shell C1 and it is built (the reporter's own design, which ran to the kernel's time limit, could not be shared)."},
-  {"cmd": "add_feature", "def": {"type": "shell", "body": "F5.b0", "faces": ["F5:front(F2:boundary)"], "inside": 0.5}},
-  {"expect": {"feature": "F14", "status": "ok"}}
+  {"expect": {"feature": "F7", "status": "ok"}}
 ]

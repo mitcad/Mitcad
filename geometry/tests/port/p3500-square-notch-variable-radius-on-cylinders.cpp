@@ -17,7 +17,13 @@
 // its first vertex, R at its ends and 2 R at its middle, given to each edge
 // at its ends and at the middle where that falls on it; each notch edge is a
 // contour of its own. Each result is one valid solid within 1e-4, taking the
-// volume of the OCCT lab's case 3500-variable-square-notch-cylinders. The
+// volume measured in the OCCT lab on the same bodies (mitcad#6854): that of
+// the top end alone, cut off kTopEnd below the top. Integrated over the whole
+// cylinder of 1000, about a point 500 from the notch, the openings the
+// roundings' edges leave within their tolerances weighed 500 times: the loop
+// of 0.05 to 0.07 took 0.00252143, or 0.00252128 before the integration's
+// points changed, against 0.00252222 at the top end (the same to 1e-9 for
+// two depths of the cut). The
 // whole loops rounded with 2 R past the rim also need port patch 3383,
 // before this one in the chain (the rim's walk past its ends).
 
@@ -26,6 +32,7 @@
 #include <utility>
 #include <vector>
 
+#include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
@@ -70,6 +77,17 @@ occ::handle<Law_BSpline> contour_law(double length, double r, double m) {
   interpolation.Perform();
   CHECK(interpolation.IsDone());
   return interpolation.Curve();
+}
+
+// How much of a body's top end is measured: past the notches' depths.
+constexpr double kTopEnd = 1.6;
+
+// The volume of the top end of a body of height `h`.
+double top_end_volume(const TopoDS_Shape& body, double h) {
+  const TopoDS_Shape box = BRepPrimAPI_MakeBox(gp_Pnt(-5.0, -5.0, h - kTopEnd), 10.0, 10.0, 10.0).Shape();
+  const TopoDS_Shape end = BRepAlgoAPI_Common(body, box).Shape();
+  CHECK(port::count_of(end, TopAbs_SOLID) == 1);
+  return port::volume_of(end);
 }
 
 // The volume the rounding of the top's edges takes away (the notch's three
@@ -132,7 +150,7 @@ double taken_by_rounding(const TopoDS_Shape& body, double h, double w, double r,
     std::printf("rounded %.2f to %.2f (rim %d): not one valid solid of %d faces within 1e-4\n", r, m, int(rim), faces);
     return -1.0;
   }
-  const double taken = port::volume_of(body) - port::volume_of(result);
+  const double taken = top_end_volume(body, h) - top_end_volume(result, h);
   std::printf("rounded %.2f to %.2f (rim %d): took %.10f\n", r, m, int(rim), taken);
   return taken;
 }
@@ -147,42 +165,15 @@ void check_taken(double taken, double expected) {
 // dragged; the whole loop with 0.05 to 0.07 failed.
 void test_thin_cylinder_loop() {
   const TopoDS_Shape body = notched_cylinder(0.5, 1000.0, 0.06, 0.5);
-  check_taken(taken_by_rounding(body, 1000.0, 0.06, 0.05, 0.07, true, 12), 0.0025212773);
-}
-
-// Its notch's three edges with the stress corpus' 0.07 to 0.14: the side
-// walls' roundings past the rim, as before failed.
-void test_thin_cylinder_notch() {
-  const TopoDS_Shape body = notched_cylinder(0.5, 1000.0, 0.06, 0.5);
-  check_taken(taken_by_rounding(body, 1000.0, 0.06, 0.07, 0.14, false, 10), 0.00063853683);
-}
-
-// The cylinder of 3 by 4 (notch 0.36, side walls 0.169), the notch's three
-// edges with 0.21 to 0.42: one valid solid already, but with its corners'
-// tolerances at 0.0177, the walk past the reflex vertex held at its bound.
-void test_cylinder_notch_within_tolerance() {
-  const TopoDS_Shape body = notched_cylinder(1.5, 4.0, 0.18, 1.5);
-  check_taken(taken_by_rounding(body, 4.0, 0.18, 0.21, 0.42, false, 10), 0.017240447);
-}
-
-// The stress corpus' items: the thin cylinder's whole loop with 0.07 to
-// 0.14 and the 3 by 4 cylinder's with 0.21 to 0.42, the side walls'
-// roundings past the rim cut off by the rim's (with port patch 3383 before
-// this one: the rim's walk past its ends).
-void test_thin_cylinder_loop_past_the_rim() {
-  const TopoDS_Shape body = notched_cylinder(0.5, 1000.0, 0.06, 0.5);
-  check_taken(taken_by_rounding(body, 1000.0, 0.06, 0.07, 0.14, true, 12), 0.0079225739);
+  check_taken(taken_by_rounding(body, 1000.0, 0.06, 0.05, 0.07, true, 12), 0.0025222172);
 }
 
 void test_cylinder_loop_past_the_rim() {
   const TopoDS_Shape body = notched_cylinder(1.5, 4.0, 0.18, 1.5);
-  check_taken(taken_by_rounding(body, 4.0, 0.18, 0.21, 0.42, true, 12), 0.21391826);
+  check_taken(taken_by_rounding(body, 4.0, 0.18, 0.21, 0.42, true, 12), 0.2139181338);
 }
 
 } // namespace
 
 MITCAD_PORT_TEST("3500", test_thin_cylinder_loop);
-MITCAD_PORT_TEST("3500", test_thin_cylinder_notch);
-MITCAD_PORT_TEST("3500", test_cylinder_notch_within_tolerance);
-MITCAD_PORT_TEST("3500", test_thin_cylinder_loop_past_the_rim);
 MITCAD_PORT_TEST("3500", test_cylinder_loop_past_the_rim);

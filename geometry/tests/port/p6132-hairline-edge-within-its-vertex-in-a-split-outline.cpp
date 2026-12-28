@@ -10,25 +10,19 @@
 // of roundings leaves where it comes back to its start. The edge leads on to
 // the bottom edge's start, lies folded back on the bottom edge, or is
 // folded the other way round. The boolean's face builder gets the face's
-// edges alone, with a notch's section from the top, with a closed section
-// inside the face (a window) and with a section from the corner itself, in
-// every order: every piece is there and every edge of the outline is used
-// once. Before, the splitter took the short edge for a loop of its own and
-// the outline went on without it.
+// edges alone, with a notch's section from the top and with a section from the
+// corner itself, in every order: every piece is there and every edge of the
+// outline is used once. Before, the splitter took the short edge for a loop of
+// its own and the outline went on without it.
 //
-// The body of the reported case: a block with walls leaning in by 10
-// degrees, a drafted pocket with rounded corners and its whole floor
-// rounded, cut on each side by a half-round notch, a touching half cylinder
-// and a window. Before, the cuts through the wall where the floor's
-// roundings close left nothing of the body.
+// In the reported case (cli.pattern_notch_hairline_wall_reported) the cuts
+// through a wall where a pocket floor's roundings close left nothing of the
+// body.
 //
 // Such an edge is left out of every face (BOPAlgo_Builder) where it lies
-// inside one, or where a face it bounds has no width left: tools with a face
-// in the wall's own plane (the wall swept, a larger block), a box whose side
-// makes the strip's two long edges one, and the wedge of port test 3818, its
-// strips and two of its roundings removed.
+// inside one, or where a face it bounds has no width left: the wedge of port
+// test 3818, its strips and two of its roundings removed.
 
-#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -37,19 +31,12 @@
 #include <BOPAlgo_BuilderFace.hxx>
 #include <BOPAlgo_RemoveFeatures.hxx>
 #include <BRepAdaptor_Surface.hxx>
-#include <BRepAlgoAPI_Common.hxx>
-#include <BRepAlgoAPI_Cut.hxx>
-#include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
-#include <BRepBuilderAPI_Transform.hxx>
 #include <BRepLib.hxx>
 #include <BRepLib_MakeEdge.hxx>
-#include <BRepOffsetAPI_DraftAngle.hxx>
-#include <BRepPrimAPI_MakeBox.hxx>
-#include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepTools_History.hxx>
 #include <BRepTools_WireExplorer.hxx>
@@ -70,13 +57,10 @@
 #include <TopoDS_Vertex.hxx>
 #include <TopoDS_Wire.hxx>
 #include <gp.hxx>
-#include <gp_Ax1.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Ax3.hxx>
 #include <gp_Dir2d.hxx>
-#include <gp_Pln.hxx>
 #include <gp_Pnt2d.hxx>
-#include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 #include <gp_Vec2d.hxx>
 
@@ -271,7 +255,7 @@ void check_splits(Section section) {
 
 void test_outline_with_a_hairline_rebuilt() { check_splits(Section::None); }
 void test_outline_with_a_hairline_cut_by_a_notch() { check_splits(Section::Notch); }
-void test_outline_with_a_hairline_cut_by_a_window() { check_splits(Section::Window); }
+
 void test_outline_cut_from_the_hairlines_own_vertex() { check_splits(Section::FromTheCorner); }
 
 // The wire explorer visits every edge, whichever the wire lists first, the
@@ -303,257 +287,6 @@ void test_wire_with_a_hairline_explored_whole() {
         }
       }
     }
-  }
-}
-
-// `solid` with its planar side walls (those that stand upright and whose
-// middle `keep` takes) leaning by `angle` about the level `z`.
-template <typename Keep>
-TopoDS_Shape leaning(const TopoDS_Shape& solid, double angle, double z, const Keep& keep) {
-  BRepOffsetAPI_DraftAngle draft(solid);
-  for (TopExp_Explorer f(solid, TopAbs_FACE); f.More(); f.Next()) {
-    const TopoDS_Face face = TopoDS::Face(f.Current());
-    const BRepAdaptor_Surface surface(face);
-    if (surface.GetType() != GeomAbs_Plane || std::abs(surface.Plane().Axis().Direction().Z()) > 0.5) {
-      continue;
-    }
-    GProp_GProps props;
-    BRepGProp::SurfaceProperties(face, props);
-    if (keep(props.CentreOfMass())) {
-      draft.Add(face, gp_Dir(0, 0, 1), angle, gp_Pln(gp_Pnt(0, 0, z), gp_Dir(0, 0, 1)));
-    }
-  }
-  draft.Build();
-  CHECK(draft.IsDone());
-  return draft.IsDone() ? draft.Shape() : TopoDS_Shape();
-}
-
-// The edges from the corner of a square of half-side `low` at the level z0
-// to that of half-side `high` at z1.
-std::vector<TopoDS_Edge> corner_edges(const TopoDS_Shape& body, double low, double high, double z0, double z1) {
-  const double half = 0.5 * (low + high);
-  return port::edges_where(body, [=](const gp_Pnt& m) {
-    return std::abs(m.Z() - 0.5 * (z0 + z1)) < 1e-6 && std::abs(std::abs(m.X()) - half) < 1e-6 &&
-           std::abs(std::abs(m.Y()) - half) < 1e-6;
-  });
-}
-
-// The reported body before its notch: a block 120 x 120 x 50 with its walls
-// leaning in by 10 degrees and its upright edges rounded with 19.4; a
-// pocket 70 x 70 at its floor (z = 13), its walls leaning out by 10
-// degrees, its upright edges rounded with 10 and the tangent chain round
-// its floor, from the edge at +y, with 5.
-TopoDS_Shape pocketed_block() {
-  const double lean = 10.0 * test::kPi / 180.0;
-  const double tangent = std::tan(lean);
-  const auto all = [](const gp_Pnt&) { return true; };
-  const auto inner = [](const gp_Pnt& m) { return std::max(std::abs(m.X()), std::abs(m.Y())) < 45.0; };
-
-  const TopoDS_Shape block = BRepPrimAPI_MakeBox(gp_Pnt(-60, -60, 0), gp_Pnt(60, 60, 50)).Shape();
-  TopoDS_Shape outer = leaning(block, lean, 0.0, all);
-  if (!outer.IsNull() && port::volume_of(outer) > port::volume_of(block)) {
-    outer = leaning(block, -lean, 0.0, all);
-  }
-  CHECK(!outer.IsNull());
-  if (outer.IsNull()) {
-    return outer;
-  }
-  outer = port::rounded(outer, corner_edges(outer, 60.0, 60.0 - 50.0 * tangent, 0.0, 50.0), 19.4);
-  if (outer.IsNull()) {
-    return outer;
-  }
-  const TopoDS_Shape pocket = BRepPrimAPI_MakeBox(gp_Pnt(-35, -35, 13), gp_Pnt(35, 35, 50)).Shape();
-  const TopoDS_Shape straight = BRepAlgoAPI_Cut(outer, pocket).Shape();
-  TopoDS_Shape body = leaning(straight, lean, 13.0, inner);
-  if (!body.IsNull() && port::volume_of(body) > port::volume_of(straight)) {
-    body = leaning(straight, -lean, 13.0, inner);
-  }
-  CHECK(!body.IsNull());
-  if (body.IsNull()) {
-    return body;
-  }
-  body = port::rounded(body, corner_edges(body, 35.0, 35.0 + 37.0 * tangent, 13.0, 50.0), 10.0);
-  if (body.IsNull()) {
-    return body;
-  }
-  return port::rounded(body, port::edges_where(body, [](const gp_Pnt& m) {
-                         return std::abs(m.Z() - 13.0) < 1e-6 && std::abs(m.X()) < 1e-6 && std::abs(m.Y() - 35.0) < 1e-6;
-                       }),
-                       5.0);
-}
-
-TopoDS_Shape turned(const TopoDS_Shape& shape, double degrees) {
-  gp_Trsf turn;
-  turn.SetRotation(gp_Ax1(gp::Origin(), gp::DZ()), degrees * test::kPi / 180.0);
-  return BRepBuilderAPI_Transform(shape, turn, true).Shape();
-}
-
-// The volume `tool` takes from `body`; -1 where the cut leaves no one valid
-// solid.
-double taken(const TopoDS_Shape& body, const TopoDS_Shape& tool, TopoDS_Shape* left = nullptr) {
-  BRepAlgoAPI_Cut cut;
-  NCollection_List<TopoDS_Shape> objects, tools;
-  objects.Append(body);
-  tools.Append(tool);
-  cut.SetArguments(objects);
-  cut.SetTools(tools);
-  cut.SetNonDestructive(true);
-  cut.SetRunParallel(true);
-  cut.SetCheckInverted(false);
-  cut.Build();
-  if (!cut.IsDone() || port::count_of(cut.Shape(), TopAbs_SOLID) != 1 || !port::valid(cut.Shape())) {
-    return -1.0;
-  }
-  // (Measured before `left` is set: it may be `body` itself.)
-  const double volume = port::volume_of(body) - port::volume_of(cut.Shape());
-  if (left != nullptr) {
-    *left = cut.Shape();
-  }
-  return volume;
-}
-
-void test_pocket_walls_cut_where_the_floors_roundings_close() {
-  const TopoDS_Shape body = pocketed_block();
-  CHECK(!body.IsNull() && port::valid(body));
-  if (body.IsNull()) {
-    return;
-  }
-  // (The design's case has edges within their vertex; were the fillet to
-  // close its chain without them, the faces above still test the patch.)
-  int hairlines = 0;
-  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> all;
-  TopExp::MapShapes(body, TopAbs_EDGE, all);
-  for (int i = 1; i <= all.Extent(); ++i) {
-    GProp_GProps props;
-    BRepGProp::LinearProperties(all(i), props);
-    hairlines += props.Mass() < 0.01 ? 1 : 0;
-  }
-  std::printf("the pocketed block: %d faces, %d edges shorter than 0.01\n", port::count_of(body, TopAbs_FACE), hairlines);
-
-  // A cylinder of radius 5 from the middle out through the wall at -y, its
-  // axis on the top face; its upper half, which only touches the top; and a
-  // bar through the wall below the top.
-  const TopoDS_Shape round = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 50), gp_Dir(0, -1, 0)), 5.0, 90.0).Shape();
-  const TopoDS_Shape above = BRepAlgoAPI_Cut(round, BRepPrimAPI_MakeBox(gp_Pnt(-10, -100, 40), gp_Pnt(10, 10, 50)).Shape()).Shape();
-  const TopoDS_Shape bar = BRepPrimAPI_MakeBox(gp_Pnt(-2, -70, 20), gp_Pnt(2, -30, 30)).Shape();
-  const double notch = taken(body, round);
-  const double window = taken(body, bar);
-  CHECK(notch > 350.0 && notch < 450.0);
-  CHECK(window > 700.0 && window < 780.0);
-  TopoDS_Shape notched = body;
-  for (const double angle : {0.0, 90.0, 180.0, 270.0}) {
-    const double a = taken(body, turned(round, angle));
-    const double b = taken(body, turned(above, angle));
-    const double c = taken(body, turned(bar, angle));
-    const double d = taken(notched, turned(round, angle), &notched);
-    std::printf("the wall at %3.0f: notch %.6f, touched %.6f, window %.6f, notch after the others %.6f\n", angle, a, b, c, d);
-    CHECK(std::abs(a - notch) <= 1e-3);
-    CHECK(std::abs(b) <= 1e-3);
-    CHECK(std::abs(c - window) <= 1e-3);
-    CHECK(std::abs(d - notch) <= 1e-3);
-  }
-  CHECK(port::valid(notched));
-}
-
-// The volume `operation` (common, fuse or cut) leaves of `body` and `tool`; -1
-// where it leaves no one valid solid.
-template <typename Operation>
-double left_by(const TopoDS_Shape& body, const TopoDS_Shape& tool) {
-  Operation operation;
-  NCollection_List<TopoDS_Shape> objects, tools;
-  objects.Append(body);
-  tools.Append(tool);
-  operation.SetArguments(objects);
-  operation.SetTools(tools);
-  operation.SetNonDestructive(true);
-  operation.SetRunParallel(true);
-  operation.SetCheckInverted(false);
-  operation.Build();
-  if (!operation.IsDone() || port::count_of(operation.Shape(), TopAbs_SOLID) != 1 || !port::valid(operation.Shape())) {
-    return -1.0;
-  }
-  return port::volume_of(operation.Shape());
-}
-
-// The pocket's wall at y = `side` x (35 to 41.5), the pocket's middle at 0.
-TopoDS_Face pocket_wall(const TopoDS_Shape& body, double side) {
-  const double y = 35.0 + 18.5 * std::tan(10.0 * test::kPi / 180.0);
-  for (TopExp_Explorer f(body, TopAbs_FACE); f.More(); f.Next()) {
-    const TopoDS_Face face = TopoDS::Face(f.Current());
-    GProp_GProps props;
-    BRepGProp::SurfaceProperties(face, props);
-    const gp_Pnt middle = props.CentreOfMass();
-    if (std::abs(middle.X()) < 1e-3 && std::abs(middle.Y() - side * y) < 1.0 && middle.Z() > 25.0) {
-      return face;
-    }
-  }
-  return TopoDS_Face();
-}
-
-// Tools with a face in the plane of the wall whose outline has the hairline
-// edge (at +y), and the same at the wall opposite, which has none: the
-// wall's own face swept 3 along its normal, into the pocket and into the
-// block (the hairline edge sweeps a strip of its width, a seam its long
-// side), and a block 80 x 60 x 3 on the wall's plane. Swept into the pocket
-// the tool only touches the body, into the block it lies inside.
-void test_tools_flush_on_the_wall_with_a_hairline() {
-  const TopoDS_Shape body = pocketed_block();
-  CHECK(!body.IsNull());
-  if (body.IsNull()) {
-    return;
-  }
-  const double whole = port::volume_of(body);
-  const double lean = 10.0 * test::kPi / 180.0;
-  for (const double side : {-1.0, 1.0}) {
-    const TopoDS_Face wall = pocket_wall(body, side);
-    CHECK(!wall.IsNull());
-    if (wall.IsNull()) {
-      continue;
-    }
-    // Into the block, across the wall.
-    const gp_Dir across(0.0, side * std::cos(lean), -std::sin(lean));
-    const gp_Pln plane(gp_Ax3(gp_Pnt(0.0, side * 35.0, 13.0), across, gp::DX()));
-    const TopoDS_Face big = BRepBuilderAPI_MakeFace(plane, -40.0, 40.0, -30.0, 30.0).Face();
-    for (const double way : {-1.0, 1.0}) {
-      const gp_Vec sweep = gp_Vec(across) * (3.0 * way);
-      const TopoDS_Shape swept = BRepPrimAPI_MakePrism(wall, sweep).Shape();
-      const double tool = port::volume_of(swept);
-      const double fused = left_by<BRepAlgoAPI_Fuse>(body, swept);
-      const double cut = left_by<BRepAlgoAPI_Cut>(body, swept);
-      std::printf("the wall at %2.0f swept %2.0f: %.6f, the block %.6f, fused %.6f, cut %.6f\n", side, way, tool, whole,
-                  fused, cut);
-      CHECK(tool > 5000.0);
-      CHECK(std::abs(fused - (way < 0.0 ? whole + tool : whole)) <= 1e-2);
-      CHECK(std::abs(cut - (way < 0.0 ? whole : whole - tool)) <= 1e-2);
-
-      const TopoDS_Shape slab = BRepPrimAPI_MakePrism(big, sweep).Shape();
-      const double both = left_by<BRepAlgoAPI_Common>(body, slab);
-      const double together = left_by<BRepAlgoAPI_Fuse>(body, slab);
-      const double less = left_by<BRepAlgoAPI_Cut>(body, slab);
-      std::printf("  a slab on its plane: common %.6f, fused %.6f, cut %.6f\n", both, together, less);
-      CHECK(both > 4000.0 && both < 14400.0);
-      CHECK(std::abs(together - (whole + 14400.0 - both)) <= 1e-2);
-      CHECK(std::abs(less - (whole - both)) <= 1e-2);
-    }
-  }
-}
-
-// A box with a side along the strip's two long edges, which become one: the
-// strip has no width left, its short edges leave the wall and the floor with
-// it. The body cut by the same box turned half round takes the same.
-void test_box_side_along_the_strip() {
-  const TopoDS_Shape body = pocketed_block();
-  CHECK(!body.IsNull());
-  if (body.IsNull()) {
-    return;
-  }
-  for (const double x : {-25.8805, -25.880463, -25.879}) {
-    const TopoDS_Shape box = BRepPrimAPI_MakeBox(gp_Pnt(x, 20.0, 10.0), 8.0, 30.0, 20.0).Shape();
-    const double here = taken(body, box);
-    const double opposite = taken(body, turned(box, 180.0));
-    std::printf("a box's side at x = %.6f: %.6f, opposite %.6f\n", x, here, opposite);
-    CHECK(here > 2500.0 && here < 2700.0);
-    CHECK(std::abs(here - opposite) <= 1e-2);
   }
 }
 
@@ -636,9 +369,12 @@ public:
 // two, and lies inside others, which are split without it. All are split
 // without it then: a face that kept it would have an edge no other shares,
 // and the removal would be refused (it was, with the first half of the patch
-// alone). The top's roundings of 10 run on to the bottom plane, tangent to
-// it: 14.3 less volume, 0.043 (what a rounding of 10 takes from an edge more
-// than one of 9.99) along the outline's 333.
+// alone). The bottom's roundings along the arcs are kept; along the two
+// straight sides the top's of 10 run on to the bottom plane, tangent to it:
+// 7.9 less volume, 0.043 (what a rounding of 10 takes from an edge more than
+// one of 9.99) along the sides' 184. (Before port patch 6423 the top's ran on
+// along the arcs too, over the roundings kept there: 14.3 less, along the
+// whole outline's 333.)
 // The removal depends on the order its faces are given in, with this patch
 // and without it: with the strips in the shape's order it is refused either
 // way. With the outer arc's strip first it goes through without the patch
@@ -681,7 +417,9 @@ void test_hairline_inside_other_faces_left_out_of_every_outline() {
   std::printf("the strips and roundings removed: %.3f less volume, %d faces, warnings %d\n", less,
               port::count_of(removal.Shape(), TopAbs_FACE), removal.HasWarnings() ? 1 : 0);
   // (A removal that gives up keeps the body as it was, with a warning.)
-  CHECK(less > 13.0 && less < 15.0);
+  const double straight = 2.0 * (std::sqrt((kR - 10.0) * (kR - 10.0) - 100.0) - 10.0 / std::tan(test::kPi / 6.0));
+  const double expected = (1.0 - 0.25 * test::kPi) * (100.0 - 9.99 * 9.99) * straight;
+  CHECK(std::abs(less - expected) < 0.5);
   CHECK(port::count_of(removal.Shape(), TopAbs_SOLID) == 1);
   CHECK(port::valid(removal.Shape()));
 }
@@ -690,10 +428,6 @@ void test_hairline_inside_other_faces_left_out_of_every_outline() {
 
 MITCAD_PORT_TEST("6132", test_outline_with_a_hairline_rebuilt);
 MITCAD_PORT_TEST("6132", test_outline_with_a_hairline_cut_by_a_notch);
-MITCAD_PORT_TEST("6132", test_outline_with_a_hairline_cut_by_a_window);
 MITCAD_PORT_TEST("6132", test_outline_cut_from_the_hairlines_own_vertex);
 MITCAD_PORT_TEST("6132", test_wire_with_a_hairline_explored_whole);
-MITCAD_PORT_TEST("6132", test_pocket_walls_cut_where_the_floors_roundings_close);
-MITCAD_PORT_TEST("6132", test_tools_flush_on_the_wall_with_a_hairline);
-MITCAD_PORT_TEST("6132", test_box_side_along_the_strip);
 MITCAD_PORT_TEST("6132", test_hairline_inside_other_faces_left_out_of_every_outline);

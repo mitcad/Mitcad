@@ -7,7 +7,7 @@
 # check-all sources: tools/ui-scripts tools/ui-language-lib.sh
 # check-all sources: tools/ui-language-start-log.sh app/framework/TestDriverWalk.cpp app/files/MainWindowFiles.cpp app/framework/Dialogs.cpp
 # check-all sources: app/framework/ModelMessages.cpp app/framework/ModelMessages.hpp app/framework/ModelMessageTemplates.cpp
-# check-all time limit: 101 (mitcad#4802: its two starts, Docked and Floating, at the known-good 16.1 s a start of tools/ui-language-test.sh, the 273 s of its 17 starts of 5.-8.12.2026 at the most; a quarter more and 60 s)
+# check-all time limit: 81 (mitcad#4802: its start at the known-good 16.1 s a start of tools/ui-language-test.sh, the 273 s of its 17 starts of 5.-8.12.2026 at the most; a quarter more and 60 s)
 # The real UI started with --language tr (mitcad#4802, a test of its own
 # in place of its run in tools/ui-language-test.sh): its tabs, the command
 # search and a translated model message (tools/ui-scripts/language-tr.mitcad-ui),

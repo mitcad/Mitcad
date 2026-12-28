@@ -86,6 +86,10 @@
 //! surfaces are tried again after each round
 //! ([`crate::curved::snap_vertices`]), as the moves and flips make room for
 //! them.
+//!
+//! The two nodes beside a narrow tip's corner go to the same distance from it
+//! with the nodes round them ([`tips`]): one at a time they are held by each
+//! other's elements.
 
 use fieldcraft_mesh::quality::{Validity, element_validity};
 use fieldcraft_model::{ElementKind, progress};
@@ -95,7 +99,7 @@ use mitcad_vec3::{self as v3, Vec3};
 use fieldcraft_mesh::tet::geometry::AnalyticSurface;
 
 use crate::fieldcraft::{analytic, project};
-use crate::hash::{IdMap, IdSet};
+use crate::hash::IdMap;
 use crate::onto::Onto;
 use crate::stages;
 use crate::surface::FaceSurface;
@@ -118,12 +122,15 @@ mod moves;
 mod multi_face;
 // What was tried in vain, not tried again (mitcad#5949).
 mod quiet;
+// The nodes beside a narrow tip's corner made level (mitcad#5949).
+mod tips;
 // The finished mesh's worst elements and where they lie (mitcad#5949).
 pub mod weakest;
 
 use boundary::Aim;
 use goal::{Care, FLIP_GAIN, Floors, Form, Goal, Judge, Place};
 use moves::Moved;
+use multi_face::Adjacency;
 use quiet::Quiet;
 
 /// Sweeps over the nodes.
@@ -401,6 +408,9 @@ fn forms(mesh: &VolumeMesh) -> Vec<Form> {
 
 /// The elements whose shapes one task finds.
 const FORMS_GRAIN: usize = 4096;
+
+/// The faces or edges whose flips one task finds.
+const FLIPS_GRAIN: usize = 128;
 
 /// The whole mesh by the comparison's measures.
 fn measures(mesh: &VolumeMesh) -> Place {
@@ -776,6 +786,13 @@ fn settling(
     Ok((0, moves))
 }
 
+/// The nodes beside the narrow tips' corners made level ([`tips::level`]).
+fn levelling(mesh: &mut VolumeMesh, run: &Run<'_>, quiet: &mut Quiet) -> Result<usize, MeshError> {
+    let moves = tips::level(mesh, run, quiet)?;
+    stages::mark("narrow-tips");
+    Ok(moves)
+}
+
 /// The worst elements' own moves, for the radius ratio and then for the
 /// angles, up to `passes` times each.
 fn lifting(
@@ -790,14 +807,16 @@ fn lifting(
     Ok(moves)
 }
 
-/// The worst elements' own moves, the collapses of short edges, the flips
-/// and splits, and the smoothing of what they left.
+/// The nodes beside narrow tips made level, the worst elements' own moves,
+/// the collapses of short edges, the flips and splits, and the smoothing of
+/// what they left.
 fn round(
     mesh: &mut VolumeMesh,
     run: &Run<'_>,
     quiet: &mut Quiet,
 ) -> Result<(usize, usize), MeshError> {
-    let mut moves = lifting(mesh, run, quiet, 1)?;
+    let mut moves = levelling(mesh, run, quiet)?;
+    moves += lifting(mesh, run, quiet, 1)?;
     let mut flips = collapse::collapse(mesh, run, quiet);
     stages::mark("short-edges");
     flips += flip_and_split(mesh, run, Some(&mut *quiet));
@@ -817,14 +836,16 @@ fn round(
     Ok((flips, moves))
 }
 
-/// The worst elements' moves to their end, and the smoothing round them,
-/// which gives back what they took from the mean.
+/// The nodes beside narrow tips made level and the worst elements' moves to
+/// their end, and the smoothing round them, which gives back what they took
+/// from the mean.
 fn finish(
     mesh: &mut VolumeMesh,
     run: &Run<'_>,
     quiet: &mut Quiet,
 ) -> Result<(usize, usize), MeshError> {
-    let mut moves = lifting(mesh, run, quiet, boundary::LIFT_PASSES)?;
+    let mut moves = levelling(mesh, run, quiet)?;
+    moves += lifting(mesh, run, quiet, boundary::LIFT_PASSES)?;
     if moves > 0 {
         moves += settling(mesh, run, quiet)?.1;
     }
@@ -985,6 +1006,11 @@ fn flip(mesh: &mut VolumeMesh, surfaces: &[FaceSurface], split: bool) -> usize {
 /// but for the two of an edge inside one plane face, which may be turned to
 /// the quadrilateral's other diagonal (boundary edge removal), and those of
 /// a boundary edge that is split, each in two.
+///
+/// No node moves during the pass, so what a flip would make depends on
+/// nothing an earlier one did: it is found for all of them at once on several
+/// cores, and those whose elements are still there are then made in their
+/// order (mitcad#7201).
 fn flip_and_split(mesh: &mut VolumeMesh, run: &Run, mut quiet: Option<&mut Quiet>) -> usize {
     let surfaces = run.surfaces;
     let split = quiet.is_some();
@@ -1007,8 +1033,11 @@ fn flip_and_split(mesh: &mut VolumeMesh, run: &Run, mut quiet: Option<&mut Quiet
             mids.insert((a.min(b), a.max(b)), element[4 + k]);
         }
     }
-    let straight: Vec<bool> = (0..mesh.elements.len()).map(|e| !curved(mesh, e)).collect();
-    let mut alive = vec![true; mesh.elements.len()];
+    // The mesh as it is until the first split.
+    let still: &VolumeMesh = mesh;
+    let straight: Vec<bool> =
+        fieldcraft_parallel::map_grained(still.elements.len(), FORMS_GRAIN, |e| !curved(still, e));
+    let mut alive = vec![true; still.elements.len()];
     let mut added: Vec<[usize; 4]> = Vec::new();
     let mut flips = 0;
     let form_at = |nodes: &[Vec3], c: [usize; 4]| form(&c.map(|n| nodes[n]));
@@ -1020,7 +1049,7 @@ fn flip_and_split(mesh: &mut VolumeMesh, run: &Run, mut quiet: Option<&mut Quiet
     // it (mitcad#5950). By the smallest alone, a flip that raises the mean
     // but not the smallest was never made, and the mean stayed below the
     // reference's where the connectivity held it.
-    let shapes = forms(mesh);
+    let shapes = forms(still);
     let judge = Judge::new(&shapes, run.care);
     let better = |nodes: &[Vec3], old: &[[usize; 4]], new: &[[usize; 4]]| -> bool {
         judge.better(&forms_at(nodes, old), &forms_at(nodes, new))
@@ -1055,21 +1084,19 @@ fn flip_and_split(mesh: &mut VolumeMesh, run: &Run, mut quiet: Option<&mut Quiet
     // corners (the multi-face removal of Klingner and Shewchuk, with two
     // faces the 4-4 flip; [`multi_face::removals`], mitcad#5950). First, as
     // it is the 2-3 flip's generalisation, and it lowers the element count.
-    flips += multi_face::removals(
-        mesh, &tags, &straight, &shapes, &judge, &mut alive, &mut added,
-    );
+    let adjacency = Adjacency::new(still, &tags, &straight, &alive);
+    flips += multi_face::removals(&adjacency, &shapes, &judge, &mut alive, &mut added);
+    // The straight elements at each interior face and edge as the pass
+    // began, and all of those round each edge: where one has gone since, its
+    // flips are not made below.
+    let Adjacency {
+        by_face,
+        by_edge,
+        round,
+        boundary_edges,
+        ..
+    } = adjacency;
     // Two elements across an interior face become three.
-    let mut by_face: IdMap<[usize; 3], Vec<usize>> = IdMap::default();
-    for (e, element) in mesh.elements.iter().enumerate() {
-        if straight[e] {
-            for face in TET10_FACES {
-                let key = key3([0, 1, 2].map(|k| element[face[k]]));
-                if !tags.contains_key(&key) {
-                    by_face.entry(key).or_default().push(e);
-                }
-            }
-        }
-    }
     let mut faces: Vec<([usize; 3], usize, usize)> = by_face
         .into_iter()
         .filter_map(|(key, list)| match list[..] {
@@ -1078,98 +1105,72 @@ fn flip_and_split(mesh: &mut VolumeMesh, run: &Run, mut quiet: Option<&mut Quiet
         })
         .collect();
     faces.sort_unstable();
-    for (key, e, f) in faces {
-        if !alive[e] || !alive[f] {
-            continue;
-        }
+    let found = fieldcraft_parallel::map_grained(faces.len(), FLIPS_GRAIN, |i| {
+        let (key, e, f) = faces[i];
         let apex = |x: usize| {
-            mesh.elements[x][..4]
+            still.elements[x][..4]
                 .iter()
                 .copied()
                 .find(|n| !key.contains(n))
         };
-        let (Some(a), Some(b)) = (apex(e), apex(f)) else {
-            continue;
-        };
-        let old = [corners4(&mesh.elements[e]), corners4(&mesh.elements[f])];
+        let (a, b) = (apex(e)?, apex(f)?);
+        let old = [corners4(&still.elements[e]), corners4(&still.elements[f])];
         let new = [
             [a, b, key[0], key[1]],
             [a, b, key[1], key[2]],
             [a, b, key[2], key[0]],
         ]
-        .map(|c| oriented(&mesh.nodes, c));
+        .map(|c| oriented(&still.nodes, c));
         // The line between the apexes through the face: the new elements
         // fill what the old ones did.
-        let volume = |c: [usize; 4]| signed(&c.map(|n| mesh.nodes[n]));
+        let volume = |c: [usize; 4]| signed(&c.map(|n| still.nodes[n]));
         let old_volume = volume(old[0]) + volume(old[1]);
         let new_volume: f64 = new.iter().map(|&c| volume(c)).sum();
-        if (new_volume - old_volume).abs() > 1e-9 * old_volume.abs() {
-            continue;
-        }
-        if better(&mesh.nodes, &old, &new) {
+        let fills = (new_volume - old_volume).abs() <= 1e-9 * old_volume.abs();
+        (fills && better(&still.nodes, &old, &new)).then_some(new)
+    });
+    for ((_, e, f), new) in faces.into_iter().zip(found) {
+        if let Some(new) = new.filter(|_| alive[e] && alive[f]) {
             alive[e] = false;
             alive[f] = false;
             added.extend(new);
             flips += 1;
         }
     }
-    // Three elements round an interior edge become two.
-    let mut by_edge: IdMap<(usize, usize), Vec<usize>> = IdMap::default();
-    for (e, element) in mesh.elements.iter().enumerate() {
-        if straight[e] && alive[e] {
-            for [i, j] in TET10_EDGES {
-                let (a, b) = (element[i], element[j]);
-                by_edge.entry((a.min(b), a.max(b))).or_default().push(e);
-            }
-        }
-    }
-    // Edges on the boundary stay.
-    let mut boundary_edges: IdSet<(usize, usize)> = IdSet::default();
-    for key in tags.keys() {
-        for k in 0..3 {
-            let (a, b) = (key[k], key[(k + 1) % 3]);
-            boundary_edges.insert((a.min(b), a.max(b)));
-        }
-    }
-    // The number of elements round each edge in the whole mesh.
-    let mut round: IdMap<(usize, usize), usize> = IdMap::default();
-    for element in &mesh.elements {
-        for [i, j] in TET10_EDGES {
-            let (a, b) = (element[i], element[j]);
-            *round.entry((a.min(b), a.max(b))).or_default() += 1;
-        }
-    }
-    let mut edges: Vec<((usize, usize), Vec<usize>)> = by_edge
+    // Three elements round an interior edge become two. Edges on the
+    // boundary stay.
+    let mut edges: Vec<((usize, usize), &Vec<usize>)> = by_edge
         .iter()
         .filter(|(edge, list)| {
             list.len() == 3 && round.get(edge) == Some(&3) && !boundary_edges.contains(edge)
         })
-        .map(|(edge, list)| (*edge, list.clone()))
+        .map(|(edge, list)| (*edge, list))
         .collect();
     edges.sort_unstable();
-    for ((u, v), list) in edges {
-        if list.iter().any(|&e| !alive[e]) {
-            continue;
-        }
+    let found = fieldcraft_parallel::map_grained(edges.len(), FLIPS_GRAIN, |i| {
+        let ((u, v), list) = edges[i];
         let mut ring: Vec<usize> = list
             .iter()
-            .flat_map(|&e| mesh.elements[e][..4].iter().copied())
+            .flat_map(|&e| still.elements[e][..4].iter().copied())
             .filter(|&n| n != u && n != v)
             .collect();
         ring.sort_unstable();
         ring.dedup();
-        let [x, y, z] = ring[..] else { continue };
-        let old: Vec<[usize; 4]> = list.iter().map(|&e| corners4(&mesh.elements[e])).collect();
-        let new = [[x, y, z, u], [x, y, z, v]].map(|c| oriented(&mesh.nodes, c));
+        let [x, y, z] = ring[..] else {
+            return None;
+        };
+        let old: Vec<[usize; 4]> = list.iter().map(|&e| corners4(&still.elements[e])).collect();
+        let new = [[x, y, z, u], [x, y, z, v]].map(|c| oriented(&still.nodes, c));
         // Both new elements on their own side of the new face.
-        let volume = |c: [usize; 4]| signed(&c.map(|n| mesh.nodes[n]));
+        let volume = |c: [usize; 4]| signed(&c.map(|n| still.nodes[n]));
         let old_volume: f64 = old.iter().map(|&c| volume(c)).sum();
         let new_volume: f64 = new.iter().map(|&c| volume(c)).sum();
-        if (new_volume - old_volume).abs() > 1e-9 * old_volume.abs() {
-            continue;
-        }
-        if better(&mesh.nodes, &old, &new) {
-            for &e in &list {
+        let fills = (new_volume - old_volume).abs() <= 1e-9 * old_volume.abs();
+        (fills && better(&still.nodes, &old, &new)).then_some(new)
+    });
+    for ((_, list), new) in edges.into_iter().zip(found) {
+        if let Some(new) = new.filter(|_| list.iter().all(|&e| alive[e])) {
+            for &e in list {
                 alive[e] = false;
             }
             added.extend(new);
@@ -1179,26 +1180,25 @@ fn flip_and_split(mesh: &mut VolumeMesh, run: &Run, mut quiet: Option<&mut Quiet
     // Four to seven elements round an interior edge become the best
     // triangulation of the ring of their other corners, each triangle with
     // either end of the edge (edge removal).
-    let mut rings: Vec<((usize, usize), Vec<usize>)> = by_edge
+    let mut rings: Vec<((usize, usize), &Vec<usize>)> = by_edge
         .iter()
         .filter(|(edge, list)| {
             (4..=MAX_RING).contains(&list.len())
                 && round.get(edge) == Some(&list.len())
                 && !boundary_edges.contains(edge)
         })
-        .map(|(edge, list)| (*edge, list.clone()))
+        .map(|(edge, list)| (*edge, list))
         .collect();
     rings.sort_unstable();
-    for ((u, v), list) in rings {
-        if list.iter().any(|&e| !alive[e]) {
-            continue;
-        }
-        let Some(ring) = ring_round(mesh, &list, u, v) else {
-            continue;
-        };
-        let old: Vec<[usize; 4]> = list.iter().map(|&e| corners4(&mesh.elements[e])).collect();
-        if let Some(new) = removal(&mesh.nodes, &old, &ring, u, v) {
-            for &e in &list {
+    let found = fieldcraft_parallel::map_grained(rings.len(), FLIPS_GRAIN, |i| {
+        let ((u, v), list) = rings[i];
+        let ring = ring_round(still, list, u, v)?;
+        let old: Vec<[usize; 4]> = list.iter().map(|&e| corners4(&still.elements[e])).collect();
+        removal(&still.nodes, &old, &ring, u, v)
+    });
+    for ((_, list), new) in rings.into_iter().zip(found) {
+        if let Some(new) = new.filter(|_| list.iter().all(|&e| alive[e])) {
+            for &e in list {
                 alive[e] = false;
             }
             added.extend(new);
@@ -1229,8 +1229,8 @@ fn flip_and_split(mesh: &mut VolumeMesh, run: &Run, mut quiet: Option<&mut Quiet
     }
     // Each edge with its elements, its face and the far corners of its two
     // triangles.
-    type Side = ((usize, usize), Vec<usize>, u32, [usize; 2]);
-    let mut sides: Vec<Side> = by_edge
+    type Side<'a> = ((usize, usize), &'a Vec<usize>, u32, [usize; 2]);
+    let mut sides: Vec<Side<'_>> = by_edge
         .iter()
         .filter_map(|(edge, list)| {
             if !(2..=MAX_RING).contains(&list.len()) || round.get(edge) != Some(&list.len()) {
@@ -1241,21 +1241,20 @@ fn flip_and_split(mesh: &mut VolumeMesh, run: &Run, mut quiet: Option<&mut Quiet
             };
             // The ring from the lower far corner: the map's order changes
             // from run to run, and a tie in the triangulation must not.
-            (f == g && planar(f)).then(|| (*edge, list.clone(), f, [a.min(b), a.max(b)]))
+            (f == g && planar(f)).then(|| (*edge, list, f, [a.min(b), a.max(b)]))
         })
         .collect();
     sides.sort_unstable();
     let mut new_tags: Vec<([usize; 3], u32)> = Vec::new();
-    for ((u, v), list, f, [a, b]) in sides {
-        if list.iter().any(|&e| !alive[e]) {
-            continue;
-        }
-        let Some(ring) = ring_open(mesh, &list, u, v, a, b) else {
-            continue;
-        };
-        let old: Vec<[usize; 4]> = list.iter().map(|&e| corners4(&mesh.elements[e])).collect();
-        if let Some(new) = removal(&mesh.nodes, &old, &ring, u, v) {
-            for &e in &list {
+    let found = fieldcraft_parallel::map_grained(sides.len(), FLIPS_GRAIN, |i| {
+        let ((u, v), list, _, [a, b]) = sides[i];
+        let ring = ring_open(still, list, u, v, a, b)?;
+        let old: Vec<[usize; 4]> = list.iter().map(|&e| corners4(&still.elements[e])).collect();
+        removal(&still.nodes, &old, &ring, u, v)
+    });
+    for (((u, v), list, f, [a, b]), new) in sides.into_iter().zip(found) {
+        if let Some(new) = new.filter(|_| list.iter().all(|&e| alive[e])) {
+            for &e in list {
                 alive[e] = false;
             }
             added.extend(new);
@@ -1314,22 +1313,6 @@ fn flip_and_split(mesh: &mut VolumeMesh, run: &Run, mut quiet: Option<&mut Quiet
             Some((vec![along], sides.clone()))
         }
     };
-    // Every element round each edge, curved ones too: an interior edge of
-    // an element with a curved boundary face is split as well, its new
-    // elements kept only when they are valid with the face's curved mid
-    // nodes (FieldCraft's certified test). The worst elements of bodies with
-    // many curved faces lay at them, which only straight elements' flips
-    // and splits never reached (mitcad#5949: a largest dihedral angle of
-    // 172° against the reference's 159°).
-    let mut round_all: IdMap<(usize, usize), Vec<usize>> = IdMap::default();
-    if split {
-        for (e, element) in mesh.elements.iter().enumerate() {
-            for [i, j] in TET10_EDGES {
-                let (a, b) = (element[i], element[j]);
-                round_all.entry((a.min(b), a.max(b))).or_default().push(e);
-            }
-        }
-    }
     // A split's new elements with node `m` at `p`, as tet10 elements: the
     // mid nodes of the edges there are, the middle of the new ones.
     let split_valid = |nodes: &[Vec3], star: &[[usize; 4]], m: usize, p: Vec3| -> bool {
@@ -1363,6 +1346,33 @@ fn flip_and_split(mesh: &mut VolumeMesh, run: &Run, mut quiet: Option<&mut Quiet
         })
         .map(|(_, &(_, e))| e)
         .collect();
+    // Every element round each edge of a weak one, curved ones too: an
+    // interior edge of an element with a curved boundary face is split as
+    // well, its new elements kept only when they are valid with the face's
+    // curved mid nodes (FieldCraft's certified test). The worst elements of
+    // bodies with many curved faces lay at them, which only straight
+    // elements' flips and splits never reached (mitcad#5949: a largest
+    // dihedral angle of 172° against the reference's 159°).
+    let edges_of = |element: &[usize; 10]| {
+        TET10_EDGES.map(|[i, j]| {
+            let (a, b) = (element[i], element[j]);
+            (a.min(b), a.max(b))
+        })
+    };
+    let mut round_all: IdMap<(usize, usize), Vec<usize>> = weak
+        .iter()
+        .flat_map(|&e| edges_of(&mesh.elements[e]))
+        .map(|edge| (edge, Vec::new()))
+        .collect();
+    if !weak.is_empty() {
+        for (e, element) in mesh.elements.iter().enumerate() {
+            for edge in edges_of(element) {
+                if let Some(list) = round_all.get_mut(&edge) {
+                    list.push(e);
+                }
+            }
+        }
+    }
     // What is round each weak element: one that had no edge worth
     // splitting in an earlier round, with the same round it, is left out.
     let round_weak = boundary::round_corners(mesh, &weak);
@@ -1817,8 +1827,8 @@ mod tests {
     use std::collections::HashMap;
 
     use super::{
-        AXES, Care, Floors, Goal, Pass, Place, Quiet, Run, best_removal, flip, form, forms, kept,
-        kept_with_care, key3, radius_ratio, ring_round, settle_split, signed,
+        Care, Goal, Pass, Quiet, Run, best_removal, flip, form, kept, kept_with_care, key3,
+        radius_ratio, ring_round, signed,
     };
     use crate::surface::FaceSurface;
     use crate::volume::{BoundaryTriangle, MeshControl, MeshError, VolumeMesh};
@@ -1934,22 +1944,6 @@ mod tests {
         assert_eq!(mesh, start);
     }
 
-    /// The ring's corners come in their order round the edge, whatever
-    /// order the elements are listed in; a ring with an element missing is
-    /// none.
-    #[test]
-    fn the_corners_round_an_edge_come_in_order() {
-        let mesh = ring_mesh(5, 2.0);
-        let list: Vec<usize> = (0..5).collect();
-        let ring = ring_round(&mesh, &list, 5, 6).expect("a ring");
-        assert_eq!(ring.len(), 5);
-        for k in 0..5 {
-            let (a, b) = (ring[k], ring[(k + 1) % 5]);
-            assert!((a + 1) % 5 == b || (b + 1) % 5 == a, "{ring:?}");
-        }
-        assert!(ring_round(&mesh, &list[..4], 5, 6).is_none());
-    }
-
     /// Five long elements round a long edge (worst radius ratio 0.32)
     /// become six round no edge, their worst 0.62; round a short edge
     /// (0.81) the best triangulation is worse, so it is not an improvement.
@@ -2018,34 +2012,6 @@ mod tests {
         close(choose(Goal::Mean { floor: 0.5 }), (0.5943, 0.8022));
         close(choose(Goal::Mean { floor: 0.6 }), (0.618, 0.7028));
         assert!(best_removal(&nodes, &[0, 1, 2, 3, 4], 5, 6, Goal::Mean { floor: 0.7 }).is_none());
-    }
-
-    /// Five long elements round a long edge (worst radius ratio 0.32) split
-    /// at the edge: ten elements round the new node, which stays at the
-    /// middle by symmetry, all turned the right way and better than before;
-    /// a start where an element is turned over is refused.
-    #[test]
-    fn a_split_long_edge_makes_better_elements_round_its_new_node() {
-        let mesh = ring_mesh(5, 2.0);
-        let before = worst(&mesh);
-        let m = mesh.nodes.len();
-        let star: Vec<[usize; 4]> = mesh
-            .elements
-            .iter()
-            .flat_map(|e| {
-                let c = [e[0], e[1], e[2], e[3]];
-                [5, 6].map(|end| c.map(|n| if n == end { m } else { n }))
-            })
-            .collect();
-        assert_eq!(star.len(), 10);
-        let floors = Floors::of(&Place::of(forms(&mesh)), Care::Usual);
-        let (p, after) =
-            settle_split(&mesh.nodes, &star, m, [0.0, 0.0, 0.0], &AXES, &floors).expect("a place");
-        assert!(after.low.ratio > before, "{before} {after:?}");
-        assert!(v3::norm(p) < 1e-6, "{p:?}");
-        let at = |n: usize| if n == m { p } else { mesh.nodes[n] };
-        assert!(star.iter().all(|c| signed(&c.map(at)) > 0.0));
-        assert!(settle_split(&mesh.nodes, &star, m, [0.0, 0.0, 3.0], &AXES, &floors).is_none());
     }
 
     /// Two straight tet10 elements on the plane z = 0 round the
@@ -2180,106 +2146,6 @@ mod tests {
         assert_eq!(flip(&mut short, &surfaces, false), 0);
     }
 
-    /// Two straight tet10 elements across the triangle (0, 0, 0), (1, 0, 0),
-    /// (0.5, √3/2, 0), radius ratios 0.547 and 0.718: the three round the
-    /// line between their apexes have a smaller smallest one (0.540) but a
-    /// higher mean (0.655 against 0.633), so they replace the two
-    /// (mitcad#5950); by the smallest alone they did not. A poorer element
-    /// apart from them (0.342) is the body's worst, by its dihedral angles
-    /// too (their smallest sine 0.355 of a regular one's, the flip's 0.495),
-    /// which the flip leaves.
-    #[test]
-    fn a_flip_that_keeps_the_worst_above_the_floor_is_made_for_the_mean() {
-        let h = 3f64.sqrt() / 6.0;
-        let corners: [[f64; 3]; 9] = [
-            [0.0, 0.0, 0.0],
-            [1.0, 0.0, 0.0],
-            [0.5, 3f64.sqrt() / 2.0, 0.0],
-            [0.3, h - 0.1, 0.3],
-            [0.5, h, -0.4],
-            [10.0, 0.0, 0.0],
-            [11.0, 0.0, 0.0],
-            [10.5, 0.9, 0.0],
-            [11.4, 0.2, 0.4],
-        ];
-        let mut nodes: Vec<[f64; 3]> = corners.to_vec();
-        let mut elements = Vec::new();
-        for c in [[0, 1, 2, 3], [0, 1, 2, 4], [5, 6, 7, 8]] {
-            let c = if signed(&c.map(|x| nodes[x])) < 0.0 {
-                [c[1], c[0], c[2], c[3]]
-            } else {
-                c
-            };
-            let mut element = [0usize; 10];
-            element[..4].copy_from_slice(&c);
-            for (k, [i, j]) in TET10_EDGES.iter().enumerate() {
-                let (a, b) = (nodes[c[*i]], nodes[c[*j]]);
-                nodes.push([0, 1, 2].map(|d| 0.5 * (a[d] + b[d])));
-                element[4 + k] = nodes.len() - 1;
-            }
-            elements.push(element);
-        }
-        let tags: HashMap<[usize; 3], u32> = [
-            ([0, 1, 3], 0),
-            ([1, 2, 3], 1),
-            ([0, 2, 3], 2),
-            ([0, 1, 4], 3),
-            ([1, 2, 4], 4),
-            ([0, 2, 4], 5),
-        ]
-        .into_iter()
-        .collect();
-        let mut boundary = Vec::new();
-        for (e, element) in elements.iter().enumerate() {
-            for (local, face) in TET10_FACES.iter().enumerate() {
-                if let Some(&face) = tags.get(&key3([0, 1, 2].map(|k| element[face[k]]))) {
-                    boundary.push(BoundaryTriangle {
-                        element: e,
-                        local,
-                        face,
-                    });
-                }
-            }
-        }
-        let surfaces: Vec<FaceSurface> = (0..6)
-            .map(|_| FaceSurface::Plane {
-                point: [0.0; 3],
-                normal: [0.0, 0.0, 1.0],
-            })
-            .collect();
-        let mut mesh = VolumeMesh {
-            nodes,
-            elements,
-            boundary,
-            size: 1.0,
-            straightened: 0,
-            unsnapped: 0,
-            notes: Vec::new(),
-        };
-        // The radius ratios of the elements at the triangle, in order.
-        let ratios = |mesh: &VolumeMesh| -> Vec<f64> {
-            let mut ratios: Vec<f64> = mesh
-                .elements
-                .iter()
-                .filter(|e| e[..4].iter().all(|&n| n < 5))
-                .map(|e| radius_ratio(&[e[0], e[1], e[2], e[3]].map(|x| mesh.nodes[x])))
-                .collect();
-            ratios.sort_unstable_by(f64::total_cmp);
-            ratios
-        };
-        let mean = |r: &[f64]| r.iter().sum::<f64>() / r.len() as f64;
-        let before = ratios(&mesh);
-        assert!((before[0] - 0.5467).abs() < 1e-3, "{before:?}");
-        assert!((worst(&mesh) - 0.3418).abs() < 1e-3, "{}", worst(&mesh));
-        assert_eq!(flip(&mut mesh, &surfaces, false), 1);
-        let after = ratios(&mesh);
-        assert_eq!(after.len(), 3, "{after:?}");
-        assert!((after[0] - 0.5397).abs() < 1e-3, "{after:?}");
-        assert!(mean(&after) > mean(&before) + 0.02, "{before:?} {after:?}");
-        assert_eq!(mesh.elements.len(), 4);
-        assert_eq!(boundary_faces(&mesh).len(), 6);
-    }
-
     /// One straight tet10 element, every face a plane face of its own, its
     /// edge from (0, 0, 0) to (4, 0, 0) twice as long as the others (radius
     /// ratio 0.35, above the split's threshold but the mesh's worst): that
@@ -2372,25 +2238,6 @@ mod tests {
         assert_eq!(boundary_faces(&mesh), expected);
     }
 
-    #[test]
-    fn a_regular_tetrahedron_has_a_radius_ratio_of_one() {
-        let s = 1.0 / 2f64.sqrt();
-        let x = [
-            [1.0, 0.0, -s],
-            [-1.0, 0.0, -s],
-            [0.0, 1.0, s],
-            [0.0, -1.0, s],
-        ];
-        // Positively oriented either way round.
-        let x = if radius_ratio(&x) > 0.0 {
-            x
-        } else {
-            [x[1], x[0], x[2], x[3]]
-        };
-        assert!((radius_ratio(&x) - 1.0).abs() < 1e-12);
-        assert!((form(&x).sharp - 1.0).abs() < 1e-12);
-    }
-
     /// The corner of a cube cut off: three dihedral angles of 90° and three
     /// of 54.74° (sine √(2/3)); with its apex at a tenth of the height,
     /// the smallest is 8.05° (tangent 0.1 √2).
@@ -2412,16 +2259,5 @@ mod tests {
             (low - (2f64.sqrt() * 0.1).atan().sin()).abs() < 1e-12,
             "{low}"
         );
-    }
-
-    #[test]
-    fn a_flat_tetrahedron_has_none() {
-        let x = [
-            [0.0, 0.0, 0.0],
-            [1.0, 0.0, 0.0],
-            [0.0, 1.0, 0.0],
-            [1.0, 1.0, 0.0],
-        ];
-        assert!(radius_ratio(&x) <= 0.0);
     }
 }

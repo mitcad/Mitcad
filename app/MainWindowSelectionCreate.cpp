@@ -10,6 +10,7 @@
 // Under it, the Component row (mitcad#4355) for selected placed components.
 #include "MainWindow.hpp"
 
+#include <array>
 #include <utility>
 
 #include <QAction>
@@ -32,6 +33,7 @@
 #include "framework/CommandRegistry.hpp"
 #include "framework/Diagnostics.hpp"
 #include "framework/GlassCard.hpp"
+#include "framework/PlaceWatcher.hpp"
 #include "framework/Ribbon.hpp"
 #include "framework/SelectionCreate.hpp"
 #include "framework/TestSync.hpp"
@@ -92,34 +94,46 @@ void MainWindow::updateSelectionCreate() {
     return;
   }
   m_selectionCardPlacesOf = m_selection;
-  // Where each button is, for UI tests, once the card has laid it out:
-  // "Selection card create Extrude at x,y", "Selection card component
-  // Copy at x,y".
-  TestSync::singleShot(300, m_selectionCreate, [this] {
+  logSelectionCardPlaces();
+  if (!changed && !componentChanged) {
+    return; // the rows as they were: only their places logged again
+  }
+  updateCommandCard();
+#ifdef MITCAD_MACOS_NATIVE_UI
+  refreshNativeInspector();
+#endif
+}
+
+void MainWindow::logSelectionCardPlaces(bool buttonsOnly) {
+  if (m_selectionCreate == nullptr) {
+    return;
+  }
+  // Where each button is, for UI tests, once the card has laid it out;
+  // what moves them later logs them again (watchSelectionCardButtons).
+  // With buttonsOnly (the rows moved, not changed) only the buttons that
+  // stand elsewhere than logged last, and nothing more.
+  if (!buttonsOnly) {
+    ++m_selectionCardPlacesDue;
+  }
+  TestSync::singleShot(300, m_selectionCreate, [this, buttonsOnly] {
+    if (buttonsOnly) {
+      // (A newer selection's places are logged all together, below.)
+      if (m_selectionCardPlacesDue == 0) {
+        logSelectionCardButtons();
+      }
+      return;
+    }
+    --m_selectionCardPlacesDue;
     if (!uiPlacesLogged()) {
       return;
     }
-    const std::pair<const char*, const SelectionCreatePanel*> rows[] = {{"create", m_selectionCreate},
-                                                                        {"component", m_selectionComponent}};
-    for (const auto& [row, panel] : rows) {
-      if (panel == nullptr) {
-        continue;
-      }
-      for (int i = 0; i < panel->entries().size(); ++i) {
-        const QToolButton* button = panel->button(i);
-        if (button == nullptr || !button->isVisible()) {
-          continue;
-        }
-        const QPoint at = GlassCard::mapToHost(button, button->rect().center());
-        qDebug().noquote() << QStringLiteral("Selection card %1 %2 at %3,%4")
-                                  .arg(QLatin1String(row), panel->entries().at(i).name)
-                                  .arg(at.x())
-                                  .arg(at.y());
-      }
+    m_loggedSelectionCardButtons.clear();
+    logSelectionCardButtons();
+    for (const auto& [row, panel] : selectionCardRows()) {
       // Whether every tile shows its label whole at the card's width
       // (mitcad#5574): "Selection card component labels: whole (3
       // columns)", else the cut ones.
-      if (!panel->entries().isEmpty() && panel->isVisible()) {
+      if (panel != nullptr && !panel->entries().isEmpty() && panel->isVisible()) {
         const QStringList cut = panel->cutLabels();
         qDebug().noquote() << QStringLiteral("Selection card %1 labels: %2 (%3 columns)")
                                   .arg(QLatin1String(row),
@@ -130,13 +144,47 @@ void MainWindow::updateSelectionCreate() {
     }
     logSelectionCardSections();
   });
-  if (!changed && !componentChanged) {
-    return; // the rows as they were: only their places logged again
+}
+
+std::array<std::pair<const char*, const SelectionCreatePanel*>, 2> MainWindow::selectionCardRows() const {
+  return {{{"create", m_selectionCreate}, {"component", m_selectionComponent}}};
+}
+
+void MainWindow::watchSelectionCardButtons() {
+  for (SelectionCreatePanel* row : {m_selectionCreate, m_selectionComponent}) {
+    new PlaceWatcher(row, [this] {
+      // A new selection's places are logged all together once its 300 ms
+      // are over (updateSelectionCreate).
+      if (m_selectionCardPlacesDue == 0) {
+        logSelectionCardButtons();
+      }
+    });
   }
-  updateCommandCard();
-#ifdef MITCAD_MACOS_NATIVE_UI
-  refreshNativeInspector();
-#endif
+}
+
+void MainWindow::logSelectionCardButtons() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
+  for (const auto& [row, panel] : selectionCardRows()) {
+    if (panel == nullptr) {
+      continue;
+    }
+    for (int i = 0; i < panel->entries().size(); ++i) {
+      const QToolButton* button = panel->button(i);
+      if (button == nullptr || !button->isVisible()) {
+        continue;
+      }
+      const QString name = QStringLiteral("%1 %2").arg(QLatin1String(row), panel->entries().at(i).name);
+      const QPoint at = GlassCard::mapToHost(button, button->rect().center());
+      const auto logged = m_loggedSelectionCardButtons.constFind(name);
+      if (logged != m_loggedSelectionCardButtons.constEnd() && logged.value() == at) {
+        continue;
+      }
+      m_loggedSelectionCardButtons.insert(name, at);
+      qDebug().noquote() << QStringLiteral("Selection card %1 at %2,%3").arg(name).arg(at.x()).arg(at.y());
+    }
+  }
 }
 
 void MainWindow::logSelectionCardSections() {

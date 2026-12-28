@@ -75,7 +75,8 @@ std::vector<TopoDS_Edge> source_edges(const std::vector<std::pair<TopoDS_Edge, s
 // one before after moving it along that one's plane only, which for two
 // circles on perpendicular planes makes the mirrored pairing (a twisted
 // sheet) exactly as near as the right one, so rounding chose between them.
-bool align_closed_sections(std::vector<TopoDS_Wire>& wires);
+// `parallel_too` (mitcad#7369): sections on parallel planes as well.
+bool align_closed_sections(std::vector<TopoDS_Wire>& wires, bool parallel_too = false);
 
 // --- Chains of tangent edges joined C1 for other features (mitcad#5969)
 //

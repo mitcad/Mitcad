@@ -370,6 +370,12 @@ fn the_document_bodies_groups_and_views() {
     let mut doc = block(MockKernel::default());
     let diff = changed(
         &mut doc,
+        json!({"cmd": "group_features", "features": ["F1", "F2"]}),
+    );
+    assert_eq!(texts(&diff.groups, |g| &g.text), ["Group1: added"]);
+    assert_eq!(diff.summary, "+1 timeline group");
+    let diff = changed(
+        &mut doc,
         json!([
             {"cmd": "rename_body", "uid": "F2.b0", "name": "Plate"},
             {"cmd": "set_body_material", "uid": "F2.b0", "material": "aluminum",
@@ -577,6 +583,9 @@ fn flat_pattern_items_are_added_changed_and_deleted() {
     assert_eq!(fields, ["reference_side", "shown"], "{item:?}");
     assert_eq!(item.fields[0].from, json!("front"));
     assert_eq!(item.fields[0].to, json!("back"));
+    // The same design read back has no differences.
+    let text = doc.to_json();
+    assert!(diff_files(&text, &text).unwrap().identical);
     // A deleted item keeps the name it had.
     let diff = changed(
         &mut doc,
@@ -586,9 +595,6 @@ fn flat_pattern_items_are_added_changed_and_deleted() {
     assert_eq!(diff.flat_patterns.len(), 1);
     assert_eq!(diff.flat_patterns[0].kind, Kind::Deleted);
     assert_eq!(diff.flat_patterns[0].name, "Flat Pattern of Bracket");
-    // The same design read back has no differences.
-    let text = doc.to_json();
-    assert!(diff_files(&text, &text).unwrap().identical);
 }
 
 /// mitcad#1741: the text for a person (the Version History window) names

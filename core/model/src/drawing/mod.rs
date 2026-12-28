@@ -52,6 +52,8 @@ pub use mitcad_model_leaves::drawing::custom_table_def;
 pub use mitcad_model_leaves::drawing::text_style;
 // Annotations of what is drawn on the sheet (mitcad#5553).
 pub mod drawn_def;
+// Inspection balloons, fiducials and inspection tables (mitcad#6963).
+pub mod inspection_def;
 // 2D drafting (mitcad#4734): a drawing's model space, its sheets' paper
 // spaces and model space viewports.
 pub mod drafting_def;
@@ -62,6 +64,8 @@ pub mod view_frames_def;
 pub mod view_sketch_def;
 // Leaders and offsets between a sheet's views (mitcad#5816).
 pub mod view_link_def;
+// A projected view made a base view and the other way (mitcad#6966).
+pub mod convert_view_def;
 // Every place where a drawing names the model (mitcad#6460).
 pub(crate) mod model_refs;
 // The model space views counted on their own (mitcad#6105).
@@ -75,7 +79,22 @@ mod design_names;
 // The zones a sheet's frame is marked with, and the zone of a place on it
 // (mitcad#6959).
 pub mod zones;
-pub use mitcad_model_base::drawing_view::{AlignedCut, CutPath, OffsetLeg};
+// Where a model space view shows the model space on its sheet, turned with
+// the view (mitcad#6837).
+pub mod model_space_look;
+// Views on other sheets than the views they are made from, and views moved
+// to another sheet (mitcad#6961).
+pub mod elsewhere;
+// What views of the model space show, their details too (mitcad#6960).
+pub mod model_space_detail;
+// Assembly instructions made from an exploded view (mitcad#7285).
+pub mod instructions_def;
+pub use mitcad_model_base::drawing_view::{AlignedCut, AlignedLeg, CutPath, OffsetLeg};
+// What each leg of a section's line shows (mitcad#6999).
+pub use mitcad_model_base::section_legs::{
+    LegPart, Weights, point_enters, segment_enters, segment_pieces, triangle_enters,
+    triangle_pieces,
+};
 
 use serde::{Deserialize, Serialize};
 

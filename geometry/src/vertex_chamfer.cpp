@@ -606,8 +606,8 @@ ShapePtr cut_corners(const std::string& feature, const Shape& body, const std::v
   for (const Corner& corner : corners) {
     removed += corner.volume;
   }
-  const double before = detail::volume_of(body.occt());
-  const double after = detail::volume_of(result->occt());
+  const double before = detail::closed_volume_of(body.occt());
+  const double after = detail::closed_volume_of(result->occt());
   if (std::abs(before - removed - after) > 1.0e-7 * std::max(1.0, std::abs(before)) + 1.0e-6) {
     throw std::runtime_error(placed_error("the vertex chamfer removed other material than the corners",
            "the cut at " + all + " removed " + length_text(before - after) + " mm3 instead of " +

@@ -54,6 +54,8 @@ guide_run() {
 }
 
 guide_run floating en user-guide.mitcad-ui user-guide.md
-guide_run docked ko user-guide-ko.mitcad-ui user-guide.ko.md
+if ui_layout_part docked; then
+  guide_run docked ko user-guide-ko.mitcad-ui user-guide.ko.md
+fi
 
 ui_finish "user guide"

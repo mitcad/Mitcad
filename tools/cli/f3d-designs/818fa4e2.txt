@@ -33,3 +33,5 @@ face difference: 31
 # checks of 16.12.2026 (50 to 85 s); without it the row counted the
 # default 30 s and its part's limit was too short for it.
 check time: 63
+out of the test: the same items as 48ff426e; documents that are missing are the rows cef73ed5 and fd2a66f8
+file size: 1180880

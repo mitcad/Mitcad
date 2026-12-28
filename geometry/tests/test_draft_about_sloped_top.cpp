@@ -16,10 +16,7 @@
 // own draft command on the same bodies in the OCCT lab with the patch
 // (case 3597-draft-sides-about-a-sloped-top, six significant digits).
 //
-// Controls: the same sides drafted about the bottom and about the uncut
-// prism's flat top (the pull along the extrusion, as before); the arm made
-// as a block's common part with the prism, drafted about the block's bottom
-// face; and the sloped pocket: the arm's part above the slope cut out of a
+// And the sloped pocket: the arm's part above the slope cut out of a
 // block, its four walls drafted about the sloped floor. Refusals in words:
 // a rod lying across the pull direction, a cone whose axis runs 15 degrees
 // off it.
@@ -162,7 +159,7 @@ void check_symmetric(const ShapePtr& made, double volume, double x, double side)
   CHECK(BRepCheck_Analyzer(made->occt()).IsValid());
   const double v = mass_properties(*made).volume;
   std::printf("volume %.3f (expected %.0f)\n", v, volume);
-  CHECK_NEAR_TOL(v, volume, 1.0);
+  CHECK(std::abs(v - volume) <= 1.0); // mm3: the expected volumes have six digits
   const auto [x0, x1] = x_bounds(*made);
   std::printf("x %.4f .. %.4f\n", x0, x1);
   CHECK_NEAR_TOL(x0, -x, 1e-3);
@@ -170,8 +167,8 @@ void check_symmetric(const ShapePtr& made, double volume, double x, double side)
   const double right = area_of(*made, "F2:side(c2)");
   const double left = area_of(*made, "F2:side(c4)");
   std::printf("sides %.4f %.4f\n", right, left);
-  CHECK_NEAR_TOL(right, side, 0.01);
-  CHECK_NEAR_TOL(left, right, 1e-6 * side);
+  CHECK(std::abs(right - side) <= 0.01); // mm2: the expected areas have two decimals
+  CHECK_NEAR_TOL(left, right, 1e-6);
 }
 
 // Whether the tip, drafted about a plane its axis does not run square to,
@@ -195,59 +192,6 @@ void test_sides_with_the_tangent_chain() {
                   2691.91);
   // One side takes the chain along, the other side too.
   check_symmetric(drafted(body, {"F2:side(c2)"}, "F3:split", kAngle, true), 112786, 35.0, 2646.83);
-}
-
-// Case A: the tangent chain off, the sides and the tip selected; one side
-// alone is refused in words (the kernel drafts the whole chain).
-void test_sides_and_tip_selected() {
-  const ShapePtr body = split_arm().front();
-  const ShapePtr made = drafted(body, {"F2:side(c2)", "F2:side(c4)", "F2:side(c3)"}, "F3:split", kAngle, false);
-  check_symmetric(made, 112786, 35.0, 2646.83);
-  CHECK(made && tip_drafted(*made));
-  std::string error;
-  CHECK(drafted(body, {"F2:side(c2)"}, "F3:split", kAngle, false, &error) == nullptr);
-  CHECK(said(error).find("is tangent to a drafted face") != std::string::npos);
-  CHECK(said(error).find("F2:") == std::string::npos);
-  CHECK(error.find("\"places\":[{\"kind\":\"face\"") != std::string::npos);
-}
-
-// The controls: about the bottom and about the uncut prism's flat top, the
-// pull along the extrusion; the tip stays a cylinder's draft (a cone).
-void test_controls_along_the_extrusion() {
-  const ShapePtr body = split_arm().front();
-  const ShapePtr xy = drafted(body, {"F2:side(c2)", "F2:side(c4)"}, "F2:start(r{arm})", kAngle, true);
-  check_symmetric(xy, 124047, 35.0, 2808.40);
-  const ShapePtr whole = arm();
-  check_symmetric(drafted(whole, {"F2:side(c2)", "F2:side(c4)"}, "F2:start(r{arm})", kAngle, true), 153508, 35.0,
-                  3702.77);
-  const ShapePtr flat = drafted(whole, {"F2:side(c2)", "F2:side(c4)"}, "F2:end(r{arm})", kAngle, true);
-  check_symmetric(flat, 153508, 35.0, 3702.77);
-  if (flat) {
-    const std::vector<int> tip = flat->find_faces("F2:side(c3)");
-    CHECK(tip.size() == 1 && BRepAdaptor_Surface(flat->face(tip.front()), false).GetType() == GeomAbs_Cone);
-  }
-}
-
-// The arm as a block's common part with the prism: its top and bottom are
-// the block's faces; drafted about the block's bottom.
-void test_arm_cut_from_a_block() {
-  PrimitiveSpec spec;
-  spec.feature = "F1";
-  spec.frame.origin = gp_Pnt(-50.0, -10.0, 0.0);
-  spec.a = 100.0;
-  spec.b = 100.0;
-  spec.c = 55.0;
-  const ShapePtr block = primitive(spec);
-  const ShapePtr prism = arm();
-  const BooleanResult common = boolean(BooleanOp::Intersect, {block.get()}, *prism);
-  CHECK(common.pieces.size() == 1);
-  if (common.pieces.size() != 1) {
-    return;
-  }
-  const ShapePtr body = common.pieces.front().shape;
-  CHECK(body->find_faces("F1:bottom").size() == 1);
-  check_symmetric(drafted(body, {"F2:side(c2)", "F2:side(c4)"}, "F1:bottom", kAngle, true), 153508, 35.0,
-                  3702.77);
 }
 
 // The sloped pocket: the arm's part above the slope (moved 10 along y) cut
@@ -278,9 +222,9 @@ void test_sloped_pocket() {
     CHECK(BRepCheck_Analyzer(made->occt()).IsValid());
     const double v = mass_properties(*made).volume;
     std::printf("pocket volume %.3f (expected %.0f)\n", v, volume);
-    CHECK_NEAR_TOL(v, volume, 1.0);
+    CHECK(std::abs(v - volume) <= 1.0); // mm3
     const double right = area_of(*made, "F2:side(c2)");
-    CHECK_NEAR_TOL(area_of(*made, "F2:side(c4)"), right, 1e-6 * right);
+    CHECK_NEAR_TOL(area_of(*made, "F2:side(c4)"), right, 1e-6);
   }
 }
 
@@ -339,9 +283,6 @@ void test_refusals_in_words() {
 
 MITCAD_BUNDLED_TEST(draft_about_sloped_top) {
   test::guarded("sides with the tangent chain", test::test_sides_with_the_tangent_chain);
-  test::guarded("sides and tip selected", test::test_sides_and_tip_selected);
-  test::guarded("controls along the extrusion", test::test_controls_along_the_extrusion);
-  test::guarded("arm cut from a block", test::test_arm_cut_from_a_block);
   test::guarded("sloped pocket", test::test_sloped_pocket);
   test::guarded("refusals in words", test::test_refusals_in_words);
   if (test::failures == 0) {

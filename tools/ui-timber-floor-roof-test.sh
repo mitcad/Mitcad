@@ -10,12 +10,13 @@
 #      inputs): a floor 4000 x 3000 from the origin, rim joists all round
 #      and joists at 400; Blocking adds a row; placed; Timber Frame (MODIFY)
 #      on one of its joists shows the floor's values.
-#   2. In a new design, three walls with Wall: Wall 1 along +X, Wall 2 and
-#      Wall 3 flush with its ends, square to it and parallel. A plate of
-#      Wall 2 and one of Wall 3 selected, the view's context menu offers
-#      Floor / Roof first under BUILD (the selection names two walls); it
-#      starts as a roof on them (the kind and the walls from the selection),
-#      a gable roof previewed with its rafters and ridge board, and placed.
+#   2. In a design with three walls in its active Component1 (mitcad-cli):
+#      Wall 1 along +X, Wall 2 and Wall 3 flush with its ends, square to it
+#      and parallel. A plate of Wall 2 and one of Wall 3 selected, the
+#      view's context menu offers Floor / Roof first under BUILD (the
+#      selection names two walls); it starts as a roof on them (the kind and
+#      the walls from the selection), a gable roof previewed with its
+#      rafters and ridge board, and placed.
 #      The next Floor / Roof start is a roof again (the kind used last).
 #      Each frame a component of its own in Component1 (mitcad#522): Component1
 #      holds none of their joints, the roof its nails'; Timber Frame on a
@@ -45,6 +46,27 @@ choose_in_picker() {
   ui_expect_new "Part picker chose $3" "$3 chosen in the picker"
   ui_step "close the picker (Escape)"      ui_key Escape
   ui_focus_main
+}
+
+# wall1_members: how many members Wall 1 has as Timber Frame laid it out last
+# since the mark ("Inspect Timber Frame: frame Wall 1 laid out again: N
+# member(s) (...)"); empty for no such line.
+wall1_members() {
+  tail -n +$((UI_MARK + 1)) "$UI_LOG" |
+    sed -n 's/^.*Inspect Timber Frame: frame Wall 1 laid out again: \([0-9]*\) member(s).*/\1/p' | tail -1
+}
+
+# plate_side BODIES: the screen position of a long side of the first of
+# these plates that has one a click picks now; empty for none.
+plate_side() {
+  local body start
+  start=$(grep -n "Pick places:" "$UI_LOG" | tail -1 | cut -d: -f1)
+  for body in $1; do
+    if tail -n +"${start:-1}" "$UI_LOG" | grep -F "Pick face $body/${body%%.*}:part(" > /dev/null; then
+      ui_pick_at "face $body/${body%%.*}:part("
+      return
+    fi
+  done
 }
 
 ui_start_display
@@ -89,39 +111,34 @@ JOIST=$(pickable "$JOISTS")
 ui_mark
 ui_step "a member of the floor"            ui_click_pick "$JOIST/"
 expect_inspect "Timber Frame" "frame Floor 1 laid out again: " "rim joist" "the floor's values in Timber Frame"
-ui_expect_log "Panel Timber Frame input frame_blocking at" "the floor's Blocking"
+# Blocking's place, not a hidden row's ("... at x,y (hidden)").
+blocking=""
+for _ in $(seq 1 30); do
+  blocking=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" |
+    grep -E '^Panel Timber Frame input frame_blocking at [0-9]+,[0-9]+$' | tail -1)
+  [ -n "$blocking" ] && break
+  ui_sync
+done
+[ -n "$blocking" ] || ui_fail "Timber Frame does not show the floor's Blocking"
+echo "ok   the floor's Blocking"
 ui_step "Cancel (Escape)"                  ui_key Escape
 
 echo "--- 2. A roof on two walls from the view's context menu"
 ui_stop_app
-ui_start_app --no-native-dialogs
-start_wall
-ui_mark
-ui_step "no fasteners"                     ui_click_logged "Panel Wall input frame_fasteners"
-expect_inspect Wall "frame wall Wall 1, wall 3600 × 2400 mm" "fasteners no" "a wall from the origin, no fasteners"
-ui_mark
-ui_step "Place (Enter)"                    ui_key Return
-ui_expect_new "Placed frame Wall 1 (wall, lead C" "Wall 1 placed" 60
-# Each frame a component of its own in Component1 (mitcad#522).
-ui_expect_new "Frame component Wall 1 (C" "Wall 1 a component of its own (mitcad#522)"
-WALL1C=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | sed -n 's/^Frame component Wall 1 (\(C[0-9]*\)) in .*/\1/p' | tail -1)
-ui_expect_new "Joints by component: Component1 0" "no joint of it in Component1"
-# Wall 1's plates: the largest bodies made with it (both 3600 long).
-PLATES1=$(largest_bodies)
-STUDS1=$(stud_bodies)
-start_picks Wall
-ui_mark
-wall_from "Wall 2" "$(stud_face "$STUDS1" first)" 3000 "from Wall 1's side, flush with end A (butt)" butt
-ui_expect_new "Frame component Wall 2 (C" "Wall 2 a component of its own"
-# Wall 2's plates are the longest new members (Wall 1 gets backing studs).
-PLATE2=$(largest_body)
-start_picks Wall
-ui_mark
-wall_from "Wall 3" "$(stud_face "$STUDS1" last)" 3000 "from Wall 1's side, flush with end B (butt)" butt
-ui_expect_new "Frame component Wall 3 (C" "Wall 3 a component of its own"
-PLATE3=$(largest_body)
-[ -n "$PLATE2" ] && [ -n "$PLATE3" ] || ui_fail "no plates of Wall 2 and Wall 3"
-ui_step "close Wall (Escape)"              ui_key Escape
+# Three walls in Component1, as in a new design: Wall 1 along +X, Wall 2 and
+# Wall 3 flush with its ends (their centre lines half their 98 mm depth from
+# its end faces), square to it, to -Y (its front side).
+WALL_HOST=Component1 wall_design three '"start": [0, 0, 0], "end": [3600, 0, 0]' \
+  '"start": [49, -49, 0], "square": true, "joins": {"start": "@LEAD1@"}, "length": 3000, "auto_end": false' \
+  '"start": [3551, -49, 0], "square": true, "joins": {"start": "@LEAD1@"}, "length": 3000, "auto_end": false'
+PLATES1=$(wall_bodies three largest 1) || ui_failed_within "$PLATES1"
+PLATES2=$(wall_bodies three largest 2) || ui_failed_within "$PLATES2"
+PLATES3=$(wall_bodies three largest 3) || ui_failed_within "$PLATES3"
+# Wall 1's component, one of its own in Component1 (mitcad#522).
+WALL1C=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))[0]["frame_component"])' \
+  "$WORK/three.wall1.answers")
+[ -n "$WALL1C" ] || ui_fail "no component of Wall 1"
+ui_start_app --open "$WORK/three.mitcad" --no-native-dialogs
 # Timber Frame (MODIFY) on a member of Wall 1 lays it out again in place:
 # in the same component (mitcad#522).
 ui_mark
@@ -137,26 +154,39 @@ PLATE1=$(pickable "$PLATES1")
 ui_mark
 ui_step "a plate of Wall 1"                ui_click_pick "$PLATE1/"
 expect_inspect "Timber Frame" "frame Wall 1 laid out again: " "Wall 1's values in Timber Frame"
+ui_sync
+at600=$(wall1_members)
+[ -n "$at600" ] || ui_fail "Timber Frame does not count Wall 1's members"
 ui_mark
 ui_step "Spacing 400"                      ui_type_in "Panel Timber Frame input frame_spacing" "400 mm"
-expect_inspect "Timber Frame" "frame Wall 1 laid out again: " "the studs at 400"
+# More studs than at 600: an inspection of the old value may come first.
+at400=""
+for _ in $(seq 1 50); do
+  at400=$(wall1_members)
+  [ "${at400:-0}" -gt "$at600" ] && break
+  sleep 0.2
+done
+[ "${at400:-0}" -gt "$at600" ] || ui_fail "the studs at 400: ${at400:-no} member(s), not more than the $at600 at 600"
+echo "ok   the studs at 400: $at400 member(s), $at600 at 600"
 ui_mark
 ui_step "OK (Enter)"                       ui_key Return
-ui_expect_new "Timber frame Wall 1: " "Wall 1 laid out again" 60
+ui_expect_new "Timber frame Wall 1: $at400 member(s)" "Wall 1 laid out again with the studs at 400" 60
 ui_expect_new "Frame component Wall 1 ($WALL1C) in Component1" "in its own component, the same one"
 ui_expect_new "Joints by component: Component1 0" "still no joint in Component1"
 ui_step "close Timber Frame (Escape)"      ui_key Escape
 # Where a click picks a face of each plate: Offset Face's pick places.
 ui_step "fit (F6)"                         ui_key F6
+ui_mark
 ui_step "offset face (search)"             ui_command "Offset Face"
-ui_expect_log "Pick face $PLATE2/" "where a face of Wall 2's plate is picked"
-ui_expect_log "Pick face $PLATE3/" "where a face of Wall 3's plate is picked"
+ui_expect_new "Pick places:" "Offset Face logs where its picks are"
+ui_sync
 # A long side of each plate (F11.b0/F11:part(...)), not its end: an end
 # face is a few pixels on screen, and since a face under the cursor is
 # picked beside another body's outline too (mitcad#3583) it has a place
 # of its own, where a click without a command takes its corner's vertex.
-AT2=$(ui_pick_at "face $PLATE2/${PLATE2%%.*}:part(")
-AT3=$(ui_pick_at "face $PLATE3/${PLATE3%%.*}:part(")
+AT2=$(plate_side "$PLATES2")
+AT3=$(plate_side "$PLATES3")
+[ -n "$AT2" ] && [ -n "$AT3" ] || ui_fail "no long side of a plate of Wall 2 ($PLATES2) and of Wall 3 ($PLATES3) to pick"
 ui_step "Escape (cancel it)"               ui_key Escape
 ui_step "click Wall 2's plate"             xdotool mousemove $AT2 click 1
 ui_step "Ctrl+click Wall 3's plate"        xdotool mousemove $AT3 keydown ctrl click 1 keyup ctrl

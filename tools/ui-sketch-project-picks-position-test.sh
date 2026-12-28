@@ -54,5 +54,7 @@ in_position() {
 }
 
 in_position "Floating" --chrome=floating
-in_position "Docked" --chrome=docked
+if ui_layout_part docked; then
+  in_position "Docked" --chrome=docked
+fi
 ui_finish 'UI sketch Project picks in a saved Position'

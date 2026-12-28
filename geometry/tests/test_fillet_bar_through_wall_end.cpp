@@ -30,7 +30,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -39,7 +38,6 @@
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepGProp.hxx>
-#include <BRepTools.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
@@ -216,30 +214,6 @@ bool inside(const TopoDS_Shape& shape, const gp_Pnt& point) {
   return classifier.State() == TopAbs_IN;
 }
 
-// Writes `shape` as `<folder>/<name>.brep` when MITCAD_BAR_WALL_BREP_DIR
-// names a folder (for looking at a failing step's body).
-void write_step(const TopoDS_Shape& shape, const char* name) {
-  std::string folder;
-#ifdef _MSC_VER
-  char* value = nullptr;
-  std::size_t length = 0;
-  if (_dupenv_s(&value, &length, "MITCAD_BAR_WALL_BREP_DIR") == 0 && value != nullptr) {
-    folder = value;
-    std::free(value);
-  }
-#else
-  const char* value = std::getenv("MITCAD_BAR_WALL_BREP_DIR");
-  if (value != nullptr) {
-    folder = value;
-  }
-#endif
-  if (folder.empty()) {
-    return;
-  }
-  const std::string path = folder + "/" + name + ".brep";
-  std::printf("  wrote %s: %s\n", path.c_str(), BRepTools::Write(shape, path.c_str()) ? "yes" : "no");
-}
-
 void test_bar_rounded_into_wall() {
   const ShapePtr wall = block();
   const ShapePtr beam = bar();
@@ -254,7 +228,6 @@ void test_bar_rounded_into_wall() {
   }
   const ShapePtr body = joined.pieces.front().shape;
   CHECK(BRepCheck_Analyzer(body->occt()).IsValid());
-  write_step(body->occt(), "body");
   const std::vector<std::string> edges = wall_edges(*body);
   std::printf("  %zu wall edges\n", edges.size());
   CHECK(edges.size() == 3);
@@ -267,7 +240,6 @@ void test_bar_rounded_into_wall() {
     return;
   }
   const TopoDS_Shape& result = made->occt();
-  write_step(result, "rounded");
   const double added = volume_of(result) - volume_of(body->occt());
   // The rounding's end at the bottom: where the contact leaves the wall on
   // E1, the line of the underside's edge with the bottom prolonged, and

@@ -488,26 +488,19 @@ fn a_library_part_with_options_brings_its_materials_and_follows_them() {
     assert_eq!(names, ["Test oak", "Test birch"]);
     let reds = query(&doc, json!({"query": "appearances"}));
     assert_eq!(reds.to_string().matches("\"Test red").count(), 1, "{reds}");
-    // A copy has the design's own parameters: options are refused, and a
-    // copy brings its materials (mitcad#1921).
+    // A copy has the design's own parameters: options are refused.
     let copy = InsertOptions {
         link: false,
         ..with_options(None)
     };
+    let refused = doc
+        .insert_library_component(&part("v1.0.0"), &copy)
+        .unwrap_err()
+        .to_string();
     assert!(
-        doc.insert_library_component(&part("v1.0.0"), &copy)
-            .is_err()
+        refused.contains("a copy has the design's own parameters"),
+        "{refused}"
     );
-    let (copied, _) = doc
-        .insert_library_component(
-            &part("v1.0.0"),
-            &InsertOptions {
-                link: false,
-                ..InsertOptions::default()
-            },
-        )
-        .unwrap();
-    check_bodies(&doc, &bodies(&doc, copied), ("Test oak", 0.71));
     // A material set by hand stays.
     command(
         &mut doc,
@@ -1400,21 +1393,18 @@ fn ways(dir: &Path) -> [(&'static str, InsertOptions); 3] {
     ]
 }
 
+/// The thick part inserted first keeps the plain name, as the thin one
+/// does in the test below.
 #[test]
-fn parts_of_one_material_name_keep_their_own_strengths_in_both_orders() {
-    let dir = steel_parts("inserted-strengths-orders");
+fn the_first_part_of_a_material_name_keeps_it_whichever_strength_it_has() {
+    let dir = steel_parts("inserted-strengths-first");
     for (way, options) in ways(&dir) {
-        for [first, second] in [
-            [("tee.mitcad", THIN), ("bar.mitcad", THICK)],
-            [("bar.mitcad", THICK), ("tee.mitcad", THIN)],
-        ] {
-            let mut doc = holder();
-            let (a, _) = doc.insert_component(first.0, &options).unwrap();
-            let (b, _) = doc.insert_component(second.0, &options).unwrap();
-            assert_eq!(steel_of(&doc, a), steel("S355J2", first.1), "{way}");
-            assert_eq!(steel_of(&doc, b), steel("S355J2 (2)", second.1), "{way}");
-            assert_eq!(doc.custom_materials().len(), 2, "{way}");
-        }
+        let mut doc = holder();
+        let (bar, _) = doc.insert_component("bar.mitcad", &options).unwrap();
+        let (tee, _) = doc.insert_component("tee.mitcad", &options).unwrap();
+        assert_eq!(steel_of(&doc, bar), steel("S355J2", THICK), "{way}");
+        assert_eq!(steel_of(&doc, tee), steel("S355J2 (2)", THIN), "{way}");
+        assert_eq!(doc.custom_materials().len(), 2, "{way}");
     }
     mitcad_model::testing::remove_temp(&dir);
 }

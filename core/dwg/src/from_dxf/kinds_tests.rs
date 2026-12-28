@@ -15,37 +15,40 @@ use crate::to_dxf::context::{ALDIM, BLKREF, HATCH, MTEXT, RADIM, TEXT};
 use crate::to_dxf::convert;
 
 /// A square region's modeler data in the text form (10 by 10 at the
-/// origin).
-pub(super) const SQUARE: &str = "700 0 1 0\n\
-14 MitCad testing 7 ASM 7.0 24 Mon Jan 01 00:00:00 2024\n\
-1 9.9999999999999995e-007 1e-010\n\
-body $-1 -1 $-1 $1 $-1 $-1 #\n\
-lump $-1 -1 $-1 $-1 $2 $0 #\n\
-shell $-1 -1 $-1 $-1 $-1 $3 $-1 $1 #\n\
-face $-1 -1 $-1 $-1 $4 $2 $-1 $5 forward double out #\n\
-loop $-1 -1 $-1 $-1 $6 $3 #\n\
-plane-surface $-1 -1 $-1 0 0 0 0 0 1 1 0 0 forward_v I I I I #\n\
-coedge $-1 -1 $-1 $7 $9 $-1 $10 forward $4 $-1 #\n\
-coedge $-1 -1 $-1 $8 $6 $-1 $11 forward $4 $-1 #\n\
-coedge $-1 -1 $-1 $9 $7 $-1 $12 forward $4 $-1 #\n\
-coedge $-1 -1 $-1 $6 $8 $-1 $13 forward $4 $-1 #\n\
-edge $-1 -1 $-1 $14 0 $15 10 $6 $18 forward @7 unknown #\n\
-edge $-1 -1 $-1 $15 0 $16 10 $7 $19 forward @7 unknown #\n\
-edge $-1 -1 $-1 $16 0 $17 10 $8 $20 forward @7 unknown #\n\
-edge $-1 -1 $-1 $17 0 $14 10 $9 $21 forward @7 unknown #\n\
-vertex $-1 -1 $-1 $10 $22 #\n\
-vertex $-1 -1 $-1 $11 $23 #\n\
-vertex $-1 -1 $-1 $12 $24 #\n\
-vertex $-1 -1 $-1 $13 $25 #\n\
-straight-curve $-1 -1 $-1 0 0 0 1 0 0 I I #\n\
-straight-curve $-1 -1 $-1 10 0 0 0 1 0 I I #\n\
-straight-curve $-1 -1 $-1 10 10 0 -1 0 0 I I #\n\
-straight-curve $-1 -1 $-1 0 10 0 0 -1 0 I I #\n\
-point $-1 -1 $-1 0 0 0 #\n\
-point $-1 -1 $-1 10 0 0 #\n\
-point $-1 -1 $-1 10 10 0 #\n\
-point $-1 -1 $-1 0 10 0 #\n\
-End-of-ASM-data\n";
+/// origin), in the version and layout of the drafting crate's regions
+/// (`core/drafting/src/region/sat.rs`), which a strict reader takes in a
+/// `.dxf`: the count of the records in the header and no end marker
+/// (mitcad#6601).
+pub(super) const SQUARE: &str = "400 27 1 0\n\
+6 MitCad 14 MitCad testing 24 Thu Jan 01 00:00:00 1970\n\
+1 9.9999999999999995e-07 1e-10\n\
+body $-1 $2 $-1 $1 #\n\
+transform $-1 1 0 0 0 1 0 0 0 1 0 0 0 1 no_rotate no_reflect no_shear #\n\
+lump $-1 $-1 $3 $0 #\n\
+shell $-1 $-1 $-1 $4 $-1 $2 #\n\
+face $-1 $-1 $6 $3 $-1 $5 forward double out #\n\
+plane-surface $-1 0 0 0 0 0 1 1 0 0 forward_v I I I I #\n\
+loop $-1 $-1 $7 $4 #\n\
+coedge $-1 $12 $22 $-1 $8 forward $6 $-1 #\n\
+edge $-1 $10 $15 $7 $9 forward #\n\
+straight-curve $-1 0 0 0 1 0 0 I I #\n\
+vertex $-1 $8 $11 #\n\
+point $-1 0 0 0 #\n\
+coedge $-1 $17 $7 $-1 $13 forward $6 $-1 #\n\
+edge $-1 $15 $20 $12 $14 forward #\n\
+straight-curve $-1 10 0 0 0 1 0 I I #\n\
+vertex $-1 $13 $16 #\n\
+point $-1 10 0 0 #\n\
+coedge $-1 $22 $12 $-1 $18 forward $6 $-1 #\n\
+edge $-1 $20 $25 $17 $19 forward #\n\
+straight-curve $-1 10 10 0 -1 0 0 I I #\n\
+vertex $-1 $18 $21 #\n\
+point $-1 10 10 0 #\n\
+coedge $-1 $7 $17 $-1 $23 forward $6 $-1 #\n\
+edge $-1 $25 $10 $22 $24 forward #\n\
+straight-curve $-1 0 10 0 0 -1 0 I I #\n\
+vertex $-1 $23 $26 #\n\
+point $-1 0 10 0 #\n";
 
 /// The revision of the region's body in the binary form.
 const REVISION: &str = "{0123ABCD-89EF-4567-8899-AABBCCDDEEFF}";
@@ -464,6 +467,27 @@ fn regions_reactors_and_context_data_come_back_in_every_version() {
         assert!(same_value(&value(11), "5"), "{v}: {fewer:?}");
         assert!(same_value(&value(21), "6"), "{v}: {fewer:?}");
         assert!(same_value(&value(294), "0"), "{v}: {fewer:?}");
+    }
+}
+
+/// Up to R2010 the region's text is stored as the specification's example
+/// has it (mitcad#6601): its spaces as spaces, each line ending in a
+/// carriage return and a line feed.
+#[test]
+fn a_region_s_text_is_stored_with_its_spaces_and_line_ends() {
+    use crate::objects::{BrepData, brep_body};
+    for v in VERSIONS.into_iter().filter(|v| !binary(*v)) {
+        let written = write(&drawing(v), &options(v)).unwrap();
+        let body = super::tests::object(&written.bytes, 0x32, |o| {
+            crate::to_dxf::frame::entity_common(o).unwrap();
+            brep_body(&mut o.data).unwrap()
+        });
+        let BrepData::Text(stored) = body else {
+            panic!("{v}: no text");
+        };
+        assert!(!stored.contains(&0x7f), "{v}");
+        let text = String::from_utf8(crate::solid::unmask(&stored)).unwrap();
+        assert_eq!(text, SQUARE.replace('\n', "\r\n"), "{v}");
     }
 }
 

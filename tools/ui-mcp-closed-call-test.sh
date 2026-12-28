@@ -7,7 +7,7 @@
 # (`mitcad-cli mcp --connect`). The call runs inside its socket's readyRead
 # and waits for its model job in the progress loop; the client's end came
 # in that loop and freed the socket under Qt's emission (an access
-# violation once the call returned). Each job is made 8 s longer
+# violation once the call returned). Each job is made 4 s longer
 # (MITCAD_TEST_JOB_SLEEP_MS) so that the bridge can be killed while it runs:
 #   1. model_command edit_feature: the progress dialog shows, the bridge is
 #      killed; MitCad keeps running, the agent indicator says no agent, the
@@ -37,7 +37,7 @@ jq -cn --arg r "$RECT" '[{cmd: "sketch.create"},
   {cmd: "sketch.add_point", sketch: "F3", at: [10, 10]}]' > "$WORK/design.json"
 "$CLI" run "$WORK/design.json" --save "$WORK/design.mitcad" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; exit 1; }
-export MITCAD_TEST_JOB_SLEEP_MS="edit_feature=8000,sketch.move=8000"
+export MITCAD_TEST_JOB_SLEEP_MS="edit_feature=4000,sketch.move=4000"
 
 # ---------------------------------------------------------------------------
 # One bridge at a time: JSON-RPC lines through two FIFOs (as
@@ -134,6 +134,7 @@ closed_during() {
   call model_command "$(jq -cn --argjson c "$command" '{command: $c}')"
   ui_expect_new "Progress dialog shown: $label" "the $name call waits for its model job in the progress loop" 10
   bridge_kill
+  ui_busy || ui_fail "the job ended before the bridge was killed"
   echo "ok   the $name bridge was killed while its call ran"
   ui_expect_new "Agent indicator: no agent" "the agent indicator says no agent once the connection closed" 10
   ui_crashed && ui_fail "MitCad ended when the connection closed during the $name call"
@@ -170,4 +171,4 @@ wait "$BRIDGE" || ui_fail "the last bridge ended with an error: $(cat "$WORK/thi
 BRIDGE=""
 exec 8<&-
 ui_stop_app
-echo "PASS"
+ui_finish "MCP closed call"

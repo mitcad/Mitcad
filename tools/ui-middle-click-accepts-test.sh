@@ -56,5 +56,7 @@ accepts() {
 }
 
 accepts "Floating" --chrome=floating
-accepts "Docked" --chrome=docked
+if ui_layout_part docked; then
+  accepts "Docked" --chrome=docked
+fi
 ui_finish 'UI Middle click accepts'

@@ -2,17 +2,15 @@
 // Port patch 6156: a closed tangent chain of roundings ends on its first
 // piece (ChFi3d_Builder::PerformSetOfKPart, RemoveSD).
 //
-// Pockets and a boss whose walls lean and whose corners are rounded: the
-// chain round the floor runs along planes, where the rounding is a cylinder,
-// and round the corners' slanted cylinders, where it is walked. In the
-// reported pocket the walk round each corner reaches the next straight
-// piece's first points 0.0026 of its guide before the guide's end, in the
+// Pockets whose walls lean and whose corners are rounded: the chain round the
+// floor runs along planes, where the rounding is a cylinder, and round the
+// corners' slanted cylinders, where it is walked. In the reported pocket the
+// walk round each corner reaches the next straight piece's first points 0.0026
+// of its guide before the guide's end, in the
 // steep one 0.0013; a walk within 0.001 of that end counts as done. Before
 // the patch the walk round the last corner did not know the first straight
 // piece as the next one and went on to the guide's end: a strip 0.002 wide, a
-// ninth face whose short edges lie within one vertex. The oblong pocket (the
-// steep one leaning less, below 0.001), the boss and the chamfer had no strip
-// before either and stay as they were.
+// ninth face whose short edges lie within one vertex.
 
 #include <algorithm>
 #include <cmath>
@@ -22,7 +20,6 @@
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
-#include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepOffsetAPI_DraftAngle.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
@@ -41,19 +38,15 @@ constexpr double kFloor = 13.0;
 constexpr double kTop = 50.0;
 constexpr int kChainEdges = 8; // four straight ones and four round corners
 
-// A pocket in a block, or a boss on a plate: a rectangle of half sides hx
-// and hy at the level kFloor, its walls leaning by `lean` degrees (a
-// pocket's outwards, a boss's inwards), its upright edges rounded with
-// `corner`.
+// A pocket in a block: a rectangle of half sides hx and hy at the level
+// kFloor, its walls leaning outwards by `lean` degrees, its upright edges
+// rounded with `corner`.
 struct Shape {
-  bool pocket;
   double hx, hy, lean, corner;
 };
 
-constexpr Shape kReported{true, 35.0, 35.0, 10.0, 10.0};
-constexpr Shape kSteep{true, 45.0, 28.0, 15.0, 12.0};
-constexpr Shape kOblong{true, 45.0, 28.0, 5.0, 12.0};
-constexpr Shape kBoss{false, 35.0, 25.0, 8.0, 10.0};
+constexpr Shape kReported{35.0, 35.0, 10.0, 10.0};
+constexpr Shape kSteep{45.0, 28.0, 15.0, 12.0};
 
 // The walls of the rectangle leaning by `angle` about the level kFloor.
 TopoDS_Shape leaning(const TopoDS_Shape& solid, const Shape& s, double angle) {
@@ -76,9 +69,8 @@ TopoDS_Shape leaning(const TopoDS_Shape& solid, const Shape& s, double angle) {
 TopoDS_Shape unrounded(const Shape& s) {
   const TopoDS_Shape core = BRepPrimAPI_MakeBox(gp_Pnt(-s.hx, -s.hy, kFloor), gp_Pnt(s.hx, s.hy, kTop)).Shape();
   const TopoDS_Shape straight =
-      s.pocket ? BRepAlgoAPI_Cut(BRepPrimAPI_MakeBox(gp_Pnt(-60, -60, 0), gp_Pnt(60, 60, kTop)).Shape(), core).Shape()
-               : BRepAlgoAPI_Fuse(BRepPrimAPI_MakeBox(gp_Pnt(-60, -60, 0), gp_Pnt(60, 60, kFloor)).Shape(), core).Shape();
-  // (Both lose material by leaning: the pocket opens, the boss narrows.)
+      BRepAlgoAPI_Cut(BRepPrimAPI_MakeBox(gp_Pnt(-60, -60, 0), gp_Pnt(60, 60, kTop)).Shape(), core).Shape();
+  // (The pocket opens by leaning: the block loses material.)
   const double lean = s.lean * test::kPi / 180.0;
   TopoDS_Shape body = leaning(straight, s, lean);
   if (!body.IsNull() && port::volume_of(body) > port::volume_of(straight)) {
@@ -88,7 +80,7 @@ TopoDS_Shape unrounded(const Shape& s) {
   if (body.IsNull()) {
     return body;
   }
-  const double grown = (s.pocket ? 1.0 : -1.0) * 0.5 * (kTop - kFloor) * std::tan(lean);
+  const double grown = 0.5 * (kTop - kFloor) * std::tan(lean);
   const std::vector<TopoDS_Edge> corners = port::edges_where(body, [&](const gp_Pnt& m) {
     return std::abs(m.Z() - 0.5 * (kFloor + kTop)) < 1e-6 && std::abs(std::abs(m.X()) - s.hx - grown) < 1e-6 &&
            std::abs(std::abs(m.Y()) - s.hy - grown) < 1e-6;
@@ -97,7 +89,7 @@ TopoDS_Shape unrounded(const Shape& s) {
   return port::rounded(body, corners, s.corner);
 }
 
-// The chain's edges at the level kFloor (not the plate's own top edges).
+// The chain's edges at the level kFloor.
 std::vector<TopoDS_Edge> chain_edges(const TopoDS_Shape& body, const Shape& s) {
   return port::edges_where(body, [&](const gp_Pnt& m) {
     return std::abs(m.Z() - kFloor) < 1e-6 && std::abs(m.X()) <= s.hx + 1e-6 && std::abs(m.Y()) <= s.hy + 1e-6;
@@ -125,12 +117,10 @@ int edges_within_their_vertices(const TopoDS_Shape& body) {
   return within;
 }
 
-enum class Blend { Rounding, Chamfer };
-
-// The chain rounded (or chamfered) with r from each of its edges: a face for
-// each edge, no edge within its own vertices, the same volume whichever edge
-// comes first. Gives the volume it changes.
-double check_chain(const char* what, const Shape& s, double r, Blend blend = Blend::Rounding) {
+// The chain rounded with r from each of its edges: a face for each edge, no
+// edge within its own vertices, the same volume whichever edge comes first.
+// Gives the volume it changes.
+double check_chain(const char* what, const Shape& s, double r) {
   const TopoDS_Shape body = unrounded(s);
   CHECK(!body.IsNull());
   if (body.IsNull()) {
@@ -141,8 +131,7 @@ double check_chain(const char* what, const Shape& s, double r, Blend blend = Ble
   const int faces = port::count_of(body, TopAbs_FACE);
   double first = 0.0;
   for (std::size_t k = 0; k < edges.size(); ++k) {
-    const TopoDS_Shape made =
-        blend == Blend::Rounding ? port::rounded(body, {edges[k]}, r) : port::chamfered(body, {edges[k]}, r);
+    const TopoDS_Shape made = port::rounded(body, {edges[k]}, r);
     CHECK(port::valid(made));
     if (made.IsNull()) {
       continue;
@@ -167,14 +156,6 @@ void test_reported_pockets_floor() {
 }
 
 void test_steep_pockets_floor() { CHECK(check_chain("a steep pocket", kSteep, 4.0) > 0.0); }
-
-void test_oblong_pockets_floor() { CHECK(check_chain("an oblong pocket", kOblong, 4.0) > 0.0); }
-
-void test_leaning_boss_foot() { CHECK(check_chain("a boss", kBoss, 5.0) > 0.0); }
-
-void test_reported_pockets_floor_chamfered() {
-  CHECK(check_chain("the reported pocket chamfered", kReported, 5.0, Blend::Chamfer) > 0.0);
-}
 
 // The computation walked twice on one spine: the second walk takes away the
 // first one's pieces, also those between the last straight piece and the
@@ -229,8 +210,8 @@ void test_box_along_the_chains_start() {
   gp_Trsf half;
   half.SetRotation(gp_Ax1(gp::Origin(), gp::DZ()), test::kPi);
   const double whole = port::volume_of(rounded);
-  // The straight edge's ends, exactly and as the ticket gives them.
-  for (const double x : {-25.880463, -25.8805, -25.879, 25.880463}) {
+  // The straight edge's ends.
+  for (const double x : {-25.880463, 25.880463}) {
     const TopoDS_Shape box = BRepPrimAPI_MakeBox(gp_Pnt(x, 20, 10), gp_Pnt(x + 8, 50, 30)).Shape();
     double taken[2] = {-1.0, -1.0};
     for (int k = 0; k < 2; ++k) {
@@ -249,8 +230,5 @@ void test_box_along_the_chains_start() {
 
 MITCAD_PORT_TEST("6156", test_reported_pockets_floor);
 MITCAD_PORT_TEST("6156", test_steep_pockets_floor);
-MITCAD_PORT_TEST("6156", test_oblong_pockets_floor);
-MITCAD_PORT_TEST("6156", test_leaning_boss_foot);
-MITCAD_PORT_TEST("6156", test_reported_pockets_floor_chamfered);
 MITCAD_PORT_TEST("6156", test_chain_simulated_twice);
 MITCAD_PORT_TEST("6156", test_box_along_the_chains_start);

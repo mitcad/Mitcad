@@ -51,3 +51,7 @@ mod single_line_font_tests;
 // An SVG drawing whose `use` elements refer to a group they are in, and
 // the limit on what uses repeat (mitcad#6472).
 mod sketch_svg_use_6472_tests;
+// The Angle of a text in a frame turns the frame and the text about its
+// corner, through a driving angle dimension where one holds it
+// (mitcad#6990).
+mod sketch_text_frame_angle_6990_tests;

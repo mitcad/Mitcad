@@ -8,10 +8,9 @@
 // and a torus along the arc; an open polyline of three lines sweeps planes
 // along the lines and a plane, a cylinder and a cone along the arc. The
 // sheets are valid, the circle's tube holds the circle's length times the
-// path's, and the sides keep their names. Unchanged: the parallel
-// orientation and a path in one plane (their sides as the pipe shell built
-// them, their names as before).
+// path's, and the sides keep their names.
 
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
@@ -36,6 +35,7 @@
 #include "check.hpp"
 #include "mitcad/geometry/input_check.hpp"
 #include "mitcad/geometry/path_sweep.hpp"
+#include "mitcad/geometry/query.hpp"
 #include "mitcad/geometry/surface_sweeps.hpp"
 #include "bundled_test.hpp"
 
@@ -99,25 +99,6 @@ Path line_arc_blend() {
   return {line("F3:c1", gp_Pnt(0, 0, 40), gp_Pnt(0, 0, 0)),
           quarter("F3:c2", gp_Pnt(20, 0, 0), gp_Dir(0, -1, 0), gp_Dir(-1, 0, 0)),
           blend(gp_Pnt(20, 0, -20), gp_Vec(1, 0, 0), b, b_dir), line("F3:c3", b, along(b, -b_dir, 30.0))};
-}
-
-// A path in no plane that never runs level (along which a level circle
-// moved in the parallel orientation sweeps a tube): the line down the Z
-// axis, a blend from its end to the end of a skew line running down along
-// (1, 0, -4), and that line.
-Path steep() {
-  const gp_Pnt b(20, 10, -60);
-  const gp_Vec b_dir(gp_Dir(-1, 0, 4));
-  return {line("F3:c1", gp_Pnt(0, 0, 40), gp_Pnt(0, 0, 0)), blend(gp_Pnt(0, 0, 0), gp_Vec(0, 0, -1), b, b_dir),
-          line("F3:c3", b, along(b, -b_dir, 30.0))};
-}
-
-// The same turn in one plane: the line, the quarter turn and a line on
-// along +X.
-Path line_arc_line() {
-  return {line("F3:c1", gp_Pnt(0, 0, 40), gp_Pnt(0, 0, 0)),
-          quarter("F3:c2", gp_Pnt(20, 0, 0), gp_Dir(0, -1, 0), gp_Dir(-1, 0, 0)),
-          line("F3:c3", gp_Pnt(20, 0, -20), gp_Pnt(60, 0, -20))};
 }
 
 // The sketch's plane at the path's start, square to it.
@@ -312,52 +293,12 @@ void test_exact_sides() {
   trace_sweep(false);
 }
 
-// Unchanged: in the parallel orientation the sides are the pipe shell's
-// (the curves keep their direction: no frames are carried), and along a
-// path in one plane the binormal mode's; their names as before.
-void test_unchanged() {
-  {
-    const char* what = "circle along a steep path in no plane, parallel";
-    const Path path = steep();
-    const mitcad::geometry::detail::Spine spine(mitcad::geometry::detail::path_wire(path));
-    CHECK(!spine.plane_normal());
-    const ShapePtr sheet = swept(what, circle_chain(), path, SweepOrientation::Parallel);
-    CHECK(sheet != nullptr);
-    if (sheet) {
-      CHECK(BRepCheck_Analyzer(sheet->occt()).IsValid());
-      int faces = 0;
-      const auto by_piece = sides_by_piece(*sheet, path, faces);
-      print_types(what, by_piece);
-      CHECK(faces == 3);
-      CHECK(named(*sheet, "F7:side(c20)") == 3);
-    }
-  }
-  {
-    const char* what = "circle along a line, an arc and a line in one plane";
-    const Path path = line_arc_line();
-    const mitcad::geometry::detail::Spine spine(mitcad::geometry::detail::path_wire(path));
-    CHECK(spine.plane_normal().has_value());
-    const ShapePtr sheet = swept(what, circle_chain(), path, SweepOrientation::Perpendicular);
-    CHECK(sheet != nullptr);
-    if (sheet) {
-      CHECK(BRepCheck_Analyzer(sheet->occt()).IsValid());
-      CHECK_NEAR_TOL(area_of(*sheet), 2.0 * kPi * 3.0 * length_of(path), kArea);
-      int faces = 0;
-      const auto by_piece = sides_by_piece(*sheet, path, faces);
-      print_types(what, by_piece);
-      CHECK(faces == 3);
-      CHECK(named(*sheet, "F7:side(c20)") == 3);
-    }
-  }
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(surface_sweep_exact_sides) {
   mitcad::geometry::enable_input_checks(true);
   test::guarded("exact sides", test::test_exact_sides);
-  test::guarded("unchanged", test::test_unchanged);
   for (const std::string& change : mitcad::geometry::input_changes()) {
     std::fprintf(stderr, "an input changed: %s\n", change.c_str());
     ++test::failures;

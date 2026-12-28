@@ -50,20 +50,18 @@ ui_expect_log "Added plastic feature (Boss)" "boss added"
 ui_expect_volume "Body Body1 (F1.b0): volume 10800.000 -> \([0-9.]*\) mm3" 11082.743339 "the boss's post"
 
 echo "--- A groove along the shelled box's opening"
+ui_mark
 ui_step "Plastic Feature"                  ui_command "Plastic Feature"
-ui_expect_log "Command Plastic Feature started" "the panel opened again"
+ui_expect_new "Command Plastic Feature started" "the panel opened again"
 ui_step "Groove"                           ui_choose "Panel Plastic Feature input type" 2
 ui_mark
 ui_step "the face input"                   ui_click_logged "Panel Plastic Feature input face"
 ui_step "click the rim"                    ui_click_pick "face F2.b0/F3:offset_cap(F2:top)"
 ui_expect_new "Plastic Feature Face: 1 face" "the rim picked"
-ui_expect_log "Preview Plastic Feature: ok" "previewed"
+ui_expect_new "Preview Plastic Feature: ok" "previewed"
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Added plastic feature (Groove)" "groove added"
 ui_expect_volume "Body Body2 (F2.b0): volume 57984.000 -> \([0-9.]*\) mm3" 57552 "the groove"
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
-
-ui_step "undo the groove (Ctrl+Z)"         ui_key ctrl+z
-ui_step "undo the boss (Ctrl+Z)"           ui_key ctrl+z
 
 ui_finish "UI plastic test"

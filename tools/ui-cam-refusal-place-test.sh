@@ -12,8 +12,7 @@
 # outside whose tangential extension would cut into a step of the part.
 # Generate refuses it in words, the status line and the message band with
 # no coordinates; the pointer over the message band's text paints the
-# point where the tool would first cut in, and leaving it paints none. The
-# screenshot (cam-refusal-place-band.png) shows the highlight.
+# point where the tool would first cut in, and leaving it paints none.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-cam-refusal-place-test.sh
@@ -24,11 +23,7 @@ ROOT=$(cd "$here/.." && pwd)
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
 WORK=$(mktemp -d "$ROOT/build/ui-cam-refusal-place.XXXXXX")
-SHOTS=${MITCAD_UI_LOG_DIR:-$WORK}/cam-refusal-place-shots
-mkdir -p "$SHOTS"
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
-export MITCAD_TEST_WORK=$WORK
-export MITCAD_TEST_SHOTS=$SHOTS
 export MITCAD_TEST_INPUT=$here/ui-scripts/cam-refusal-place.mitcad-ui
 export MITCAD_CAM_LIBRARY_DIR=$WORK/cam-library
 "$CLI" run "$here/ui-scripts/cam-refusal-place.json" --save "$WORK/cam-refusal-place.mitcad" > "$WORK/cli.log" 2>&1 ||

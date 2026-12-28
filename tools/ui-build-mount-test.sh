@@ -5,17 +5,20 @@
 # check-all sources: app/MainWindow.cpp app/framework/TestDriver.cpp app/framework/TestDriverOrbitCenter.cpp
 # check-all sources: core/model/src/build core/model/src/document/mount_setup.rs core/model/src/features/joint.rs
 # check-all sources: core/model-build core/model-api/src/build.rs core/vcs/src/library tools/cli
-# check-all sources: app/library/PlacedLooks.cpp
+# check-all sources: app/library/PlacedLooks.cpp app/build/MainWindowMountView.cpp
 # check-all sources: tools/ui-scripts/build-mount.mitcad-ui tools/ui-scripts/build-mount.json
-# check-all sources: tools/ui-scripts/build-side-middle-profile.json tools/ui-scripts/build-side-middle-library.json
+# check-all sources: tools/ui-scripts/build-side-middle-profile.json tools/ui-scripts/build-mount-library.json
+# check-all sources: tools/ui-scripts/build-mount-cap-screw.json tools/ui-scripts/build-mount-slot-screw.json
 # Mount Component (mitcad#4345) through the real UI, the input script
-# tools/ui-scripts/build-mount.mitcad-ui, with the side-middle test's
-# library of one synthetic BUILD profile (20x40, made here with
-# mitcad-cli; no supplier's files), fetched from a local git repository,
-# and a design of one of them standing and a bracket with its mount setup
-# beside it: a click on the bracket, then on the profile's side, previews
+# tools/ui-scripts/build-mount.mitcad-ui, with a library of the side-middle
+# test's synthetic BUILD profile (20x40), a cap screw, which Screw offers,
+# and a slot screw, which it does not (made here with mitcad-cli; no
+# supplier's files), fetched from a local git repository, and a design of
+# one profile standing and a bracket with its mount setup beside it: a
+# click on the bracket, then on the profile's side, previews
 # four drilled M5 clearance holes; Mount puts the bracket on the side and
-# cuts the holes into the profile; one undo takes it back.
+# cuts the holes into the profile; one undo takes it back. The camera never
+# moves for a component with its mount setup (mitcad#7326).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-build-mount-test.sh
@@ -25,20 +28,24 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-build-mount.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-build-mount.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_LIBRARIES_DIR=$work/cache
 lib=$work/test-profiles
 g() { git -C "$1" -c user.name=T -c user.email=t@example.invalid "${@:2}" > /dev/null; }
 
-# The library: the profile's design and the manifest, tagged and fetched.
+# The library: the parts' designs and the manifest, tagged and fetched.
 "$cli" library init "$lib" --id test-profiles --name "Test profiles" --license MIT > /dev/null || ui_fail 'library init'
-mkdir -p "$lib/profiles"
+mkdir -p "$lib/profiles" "$lib/fasteners"
 "$cli" run "$here/ui-scripts/build-side-middle-profile.json" --save "$lib/profiles/p-two-slot-test.mitcad" \
   > "$work/profile.log" 2>&1 || { cat "$work/profile.log"; ui_fail 'mitcad-cli: the profile'; }
-cp "$here/ui-scripts/build-side-middle-library.json" "$lib/mitcad-library.json"
+for screw in cap slot; do
+  "$cli" run "$here/ui-scripts/build-mount-$screw-screw.json" --save "$lib/fasteners/$screw-screw-test.mitcad" \
+    > "$work/$screw-screw.log" 2>&1 || { cat "$work/$screw-screw.log"; ui_fail "mitcad-cli: the $screw screw"; }
+done
+cp "$here/ui-scripts/build-mount-library.json" "$lib/mitcad-library.json"
 g "$lib" add -A
-g "$lib" commit -q -m 'Test part'
+g "$lib" commit -q -m 'Test parts'
 g "$lib" tag v1.0.0
 "$cli" library fetch "$lib" > /dev/null || ui_fail 'library fetch'
 

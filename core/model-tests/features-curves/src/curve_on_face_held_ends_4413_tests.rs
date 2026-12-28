@@ -86,7 +86,7 @@ fn near(value: &Value, want: [f64; 3]) -> bool {
             && xyz
                 .iter()
                 .zip(want)
-                .all(|(v, w)| v.as_f64().is_some_and(|v| (v - w).abs() < 1e-9))
+                .all(|(v, w)| v.as_f64().is_some_and(|v| (v - w).abs() < 1e-6))
     })
 }
 

@@ -346,6 +346,25 @@ mod tests {
     }
 
     #[test]
+    fn m36x1_is_cut_at_its_fine_pitch() {
+        // mitcad#3908: the shared thread table's M36x1 outside and inside,
+        // ISO depths of 1 mm; M36 alone is still the coarse 4 mm.
+        let shaft = ThreadCut::lookup(ThreadStandard::IsoMetric, "M36x1", false, None).unwrap();
+        assert!(
+            near(shaft.pitch, 1.0) && near(shaft.diameter, 36.0),
+            "{shaft:?}"
+        );
+        assert!(near(shaft.depth, Form::Iso.depth(1.0, false)), "{shaft:?}");
+        assert_eq!(shaft.taper, 0.0);
+        let nut = ThreadCut::lookup(ThreadStandard::IsoMetric, "M36x1", true, None).unwrap();
+        assert!(near(nut.pitch, 1.0), "{nut:?}");
+        assert!(near(nut.diameter, 36.0 - 1.0825), "{nut:?}");
+        assert!(near(nut.depth, Form::Iso.depth(1.0, true)), "{nut:?}");
+        let coarse = ThreadCut::lookup(ThreadStandard::IsoMetric, "M36", false, None).unwrap();
+        assert!(near(coarse.pitch, 4.0), "{coarse:?}");
+    }
+
+    #[test]
     fn the_operations_tip_in_place_of_the_tools() {
         // The operation's wins, a zero too.
         assert_eq!(effective_tip(Some(0.05), None, false, false), Some(0.05));
@@ -451,24 +470,5 @@ mod tests {
             assert!(near(nut.pitch, p), "{nut:?}");
             assert!(near(nut.diameter, d - 1.0825 * p), "{nut:?}");
         }
-    }
-
-    #[test]
-    fn m36x1_is_cut_at_its_fine_pitch() {
-        // mitcad#3908: the shared thread table's M36x1 outside and inside,
-        // ISO depths of 1 mm; M36 alone is still the coarse 4 mm.
-        let shaft = ThreadCut::lookup(ThreadStandard::IsoMetric, "M36x1", false, None).unwrap();
-        assert!(
-            near(shaft.pitch, 1.0) && near(shaft.diameter, 36.0),
-            "{shaft:?}"
-        );
-        assert!(near(shaft.depth, Form::Iso.depth(1.0, false)), "{shaft:?}");
-        assert_eq!(shaft.taper, 0.0);
-        let nut = ThreadCut::lookup(ThreadStandard::IsoMetric, "M36x1", true, None).unwrap();
-        assert!(near(nut.pitch, 1.0), "{nut:?}");
-        assert!(near(nut.diameter, 36.0 - 1.0825), "{nut:?}");
-        assert!(near(nut.depth, Form::Iso.depth(1.0, true)), "{nut:?}");
-        let coarse = ThreadCut::lookup(ThreadStandard::IsoMetric, "M36", false, None).unwrap();
-        assert!(near(coarse.pitch, 4.0), "{coarse:?}");
     }
 }

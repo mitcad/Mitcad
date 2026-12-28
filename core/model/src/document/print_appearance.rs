@@ -15,7 +15,18 @@
 //! - **What stays smooth** (`exclude`) is decided when the relief is made,
 //!   by the features that made a face ([`name_kinds`]) through patterns,
 //!   mirrors and splits, by the geometry of holes and by where the body
-//!   lies on the print bed.
+//!   lies on the print bed. The faces a pattern or mirror of a cosmetic
+//!   Thread feature alone put the thread on tell of it by no name: they are
+//!   those it kept with its result (`Output::placed_threads`, mitcad#6744).
+//!   What a repeated thread makes at a copy is named by the pattern or
+//!   mirror and tells of the thread by its role (mitcad#6746), as what a
+//!   repeated fillet or chamfer makes tells of that (mitcad#6749). A modelled
+//!   thread's crests may be pieces of the face it is cut into, with its name:
+//!   they are found on the print's mesh (`mesh_tools/thread_crests.rs`,
+//!   mitcad#6749), beside the grooves these kinds tell.
+//!   A face that a feature's own face lies flush with is one face with it and
+//!   has the names of both: it is of what the body had there, not of the
+//!   feature's kind ([`shared_kinds`], mitcad#6871).
 //! - **Copies.** A body made from another (a pattern's copy) without a
 //!   setting of its own prints as that one, as it takes its appearance
 //!   (`made_from.rs`). A linked design's body takes its source's until one
@@ -29,14 +40,18 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
+use super::copied_holes::{carry_placed, carry_thread};
 use super::linked_looks::{PartFace, SourceLook};
 use super::{DocState, Document, ModelError, invalid};
-use crate::copied_faces::{carries, copied, copiers, same_face};
+use crate::copied_faces::{
+    copied, copied_objects, copies_between, made_by_rounding, made_by_thread, same_face,
+};
 use crate::exchange::BodyKind;
 use crate::features::FeatureDef;
 use crate::features::renamed::faces_found;
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::Kernel;
+use crate::recompute::Recomputed;
 use crate::topo::FaceName;
 
 /// The greatest depth of the relief, mm.
@@ -300,6 +315,11 @@ fn names_of(faces: &[crate::kernel::FaceInfo]) -> FaceNames {
         .collect()
 }
 
+/// Whether each face is a plane.
+fn flat_of(faces: &[crate::kernel::FaceInfo]) -> Vec<bool> {
+    faces.iter().map(|face| face.surface == "plane").collect()
+}
+
 /// The names with, for a copy's faces, those of the faces they were copied
 /// from: a copy that prints as the body it was made from finds that body's
 /// faces so.
@@ -320,10 +340,60 @@ fn with_originals(names: &FaceNames) -> FaceNames {
         .collect()
 }
 
-/// What made each face, by its names and the features of `state`: the kind
-/// of the feature that made it or the face it is a copy of, and Threads for
-/// a face with a cosmetic thread and the copies that carry it.
-fn name_kinds(state: &DocState, names: &FaceNames) -> Vec<BTreeSet<PrintSmooth>> {
+/// The faces patterns and mirrors put cosmetic Thread features on by their
+/// places, each with the pattern or mirror (mitcad#6742).
+fn placed_threads<S>(result: &Recomputed<S>) -> Vec<(FeatureUid, &FaceName)> {
+    result
+        .results
+        .iter()
+        .filter(|made| made.status.is_ok())
+        .filter_map(|made| Some((made.uid, made.output.as_deref()?)))
+        .flat_map(|(by, output)| output.placed_threads.iter().map(move |p| (by, &p.face)))
+        .collect()
+}
+
+/// The kinds of a face by what each of its names tells (`told`; `flat`: a
+/// plane). Faces that lie flush are one face with the names of all
+/// (mitcad#6871): where a modelled thread runs to the foot of its boss, its
+/// grooves end in the plate's top, and a lip along a rim's outer edge goes on
+/// from the outer walls.
+///
+/// - A face that is a plain one of the body too is of no kind.
+/// - A flat face is a thread's only when nothing but threads made it: the
+///   floor of a hole or the side of a gear that a thread ends on is the
+///   hole's or the gear's.
+/// - A round face stays a thread's or a machine element's whatever shares it:
+///   the roots of a thread or of a gear's teeth run on into a shaft as thick,
+///   and relief on them would keep the parts from fitting.
+fn shared_kinds(told: &[BTreeSet<PrintSmooth>], flat: bool) -> BTreeSet<PrintSmooth> {
+    let plain = told.iter().any(BTreeSet::is_empty);
+    let of = |kind: PrintSmooth| match kind {
+        PrintSmooth::Threads => !flat || told.iter().all(|kinds| kinds.contains(&kind)),
+        PrintSmooth::MachineElements => !flat || !plain,
+        PrintSmooth::Holes
+        | PrintSmooth::FitsAndJoints
+        | PrintSmooth::PrintBedFace
+        | PrintSmooth::FilletsAndChamfers
+        | PrintSmooth::Emboss => !plain,
+    };
+    told.iter()
+        .flatten()
+        .copied()
+        .filter(|kind| of(*kind))
+        .collect()
+}
+
+/// What made each face, by its names and the features of `state`, evaluated
+/// as `result`: the kind of the feature that made it or the face it is a
+/// copy of, and Threads for a face with a cosmetic thread and the copies
+/// that carry it; of a face several features share, [`shared_kinds`].
+/// `flat`: whether each face is a plane.
+fn name_kinds<S>(
+    state: &DocState,
+    result: &Recomputed<S>,
+    names: &FaceNames,
+    flat: &[bool],
+) -> Vec<BTreeSet<PrintSmooth>> {
     let def = |uid: FeatureUid| state.entry(uid).map(|entry| &entry.def);
     // The faces cosmetic threads are on, by the thread.
     let mut threaded: Vec<(FeatureUid, &FaceName)> = Vec::new();
@@ -335,6 +405,29 @@ fn name_kinds(state: &DocState, names: &FaceNames) -> Vec<BTreeSet<PrintSmooth>>
             threaded.extend(thread.faces.iter().map(|f| (entry.uid, &f.face)));
         }
     }
+    let placed = placed_threads(result);
+    // Whether a pattern or mirror put a thread on the face, or on the one it
+    // is a copy of (mitcad#6744).
+    let put_on = |name: &FaceName| {
+        placed.iter().any(|(by, on)| {
+            same_face(name, on)
+                || copies_between(name, on).is_some_and(|copies| carry_placed(state, &copies, *by))
+        })
+    };
+    // The kind of a face that a pattern or mirror made by repeating a thread,
+    // a modelled one or a cosmetic one, with the feature that made its face or
+    // alone (mitcad#6746): it threads the copy of the face itself, and the
+    // thread's faces there are its own
+    // (`F6:thread_undercut(F6:inst1(F3:hole0.wall))`). So a fillet's and a
+    // chamfer's, which it applies to the copy's edges (mitcad#6749).
+    let made_there = |face: &FaceName| {
+        copied_objects(def(face.feature)?)?;
+        if made_by_thread(face) {
+            Some(PrintSmooth::Threads)
+        } else {
+            made_by_rounding(face).then_some(PrintSmooth::FilletsAndChamfers)
+        }
+    };
     let of = |name: &FaceName, kinds: &mut BTreeSet<PrintSmooth>| {
         let mut at = Some(name);
         while let Some(face) = at {
@@ -346,37 +439,44 @@ fn name_kinds(state: &DocState, names: &FaceNames) -> Vec<BTreeSet<PrintSmooth>>
                     kinds.insert(PrintSmooth::Threads);
                 }
             }
+            kinds.extend(made_there(face));
             at = copied(face);
         }
         let carried = threaded.iter().any(|(thread, original)| {
             same_face(name, original)
-                || copiers(name, original).is_some_and(|by| {
-                    by.iter()
-                        .all(|c| carries(&def, &|uid| state.position(uid), *c, *thread))
-                })
+                || copies_between(name, original)
+                    .is_some_and(|copies| carry_thread(state, &copies, *thread))
         });
-        if carried {
+        if carried || put_on(name) {
             kinds.insert(PrintSmooth::Threads);
         }
     };
     names
         .iter()
-        .map(|names| {
-            let mut kinds = BTreeSet::new();
-            for name in names {
-                of(name, &mut kinds);
-            }
-            kinds
+        .zip(flat)
+        .map(|(names, flat)| {
+            let told: Vec<BTreeSet<PrintSmooth>> = names
+                .iter()
+                .map(|name| {
+                    let mut kinds = BTreeSet::new();
+                    of(name, &mut kinds);
+                    kinds
+                })
+                .collect();
+            shared_kinds(&told, *flat)
         })
         .collect()
 }
 
 /// Which faces a setting names, and what made each face: by the features
-/// of `state` and by what the setting knows of features left behind.
-fn faces_of(
+/// of `state`, evaluated as `result`, and by what the setting knows of
+/// features left behind. `flat`: whether each face is a plane.
+fn faces_of<S>(
     state: &DocState,
+    result: &Recomputed<S>,
     setting: &PrintAppearance,
     names: &FaceNames,
+    flat: &[bool],
     inherited: bool,
 ) -> (BTreeSet<usize>, Vec<BTreeSet<PrintSmooth>>) {
     let originals = inherited.then(|| with_originals(names));
@@ -392,7 +492,7 @@ fn faces_of(
             .unwrap_or_default()
     };
     let named = setting.faces.iter().flat_map(found).collect();
-    let mut kinds = name_kinds(state, names);
+    let mut kinds = name_kinds(state, result, names, flat);
     for (face, known) in &setting.kinds {
         for i in found(face) {
             kinds[i].extend(known);
@@ -407,6 +507,7 @@ fn faces_of(
 fn placed<K: Kernel>(
     kernel: &K,
     state: &DocState,
+    result: &Recomputed<K::Shape>,
     chain: &[BodyUid],
     shape: &K::Shape,
 ) -> Option<PlacedPrintAppearance> {
@@ -417,8 +518,10 @@ fn placed<K: Kernel>(
     if !setting.is_on() {
         return None;
     }
-    let names = names_of(&kernel.faces(shape).ok()?);
-    let (named, kinds) = faces_of(state, setting, &names, at > 0);
+    let listed = kernel.faces(shape).ok()?;
+    let names = names_of(&listed);
+    let flat = flat_of(&listed);
+    let (named, kinds) = faces_of(state, result, setting, &names, &flat, at > 0);
     let place = |i: usize| u32::try_from(i).unwrap_or(u32::MAX);
     let faces: BTreeSet<u32> = named.into_iter().map(place).collect();
     let kinds: BTreeMap<u32, BTreeSet<PrintSmooth>> = kinds
@@ -458,12 +561,13 @@ pub(super) fn has_print_appearances(source: &DocState) -> bool {
 }
 
 /// Adds to `look` (what the design `source` gives its body) the body's
-/// print appearance there. `chain`: the body and those it was made from;
-/// `shape`: its shape in the source, whose faces are in the order the
-/// linked body's take.
+/// print appearance there. `result`: the source evaluated; `chain`: the
+/// body and those it was made from; `shape`: its shape in the source, whose
+/// faces are in the order the linked body's take.
 pub(super) fn add_print_appearance<K: Kernel>(
     kernel: &K,
     source: &DocState,
+    result: &Recomputed<K::Shape>,
     chain: &[BodyUid],
     shape: &K::Shape,
     look: &mut SourceLook,
@@ -476,7 +580,7 @@ pub(super) fn add_print_appearance<K: Kernel>(
             .faces(shape)
             .map_or(0, |f| u32::try_from(f.len()).unwrap_or(u32::MAX));
     }
-    look.print_appearance = placed(kernel, source, chain, shape);
+    look.print_appearance = placed(kernel, source, result, chain, shape);
 }
 
 /// A linked body takes the print appearance its source gives it now, in
@@ -503,7 +607,8 @@ pub struct PrintAppearanceFaces {
     /// Whether each face has relief as picked, before anything is left
     /// out; in the kernel's order.
     pub picked: Vec<bool>,
-    /// What made each face, as far as its names say.
+    /// What made each face, as far as its names say (of a modelled thread's
+    /// crests they may not: `mesh_tools/thread_crests.rs`).
     pub kinds: Vec<BTreeSet<PrintSmooth>>,
     /// The faces' names.
     pub names: FaceNames,
@@ -581,7 +686,15 @@ impl<K: Kernel> Document<K> {
                 setting.kinds.entry(face.clone()).or_default().extend(kinds);
             }
         }
-        let (named, kinds) = faces_of(&self.state, &setting, &names, inherited);
+        let flat = flat_of(&listed);
+        let (named, kinds) = faces_of(
+            &self.state,
+            &self.result,
+            &setting,
+            &names,
+            &flat,
+            inherited,
+        );
         let picked = (0..names.len())
             .map(|i| named.contains(&i) == (setting.scope == PrintFaceScope::Only))
             .collect();
@@ -668,6 +781,74 @@ impl<K: Kernel> Document<K> {
     /// faces are named anew ([`PlacedPrintAppearance`]).
     pub(crate) fn placed_print_appearance(&self, uid: BodyUid) -> Option<PlacedPrintAppearance> {
         let shape = self.body_shape(uid)?;
-        placed(self.kernel(), &self.state, &self.made_chain(uid), shape)
+        placed(
+            self.kernel(),
+            &self.state,
+            &self.result,
+            &self.made_chain(uid),
+            shape,
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use PrintSmooth::*;
+
+    /// The kinds of a flat and of a round face with a name for each entry,
+    /// which tells these kinds.
+    fn kinds(told: &[&[PrintSmooth]]) -> (Vec<PrintSmooth>, Vec<PrintSmooth>) {
+        let told: Vec<BTreeSet<PrintSmooth>> = told
+            .iter()
+            .map(|kinds| kinds.iter().copied().collect())
+            .collect();
+        let of = |flat| shared_kinds(&told, flat).into_iter().collect();
+        (of(true), of(false))
+    }
+
+    #[test]
+    fn a_face_of_one_feature_is_of_its_kind() {
+        for kind in PrintSmooth::ALL {
+            assert_eq!(kinds(&[&[kind]]), (vec![kind], vec![kind]));
+            assert_eq!(kinds(&[&[kind], &[kind]]), (vec![kind], vec![kind]));
+        }
+        assert_eq!(kinds(&[]), (vec![], vec![]));
+        assert_eq!(kinds(&[&[]]), (vec![], vec![]));
+        // A tapped hole's thread is of both kinds.
+        let both = vec![Holes, Threads];
+        assert_eq!(kinds(&[&[Holes, Threads]]), (both.clone(), both));
+    }
+
+    #[test]
+    fn a_plain_face_flush_with_a_feature_s_is_of_no_kind() {
+        for kind in PrintSmooth::ALL {
+            // (The roots of a thread or a gear in a shaft as thick.)
+            let round = match kind {
+                Threads | MachineElements => vec![kind],
+                _ => vec![],
+            };
+            assert_eq!(kinds(&[&[], &[kind]]), (vec![], round.clone()));
+            assert_eq!(kinds(&[&[kind], &[], &[kind]]), (vec![], round));
+        }
+    }
+
+    #[test]
+    fn a_feature_s_face_that_a_thread_ends_on_stays_that_feature_s() {
+        for kind in [
+            Holes,
+            MachineElements,
+            FitsAndJoints,
+            FilletsAndChamfers,
+            Emboss,
+        ] {
+            let (flat, round) = kinds(&[&[kind], &[Threads]]);
+            assert_eq!(flat, [kind]);
+            assert_eq!(round.len(), 2);
+        }
+        // The floor of a blind tapped hole.
+        assert_eq!(kinds(&[&[Holes], &[Holes, Threads]]).0, [Holes]);
+        // Two features of kinds, no plain face.
+        assert_eq!(kinds(&[&[Emboss], &[Holes]]).0, [Holes, Emboss]);
     }
 }

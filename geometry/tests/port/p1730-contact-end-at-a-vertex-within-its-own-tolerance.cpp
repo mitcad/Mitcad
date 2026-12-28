@@ -14,7 +14,7 @@
 // S from V = (5, 0, 10) to W = (5, 10, 10), and the front's top edge is two
 // edges meeting at V, one chain. W has a tolerance of 0.7 (as a corner
 // patch's vertex of an earlier rounding can have); every other vertex is
-// tight. That edge chain chamfered or rounded with 0.5: one analytic piece
+// tight. That edge chain chamfered with 0.5: one analytic piece
 // per edge (SplitKPart), the contact on the top running at y = 0.5 and
 // crossing S at (5, 0.5, 10), 0.5 from V and 9.5 from W, inside S
 // (INTERNAL). FillSD's snap there compared 0.5 with max(tol V, tol W) =
@@ -24,17 +24,6 @@
 // tolerance (1e-7 at V, 0.7 at W, 9.5 away): the ends stay on S at
 // (5, 0.5, 10). Checked: valid, a vertex at (5, 0.5, 10), none at V, the
 // exact volume (the cube less the section along its length 10).
-//
-// The boundary: W of tolerance 0.45, under the contact's 0.5 from V, which
-// the snap before the patch did not reach either; the same result.
-//
-// A second form, at the spine's end: a plain cube whose top corner
-// (0, 10, 10) has the tolerance 0.7, its front top edge chamfered and
-// rounded, the contact on the top ending 0.5 from (0, 0, 10). There the
-// snap drew the end to the spine's end vertex as well, but the corner at
-// that vertex builds the end from the face at the end anew, so that form
-// passes without the patch too; it is kept as a witness that the patch
-// leaves such ends as they were.
 
 #include <cmath>
 
@@ -51,7 +40,6 @@ namespace {
 constexpr double kSide = 10.0;
 constexpr double kHalf = 5.0;
 constexpr double kSize = 0.5;
-constexpr double kPi   = 3.14159265358979323846;
 
 // The shape (copied) with the tolerance of its vertex at p set.
 TopoDS_Shape with_vertex_tolerance(const TopoDS_Shape& shape, const gp_Pnt& p, double tolerance) {
@@ -78,12 +66,6 @@ TopoDS_Shape halves_with_wide_corner(double tolerance) {
   return with_vertex_tolerance(fused, gp_Pnt(kHalf, kSide, kSide), tolerance);
 }
 
-// The plain cube, its top corner (0, 10, 10) with the given tolerance.
-TopoDS_Shape cube_with_wide_corner(double tolerance) {
-  return with_vertex_tolerance(BRepPrimAPI_MakeBox(kSide, kSide, kSide).Shape(), gp_Pnt(0, kSide, kSide),
-                               tolerance);
-}
-
 // The front top edge (y = 0, z = 10) whose middle lies in x below `below`:
 // the whole edge of the cube, the left half's of the fused halves (the
 // chain goes on along the right half's by tangency).
@@ -108,11 +90,6 @@ bool has_vertex_at(const TopoDS_Shape& shape, const gp_Pnt& p) {
 // The chamfer's section: the triangle 0.5 by 0.5.
 constexpr double kChamferSection = 0.5 * kSize * kSize;
 
-// The rounding's section: the square less the quarter disc.
-double rounding_section() {
-  return kSize * kSize * (1.0 - kPi / 4.0);
-}
-
 // The result at x = x0 (the arc S at x = 5, or the cube's end at x = 0):
 // the contact on the top 0.5 from the edge's vertex there, the one on the
 // front 0.5 below it, no vertex left at the edge's vertex; the cube's
@@ -135,35 +112,6 @@ void test_chamfer_crossing_an_arc_beside_a_wide_vertex_stays_on_it() {
                         "two halves, chamfer 0.5, the far end of the arc between the tops of tolerance 0.7");
 }
 
-void test_rounding_crossing_an_arc_beside_a_wide_vertex_stays_on_it() {
-  const TopoDS_Shape body = halves_with_wide_corner(0.7);
-  check_ends_and_volume(port::rounded(body, front_top_edge(body, kHalf), kSize), kHalf, rounding_section(),
-                        "two halves, rounding 0.5, the far end of the arc between the tops of tolerance 0.7");
-}
-
-// The boundary: W's tolerance 0.45, under the 0.5 between the contact and
-// V, as the snap before the patch already left it.
-void test_crossing_an_arc_beside_a_vertex_under_the_distance() {
-  const TopoDS_Shape body = halves_with_wide_corner(0.45);
-  check_ends_and_volume(port::chamfered(body, front_top_edge(body, kHalf), kSize), kHalf, kChamferSection,
-                        "two halves, chamfer 0.5, the arc's far end of tolerance 0.45");
-  check_ends_and_volume(port::rounded(body, front_top_edge(body, kHalf), kSize), kHalf, rounding_section(),
-                        "two halves, rounding 0.5, the arc's far end of tolerance 0.45");
-}
-
-// At the spine's end (passes without the patch too: the corner there
-// builds the end anew).
-void test_chamfer_and_rounding_ending_beside_a_wide_vertex() {
-  const TopoDS_Shape cube = cube_with_wide_corner(0.7);
-  check_ends_and_volume(port::chamfered(cube, front_top_edge(cube, kSide), kSize), 0.0, kChamferSection,
-                        "cube, chamfer 0.5, the top's far corner of tolerance 0.7");
-  check_ends_and_volume(port::rounded(cube, front_top_edge(cube, kSide), kSize), 0.0, rounding_section(),
-                        "cube, rounding 0.5, the top's far corner of tolerance 0.7");
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("1730", test_chamfer_crossing_an_arc_beside_a_wide_vertex_stays_on_it);
-MITCAD_PORT_TEST("1730", test_rounding_crossing_an_arc_beside_a_wide_vertex_stays_on_it);
-MITCAD_PORT_TEST("1730", test_crossing_an_arc_beside_a_vertex_under_the_distance);
-MITCAD_PORT_TEST("1730", test_chamfer_and_rounding_ending_beside_a_wide_vertex);

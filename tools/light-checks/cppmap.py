@@ -36,7 +36,8 @@ def blank(raw):
     def wipe(match):
         piece = match.group(0)
         out = spaces(piece)
-        return '"' + out[1:-1] + '"' if piece[0] in '"R' and len(piece) > 1 else out
+        quote = {'"': '"', "R": '"', "'": "'"}.get(piece[0])    # it stays: `f('x')` has an argument
+        return quote + out[1:-1] + quote if quote and len(piece) > 1 else out
     return STRIP.sub(wipe, raw)
 
 
@@ -50,6 +51,7 @@ LABEL = re.compile(r"\s*(?:(?:public|private|protected)(?:\s+(?:slots|Q_SLOTS))?
 MACRO_LINE = re.compile(r"\s*(?:Q_(?:OBJECT|GADGET|NAMESPACE|INTERFACES|PROPERTY|ENUM|FLAG|DECLARE\w*|DISABLE\w*)|DEFINE_STANDARD\w*"
                         r"|IMPLEMENT_STANDARD\w*|OCCT_\w+|Standard_EXPORT)\b[ \t]*(\()?")
 TEMPLATE = re.compile(r"\s*template\s*<")
+OBJECTIVE = re.compile(r"@(?:(?:interface|implementation|protocol)\b[^;\n]*\n.*?@end\b|end\b|(?:class|protocol|import)\b[^;]*;)", re.S)
 NAME = re.compile(r"((?:~?\w+\s*(?:<[^<>;{}]*>)?\s*::\s*)*)(~?\w+|operator\s*(?:\(\s*\)|\[\s*\]|[^\s\w(]+|[\w:]+[\s*&]*))\s*\Z")
 
 
@@ -77,12 +79,12 @@ HOLDER = re.compile(r"\b(?:(\w+)\s*(?:const\s*)?\*\s*(?:__\w+\s+)?|(?:QPointer|u
 
 
 class Function:
-    __slots__ = ("name", "owner", "space", "start", "open", "body", "local", "cfg", "file", "head", "template", "tail")
+    __slots__ = ("name", "owner", "space", "start", "open", "body", "local", "cfg", "file", "head", "template", "tail", "takes")
 
     def __init__(self, name, owner, space, start, open_, body, local, cfg, file, head, template, tail):
         self.name, self.owner, self.space, self.start, self.open = name, owner, space, start, open_
         self.body, self.local, self.cfg, self.file, self.head = body, local, cfg, file, head
-        self.template, self.tail = template, tail
+        self.template, self.tail, self.takes = template, tail, None
 
     def line(self):
         return self.file.line(self.open)
@@ -95,10 +97,11 @@ class Function:
 
     def arity(self):
         """(fewest, most) arguments; most is None for any number."""
-        parts = self.parameters()
-        if any("..." in part for part in parts):
-            return 0, None
-        return sum(1 for part in parts if not re.search(r"(?<![=<>!])=(?!=)", part)), len(parts)
+        if self.takes is None:
+            parts = self.parameters()
+            self.takes = (0, None) if any("..." in part for part in parts) else (
+                sum(1 for part in parts if not re.search(r"(?<![=<>!])=(?!=)", part)), len(parts))
+        return self.takes
 
     def signature(self):
         """The parameters' types without their names, and const."""
@@ -149,6 +152,7 @@ class File:
         self.conditions = self.read_conditions()
         self.classes = []       # (space, name, start, body)
         self.forwards = []      # (space, name, start)
+        self.namespaces = []    # (its path, body, whether it has a name)
         self.functions = []
         self.members = {}       # (a class's body's start, name) -> [index]
         self._words = None
@@ -161,6 +165,12 @@ class File:
         if self._starts is None:
             self._starts = [match.start() for match in re.finditer("\n", self.raw)]
         return bisect.bisect_left(self._starts, at) + 1
+
+    def span(self, number):
+        """(start, end) of a line by its number."""
+        self.line(0)
+        starts = self._starts
+        return starts[number - 2] + 1 if number > 1 else 0, starts[number - 1] if number <= len(starts) else len(self.raw)
 
     def words(self):
         if self._words is None:
@@ -192,6 +202,10 @@ class File:
             label = LABEL.match(text, i, end)
             if label:
                 i = label.end()
+                continue
+            foreign = OBJECTIVE.match(text, i, end) if text[i:i + 1] == "@" else None
+            if foreign:
+                i = foreign.end()
                 continue
             macro = MACRO_LINE.match(text, i, end)
             if macro:
@@ -241,6 +255,7 @@ class File:
             named = NAMESPACE.match(head)
             if named:
                 inner = tuple(re.findall(r"\w+", named.group(1)))
+                self.namespaces.append((space + inner, (k, close), bool(inner)))
                 self.scan(k + 1, close, space + inner, owner, local or not inner)
                 i = close + 1
                 continue
@@ -320,6 +335,17 @@ class File:
                                        before, template, tail))
         return True
 
+    def around(self, at):
+        """(the namespace an index stands in, whether one without a name is
+        among those around it)."""
+        space, hidden, inmost = (), False, -1
+        for path, body, named in self.namespaces:
+            if body[0] < at < body[1]:
+                hidden = hidden or not named
+                if body[0] > inmost:
+                    space, inmost = path, body[0]
+        return space, hidden
+
     def holders(self):
         """{a class's name: {the members that point to one}}."""
         if self._holders is None:
@@ -337,6 +363,29 @@ class File:
 
 
 # ---------------------------------------------------------------- headers
+
+GLANCE = re.compile(r"^[ \t]*(?:(?:inline[ \t]+)?namespace[ \t]+(\w[\w: \t]*?)[ \t]*(=|\{|$)|#[ \t]*define[ \t]+(\w+)\(([^)]*)\))", re.M)
+
+
+class Glance:
+    """What a header's lines tell without a parse: the names of its
+    namespaces, those that stand for another, and its macros that take
+    arguments: {name: [the index, how many; None for any number]}."""
+
+    __slots__ = ("spaces", "aliases", "macros")
+
+    def __init__(self, raw):
+        self.spaces, self.aliases, self.macros = set(), set(), {}
+        for match in GLANCE.finditer(raw):
+            path, end, macro, takes = match.groups()
+            if macro:
+                named = [part for part in takes.replace("\\\n", " ").split(",") if part.strip()]
+                self.macros.setdefault(macro, []).append((match.start(), None if "..." in takes else len(named)))
+            elif end == "=":
+                self.aliases.add(path)
+            else:
+                self.spaces.update(re.findall(r"\w+", path))
+
 
 def kernel():
     """{an OCCT header without .hxx: (its includes, {a function that gives
@@ -431,6 +480,23 @@ class World:
             return []
         return treelib.keep("includes", key, lambda: [
             (match.start(), match.group(1), match.group(2)) for match in INCLUDE.finditer(self.tree.read(path))])
+
+    def glance(self, path):
+        key = self.tree.key(path)
+        return treelib.keep("glance", key, lambda: Glance(self.tree.read(path) or ""))
+
+    def reaches(self, path, header):
+        """Whether a file includes a header by includes that each lead to
+        one file only."""
+        known, waiting = {path}, [path]
+        while waiting and header not in known:
+            current = waiting.pop()
+            for _, quoted, angled in self.includes(current):
+                made = self.resolve(current, quoted or angled)
+                if len(made) == 1 and made[0] not in known:
+                    known.add(made[0])
+                    waiting.append(made[0])
+        return header in known
 
     def includers(self, path):
         """The files that include a header, itself and through others too."""

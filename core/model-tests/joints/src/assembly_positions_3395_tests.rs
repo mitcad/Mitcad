@@ -15,9 +15,10 @@
 
 use serde_json::{Value, json};
 
-use mitcad_model::features::{SketchPlane, ValueInput};
+use mitcad_model::features::{FeatureDef, SketchPlane, ValueInput};
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::kernel::Curve3;
+use mitcad_model::sketch::{EntityKind, Ref};
 use mitcad_model::test_support::{allow_attachments, extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
@@ -26,6 +27,8 @@ use mitcad_model_api::DocumentApi;
 
 // A parameter that Positions set renamed (mitcad#6737).
 mod rename_6737;
+// What reads a sketch's links keeps the Position they name (mitcad#7094).
+mod links_7094;
 
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     serde_json::from_str(&doc.query(&query.to_string()).unwrap()).unwrap()
@@ -434,14 +437,28 @@ fn a_projection_moves_between_positions_and_problems_are_told() {
     let said = warnings(&rig.doc, rig.sketch);
     assert!(said.contains("it is gone"), "{said}");
 
-    // Refusals: a Position for geometry of the sketch's own component, a
-    // sketch's curves, two Positions of one name.
+    // Refusals: a Position for geometry picked without an occurrence (the
+    // sketch's own component), a sketch's curves, two Positions of one
+    // name.
+    let top = face(&rig.doc, rig.carriage_body, "end");
+    let error = refused(
+        &mut rig.doc,
+        json!({"cmd": "sketch.project", "sketch": sketch, "source": top,
+               "body": rig.carriage_body, "position": "Parked"}),
+    );
+    assert!(
+        error.contains("only geometry of another component can be seen in a saved position"),
+        "{error}"
+    );
     let error = refused(
         &mut rig.doc,
         json!({"cmd": "sketch.project", "sketch": sketch,
                "source": {"sketch": sketch}, "position": "Parked"}),
     );
-    assert!(error.contains("saved position"), "{error}");
+    assert!(
+        error.contains("can be projected in a saved position"),
+        "{error}"
+    );
     let error = refused(
         &mut rig.doc,
         json!({"cmd": "capture_assembly_position", "name": "Parked"}),
@@ -480,18 +497,15 @@ fn a_gone_occurrence_is_told() {
     );
     rig.doc.activate_component(ComponentUid::ROOT).unwrap();
     let kept = rig.points(0);
-    // (Deleting it may also take what depends on it with it, or be refused
-    // in words: then there is nothing left to tell.)
-    let deleted = rig.doc.delete_occurrence(spare);
-    if let Ok(deleted) = deleted
-        && !deleted.contains(&rig.sketch)
-        && rig.doc.state().entry(rig.sketch).is_some()
-    {
-        assert_eq!(rig.doc.status(rig.sketch), Some(&FeatureStatus::Ok));
-        let said = warnings(&rig.doc, rig.sketch);
-        assert!(said.contains("no longer in the design"), "{said}");
-        assert_near(&rig.points(0), &kept, "kept");
-    }
+    let deleted = rig.doc.delete_occurrence(spare).unwrap();
+    assert!(!deleted.contains(&rig.sketch), "{deleted:?}");
+    assert_eq!(rig.doc.status(rig.sketch), Some(&FeatureStatus::Ok));
+    let said = warnings(&rig.doc, rig.sketch);
+    assert!(
+        said.contains("the occurrence it is projected from"),
+        "{said}"
+    );
+    assert_near(&rig.points(0), &kept, "kept");
 }
 
 /// The five-axis example: slides along x and y (the y slide driven by the
@@ -957,4 +971,73 @@ fn a_slide_follows_a_driven_dimension_in_the_edit_that_changes_it() {
     rig.assert_seen(30.0);
     rig.run(json!({"cmd": "redo"}));
     assert!((rig.carriage_x() - 24.0).abs() < 1e-9);
+}
+
+/// A feature after a sketch that sees a saved Position goes through itself
+/// only, in the design and in the Position (mitcad#7018).
+#[test]
+fn a_position_in_use_goes_on_from_its_last_evaluation() {
+    let mut rig = carriage();
+    rig.drive(40.0);
+    rig.run(json!({"cmd": "capture_assembly_position", "name": "Low"}));
+    rig.drive(0.0);
+    rig.project(Some("Low"));
+    let in_low = rig.points(0);
+    let features = rig.doc.features().count() as u64;
+    let lookups = rig.doc.cache().stats.lookups;
+    let block = json!({"type": "box", "plane": "xy", "corner": [0, 0], "length": 10,
+                       "width": 10, "height": 5, "operation": "new_body"});
+    rig.doc
+        .add_feature(&mitcad_model::test_support::def(block), None)
+        .unwrap();
+    let taken = rig.doc.cache().stats.lookups - lookups;
+    assert!(taken <= 4 && taken < features, "{taken} of {features}");
+    assert_near(&rig.points(0), &in_low, "Low kept");
+}
+
+/// A sketch with a projection in a Position and an Equation Curve whose
+/// parameter changed without a sketch edit: the Position captured again
+/// keeps the sketch as it is shown, the curve as it is drawn now
+/// (mitcad#6210).
+#[test]
+fn a_position_captured_again_keeps_an_equation_curve_as_drawn() {
+    let mut rig = carriage();
+    rig.drive(40.0);
+    rig.run(json!({"cmd": "capture_assembly_position", "name": "Low"}));
+    rig.project(Some("Low"));
+    rig.run(json!({"cmd": "add_parameter", "name": "h", "expression": "4 mm"}));
+    let sketch = rig.sketch;
+    let made = rig.run(
+        json!({"cmd": "sketch.equation_curve", "sketch": sketch, "y": "h * x / 20",
+               "start": 20, "end": 30}),
+    );
+    // How high above its place at 1 mm the sketch stores each of its points.
+    let stored = |rig: &Carriage| -> Vec<f64> {
+        let FeatureDef::Sketch(def) = &rig.doc.feature(sketch).unwrap().def else {
+            panic!("{sketch} is not a sketch");
+        };
+        let point = |p: &Value| {
+            let id = p.as_str().unwrap().parse::<Ref>().unwrap().uid();
+            match def.entity(id).map(|e| &e.kind) {
+                Some(EntityKind::Point { at }) => at[1] * 20.0 / at[0],
+                other => panic!("{p} is no point: {other:?}"),
+            }
+        };
+        made["points"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(point)
+            .collect()
+    };
+    let all = |found: Vec<f64>, h: f64| {
+        assert!(found.len() >= 8, "{found:?}");
+        assert!(found.iter().all(|v| (v - h).abs() < 1e-6), "{found:?}");
+    };
+    rig.run(set_expression("h", "8 mm"));
+    all(stored(&rig), 4.0);
+    rig.drive(70.0);
+    rig.run(json!({"cmd": "recapture_assembly_position", "position": "Low"}));
+    assert_eq!(rig.doc.status(sketch), Some(&FeatureStatus::Ok));
+    all(stored(&rig), 8.0);
 }

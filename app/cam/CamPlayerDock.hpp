@@ -185,6 +185,8 @@ protected:
 
 private:
   void togglePlay();
+  // Play's icon and name: Pause's while it plays.
+  void showPlaying();
   void step();
   void showTime();
   // The problems' marks, menu and buttons; the problem line at the time.
@@ -193,7 +195,7 @@ private:
   // The first problem after the time (forwards) or the last before it.
   const cam::PlayerProblem* nextProblem(double time) const;
   const cam::PlayerProblem* previousProblem(double time) const;
-  QToolButton* transport(const char* name, const QString& text, const QString& tip);
+  QToolButton* transport(const char* name, const QString& icon, const QString& text, const QString& tip);
 
   cam::PlayerTimeline m_timeline;
   std::vector<cam::PlayerProblem> m_problems;

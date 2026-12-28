@@ -53,6 +53,8 @@ mod simulation;
 mod sketch_paste;
 // Purchased items of a design (mitcad#2913).
 mod purchased_items;
+// A tolerance stack's definition (mitcad#7237).
+mod tolerance_stack;
 // Casework: a cabinet, a box or a drawer of panels (mitcad#2604).
 mod casework;
 // The design's decimals of masses, areas and volumes (mitcad#3189).
@@ -142,6 +144,16 @@ mod simulation_kept;
 mod simulation_mesh;
 // The Symbol Library (mitcad#6225).
 mod symbols;
+// Detach from Library of sheet rules (mitcad#6984).
+mod sheet_rules_library;
+// A wing's sections (mitcad#7196).
+mod wings;
+// Flow data of components (mitcad#7193).
+mod flow_data;
+// Export on Save (mitcad#7241).
+mod export_on_save;
+// Assembly instructions made of an exploded view (mitcad#7285).
+mod assembly_instructions;
 
 /// A family's module: its commands with a schema, in the reference's
 /// order, and its schemas as [`spec`] writes them.
@@ -212,6 +224,11 @@ const FAMILIES: &[Family] = &[
     (simulation_kept::COMMANDS, simulation_kept::spec),
     (simulation_mesh::COMMANDS, simulation_mesh::spec),
     (symbols::COMMANDS, symbols::spec),
+    (sheet_rules_library::COMMANDS, sheet_rules_library::spec),
+    (wings::COMMANDS, wings::spec),
+    (flow_data::COMMANDS, flow_data::spec),
+    (export_on_save::COMMANDS, export_on_save::spec),
+    (assembly_instructions::COMMANDS, assembly_instructions::spec),
 ];
 
 /// The JSON Schema dialect of the schemas.
@@ -334,6 +351,11 @@ fn text(description: &str) -> Value {
     json!({"type": "string", "description": description})
 }
 
+/// A length, mm, or an expression in the design's parameters.
+fn length(description: &str) -> Value {
+    json!({"type": ["number", "string"], "description": format!("{description}; mm or an expression")})
+}
+
 fn object(description: &str) -> Value {
     json!({"type": "object", "description": description})
 }
@@ -399,7 +421,8 @@ pub(crate) fn spec(name: &str) -> Option<Value> {
                 "uid": feature_uid("The feature (F<number>; a name is refused)"),
                 "def": {},
                 "display_size": {"type": ["number", "null"], "exclusiveMinimum": 0, "maximum": 1000000, "description": "A construction plane's square side or axis's length as drawn, mm, set in the same undo step; null clears it (drawn fitted), left out keeps it"},
-                "follow_kind": {"type": "boolean", "default": false, "description": "A joint or motion link whose type the edit changes is renamed after its new type (Revolute1 becomes Rigid1) while its name is automatic, in the same undo step; a name the user gave stays"}
+                "follow_kind": {"type": "boolean", "default": false, "description": "A joint or motion link whose type the edit changes is renamed after its new type (Revolute1 becomes Rigid1) while its name is automatic, in the same undo step; a name the user gave stays"},
+                "name": {"type": "string", "minLength": 1, "description": "The feature's name from now on, set in the same undo step; left out keeps it"}
             },
             "required": ["uid", "def"],
             "examples": [

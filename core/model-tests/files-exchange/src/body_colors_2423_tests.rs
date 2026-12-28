@@ -282,12 +282,18 @@ fn a_design_that_has_the_colours_uses_their_appearances_again() {
         ImportStructure::Components,
     )
     .unwrap();
-    // Four bodies, still three appearances.
+    // Four bodies, still three appearances, each body in its own colour.
     assert_eq!(doc.bodies().len(), 4);
     assert_eq!(doc.custom_appearances().len(), 3);
     for body in doc.bodies() {
         let look = doc.body_attributes(body.uid).appearance;
-        assert!(look.is_some(), "{} has no appearance", body.name);
+        let look = look.and_then(|id| doc.appearance(&id).map(|a| a.name.clone()));
+        let own = if body.name.starts_with("Board") {
+            GREEN_NAME
+        } else {
+            TAN_NAME
+        };
+        assert_eq!(look.as_deref(), Some(own), "{}", body.name);
     }
 }
 

@@ -2,8 +2,7 @@
 # Measure's highlighted result row on the shared Qt panel (mitcad#4780): a
 # callout row hovered in the view lights its panel row in HoverFill and
 # Text of the theme, light and dark and across a theme change, in the
-# Floating and the Docked layout, at a wide and a narrow panel; pictures in
-# ui-macos-measure-highlight/shots.
+# Floating and the Docked layout, at a wide and a narrow panel.
 if(APPLE AND BUILD_TESTING AND MITCAD_MACOS_UI_TESTS AND TARGET mitcad AND TARGET mitcad-cli AND BASH_EXECUTABLE)
   add_test(NAME app.ui-macos-measure-highlight
     COMMAND "${BASH_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ui-macos-measure-highlight-test.sh"

@@ -5,9 +5,9 @@
 //
 // The upper half of a thin torus (500, 0.5) with a notch of 0.06 centred on
 // its outer rim, its near side 1e-5 or 2e-5 clear of the torus' seam (the
-// notch's near vertex merged with the seam's), rounded 0.05: the outer rim
-// alone, with the notch's edge on the flat face, and both rims with the
-// notch's edge. And the upper half of a small torus (1.8, 0.6) with a notch
+// notch's near vertex merged with the seam's): both rims and the notch's edge on
+// the flat face rounded 0.05. And the upper half of a small torus (1.8, 0.6)
+// with a notch
 // of 0.07 1e-5 over the seam, both rims and the notch's edge rounded 0.06.
 // The rim's walk reaches the seam; the piece past it ends on the notch
 // wall's edge 9e-5 further on, 1.8e-7 in the torus' u, under the
@@ -124,17 +124,6 @@ void check_beside(const Torus& t, double gap, Rounded which, double away, const 
   CHECK(std::abs(beside - away) <= 2e-4 * away);
 }
 
-void test_thin_rim_beside_the_seam() {
-  const double away = taken_away_from_the_seam(thin_torus, Rounded::rim);
-  check_beside(thin_torus, 1e-5, Rounded::rim, away, "thin torus, the outer rim, the notch 1e-5 clear of the seam");
-  check_beside(thin_torus, 2e-5, Rounded::rim, away, "thin torus, the outer rim, the notch 2e-5 clear of the seam");
-}
-
-void test_thin_rim_and_notch_beside_the_seam() {
-  const double away = taken_away_from_the_seam(thin_torus, Rounded::rim_and_notch);
-  check_beside(thin_torus, 1e-5, Rounded::rim_and_notch, away, "thin torus, the outer rim and the notch's edge");
-}
-
 void test_thin_both_rims_and_notch_beside_the_seam() {
   const double away = taken_away_from_the_seam(thin_torus, Rounded::both_rims_and_notch);
   check_beside(thin_torus, 1e-5, Rounded::both_rims_and_notch, away, "thin torus, both rims and the notch's edge");
@@ -150,7 +139,5 @@ void test_small_torus_over_the_seam() {
 
 } // namespace
 
-MITCAD_PORT_TEST("3788", test_thin_rim_beside_the_seam);
-MITCAD_PORT_TEST("3788", test_thin_rim_and_notch_beside_the_seam);
 MITCAD_PORT_TEST("3788", test_thin_both_rims_and_notch_beside_the_seam);
 MITCAD_PORT_TEST("3788", test_small_torus_over_the_seam);

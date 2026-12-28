@@ -283,6 +283,10 @@ impl RolledRun {
     }
 }
 
+/// The share of an arc's turn below which it is straight
+/// ([`RolledEmbedding::partly`]): its radius is a million times its own.
+const LAID: f64 = 1e-6;
+
 fn sub2(a: [f64; 2], b: [f64; 2]) -> [f64; 2] {
     [a[0] - b[0], a[1] - b[1]]
 }
@@ -514,6 +518,96 @@ impl RolledEmbedding {
             }
         }
         Cow::Owned(laid)
+    }
+
+    /// The roll with each of its arcs turned only part of its way
+    /// (mitcad#6759, the stages between the blank and the roll): `share`
+    /// gives each slot of [`arcs`](Self::arcs) from 0 (straight) to 1 (as
+    /// rolled); an arc an Unfold opened stays straight. The chart is
+    /// unchanged and every arc keeps its developed length: an arc turned by
+    /// the share `s` of its angle lies on a neutral radius `1/s` times its
+    /// own, so nothing jumps at either end. The start of the section and of
+    /// the roll stay where they are.
+    pub fn partly(&self, share: &[f64]) -> RolledEmbedding {
+        let arcs = self.arcs();
+        let of = |arc: RolledArc| {
+            let slot = arcs.iter().position(|a| *a == arc)?;
+            if self.opened.contains(&(slot as u32)) {
+                return Some(0.0);
+            }
+            Some(share.get(slot).copied().unwrap_or(1.0))
+        };
+        let laid = RolledEmbedding {
+            opened: arcs
+                .iter()
+                .enumerate()
+                .filter(|(_, arc)| of(**arc).is_some_and(|s| s <= LAID))
+                .map(|(slot, _)| slot as u32)
+                .collect(),
+            ..self.clone()
+        }
+        .laid()
+        .into_owned();
+        let part = |arc: RolledArc| of(arc).filter(|s| *s > LAID && *s < 1.0);
+        let mut rigid = Rigid2::IDENTITY;
+        let mut pieces = Vec::with_capacity(laid.pieces.len());
+        for (i, piece) in laid.pieces.iter().enumerate() {
+            let moved = rigid.piece(piece);
+            let (Some(rho), Some(s)) = (moved.radius(), part(RolledArc::Section(i))) else {
+                pieces.push(moved);
+                continue;
+            };
+            let neutral = (piece.to - piece.from) / piece.sweep.abs();
+            let radius = neutral / s + (rho - neutral);
+            let (start, d) = moved.at(0.0);
+            let side = piece.sweep.signum();
+            let mut turned = RolledPiece {
+                start,
+                centre: Some([
+                    start[0] - side * d[1] * radius,
+                    start[1] + side * d[0] * radius,
+                ]),
+                sweep: piece.sweep * s,
+                ..moved.clone()
+            };
+            turned.end = turned.at(1.0).0;
+            rigid = Rigid2::turned(turned.sweep - piece.sweep, moved.end, turned.end).after(&rigid);
+            pieces.push(turned);
+        }
+        let mut out = RolledEmbedding { pieces, ..laid };
+        for (i, run) in out.path.iter_mut().enumerate() {
+            if run.turn == 0.0 {
+                continue;
+            }
+            let Some(s) = part(RolledArc::Path(i)) else {
+                continue;
+            };
+            let shift = run.neutral_radius / s - run.neutral_radius;
+            run.turn *= s;
+            run.radius += shift;
+            run.neutral_radius += shift;
+            run.inside += shift;
+            run.outside += shift;
+        }
+        if out.path.is_empty()
+            && let Some(s) = part(RolledArc::Turn)
+        {
+            // Rolled about an axis farther away.
+            let shift = out.neutral_radius / s - out.neutral_radius;
+            out.centre = sub(out.centre, scale(out.radial_start, shift));
+            out.neutral_radius += shift;
+            out.angle_extent *= s;
+            for piece in &mut out.pieces {
+                piece.start[0] += shift;
+                piece.end[0] += shift;
+                if let Some(c) = &mut piece.centre {
+                    c[0] += shift;
+                }
+            }
+        } else if !out.path.is_empty() {
+            out.angle_extent = out.path.iter().map(|r| r.turn.abs()).sum();
+        }
+        out
     }
 
     /// Where each run of the path starts (mitcad#5243).
@@ -866,6 +960,89 @@ mod tests {
         assert!((depth - 1.0).abs() < 1e-9);
         // Unopened, the roll lies as it was rolled.
         assert!(matches!(e.laid(), Cow::Borrowed(_)));
+    }
+
+    /// Arcs turned part of their way (mitcad#6759): as rolled at 1, laid
+    /// straight at 0, and between them every arc as long as it develops,
+    /// with no jump beside either end.
+    #[test]
+    fn arcs_turn_part_of_their_way() {
+        use std::f64::consts::FRAC_PI_2;
+        let arc = FRAC_PI_2 * 12.0;
+        let piece = |start, end, centre, sweep, from, to| RolledPiece {
+            start,
+            end,
+            centre,
+            sweep,
+            from,
+            to,
+        };
+        let e = RolledEmbedding {
+            centre: [0.0, 0.0, 0.0],
+            axis: [0.0, 0.0, 1.0],
+            radial_start: [1.0, 0.0, 0.0],
+            angular_direction: [0.0, 1.0, 0.0],
+            angle_extent: FRAC_PI_2,
+            neutral_radius: 51.0,
+            pieces: vec![
+                piece([50.0, 0.0], [50.0, 40.0], None, 0.0, 0.0, 40.0),
+                piece(
+                    [50.0, 40.0],
+                    [60.0, 50.0],
+                    Some([60.0, 40.0]),
+                    -FRAC_PI_2,
+                    40.0,
+                    40.0 + arc,
+                ),
+                piece(
+                    [60.0, 50.0],
+                    [80.0, 50.0],
+                    None,
+                    0.0,
+                    40.0 + arc,
+                    60.0 + arc,
+                ),
+            ],
+            material_left: false,
+            k_factor: 0.5,
+            path: Vec::new(),
+            opened: Vec::new(),
+        };
+        let apart = |a: &RolledEmbedding, b: &RolledEmbedding| {
+            let mut most = 0.0_f64;
+            for x in [0.0, 30.0, 51.0 * FRAC_PI_2] {
+                for y in [0.0, 25.0, 41.0, 50.0, 60.0 + arc] {
+                    for depth in [0.0, 1.0] {
+                        let (p, q) = (a.point([x, y], depth), b.point([x, y], depth));
+                        most = most.max(mitcad_vec3::distance(p, q));
+                    }
+                }
+            }
+            most
+        };
+        assert!(apart(&e.partly(&[1.0, 1.0]), &e) < 1e-9);
+        let laid = RolledEmbedding {
+            opened: vec![0, 1],
+            ..e.clone()
+        };
+        assert!(apart(&e.partly(&[0.0, 0.0]), &laid) < 1e-9);
+        assert!(apart(&e.partly(&[1.0 - 1e-9, 1.0 - 1e-9]), &e) < 1e-6);
+        assert!(apart(&e.partly(&[2e-6, 2e-6]), &laid) < 1e-2);
+        // Half way: the section's end turned 45 degrees, its arc 12 π/2
+        // long at the neutral radius 24 (the front 2 inside it).
+        let half = e.partly(&[0.5, 1.0]);
+        let bent = &half.pieces[1];
+        assert!((bent.sweep + FRAC_PI_2 / 2.0).abs() < 1e-12);
+        assert!((bent.radius().unwrap() - 22.0).abs() < 1e-9);
+        let [_, _, across, _] = half.tangent([0.0, 50.0 + arc]).unwrap();
+        let s = std::f64::consts::FRAC_1_SQRT_2;
+        assert!((across[0] - s).abs() < 1e-9 && (across[2] - s).abs() < 1e-9);
+        // An arc an Unfold opened stays straight.
+        let opened = RolledEmbedding {
+            opened: vec![0],
+            ..e.clone()
+        };
+        assert!(apart(&opened.partly(&[1.0, 1.0]), &opened) < 1e-9);
     }
 
     /// The line and quarter arc of [`chart_points_go_round_and_come_back`]

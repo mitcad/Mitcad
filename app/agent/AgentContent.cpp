@@ -6,15 +6,14 @@
 #include <string>
 #include <utility>
 
-#include <QApplication>
 #include <QJsonDocument>
 #include <QLabel>
-#include <QList>
 #include <QVariant>
 #include <QWidget>
 #include <QtLogging>
 
 #include "../framework/Json.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad::agent {
 
@@ -44,20 +43,6 @@ QString titleForAgents(const QWidget* window) {
   return given.isEmpty() ? window->windowTitle() : given;
 }
 
-void markToolTipPrivateFromAgents(const QString& text) {
-  if (text.isEmpty()) {
-    return;
-  }
-  const QList<QWidget*> windows = QApplication::topLevelWidgets();
-  for (QWidget* window : windows) {
-    // Qt's tooltip window (a QTipLabel, not public API) is a QLabel.
-    auto* label = qobject_cast<QLabel*>(window);
-    if (label != nullptr && label->isVisible() && label->windowType() == Qt::ToolTip && label->text() == text) {
-      label->setProperty(kPrivateToolTip, text);
-    }
-  }
-}
-
 AgentContent& AgentContent::instance() {
   static AgentContent* content = new AgentContent();
   return *content;
@@ -66,7 +51,7 @@ AgentContent& AgentContent::instance() {
 AgentContent::AgentContent() : m_store(new_agent_approvals(rust::Str())) {
   const QString problem = this->problem();
   if (!problem.isEmpty()) {
-    qInfo().noquote() << QStringLiteral("AI assistant content: no approvals read: %1").arg(problem);
+    qInfo().noquote() << QStringLiteral("AI assistant content: no approvals read: %1").arg(logname::text(problem));
   }
 }
 
@@ -210,7 +195,7 @@ bool AgentContent::renameSource(const QString& from, const QString& to) {
     }
   } catch (const std::exception& failure) {
     qInfo().noquote() << QStringLiteral("AI assistant content: approvals not kept on the first save: %1")
-                             .arg(errorText(failure));
+                             .arg(logname::text(errorText(failure)));
   }
   return false;
 }

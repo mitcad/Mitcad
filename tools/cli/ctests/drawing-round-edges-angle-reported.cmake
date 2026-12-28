@@ -15,8 +15,8 @@
 # there the outline goes into another, overlapping component). The segments
 # the quick path's repair of such outlines drew seen (its `open-moved=`
 # notes) lie on the exact path's seen lines in every view that has any
-# (mitcad#5771: those views projected with the exact algorithm too).
-# The sheet is also written as DXF. Skipped without the design.
+# (mitcad#5771: those views projected with the exact algorithm too, which
+# must draw them). Skipped without the design.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
   add_test(NAME cli.drawing_round_edges_angle_reported

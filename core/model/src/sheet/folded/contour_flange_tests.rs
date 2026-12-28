@@ -28,7 +28,8 @@ fn the_chain_runs_from_the_edge_whatever_order_its_lines_are_listed_in() {
     // Up 20 from the edge, then 15 outwards; the second line listed first
     // and drawn backwards.
     let lines = [([15.0, 20.0], [0.0, 20.0]), ([0.0, 0.0], [0.0, 20.0])];
-    let points = ordered(&lines, [0.0, 0.0]).expect("one open chain");
+    let (points, order) = ordered(&lines, [0.0, 0.0]).expect("one open chain");
+    assert_eq!(order, vec![1, 0]);
     assert_eq!(points, vec![[0.0, 0.0], [0.0, 20.0], [15.0, 20.0]]);
 }
 
@@ -52,8 +53,15 @@ fn a_chain_on_the_front_is_inside_its_first_bend_up_and_outside_the_next() {
     // Up from the front (towards the front: negative), then outwards over
     // the wall's top (towards the back: positive), r = t = 1: the first
     // bend's inner setback 1, the second's outer 2.
-    let (built, position) =
-        steps(&[-FRAC_PI_2, 0.0], &[20.0, 15.0], false, None, &rules()).expect("two bends");
+    let (built, position) = steps(
+        &[-FRAC_PI_2, 0.0],
+        &[20.0, 15.0],
+        &[false; 2],
+        false,
+        None,
+        &rules(),
+    )
+    .expect("two bends");
     assert_eq!(position, SheetPosition::Outside);
     assert_eq!(built.len(), 2);
     assert!(close(built[0].angle, -FRAC_PI_2) && close(built[1].angle, FRAC_PI_2));
@@ -64,14 +72,28 @@ fn a_chain_on_the_front_is_inside_its_first_bend_up_and_outside_the_next() {
 
 #[test]
 fn a_chain_on_the_back_takes_the_other_setbacks() {
-    let (built, position) =
-        steps(&[-FRAC_PI_2, 0.0], &[20.0, 15.0], true, None, &rules()).expect("two bends");
+    let (built, position) = steps(
+        &[-FRAC_PI_2, 0.0],
+        &[20.0, 15.0],
+        &[false; 2],
+        true,
+        None,
+        &rules(),
+    )
+    .expect("two bends");
     assert_eq!(position, SheetPosition::Inside);
     assert!(close(built[0].wall, 17.0), "{}", built[0].wall);
     assert!(close(built[1].wall, 14.0), "{}", built[1].wall);
     // Its own radius 2: setbacks 3 and 2.
-    let (built, _) =
-        steps(&[-FRAC_PI_2, 0.0], &[20.0, 15.0], true, Some(2.0), &rules()).expect("radius 2");
+    let (built, _) = steps(
+        &[-FRAC_PI_2, 0.0],
+        &[20.0, 15.0],
+        &[false; 2],
+        true,
+        Some(2.0),
+        &rules(),
+    )
+    .expect("radius 2");
     assert!(close(built[0].radius, 2.0));
     assert!(close(built[0].wall, 15.0), "{}", built[0].wall);
     assert!(close(built[1].wall, 13.0), "{}", built[1].wall);
@@ -79,29 +101,74 @@ fn a_chain_on_the_back_takes_the_other_setbacks() {
 
 #[test]
 fn sections_without_a_bend_or_too_short_are_refused_in_words() {
-    let e = steps(&[0.0], &[20.0], false, None, &rules()).expect_err("no bend at the edge");
+    let e =
+        steps(&[0.0], &[20.0], &[false], false, None, &rules()).expect_err("no bend at the edge");
     assert!(e.contains("runs on in the plane of the face"), "{e}");
     let e = steps(
         &[-FRAC_PI_2, -FRAC_PI_2],
         &[20.0, 15.0],
+        &[false; 2],
         false,
         None,
         &rules(),
     )
     .expect_err("two lines in one");
     assert!(e.contains("run on in one line"), "{e}");
-    let e = steps(&[-FRAC_PI_2, 0.0], &[20.0, 1.5], false, None, &rules())
-        .expect_err("a line shorter than its setback");
+    let e = steps(
+        &[-FRAC_PI_2, 0.0],
+        &[20.0, 1.5],
+        &[false; 2],
+        false,
+        None,
+        &rules(),
+    )
+    .expect_err("a line shorter than its setback");
     assert!(e.contains("too short"), "{e}");
+    // The line and its length are named (mitcad#7307).
+    assert!(
+        e.starts_with("Line 2 of the cross-section, 1.5 mm long,"),
+        "{e}"
+    );
     let e = steps(
         &[-FRAC_PI_2, FRAC_PI_2],
         &[20.0, 15.0],
+        &[false; 2],
         false,
         None,
         &rules(),
     )
     .expect_err("folded back");
     assert!(e.contains("folds back"), "{e}");
+}
+
+/// mitcad#7307: a line measured by its Tangent Length is its wall, whatever
+/// the bends take of the others, and a line of its own reading stands alone.
+#[test]
+fn a_finished_line_is_as_long_as_its_wall() {
+    let phi = [-FRAC_PI_2, 0.0];
+    for (finished, back, walls) in [
+        ([true, true], false, [20.0, 15.0]),
+        ([true, false], false, [20.0, 13.0]),
+        ([false, true], false, [17.0, 15.0]),
+        ([true, true], true, [20.0, 15.0]),
+        ([false, true], true, [17.0, 15.0]),
+    ] {
+        let (built, position) =
+            steps(&phi, &[20.0, 15.0], &finished, back, None, &rules()).expect("two bends");
+        // The section's start stays the first bend's virtual sharp.
+        let start = if back {
+            SheetPosition::Inside
+        } else {
+            SheetPosition::Outside
+        };
+        assert_eq!(position, start);
+        assert!(close(built[0].wall, walls[0]), "{}", built[0].wall);
+        assert!(close(built[1].wall, walls[1]), "{}", built[1].wall);
+    }
+    // Shorter than the setbacks of its bends, a finished straight still is.
+    let (built, _) =
+        steps(&phi, &[1.0, 0.5], &[true; 2], false, None, &rules()).expect("short straights");
+    assert!(close(built[0].wall, 1.0) && close(built[1].wall, 0.5));
 }
 
 #[test]

@@ -6,8 +6,6 @@
 //! drawing's own version unchanged. Its text in the version's encoding, a
 //! block alone and a drawing with constraints in each version, and the 2D
 //! corpora (`MITCAD_DXF2D_CORPUS`, `MITCAD_DWG2D_CORPUS`) written in each.
-//! With `MITCAD_DXF_PROBE_DIR` set, each file written is kept there
-//! (`5131/<version>/`) for a strict reader's probe.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -34,16 +32,6 @@ fn options(v: DxfVersion) -> WriteOptions {
     WriteOptions {
         version: Some(v),
         ..WriteOptions::default()
-    }
-}
-
-/// Keeps a file written for a strict reader's probe, when asked.
-fn probe(bytes: &[u8], name: &str, v: DxfVersion) {
-    if let Some(dir) = std::env::var_os("MITCAD_DXF_PROBE_DIR") {
-        let dir = PathBuf::from(dir).join("5131").join(v.name());
-        std::fs::create_dir_all(&dir).unwrap();
-        let name = name.replace(['/', '\\'], "_");
-        std::fs::write(dir.join(format!("{name}.dxf")), bytes).unwrap();
     }
 }
 
@@ -146,7 +134,6 @@ fn a_drawing_read_as_r2018_is_written_in_every_version() {
     let before = d.clone();
     for v in DxfVersion::ALL {
         let bytes = write_bytes(&d, &options(v));
-        probe(&bytes, "annotations", v);
         let back = read(&bytes)
             .unwrap_or_else(|e| panic!("{v:?}: {e}\n{}", String::from_utf8_lossy(&bytes)));
         let b = &back.drafting;
@@ -397,7 +384,6 @@ fn a_drawing_with_constraints_is_written_in_every_version() {
     let d = constrained("AC1032");
     for v in DxfVersion::ALL {
         let bytes = write_bytes(&d, &options(v));
-        probe(&bytes, "constraints", v);
         let back = read(&bytes).unwrap();
         assert_eq!(version(&back.drafting), v.code(), "{v:?}");
         assert_eq!(constraints_of(&back.drafting), constraints_of(&d), "{v:?}");
@@ -460,23 +446,30 @@ fn dwg_files(root: &Path) -> Vec<(String, PathBuf)> {
 /// written in each version and read back: the version's `$ACADVER` and
 /// the entities of the drawing in its form, in each space and block. A
 /// file that does not read is the reader's corpus tests' to list. Skipped
-/// when neither variable is set.
+/// when neither variable is set (the ctest `core.drafting-2d-versions` runs
+/// it).
 #[test]
+#[ignore = "needs the drawings of MITCAD_DXF2D_CORPUS or MITCAD_DWG2D_CORPUS"]
 fn the_2d_corpora_are_written_in_every_version() {
-    let mut files: Vec<(String, PathBuf, bool)> = Vec::new();
-    if let Some(root) = std::env::var_os("MITCAD_DXF2D_CORPUS") {
-        let root = PathBuf::from(root);
-        files.extend(dxf_files(&root).into_iter().map(|(n, p)| (n, p, false)));
-    }
-    // Several folders, separated as in `PATH` (mitcad#5130).
-    if let Some(roots) = std::env::var_os("MITCAD_DWG2D_CORPUS") {
-        for root in std::env::split_paths(&roots) {
-            files.extend(dwg_files(&root).into_iter().map(|(n, p)| (n, p, true)));
-        }
-    }
-    if files.is_empty() {
+    let dxf = std::env::var_os("MITCAD_DXF2D_CORPUS");
+    let dwg = std::env::var_os("MITCAD_DWG2D_CORPUS");
+    if dxf.is_none() && dwg.is_none() {
         eprintln!("MITCAD_DXF2D_CORPUS and MITCAD_DWG2D_CORPUS are not set: skipped");
         return;
+    }
+    let mut files: Vec<(String, PathBuf, bool)> = Vec::new();
+    if let Some(root) = dxf {
+        let found = dxf_files(&PathBuf::from(root));
+        assert!(!found.is_empty(), "no .dxf files in MITCAD_DXF2D_CORPUS");
+        files.extend(found.into_iter().map(|(n, p)| (n, p, false)));
+    }
+    // Several folders, separated as in `PATH` (mitcad#5130).
+    if let Some(roots) = dwg {
+        for root in std::env::split_paths(&roots) {
+            let found = dwg_files(&root);
+            assert!(!found.is_empty(), "no .dwg files under {}", root.display());
+            files.extend(found.into_iter().map(|(n, p)| (n, p, true)));
+        }
     }
     let mut failures = Vec::new();
     for (name, path, dwg) in &files {
@@ -491,7 +484,6 @@ fn the_2d_corpora_are_written_in_every_version() {
         for v in DxfVersion::ALL {
             let (formed, left) = in_version(&d, v.code());
             let bytes = write_bytes(&d, &options(v));
-            probe(&bytes, name, v);
             match read(&bytes) {
                 Ok(back) => {
                     if version(&back.drafting) != v.code() {

@@ -34,6 +34,11 @@
 //!   are properties).
 //! - **Tables** (mitcad#667) by name: added, deleted, renamed, their
 //!   columns, and their rows (`row 3 (M5): dk 8.5 mm -> 8.7 mm`).
+//! - **CNC** (mitcad#7223, [`cam`]) by id: the setups with their
+//!   operations and toolpath patterns, the machines with their tools, the
+//!   nests, and the posts and holders the design keeps.
+//! - **Accepted overlaps** (mitcad#7242): added, deleted, and their note,
+//!   limits and what is accepted.
 //! - **Geometry** (optional, [`DesignDiff::add_geometry`]): the volume and
 //!   area of each body of two computed documents.
 //!
@@ -46,6 +51,7 @@
 //! model uses it, so a change here recompiles only this crate and its
 //! users (`mitcad-vcs`, the C++ bridge, the tests).
 
+pub mod cam;
 mod text;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -340,6 +346,15 @@ pub struct DesignDiff {
     pub drawings: Vec<ItemChange>,
     /// The design's tables (mitcad#667), by name: their columns and rows.
     pub tables: Vec<ItemChange>,
+    /// The design's CAM (mitcad#7223); not written when nothing in it
+    /// differs.
+    #[serde(skip_serializing_if = "cam::CamDiff::is_empty")]
+    pub cam: cam::CamDiff,
+    /// The design's accepted overlaps (mitcad#7242), by the numbers they
+    /// have: their bodies, note, limits, volume and depth. Only there when
+    /// they differ.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub accepted_overlaps: Vec<ItemChange>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub geometry: Option<GeometryDiff>,
 }
@@ -386,6 +401,8 @@ pub fn diff_states(from: &DocState, to: &DocState) -> DesignDiff {
         annotations: annotation_changes(from, to),
         drawings: drawing_changes(from, to),
         tables: table_changes(from, to),
+        cam: cam::cam_changes(from, to, &renames),
+        accepted_overlaps: overlap_changes(from, to),
         ..DesignDiff::default()
     };
     diff.finish();
@@ -466,6 +483,8 @@ impl DesignDiff {
             && self.annotations.is_empty()
             && self.drawings.is_empty()
             && self.tables.is_empty()
+            && self.cam.is_empty()
+            && self.accepted_overlaps.is_empty()
             && self
                 .geometry
                 .as_ref()
@@ -1472,6 +1491,11 @@ fn material_changes(a: &DocState, b: &DocState) -> Vec<ItemChange> {
                 if let Value::Object(fields) = &mut value {
                     fields.remove("id");
                 }
+                // What it cuts like by the name the windows show
+                // (mitcad#7215).
+                if let Some(group) = material.machining.and_then(|m| m.group) {
+                    value["machining"]["group"] = json!(group.label());
+                }
                 (material.id.clone(), material.name.clone(), value)
             })
             .collect()
@@ -1631,6 +1655,36 @@ fn analysis_changes(a: &DocState, b: &DocState) -> Vec<ItemChange> {
                     fields.remove("name");
                 }
                 (analysis.name.clone(), analysis.name.clone(), value)
+            })
+            .collect()
+    };
+    item_changes(list(a), list(b), false, &|_, _| {})
+}
+
+/// Accepted overlaps (mitcad#7242), named by their two bodies.
+fn overlap_changes(a: &DocState, b: &DocState) -> Vec<ItemChange> {
+    let list = |state: &DocState| -> Vec<(u32, String, Value)> {
+        state
+            .accepted_overlaps
+            .iter()
+            .map(|overlap| {
+                let name = |side: usize| {
+                    state
+                        .body_names
+                        .get(&overlap.bodies[side].body)
+                        .filter(|name| !name.trim().is_empty())
+                        .cloned()
+                        .unwrap_or_else(|| overlap.names[side].clone())
+                };
+                let value = json!({
+                    "bodies": overlap.bodies,
+                    "every": overlap.every,
+                    "note": overlap.note,
+                    "limits": overlap.limits,
+                    "volume": overlap.extent.volume,
+                    "depth": overlap.extent.depth,
+                });
+                (overlap.id, format!("{} / {}", name(0), name(1)), value)
             })
             .collect()
     };

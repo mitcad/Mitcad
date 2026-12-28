@@ -60,5 +60,7 @@ layout() {
 }
 
 layout "Floating" --chrome=floating
-layout "Docked" --chrome=docked
+if ui_layout_part docked; then
+  layout "Docked" --chrome=docked
+fi
 ui_finish 'UI Recent Commands layout'

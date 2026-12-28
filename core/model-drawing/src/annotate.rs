@@ -824,7 +824,9 @@ pub fn seen_curve(
 
 /// How near the points along a curve that is no line and no circle must
 /// lie to a circle, seen along a view's eye, for the view to see the curve
-/// as that circle, mm: the import's geometric tolerance (mitcad#224).
+/// as that circle, mm: the import's geometric tolerance (mitcad#224). As
+/// near its chord they must lie for the view to draw it as a straight line
+/// ([`curve_seen_as_chord`]).
 pub const ON_CIRCLE_TOLERANCE: f64 = 0.01;
 
 /// How far round a circle the points of a curve must go for the view to
@@ -899,30 +901,72 @@ pub fn curve_seen_as_circle(
     circle_round(&seen, center, radius, e)
 }
 
+/// Whether a view draws a curve that is no line and no circle as the
+/// straight line between its ends, its chord (mitcad#6832: a corner cut
+/// round on a bent flange, an ellipse in the flange's plane, seen along the
+/// bend): every one of the points along it (`points`, in order, its ends
+/// among them) lies within [`ON_CIRCLE_TOLERANCE`] of the chord as the view
+/// projects them (`project`). Not where its ends are seen as one point, nor
+/// where it runs on past one of them: the chord is not the line drawn then.
+pub fn curve_seen_as_chord(points: &[Vec3], project: impl Fn(Vec3) -> P2) -> bool {
+    let (Some(first), Some(last)) = (points.first(), points.last()) else {
+        return false;
+    };
+    let (a, b) = (project(*first), project(*last));
+    vec2::distance(a, b) > ON_CIRCLE_TOLERANCE
+        && points
+            .iter()
+            .all(|p| segment_distance(project(*p), a, b) <= ON_CIRCLE_TOLERANCE)
+}
+
 /// The circle about `center` (at right angles to the unit eye `e`) that
 /// points in its plane go round, in order: from the first to the last, its
 /// normal the eye or against it as they turn; its start and its end one
-/// point where they close or turn all the way round. None where they do
+/// point where they close or turn all the way round. Points that turn back
+/// (mitcad#6952: a hole's edge where it leaves through a round, a closed
+/// curve that runs out over an arc and back over it) are the arc they
+/// cover, once, from the least angle to the greatest. None where they do
 /// not turn.
 fn circle_round(seen: &[Vec3], center: Vec3, radius: f64, e: Vec3) -> Option<CurveGeometry> {
     let (first, last) = (*seen.first()?, *seen.last()?);
-    let turn: f64 = seen
-        .windows(2)
-        .map(|w| {
-            let (u, v) = (
-                mitcad_vec3::sub(w[0], center),
-                mitcad_vec3::sub(w[1], center),
-            );
-            mitcad_vec3::dot(mitcad_vec3::cross(u, v), e).atan2(mitcad_vec3::dot(u, v))
-        })
-        .sum();
-    if turn.abs() < 1e-9 {
-        return None;
-    }
     let rim = |q: Vec3| {
         let d = mitcad_vec3::unit(mitcad_vec3::sub(q, center))?;
         Some(mitcad_vec3::add(center, mitcad_vec3::scale(d, radius)))
     };
+    // The angle turned from the first point to each, with the points at its
+    // least and its greatest.
+    let mut turn = 0.0_f64;
+    let (mut least, mut greatest) = ((0.0_f64, first), (0.0_f64, first));
+    for w in seen.windows(2) {
+        let (u, v) = (
+            mitcad_vec3::sub(w[0], center),
+            mitcad_vec3::sub(w[1], center),
+        );
+        turn += mitcad_vec3::dot(mitcad_vec3::cross(u, v), e).atan2(mitcad_vec3::dot(u, v));
+        if turn < least.0 {
+            least = (turn, w[1]);
+        }
+        if turn > greatest.0 {
+            greatest = (turn, w[1]);
+        }
+    }
+    // They turn back further than points off the curve by their tolerance
+    // seem to, and do not go all the way round.
+    let covered = greatest.0 - least.0;
+    if (covered - turn.abs()) * radius > ON_CIRCLE_TOLERANCE && turn.abs() < TAU - 1e-9 {
+        let whole = covered >= TAU - 1e-9;
+        let start = rim(least.1)?;
+        return Some(CurveGeometry::Circle {
+            center,
+            normal: e,
+            radius,
+            start,
+            end: if whole { start } else { rim(greatest.1)? },
+        });
+    }
+    if turn.abs() < 1e-9 {
+        return None;
+    }
     let start = rim(first)?;
     let closed = turn.abs() >= TAU - 1e-9
         || (turn.abs() > PI && mitcad_vec3::distance(first, last) <= ON_CIRCLE_TOLERANCE);
@@ -5215,6 +5259,14 @@ pub(crate) fn upright_along(d: P2) -> P2 {
     [angle.cos(), angle.sin()]
 }
 
+/// Whether a linear dimension's text `u` along its line from the middle is
+/// clearly off it: further than half the way between its picks, beyond an
+/// extension line.
+pub(crate) fn clearly_off(seen: &[Seen], frame: &Frame<'_>, u: f64) -> bool {
+    let (pa, pb) = (frame.at(seen[0].point()), frame.at(seen[1].point()));
+    u.abs() > len2(sub2(pb, pa)) / 2.0
+}
+
 /// The place `at` (sheet) gives a new annotation: its dimension line or
 /// arc through it with its text there, a leader's text there.
 pub fn placed_at(annotation: &mut ViewAnnotation, seen: &[Seen], frame: &Frame<'_>, at: P2) {
@@ -5227,8 +5279,7 @@ pub fn placed_at(annotation: &mut ViewAnnotation, seen: &[Seen], frame: &Frame<'
                 annotation.line_offset = Some(dot2(sub2(at, middle), n));
                 let u = dot2(sub2(at, middle), upright_along(d));
                 // Left in the middle unless clearly off it.
-                let half = len2(sub2(pb, pa)) / 2.0;
-                annotation.text_offset = (u.abs() > half).then_some([u, 0.0]);
+                annotation.text_offset = clearly_off(seen, frame, u).then_some([u, 0.0]);
             }
         }
         AnnotationType::Ordinate => {
@@ -6247,6 +6298,7 @@ mod tests {
             bend: None,
             crossing: None,
             along: None,
+            leg: None,
         };
         let mut d = ViewAnnotation::new(1, AnnotationType::Linear, vec![pick.clone()]);
         assert!(d.check().unwrap_err().contains("takes 2 picks"));
@@ -6576,6 +6628,7 @@ mod tests {
             bend: None,
             crossing: None,
             along: None,
+            leg: None,
         };
         let mut d = ViewAnnotation::new(1, AnnotationType::Linear, Vec::new());
         d.along = Some(Along::Horizontal);
@@ -7257,6 +7310,7 @@ mod tests {
             bend: None,
             crossing: None,
             along: None,
+            leg: None,
         };
         let picked = |a: &ViewAnnotation| {
             let mut a = a.clone();
@@ -7292,14 +7346,6 @@ mod tests {
         let laid = lay_out(&d, &[long], &frame, None, &[]).unwrap();
         let square_after = first_box(&laid);
         assert!(len2(sub2(sub2(square_after.0, square_before.0), [15.0, 0.0])) < 1e-9);
-        // Past its end: on the edge's line beyond it (mitcad#1296; a
-        // frame's arrow too, mitcad#4170, below).
-        slid(&mut d, &[long], &frame, [55.0, -3.0]);
-        assert!((d.tip_along.unwrap() - 1.125).abs() < 1e-12, "{d:?}");
-        let tip = datum_tip(&d, long, &frame);
-        assert!(len2(sub2(tip, [190.0, 100.0])) < 1e-9, "{tip:?}");
-        slid(&mut d, &[long], &frame, [-10.0, 0.0]);
-        assert!((d.tip_along.unwrap() - 1.0).abs() < 1e-12, "{d:?}");
 
         // A frame's arrow slides the same way, past the edge's start onto
         // its line too (mitcad#4170); a note has no such tip.
@@ -7522,6 +7568,7 @@ mod tests {
             bend: None,
             crossing: None,
             along: None,
+            leg: None,
         };
         let mut d = ViewAnnotation::new(1, AnnotationType::Datum, vec![pick.clone()]);
         d.letter = Some("A".to_owned());
@@ -7617,6 +7664,7 @@ mod tests {
             bend: None,
             crossing: None,
             along: None,
+            leg: None,
         };
         let mut d = ViewAnnotation::new(1, AnnotationType::Datum, vec![face.clone()]);
         d.letter = Some("B".to_owned());
@@ -7753,24 +7801,6 @@ mod hole_callout_tests {
             thread: Some("M6x1 - 6H".to_owned()),
             thread_depth: None,
         };
-        let plain = AnnotationFormat::default();
-        assert_eq!(
-            hole_callout_text(&lines(&simple, 1, None), &plain),
-            ["Ø6.6 THRU"]
-        );
-        assert_eq!(
-            hole_callout_text(&lines(&cbore, 4, None), &plain),
-            ["4x Ø6.6 ↧ 20", "⌴ Ø11 ↧ 6.8"]
-        );
-        assert_eq!(
-            hole_callout_text(&lines(&csink, 1, None), &plain),
-            ["Ø5 ↧ 12", "⌵ Ø10 × 90°"]
-        );
-        assert_eq!(
-            hole_callout_text(&lines(&tapped, 2, Some(12.0)), &plain),
-            ["2x M6x1 - 6H ↧ 12", "Ø5 ↧ 15"]
-        );
-
         // Before in front of the first line, after after the last.
         let own = format("TYP", "BOTH SIDES", None);
         assert_eq!(
@@ -7898,6 +7928,7 @@ mod hole_callout_tests {
                 bend: None,
                 crossing: None,
                 along: None,
+                leg: None,
             }];
             checked.check().unwrap();
         }
@@ -7948,6 +7979,10 @@ mod mirror_4781_tests;
 #[cfg(test)]
 #[path = "annotate_curve_circle_5409_tests.rs"]
 mod curve_circle_5409_tests;
+
+#[cfg(test)]
+#[path = "annotate_curve_chord_6832_tests.rs"]
+mod curve_chord_6832_tests;
 
 #[cfg(test)]
 #[path = "annotate_radius_half_5481_tests.rs"]

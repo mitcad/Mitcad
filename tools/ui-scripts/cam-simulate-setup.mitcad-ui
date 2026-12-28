@@ -1,0 +1,128 @@
+# SPDX-License-Identifier: MIT
+# The setup Simulate plays (mitcad#7376; app/COMMANDS-3.md "The setup
+# Simulate plays"), the input script of tools/ui-cam-simulate-setup-test.sh
+# on tools/ui-scripts/cam-simulate-setup.json (Pulley Bottom with Face
+# Bottom, Pulley Top with Rough Top and Finish Top):
+#
+#   1. Generate both; Pulley Bottom selected (not the last one, which a
+#      design opened with nothing edited offers first): its toolpath plays;
+#   2. the report: Pulley Bottom opened by a double click and left, Pulley
+#      Top selected: Pulley Top's toolpaths play, also when run again;
+#   3. nothing selected: asked, and the setup chosen plays, either one;
+#   4. both selected, Pulley Bottom's toolpath out of date: asked before
+#      Generate is offered; Cancel generates and plays nothing and leaves
+#      the player as it was; Pulley Bottom chosen is generated and played;
+#   5. the only setup left plays without a question or a selection; with no
+#      setup the command is off.
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. Pulley Bottom selected.
+mark
+command make.cam_generate
+wait-log '^CAM states: Pulley Bottom: Face Bottom up_to_date; Pulley Top: Rough Top up_to_date, Finish Top up_to_date$' 60
+wait-idle
+mark
+click-logged '^Browser Root/CAM/Pulley Bottom at '
+wait-log '^Browser selected: Root/CAM/Pulley Bottom$'
+mark
+command make.cam_simulate
+wait-log '^CAM player: Pulley Bottom, 1 operations, [1-9][0-9]* moves, ' 60
+expect-log '^CAM moves read of Pulley Bottom for Simulate: Face Bottom, in '
+expect-widget-property camPlayerDock windowTitle 'Simulate: Pulley Bottom'
+expect-no-log '^CAM simulate asks'
+
+# 2. Pulley Bottom opened and left, Pulley Top selected.
+mark
+dblclick-logged '^Browser Root/CAM/Pulley Bottom at '
+wait-log '^Editing CAM setup Pulley Bottom with New Setup'
+wait-idle
+button '.*' commandCancel
+wait-log '^Command New Setup cancelled'
+wait-idle
+mark
+click-logged '^Browser Root/CAM/Pulley Top at '
+wait-log '^Browser selected: Root/CAM/Pulley Top$'
+mark
+command make.cam_simulate
+wait-log '^CAM player: Pulley Top, 2 operations, [1-9][0-9]* moves, ' 60
+expect-log '^CAM moves read of Pulley Top for Simulate: Rough Top, Finish Top, in '
+expect-widget-property camPlayerDock windowTitle 'Simulate: Pulley Top'
+mark
+command make.cam_simulate
+wait-log '^CAM player: Pulley Top, 2 operations, [1-9][0-9]* moves, ' 60
+expect-no-log '^CAM simulate asks'
+
+# 3. The selection cleared: asked each time.
+mark
+click-logged '^Browser Root/CAM/Pulley Top at ' left ctrl
+wait-log '^Browser selected: nothing$'
+mark
+command make.cam_simulate
+wait-log '^CAM simulate asks which setup: Pulley Bottom, Pulley Top$'
+focus-dialog '^Simulate$'
+qt-choice camSimulateSetup 'Pulley Bottom'
+button '^Simulate$'
+wait-log '^CAM player: Pulley Bottom, 1 operations, [1-9][0-9]* moves, ' 60
+expect-log '^CAM moves read of Pulley Bottom for Simulate: Face Bottom, in '
+mark
+command make.cam_simulate
+wait-log '^CAM simulate asks which setup: '
+focus-dialog '^Simulate$'
+qt-choice camSimulateSetup 'Pulley Top'
+button '^Simulate$'
+wait-log '^CAM player: Pulley Top, 2 operations, [1-9][0-9]* moves, ' 60
+expect-log '^CAM moves read of Pulley Top for Simulate: Rough Top, Finish Top, in '
+
+# 4. Both selected, Pulley Bottom's toolpath out of date.
+mark
+model-command '{"cmd":"cam_operation_edit","operation":2,"changes":{"depths":{"bottom":-1.5}}}'
+wait-log '^CAM states: Pulley Bottom: Face Bottom out_of_date; Pulley Top: Rough Top up_to_date, Finish Top up_to_date$' 30
+wait-idle
+mark
+click-logged '^Browser Root/CAM/Pulley Bottom at '
+wait-log '^Browser selected: Root/CAM/Pulley Bottom$'
+click-logged '^Browser Root/CAM/Pulley Top at ' left ctrl
+wait-log '^Browser selected: Root/CAM/Pulley Bottom, Root/CAM/Pulley Top$'
+mark
+command make.cam_simulate
+wait-log '^CAM simulate asks which setup: '
+focus-dialog '^Simulate$'
+key Escape
+wait-log '^CAM simulate cancelled: no setup chosen$'
+wait-idle
+expect-no-log '^CAM Simulate of |^CAM generate |^CAM moves read of |^CAM player: |^CAM simulate closed'
+expect-widget-property camPlayerDock visible true
+expect-widget-property camPlayerDock windowTitle 'Simulate: Pulley Top'
+mark
+command make.cam_simulate
+wait-log '^CAM simulate asks which setup: '
+expect-no-log-now '^CAM Simulate of '
+focus-dialog '^Simulate$'
+qt-choice camSimulateSetup 'Pulley Bottom'
+button '^Simulate$'
+wait-log '^CAM Simulate of Pulley Bottom waits for Generate: Face Bottom \(out of date'
+focus-dialog '^Simulate$'
+button '^Generate$'
+wait-log '^CAM Simulate of Pulley Bottom goes on after Generate$' 60
+wait-log '^CAM player: Pulley Bottom, 1 operations, [1-9][0-9]* moves, ' 60
+
+# 5. One setup, then none.
+mark
+model-command '{"cmd":"cam_setup_delete","setup":"Pulley Top"}'
+wait-log '^CAM states: Pulley Bottom: Face Bottom up_to_date$' 30
+wait-idle
+mark
+command make.cam_simulate
+wait-log '^CAM player: Pulley Bottom, 1 operations, [1-9][0-9]* moves, ' 60
+expect-no-log '^CAM simulate asks'
+mark
+model-command '{"cmd":"cam_setup_delete","setup":"Pulley Bottom"}'
+wait-log '^CAM states: none$' 30
+wait-idle
+expect-command-enabled make.cam_simulate false
+expect-never 'TestDriver: FAIL|CAM generate .* failed'

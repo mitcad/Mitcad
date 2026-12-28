@@ -326,11 +326,11 @@ check's trace names the stretch if one is still long.
 - Port test `geometry/tests/port/p5376-fillet-slot-mouth-retry-and-notch-joins-stopped-by-a-user-break.cpp`
   (`geometry.port.5376`), OCCT alone: the lip of port test 1210, its rim
   rounded with 2.5 unbroken (built over the slot mouths, the longest time
-  between two questions within 0.3 s), then with breaks asked for 0.05,
-  0.25, 0.7 and 1.2 s after the computation's end (found by the build's
-  progress), inside the rounding over slot mouths: each build returns
-  within 0.3 s of the break (times `MITCAD_TEST_TIME_SCALE`), not done, and
-  the input as it was (its faces, validity and every tolerance, compared
+  between two questions within 0.3 s), then with breaks asked for 0.05 and 0.7
+  s after the computation's end (found by the build's progress), inside the
+  rounding over slot mouths: each build returns within 0.3 s of the break
+  (times `MITCAD_TEST_TIME_SCALE`), not done, and the input as it was (its
+  faces, validity and every tolerance, compared
   with those before the unbroken build, after it and after each break).
   Since mitcad#5493 the unbroken build leaves every tolerance as it was
   too (compared right after it), and its history gives each of the

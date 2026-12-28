@@ -78,9 +78,14 @@ ui_step "through that edge too"            ui_choose "Panel Blend Surface input 
 ui_expect_log "Preview Blend Surface: ok" "previewed"
 # Reverse Edge Pairing (mitcad#3464), right below First Edges: on and off
 # again from the same picks; off keeps the automatic pairing.
+ui_mark
 ui_step "reverse edge pairing on"          ui_click_logged "Panel Blend Surface input reverse_pairing"
+ui_expect_new "Blend Surface: Reverse Edge Pairing = on" "the pairing reversed"
+ui_expect_new "Preview Blend Surface: " "the reversed pairing previewed"
+ui_mark
 ui_step "reverse edge pairing off"         ui_click_logged "Panel Blend Surface input reverse_pairing"
-ui_expect_log "Preview Blend Surface: ok" "previewed"
+ui_expect_new "Blend Surface: Reverse Edge Pairing = off" "the automatic pairing again"
+ui_expect_new "Preview Blend Surface: ok" "previewed"
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Added blend surface (g0, g0)" "blend surface added"
 grep -q "with reversed edge pairing" "$UI_LOG" && ui_fail "the pairing stayed reversed"
@@ -98,8 +103,9 @@ ui_step "boundary surface again"           ui_command "Boundary Surface"
 ui_step "network"                          ui_choose "Panel Boundary Surface input mode" 1
 ui_step "the curves one way"               ui_click_logged "Panel Boundary Surface input u"
 ui_step "the first line"                   ui_click_logged "Sketch entity F5/c1"
+ui_mark
 ui_step "the second line"                  ui_click_logged "Sketch entity F5/c4"
-ui_expect_log "Preview Boundary Surface: ok" "previewed"
+ui_expect_new "Preview Boundary Surface: ok" "previewed"
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Added boundary surface through 2 by 0 curves" "the lines spanned"
 ui_expect_log "(F12.b0): volume 0.000 mm3" "the spanned surface"

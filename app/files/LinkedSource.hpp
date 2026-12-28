@@ -61,9 +61,11 @@ LinkedSourceCommands linkedSourceCommands(const DocumentSnapshot& snapshot, cons
 // for nothing, several items or any other item.
 QString selectedComponent(const DocumentSnapshot& snapshot, const Selection& selection);
 
-// The linked design (a uid) Open Linked Design opens for `component`: its
-// linkedSourceOwner where linkedSourceCommands offers to open it, else
-// empty.
+// The linked design (a uid) Open Linked Design is offered for `component`
+// by: its linkedSourceOwner where linkedSourceCommands offers to open it,
+// else empty. The design opened is the one that owns the component, which
+// that one may link in turn: found when it is chosen, from the files
+// (MainWindow::openLinkedDesign, mitcad#7205).
 QString linkedDesignToOpen(const DocumentSnapshot& snapshot, const QString& component,
                            const std::function<bool(const QString&)>& withoutAccess);
 

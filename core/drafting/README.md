@@ -54,6 +54,7 @@ per mouse move or per repaint.
 | `layers::manage`, `layers::states` | Layer delete, merge and tools, layer states (mitcad#5224): `delete_layers` (`LayerEntities` moved or erased; layer 0, Defpoints, the current layer and a reference's layers refused), `merge_layers` (every space and block), a deleted layer forgotten by viewports, Unisolate, Layer Previous and the states; `Tables::all_layers` (`AllLayers`), `picked_layers` (`PickedLayers`), `edit_layers`, `change_to_current`, each one Layer Previous step; `save_layer_state`, `restore_layer_state` (a `StateProperty` mask, the layers not in it turned off when asked, VP Freeze for the caller's viewport), `rename_layer_state`, `describe_layer_state`, `delete_layer_state`, `import_layer_states` (by layer name), read and written in place in `Drafting::objects` as DXF keeps them (the LAYER table's `ACAD_LAYERSTATES` dictionary of `XRECORD`s); the Layer command and the layer tools of the command line in `command/layer_cmds.rs` |
 | `region` | Regions (mitcad#5218, "Regions" below): a region's loops (`RegionLoop`, the area on each loop's left), `Region::area`, `perimeter`, `contains`; Boundary (`boundary_at`, `BoundaryObject`, `loop_polyline`), Region (`make_regions`), the booleans (`combine`, `region_boolean`, `RegionOp`); `sat`: the body a file keeps read into loops (the text form, a newer file's binary form) and written from them: the text form up to R2010 (`sat_text`, `body_groups`), the binary form for the data storage section from R2013 (`sab_bytes`, `stored_groups`, mitcad#5369; `written` and `unwritten` choose per version, keeping a file's stored body, mitcad#5251, mitcad#6171) |
 | `drafted_curves` | The lines, arcs, circles and polyline segments a view of the model space shows (mitcad#6831): `CurveView` (the tables, the space, the window and the layers the view freezes) with `curves` (those in a rectangle, block references' contents too, nested, arrayed and clipped), `nearest` (to a click) and `curve` (where one is now, or why it is not shown, in words); `DraftedItem` names one: its entity, a polyline's segment and the references it is seen through (`ReferenceCopy`), so that a drawing sketch finds it again after an edit |
+| `turn` | `Turn` (mitcad#6837): how far a sheet's view of the model space is turned, degrees counter-clockwise, its quarter turns exact |
 | `matching` | Match Properties' special properties (mitcad#5228, mitcad#5324): `match_entity` copies the general properties and the special ones (`MatchProperty::Text` … `Multileader`) between entities of the kinds that have them, for the command line's Match Properties and `drafting_match_properties` alike; `copies` tells whether a property passes from one kind to another |
 
 ## The store
@@ -114,8 +115,8 @@ checked against a scan of all entities on random drawings, after rounds
 of removals, moves and insertions, and on a million entities.
 The entities' tests (`src/entity_tests.rs`) write and read every kind
 and the properties' forms and check what each kind takes on the plane;
-the saved form's (`src/save_tests.rs`) save a hundred thousand
-entities, edit one and save again (one chunk file written, one line of
+the saved form's (`src/save_tests.rs`) save the entities of five
+chunks, edit one and save again (one chunk file written, one line of
 the manifest changed), read it back, and refuse damaged and missing
 chunk files.
 
@@ -252,22 +253,24 @@ table entry (the active viewport, a tiled configuration's tiles, the
 named configurations; read from a `.dwg` or `.dxf` and kept as raw
 objects, mitcad#4877); fields and the field list from R2004, each
 field's evaluated text as it was (fields are not evaluated); regions in
-every version, table styles from R2004, multileader styles from R2007,
-and in R2007 tables and multileaders with their context data. Left out
-of the other versions, counted in `left_out`, are the kinds whose layout
-there is not checked against another program's drawing
-(`from_dxf::refused`): tables in R2004 and from R2010 on, multileaders
-and their context data from R2010 on (not as leaders either:
-`without_multileaders`). In R2000 and R2004, which have
+every version, tables with their styles from R2004, multileaders with
+their styles and context data from R2007 (mitcad#6601). In R2000 and
+R2004, which have
 no multileaders, the `.dwg` has each multileader as the DXF writer's
 form of the version gives it, its older equivalent: a leader with its
-multiline text or block reference, linked both ways (`in_dwg_form`);
+multiline text or block reference, linked both ways;
 the multileader styles an R2004 drawing's DXF groups carry are left out
 of it, said. Objects a `.dwg` gave that the read kept as stored
 (proxies, the format's constraint groups) go back as they were when the
-file is written in the version they came in; from R2007 or R2010 they go
-into an R2013 file as proxy objects with their data, and are left out of
-the other versions, said (mitcad#4877). R2000 is
+file is written in the version they came in; into another version they go
+as proxies with their data, but into R2000, and from R2007 on into R2004:
+there they are left out, said (mitcad#6601). The 3D entities of a mixed
+drawing go back into its own file unchanged: `dwg::read_with_bodies`
+gives them beside the drawing, which holds a raw object of each at its
+place, and `dwg::write_with_bodies` puts them back; one that cannot go
+back unchanged is counted in `DwgWritten::bodies_left_out` for the save to
+ask (mitcad#6601, `core/dwg/README.md`). `read` and `write` leave them to
+the 3D import. R2000 is
 written whole, R2004 to R2018 with the sections the DWG read reads;
 `DwgWritten::left_out` names what was left out (`core/dwg/README.md`,
 "2D drawings from DXF's groups"), `DwgWritten::notes` in words what the
@@ -281,16 +284,15 @@ note (mitcad#5254; tests in `src/dxf/mtext_tests.rs`).
 Tests: `src/dwg/write_tests.rs` (the 2D test
 drawing of every version written, compared with the drawing in the
 version's form, MitCad's constraints and a kept constraint group, each
-read back by the DWG read; tables back from R2007 and their styles from
+read back by the DWG read; tables and their styles back from
 R2004 on, fields and the field list back, regions back in every version,
 with `MITCAD_DXF_PROBE_DIR` kept as `4877/tables-<version>`,
 `4877/table-fields-<version>` and `4877/regions-<version>`),
 `src/dwg/view_tests.rs` (the views' test
 drawing of every version and a `.dxf` drawing's views and viewports
 through `.dwg` and `.dxf`) and `src/dwg/mleader_tests.rs` (an annotative
-multileader with a scale added back from R2007 with its style and
-context data, left out of the `.dwg` of R2010 on,
-counted, the drawing keeping it, kept as
+multileader with a scale added back from R2007 on with its style and
+context data, kept as
 `4877/mleader-annotative-<version>.dwg` with `MITCAD_DXF_PROBE_DIR`; in
 R2000 and R2004 the `.dxf`'s and the `.dwg`'s leader with its hook line
 and its text, linked both ways, kept as `4877/mleader-<version>.dwg` and
@@ -833,7 +835,12 @@ turned, not the layout's own) is a sheet's model space viewport:
 UCS, and `ViewportOut::of_window` writes it back. Its view center (DXF 12)
 is measured from its view target (17): `viewport_middle` gives the model
 space's point in its middle, and `show_middle` puts one there, the target
-kept (mitcad#6841).
+kept (mitcad#6841). One turned by quarter turns (DXF 51) is made a plain one
+when the sheets are made (`dxf::untwisted`, mitcad#6837), the sheet's view
+keeping its `Turn`, and `ViewportOut::turned` writes the turn again. One with
+`round` (a detail of a model space view) is written after the others, as a
+`VIEWPORT` of its own that a `CIRCLE` clips, never over one the paper space
+has.
 
 A layout's paper is its sheet's size both ways (mitcad#5032,
 `read/layouts.rs`, `write/objects.rs`): `dxf::layout_paper` reads a
@@ -871,8 +878,7 @@ are the sheets' places, 1, 2, …, written into a file's `LAYOUT` only
 where its number changes (`write/objects.rs`, `set_layout_tab`); a new
 layout's is its place. Tests: `src/dxf/sheet_layout_tests.rs` (deleted,
 the first deleted, moved, a new sheet in its place; `AC1027` and
-`AC1015`; `MITCAD_DXF_PROBE_DIR` saves the files for another program's
-reader).
+`AC1015`).
 
 Tests: `src/dxf/write_tests.rs` (units and header kept, the fidelity
 file written back, every further kind (the region MitCad cannot read left
@@ -940,9 +946,7 @@ transparency of entities and layers left out before R2010. `LeftOut`
 counts each, and its `notes` say them in words. The header's variables,
 the classes and the raw objects stay as the drawing has them (the
 classes' instance counts and a dimension's `280` follow the version);
-the drawing itself does not change. Tests: `src/dxf/version_tests.rs`
-(with `MITCAD_DXF_PROBE_DIR`, the files written for a strict reader's
-probe under `5131/<version>/`).
+the drawing itself does not change. Tests: `src/dxf/version_tests.rs`.
 
 The strict reader's probe set (mitcad#5193): with `MITCAD_DXF_PROBE_DIR`
 set and `--ignored` given (the checks do not run it),
@@ -1666,10 +1670,16 @@ Since mitcad#5215:
   external reference; `close_block_edit` refuses a reference edit.
   Since mitcad#5313 a `.dwg` reference is written as Save would write it
   when the edit opens (`check_dwg_whole`) and refused when
-  `DwgWritten::left_out` is not empty (a multileader, a table: said in
+  `DwgWritten::left_out` is not empty (a region without a shape, a table
+  in R2000: said in
   words by `left_out_in_words`); Save makes the `.dwg` bytes before the
   `.bak` and refuses, writing nothing, when the writer left anything out
-  after all (`dwg_bytes_whole`).
+  after all (`dwg_bytes_whole`). Since mitcad#6601 the file's 3D bodies go
+  back into it as they were stored; when one cannot, `close_edit_or_ask`
+  writes nothing and gives `NotSaved::AsksAboutBodies`, for the command
+  line to ask and to save without it when told to (`leave_out_bodies`);
+  `close_edit` refuses in the same words. A reference with a table does
+  not open (`place_kind` refuses it: its drawn block is the file's).
 
 Not modeled: an overlay of a nested drawing (taken out, as files have
 none), unloading a reference without detaching it, a clip's front and
@@ -2029,8 +2039,8 @@ mirrored, exploded and measured, a file's region read from the text form
 and from a data storage record and drawn, an unreadable body kept, a
 made region written and read back in R2000, R2010 and R2018, the
 written body's layout (a square's whole text, the header's
-record count, the placement, a spline record's end; mitcad#5369), a long
-spline's record with no line cut (mitcad#6387), Hatch taking a region, regions whose
+record count, the placement; mitcad#5369), an ellipse and a long spline
+read back from it and from JSON, Hatch taking a region, regions whose
 body is damaged counted by their handles and in the note and written
 back as stored; the strict reader's probe drawing of mitcad#5312: regions
 made by Boundary, Region and each boolean, a round and a square hole
@@ -2046,8 +2056,9 @@ entity's groups, the section after the objects with its schemas, the
 record by the region's handle, the bytes in groups of 127, read back and
 written again), and a region read from an R2000 file written in R2018's
 data storage); `region/data_storage_tests.rs` (mitcad#5251: a made
-region with a hole written as R2013 and R2018 with the section's counts,
-schemas and data record and read back with its loops, a file's region
+region with a hole written as R2013 and R2018 with the section's data
+record and read back with its loops, and as R2010 with its body in the
+entity, a file's region
 kept through a DXF save in its own version and R2013 and through the
 saved form, written from its loops as R2010 and once moved);
 `region/stored_6171_tests.rs` (mitcad#6171: an unread region of an older

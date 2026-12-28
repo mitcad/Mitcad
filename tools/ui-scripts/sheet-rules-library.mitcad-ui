@@ -1,0 +1,251 @@
+# SPDX-License-Identifier: MIT
+# The Sheet Rules Library window and library rules in Face (mitcad#6984)
+# through the real UI, on sheet-process.json (the sketch F1, a 60 x 40
+# rectangle) saved in a project folder; My library is the test's own folder
+# (MITCAD_PRINT_LIBRARY_DIR), empty, and so is This project:
+#   1. Tools › Libraries › Sheet Rules Library… lists the four places.
+#   2. New… in My library: Shop 1.5 in the category Brake, 1.5 mm, a bend
+#      radius of 2 mm and a bend deduction of 2.9 mm.
+#   3. A built-in rule has no Edit…, Rename… or Delete; Duplicate puts a copy
+#      in This project. The search leaves the rules it finds.
+#   4. Face lists the rules under New Rules by place; Shop 1.5 chosen, OK:
+#      the design has its copy F2 with its origin, the sheet is 1.5 mm thick.
+#   5. Shop 1.5 edited to 2 mm in the library: the design's sheet stays; its
+#      rules selected in the window ask once, Use the Changes: 2 mm.
+#   6. The rules row's menu in the Browser: Copy to › This project, which
+#      links the design's rules to that copy, then Detach from Library.
+#   7. Export… of My library, Shop 1.5 deleted there, Import… of the file:
+#      it is back.
+#   8. Sheet Rules started from a built-in rule: its values fill the fields
+#      and the rules keep the link. The name field follows Start From: the
+#      library rules' name, another one's, SheetRules2 for Own Values
+#      (mitcad#7174); the copy gets the name shown.
+#   9. Again, with a name typed: it stays when Start From changes, and the
+#      copy gets it.
+# Run by tools/ui-sheet-rules-library-test.sh (Linux) and
+# tools/ui-windows-sheet-rules-library-test.ps1 (Windows), which check the
+# files after it.
+expect-ever 'View area'
+wait-idle
+
+# 1. The places.
+mark
+command tools.sheet_rules_library
+focus-dialog '^Sheet Rules Library$'
+wait-log '^Sheet rules library: This design: none [|] This project: none [|] My library: none [|] Built-in: 12 rules$'
+
+# 2. New… in the selected place.
+mark
+click-row sheetRulesTree 2
+wait-log '^Sheet rules library selected: My library$'
+button '^New$'
+focus-dialog '^New Sheet Rules$'
+focus-widget sheetRulesName
+type 'Shop 1.5'
+focus-widget sheetRulesCategory
+type 'Brake'
+focus-widget sheetRulesThickness
+key ctrl+a
+type '1.5'
+focus-widget sheetRulesRadius
+key ctrl+a
+type '2'
+qt-choice sheetRulesAllowance 'Bend Deduction'
+focus-widget sheetRulesBendDeduction
+key ctrl+a
+type '2.9'
+button '^OK$'
+wait-log '^Sheet rules library sheet_rules_library[.]new: done$'
+wait-log '^Sheet rules library: This design: none [|] This project: none [|] My library: Brake [[]Shop 1[.]5 v1[]] [|] Built-in: 12 rules$'
+wait-log '^Sheet rules library selected: My library / Brake / Shop 1[.]5$'
+
+# 3. A built-in rule: read only, duplicated into This project.
+mark
+focus-dialog '^Sheet Rules Library$'
+click-row sheetRulesTree 3/2/0
+wait-log '^Sheet rules library selected: Built-in / Steel / Steel 1 mm$'
+expect-widget-property sheetRulesEdit enabled false
+expect-widget-property sheetRulesRename enabled false
+expect-widget-property sheetRulesDelete enabled false
+button '^Duplicate$'
+popup 'This project'
+wait-log '^Sheet rules library sheet_rules_library[.]duplicate: done$'
+wait-log '^Sheet rules library: This design: none [|] This project: Steel [[]Steel 1 mm v1[]] [|] My library: Brake [[]Shop 1[.]5 v1[]] [|] Built-in: 12 rules$'
+wait-log '^Sheet rules library selected: This project / Steel / Steel 1 mm$'
+expect-widget-property sheetRulesEdit enabled true
+mark
+focus-widget sheetRulesSearch
+type 'shop'
+wait-log '^Sheet rules library: This design: none [|] This project: none [|] My library: Brake [[]Shop 1[.]5 v1[]] [|] Built-in: 0 rules$'
+key ctrl+a
+key BackSpace
+wait-log '^Sheet rules library: This design: none [|] This project: Steel [[]Steel 1 mm v1[]] [|] My library: Brake [[]Shop 1[.]5 v1[]] [|] Built-in: 12 rules$'
+key Escape
+focus-main
+wait-idle
+
+# 4. Face with rules of My library.
+mark
+command sheet.face
+wait-log '^Command Face started' 30
+wait-idle
+expect-ever '^Panel Face options rules: New Rules [|] This project [|] Steel 1 mm [|] My library [|] Shop 1[.]5 [|] Built-in [|] Aluminum 1 mm [|] '
+qt-choice input_rules 'Shop 1.5'
+wait-log '^Face: Rules = Shop 1[.]5$'
+wait-log '^Preview Face: ok' 30
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Added sheet face of 1 profile[(]s[)], library rules Shop 1[.]5$' 60
+wait-idle 60
+expect-model-bodies 1 3600
+expect-model-text '{"query":"feature","uid":"F2"}' 'name' '^Shop 1[.]5$'
+expect-model-text '{"query":"feature","uid":"F2"}' 'def.origin.library' '^user$'
+expect-model-text '{"query":"feature","uid":"F2"}' 'def.origin.version' '^1$'
+# The whole allowance: as JSON 2.9 reads 2.9, a number on its own is shown
+# with 17 digits (2.8999999999999999).
+expect-model-text '{"query":"sheet_rules","feature":"F2"}' 'rules.allowance' '"deduction":2[.]9[,}]'
+
+# 5. The library's rules changed: offered, taken only when asked for.
+mark
+command tools.sheet_rules_library
+focus-dialog '^Sheet Rules Library$'
+wait-log '^Sheet rules library: This design: Shop 1[.]5 from user v1 [|] '
+click-row sheetRulesTree 2/0/0
+wait-log '^Sheet rules library selected: My library / Brake / Shop 1[.]5$'
+button '^Edit$'
+focus-dialog '^Edit Sheet Rules$'
+focus-widget sheetRulesThickness
+key ctrl+a
+type '2'
+button '^OK$'
+wait-log '^Sheet rules library sheet_rules_library[.]edit: done$'
+wait-log '^Sheet rules library: This design: Shop 1[.]5 from user v1 [|] .*My library: Brake [[]Shop 1[.]5 v2[]] .*[|] 1 update[(]s[)]$'
+wait-idle 30
+expect-model-bodies 1 3600
+mark
+focus-dialog '^Sheet Rules Library$'
+click-row sheetRulesTree 0/0
+wait-log '^Sheet rules library changed: Shop 1[.]5$'
+focus-dialog '^Changed in the Library$'
+button '^Use the Changes$'
+wait-log '^Sheet rules library sheet_rules_library[.]update: done$' 30
+wait-log '^Sheet rules library: This design: Shop 1[.]5 from user v2 [|] .*Built-in: 12 rules$'
+wait-idle 30
+expect-model-bodies 1 4800
+focus-dialog '^Sheet Rules Library$'
+key Escape
+focus-main
+wait-idle
+
+# 6. The Browser's rules row.
+mark
+context-menu-logged '^Browser .*/Shop 1[.]5 [(].* at ' 'Copy to/This project'
+wait-log '^Sheet rules copied to project: Shop 1[.]5$' 30
+wait-idle 30
+expect-model-text '{"query":"feature","uid":"F2"}' 'def.origin.library' '^project$'
+mark
+context-menu-logged '^Browser .*/Shop 1[.]5 [(].* at ' 'Detach from Library'
+wait-idle 30
+expect-model-text '{"query":"feature","uid":"F2"}' 'def.origin' '^null$'
+expect-model-bodies 1 4800
+
+# 7. Export…, Delete, Import….
+mark
+command tools.sheet_rules_library
+focus-dialog '^Sheet Rules Library$'
+click-row sheetRulesTree 2
+wait-log '^Sheet rules library selected: My library$'
+button '^Export$'
+focus-dialog '^Export Sheet Rules$'
+focus-widget fileNameEdit
+key ctrl+a
+type "${MITCAD_TEST_WORK}/shop-export.json"
+key Return
+wait-log '^Sheet rules library sheet_rules_library[.]export: done$'
+mark
+focus-dialog '^Sheet Rules Library$'
+click-row sheetRulesTree 2/0/0
+wait-log '^Sheet rules library selected: My library / Brake / Shop 1[.]5$'
+button '^Delete$'
+focus-dialog '^Delete$'
+button '^Yes$'
+wait-log '^Sheet rules library sheet_rules_library[.]delete: done$'
+wait-log '^Sheet rules library: This design: Shop 1[.]5 [|] .*My library: none '
+mark
+focus-dialog '^Sheet Rules Library$'
+click-row sheetRulesTree 2
+wait-log '^Sheet rules library selected: My library$'
+button '^Import$'
+focus-dialog '^Import Sheet Rules$'
+focus-widget fileNameEdit
+key ctrl+a
+type "${MITCAD_TEST_WORK}/shop-export.json"
+key Return
+wait-log '^Sheet rules library sheet_rules_library[.]import: done$'
+wait-log '^Sheet rules library: .*My library: Brake [[]Shop 1[.]5 v2[]] '
+focus-dialog '^Sheet Rules Library$'
+key Escape
+focus-main
+wait-idle
+
+# 8. Sheet Rules from a built-in rule.
+mark
+command sheet.rules
+wait-log '^Command Sheet Rules started' 30
+wait-log '^Panel Sheet Rules name: SheetRules2$'
+wait-idle
+expect-widget-property commandFeatureName text SheetRules2
+qt-choice input_library_rules 'Aluminum 1 mm'
+wait-log '^Panel Sheet Rules name: Aluminum 1 mm$'
+wait-idle
+expect-widget-property commandFeatureName text 'Aluminum 1 mm'
+mark
+qt-choice input_library_rules 'Own Values'
+wait-log '^Panel Sheet Rules name: SheetRules2$'
+wait-idle
+expect-widget-property commandFeatureName text SheetRules2
+qt-choice input_library_rules 'Aluminum 2 mm'
+wait-log '^Sheet Rules: Start From = Aluminum 2 mm$'
+wait-log '^Panel Sheet Rules name: Aluminum 2 mm$'
+wait-idle
+expect-widget-property commandFeatureName text 'Aluminum 2 mm'
+expect-input-text thickness '^2 mm$'
+expect-choice-text bend_relief '^Round$'
+wait-log '^Panel Sheet Rules note library_note: From Aluminum 2 mm of Built-in, version 1[.]' 20
+mark
+button '^OK$'
+wait-log '^Sheet rules: thickness 2 mm, ' 60
+wait-idle
+expect-model-text '{"query":"feature","uid":"F4"}' 'name' '^Aluminum 2 mm$'
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.origin.id' '^mitcad-aluminum-20$'
+expect-model-text '{"query":"sheet_rules","feature":"F4"}' 'rules.bend_relief.depth' '^4$'
+
+# 9. A typed name stays when Start From changes.
+mark
+command sheet.rules
+wait-log '^Command Sheet Rules started' 30
+wait-idle
+qt-choice input_library_rules 'Aluminum 2 mm'
+wait-log '^Panel Sheet Rules name: Aluminum 2 mm [(]2[)]$'
+wait-idle
+reveal-widget commandFeatureName
+wait-idle
+focus-widget commandFeatureName
+key ctrl+a
+type 'Thin sheet'
+expect-widget-property commandFeatureName text 'Thin sheet'
+mark
+qt-choice input_library_rules 'Aluminum 1 mm'
+wait-log '^Sheet Rules: Start From = Aluminum 1 mm$'
+wait-log '^Panel Sheet Rules note library_note: From Aluminum 1 mm of Built-in, version 1[.]' 20
+wait-idle
+expect-widget-property commandFeatureName text 'Thin sheet'
+button '^OK$'
+wait-log '^Sheet Rules: named Thin sheet in its panel$' 30
+wait-log '^Sheet rules: thickness 1 mm, ' 60
+wait-idle
+expect-model-text '{"query":"feature","uid":"F5"}' 'name' '^Thin sheet$'
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.origin.id' '^mitcad-aluminum-10$'
+expect-never 'Failed features: [^n]'
+expect-never 'TestDriver: FAIL'

@@ -153,6 +153,9 @@ std::vector<PageBody> pageBodies(const CommandContext& context, const PageOption
   }
   for (const QJsonValue& value : context.query(placed).toArray()) {
     const QJsonObject instance = value.toObject();
+    if (!options.references && instance.value(QStringLiteral("reference")).toBool()) {
+      continue;
+    }
     const QString uid = instance.value(QStringLiteral("body")).toString();
     auto mesh = meshes.find(uid);
     if (mesh == meshes.end()) {

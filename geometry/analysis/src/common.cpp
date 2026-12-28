@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
@@ -14,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include <BRepAdaptor_Curve.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepGProp.hxx>
 #include <BRepGProp_Domain.hxx>
@@ -25,20 +27,27 @@
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
+#include <GeomAbs_Shape.hxx>
 #include <GeomAbs_SurfaceType.hxx>
+#include <NCollection_Array1.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <NCollection_Map.hxx>
 #include <OSD_Parallel.hxx>
 #include <Poly_Triangulation.hxx>
+#include <Precision.hxx>
 #include <Standard_DomainError.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
+#include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
 #include <gp.hxx>
 #include <gp_Trsf.hxx>
+#include <gp_Vec.hxx>
+#include <math.hxx>
+#include <math_Vector.hxx>
 
 #include "convert.hpp"
 #include "face_integral.hpp"
@@ -528,6 +537,85 @@ GProp_GProps surface_from(const FaceTable& table, const std::vector<TopoDS_Face>
   return total;
 }
 
+// The volume integral about `at` of the strips between the face's curves of
+// its edges and the edges' own curves (closed_volume), oriented with the
+// face: R(t, s) = A(t) + s (C(t) - A(t)), A the curve on the face and C the
+// edge's, s from 0 to 1. Its normal, the one across it times the one along
+// it, points the way the face's does where the strip carries the face on
+// past its boundary. Taken between the ends of the edge's C2 pieces, each in
+// parts so that an edge has at least four, with eight points along a part
+// and two across (exact there: of degree 2 in s).
+double strips_volume(const TopoDS_Face& face, const gp_Pnt& at) {
+  TopLoc_Location location;
+  if (BRep_Tool::Surface(face, location).IsNull()) {
+    return 0.0;
+  }
+  constexpr int kPoints = 8;
+  constexpr int kLeastParts = 4;
+  math_Vector points(1, kPoints);
+  math_Vector weights(1, kPoints);
+  math::GaussPoints(kPoints, points);
+  math::GaussWeights(kPoints, weights);
+  const double across[2] = {0.5 - 0.5 / std::sqrt(3.0), 0.5 + 0.5 / std::sqrt(3.0)};
+  const TopoDS_Face forward = TopoDS::Face(face.Oriented(TopAbs_FORWARD));
+  double total = 0.0;
+  for (TopExp_Explorer it(forward, TopAbs_EDGE); it.More(); it.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+    const TopAbs_Orientation orientation = edge.Orientation();
+    if ((orientation != TopAbs_FORWARD && orientation != TopAbs_REVERSED) ||
+        BRep_Tool::Tolerance(edge) <= Precision::Confusion() || BRep_Tool::Degenerated(edge) ||
+        !BRep_Tool::SameParameter(edge)) {
+      continue;
+    }
+    TopLoc_Location placed;
+    double first = 0.0;
+    double last = 0.0;
+    double on_first = 0.0;
+    double on_last = 0.0;
+    if (BRep_Tool::Curve(edge, placed, first, last).IsNull() || !(first < last) ||
+        Precision::IsInfinite(first) || Precision::IsInfinite(last) ||
+        BRep_Tool::CurveOnSurface(edge, forward, on_first, on_last).IsNull()) {
+      continue;
+    }
+    const BRepAdaptor_Curve own(edge);
+    const BRepAdaptor_Curve on_face(edge, forward);
+    const int pieces = std::max(1, own.NbIntervals(GeomAbs_C2));
+    NCollection_Array1<double> ends(1, pieces + 1);
+    ends.SetValue(1, first);
+    ends.SetValue(pieces + 1, last);
+    if (pieces > 1) {
+      own.Intervals(ends, GeomAbs_C2);
+    }
+    const int parts = (kLeastParts + pieces - 1) / pieces;
+    double strip = 0.0;
+    for (int piece = 1; piece <= pieces; ++piece) {
+      const double half = 0.5 * (ends.Value(piece + 1) - ends.Value(piece)) / parts;
+      for (int part = 0; part < parts; ++part) {
+        const double middle = ends.Value(piece) + (2 * part + 1) * half;
+        for (int i = 1; i <= kPoints; ++i) {
+          const double t = middle + half * points(i);
+          gp_Pnt own_point;
+          gp_Pnt face_point;
+          gp_Vec own_tangent;
+          gp_Vec face_tangent;
+          own.D1(t, own_point, own_tangent);
+          on_face.D1(t, face_point, face_tangent);
+          const gp_Vec width(face_point, own_point);
+          const gp_Vec turn = own_tangent - face_tangent;
+          for (const double s : across) {
+            const gp_Vec from_at(at, face_point.Translated(width * s));
+            const gp_Vec normal = width.Crossed(face_tangent + turn * s);
+            strip += 0.5 * half * weights(i) * from_at.Dot(normal);
+          }
+        }
+      }
+    }
+    total += orientation == TopAbs_REVERSED ? -strip : strip;
+  }
+  // (The divergence theorem's third.)
+  return (face.Orientation() == TopAbs_REVERSED ? -total : total) / 3.0;
+}
+
 } // namespace
 
 Measures volume_and_surface_properties(const TopoDS_Shape& shape, bool only_closed) {
@@ -598,6 +686,18 @@ GProp_GProps faces_volume(const std::vector<TopoDS_Face>& faces, const gp_Pnt& a
     }
   }
   return sum_of_faces(bounding, at, Integral::Volume);
+}
+
+double closed_volume(const TopoDS_Shape& shape) {
+  const gp_Pnt at = reference_point(shape);
+  const std::vector<TopoDS_Face> faces = bounding_faces(shape, false, false);
+  std::vector<double> strips(faces.size(), 0.0);
+  for_each_face(faces.size(), [&](std::size_t k) { strips[k] = strips_volume(faces[k], at); });
+  double volume = sum_of_faces(faces, at, Integral::Volume).Mass();
+  for (const double strip : strips) {
+    volume += strip;
+  }
+  return volume;
 }
 
 TopoDS_Shape oriented_solids(const TopoDS_Shape& shape) {

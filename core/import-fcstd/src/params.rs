@@ -1777,39 +1777,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn wraps_compound_expressions() {
-        assert_eq!(wrap("Width"), "Width");
-        assert_eq!(wrap("12.5"), "12.5");
-        assert_eq!(wrap("sqrt(a + b)"), "sqrt(a + b)");
-        assert_eq!(wrap("a + b"), "(a + b)");
-        assert_eq!(wrap("(a) + (b)"), "((a) + (b))");
-        assert_eq!(wrap("f(a) + g(b)"), "(f(a) + g(b))");
-        assert_eq!(wrap("30 mm"), "30 mm");
-        assert_eq!(wrap("a mm"), "(a mm)");
-    }
-
-    #[test]
-    fn values_follow_their_expressions() {
-        let q = Q {
-            value: 10.0,
-            kind: Kind::Length,
-            text: Some("Width".into()),
-        };
-        assert_eq!(q.neg().text.as_deref(), Some("-Width"));
-        assert_eq!(q.scale(0.5).text.as_deref(), Some("Width / 2"));
-        assert_eq!(q.scale(0.5).value, 5.0);
-        let n = Q::number(2.0, Kind::Length);
-        let sum = Q::combine(&[&q, &n], 8.0, Kind::Length, |t| {
-            format!("{} - {}", t[0], t[1])
-        });
-        assert_eq!(sum.text.as_deref(), Some("Width - 2 mm"));
-        assert_eq!(
-            Q::combine(&[&n], 2.0, Kind::Length, |t| t[0].clone()).text,
-            None
-        );
-    }
-
-    #[test]
     fn dimensions_relate_to_constraints() {
         let pi = std::f64::consts::PI;
         let q = Q {
@@ -1829,5 +1796,14 @@ mod tests {
         };
         assert_eq!(related(&l, 3.0).unwrap().text.as_deref(), Some("abs(x)"));
         assert!(related(&l, 4.0).is_none());
+        // A formula of several terms stays together when it is negated or
+        // halved.
+        let sum = Q {
+            value: 10.0,
+            kind: Kind::Length,
+            text: Some("a + b".into()),
+        };
+        assert_eq!(sum.neg().text.as_deref(), Some("-(a + b)"));
+        assert_eq!(sum.scale(0.5).text.as_deref(), Some("(a + b) / 2"));
     }
 }

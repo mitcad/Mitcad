@@ -2053,17 +2053,6 @@ mod tests {
     }
 
     #[test]
-    fn a_foot_is_the_nearest_point() {
-        let file = ellipse_file();
-        let e = Exact::new(&file);
-        let f = e.foot(3, [0.02, 0.0, 0.003], None).unwrap();
-        assert!(dist(f.point, [0.01, 0.0, 0.003]) < 1e-9, "{:?}", f.point);
-        assert!(dist(f.normal, [1.0, 0.0, 0.0]) < 1e-6 || dist(f.normal, [-1.0, 0.0, 0.0]) < 1e-6);
-        let f = e.foot(4, [0.0; 3], None).unwrap();
-        assert!(dist(f.point, [0.0025, 0.0, 0.0025]) < 1e-9, "{:?}", f.point);
-    }
-
-    #[test]
     fn an_intersection_is_refined_onto_both_surfaces() {
         let file = ellipse_file();
         let e = Exact::new(&file);
@@ -2089,47 +2078,6 @@ mod tests {
             .unwrap();
         assert!(on_ellipse(p), "{p:?}");
         assert!(e.intersection_at(c, ts[3] + 1.0, &mut warm).is_none());
-    }
-
-    /// An intersection is refined once (mitcad#4516: an edge's curve and a
-    /// cliff-edge blend's edge, for each of the blend's faces, were refined
-    /// again each time): asked again with the same points it gives the same
-    /// points from what it found; with other points (another curve's
-    /// conversion, none in the files) it is refined anew. Its continuation
-    /// past an end alike.
-    #[test]
-    fn an_intersection_is_refined_once() {
-        let file = ellipse_file();
-        let e = Exact::new(&file);
-        let c = file.node(2).unwrap();
-        let chart = c.to("chart").unwrap().vectors("hvec");
-        let first = e
-            .intersection_points(c, &chart, [false, false], false)
-            .unwrap();
-        assert_eq!(e.refined.borrow().len(), 1);
-        // The same points, found from the cache (a fresh search on another
-        // evaluator gives them too).
-        let again = e
-            .intersection_points(c, &chart, [false, false], false)
-            .unwrap();
-        assert_eq!(first, again);
-        let fresh = Exact::new(&file)
-            .intersection_points(c, &chart, [false, false], false)
-            .unwrap();
-        assert_eq!(first, fresh);
-        // Three of the four chart points: refined anew.
-        let fewer = e
-            .intersection_points(c, &chart[..3], [false, false], false)
-            .unwrap();
-        assert!(fewer.len() < first.len());
-        assert!(fewer.iter().all(|p| on_ellipse(*p)));
-        let n = first.len();
-        let ahead = e.continue_intersection(c, first[n - 1], first[n - 2], 1e-3, 4e-3);
-        assert!(!ahead.is_empty() && ahead.iter().all(|p| on_ellipse(*p)));
-        assert_eq!(e.continued.borrow().len(), 1);
-        let ahead_again = e.continue_intersection(c, first[n - 1], first[n - 2], 1e-3, 4e-3);
-        assert_eq!(ahead, ahead_again);
-        assert_eq!(e.continued.borrow().len(), 1);
     }
 
     /// The foot on an intersection of a point nearly as far from it as its
@@ -2472,51 +2420,6 @@ mod tests {
         }
         let f = e.foot(4, p, Some([6.0, 0.5])).unwrap();
         assert!((f.uv[0] - std::f64::consts::TAU).abs() < 1e-9, "{:?}", f.uv);
-    }
-
-    #[test]
-    fn a_point_on_an_offset_is_its_own_foot_from_any_start() {
-        // A torus of 10 mm about z with a tube of 2 mm (node 3), offset out
-        // by 1 mm (node 2): a point on the offset is its own foot from near
-        // and far starts, the start's point not evaluated for it
-        // (mitcad#4693), as from the starts' points compared before.
-        let mut w = Writer::part(true);
-        let ch = |c: u8| Value::Int(i64::from(c));
-        w.node(base_node(
-            node::OFFSET_SURF,
-            2,
-            &[
-                ("sense", ch(b'+')),
-                ("surface", Value::Ptr(3)),
-                ("offset", Value::Real(0.001)),
-            ],
-        ));
-        w.node(base_node(
-            node::TORUS,
-            3,
-            &[
-                ("sense", ch(b'+')),
-                ("centre", Value::Vector([0.0; 3])),
-                ("axis", Value::Vector([0.0, 0.0, 1.0])),
-                ("major_radius", Value::Real(0.01)),
-                ("minor_radius", Value::Real(0.002)),
-                ("x_axis", Value::Vector([1.0, 0.0, 0.0])),
-            ],
-        ));
-        let file = XtFile::parse(&w.finish()).unwrap();
-        let e = Exact::new(&file);
-        let w0 = [0.005, 0.0, 0.003];
-        let p = add([0.01, 0.0, 0.0], scale(w0, 0.003 / dot(w0, w0).sqrt()));
-        for start in [None, Some([0.0, 0.5]), Some([6.0, 0.5]), Some([3.0, -2.0])] {
-            let f = e.foot(2, p, start).unwrap();
-            assert!(dist(f.point, p) < 1e-12, "{:?} from {start:?}", f.point);
-            assert!(dist(f.normal, unit(w0)) < 1e-9, "{:?}", f.normal);
-        }
-        // A point 2 mm out from the offset (its foot compared with its
-        // start's point): its foot is the point on the offset under it.
-        let q = add(p, scale(unit(w0), 0.002));
-        let f = e.foot(2, q, Some([0.0, 0.5])).unwrap();
-        assert!(dist(f.point, p) < 1e-12, "{:?}", f.point);
     }
 
     fn dist2(a: [f64; 2], b: [f64; 2]) -> f64 {

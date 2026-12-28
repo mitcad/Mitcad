@@ -194,7 +194,8 @@ int export_gltf(const Arguments& a) {
                            {QStringLiteral("triangles"), written.triangles},
                            {QStringLiteral("files"), QJsonArray::fromStringList(files)},
                            {QStringLiteral("bytes"), written.bytes},
-                           {QStringLiteral("warnings"), QJsonArray::fromStringList(written.warnings)}};
+                           {QStringLiteral("warnings"),
+                            QJsonArray::fromStringList(written.warnings + written.leftOut)}};
   const std::string text = QJsonDocument(result).toJson(QJsonDocument::Compact).toStdString();
   std::cout << (a.flag("--json") ? text : "Exported: " + text) << "\n";
   return 0;

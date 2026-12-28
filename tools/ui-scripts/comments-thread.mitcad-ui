@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Comments as a conversation with an agent (mitcad#2010, GitHub
 # mitcad/Mitcad#401), on an empty design (comments-empty.json):
-#   1. Add Comment with Whole Design: On hidden, nothing to pick; C1 on
-#      the whole design, without a pin.
+#   1. Add Comment with Whole Design: On hidden, nothing to pick; without
+#      a text only a hint, OK and OK and Share with AI off (mitcad#7113);
+#      C1 on the whole design, without a pin; OK shares nothing.
 #   2. The browser's root row: Add Comment… on the whole design, C2.
 #   3. An agent asks back on C1 with a long reply of several lines (as
 #      MCP's reply_comment does): C1 open, waiting for your answer.
@@ -12,6 +13,9 @@
 #   5. Reply… on the agent's reply shows that reply whole above the text
 #      box; the user's answer ends the waiting. Reply… on the comment's row
 #      answers its latest reply.
+#   6. OK and Share with AI (mitcad#7113), clicked with the pointer: C3
+#      added and approved for the AI assistants; one undo step, which takes
+#      it away.
 # Run by tools/ui-comments-test.sh (Linux), tools/ui-windows-comments-
 # thread-test.ps1 (Windows) and tools/ui-macos-comments-thread-test.sh
 # (macOS).
@@ -25,7 +29,19 @@ wait-log '^Command Add Comment started'
 wait-log '^Panel Add Comment input whole_design at '
 click-logged '^Panel Add Comment input whole_design at '
 wait-log '^Panel Add Comment input target at .*[(]hidden[)]$'
+# Nothing written yet: the grey hint, no error box (mitcad#7113).
+wait-log '^Panel Add Comment message: hint: Write the comment: what should change in the design[.]$'
+wait-idle
+expect-no-log '^Panel Add Comment (error|message box): '
+expect-widget-property commandOk enabled false
+expect-widget-property commandOkThen enabled false
 type-in '^Panel Add Comment input text at ' 'Plan a wall bracket for a 40 mm pipe'
+wait-log '^Panel Add Comment message hidden, panel width '
+expect-widget-property commandOk enabled true
+expect-widget-property commandOkThen enabled true
+expect-widget-property commandOkThen text 'OK and Share with AI'
+wait-log '^Panel Add Comment third button at '
+expect-no-log '^Panel Add Comment inputs clipped: .*command(Ok|OkThen|Cancel) '
 mark
 key Return
 wait-log '^Done Add Comment$'
@@ -33,6 +49,9 @@ wait-log '^Comment added on the whole design$'
 wait-log '^Comment C1: open, user, Design: Plan a wall bracket for a 40 mm pipe$'
 wait-log '^Comment C1 pin: none$'
 wait-log '^Comments open: 1$'
+# OK approves nothing: the comment waits for the user's review.
+wait-log '^AI assistant content: 1 item[(]s[)] waiting for review$'
+expect-no-log '^AI assistant content: approved one item$'
 
 # 2. The browser's root row: Add Comment… on the whole design.
 mark
@@ -104,4 +123,26 @@ wait-log '^Comment dialog cancelled: Reply to Comment 1$'
 focus-dialog '^Comments$'
 button '^Close$' commentsClose
 focus-main
+
+# 6. OK and Share with AI: added as with OK, and approved.
+mark
+command comment.add
+wait-log '^Command Add Comment started'
+wait-log '^Panel Add Comment input whole_design at '
+click-logged '^Panel Add Comment input whole_design at '
+wait-log '^Panel Add Comment message: hint: Write the comment: '
+type-in '^Panel Add Comment input text at ' 'Round every outer corner'
+wait-log '^Panel Add Comment message hidden, panel width '
+expect-widget-property commandOkThen enabled true
+mark
+click-logged '^Panel Add Comment third button at '
+wait-log '^Add Comment: OK and Share with AI pressed$'
+wait-log '^Comment C3 shared with AI assistants as added$'
+wait-log '^AI assistant content: approved one item$'
+wait-log '^Done Add Comment$'
+wait-log '^Comment C3: open, user, Design: Round every outer corner$'
+wait-log '^Comments open: 3$'
+mark
+key Ctrl+z
+wait-log '^Comments open: 2$'
 expect-never 'TestDriver: FAIL'

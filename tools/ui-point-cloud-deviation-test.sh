@@ -18,17 +18,14 @@
 # points, a point's tooltip its distance; a wider tolerance takes in the
 # inner points; the top face only, then 11 of the 32 points measured, the
 # others dimmed (mitcad#2265); OK keeps it as Deviation1, saved (checked in
-# the file here). The view's picture stays in
-# the work folder (build/ui-point-cloud-deviation, overwritten by the next
-# run; it is copied to the path given).
+# the file here).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
-# Usage: tools/ui-point-cloud-deviation-test.sh [screenshot.png]
+# Usage: tools/ui-point-cloud-deviation-test.sh
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
-shot=${1:-}
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 work=$root/build/ui-point-cloud-deviation
 mkdir -p "$work"
@@ -69,7 +66,4 @@ grep -q '"point_clouds"' "$file" || ui_fail "no point cloud in the saved file"
 grep -q '"type": "point_cloud_deviation"' "$file" || ui_fail "no deviation in the saved file"
 grep -q '"faces"' "$file" || ui_fail "the deviation's face is not in the saved file"
 echo "ok   the cloud and the analysis with its face are in the saved file"
-[ -s "$work/point-cloud-deviation.png" ] || ui_fail "no picture point-cloud-deviation.png"
-echo "ok   picture of the coloured points: $work/point-cloud-deviation.png"
-[ -n "$shot" ] && cp "$work/point-cloud-deviation.png" "$shot"
 ui_finish 'UI point cloud deviation test'

@@ -446,6 +446,7 @@ impl Converter<'_> {
                     taper_edges: None,
                     profile_edges: None,
                     keep_appearances: false,
+                    direction_by_offset: None,
                 })
             }
             FileFeature::Fillet {

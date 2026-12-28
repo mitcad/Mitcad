@@ -1,0 +1,7 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- MitCad icon: 24 x 24, written by tools/make-pattern-icons.py. -->
+<!-- A print pattern from above (mitcad#7112): cubes, small ones under the top and large ones below. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#2b3a4a" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
+  <rect x="1.5" y="1.5" width="21" height="21" rx="1.5" fill="#dbe7f7" stroke="none"/>
+  <path d="M2.15 6.01 L4.32 2.25 7.79 8.25 11.25 2.25 14.71 8.25 18.18 2.25 21.64 8.25 21.85 7.89 M2.15 2.25 L21.85 2.25 M2.15 8.25 L21.85 8.25 M2.15 19.49 L3.46 21.75 11.25 8.25 19.04 21.75 21.85 16.89 M2.15 8.25 L21.85 8.25 M2.15 21.75 L21.85 21.75"/>
+</svg>

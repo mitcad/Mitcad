@@ -68,11 +68,11 @@ focus-dialog '^Export$'
 wait-log '^Export dialog opened: '
 key ctrl+a
 type "${MITCAD_TEST_WORK}/base.stl"
-sleep 300
+wait-log '^Dialog field Export: ${MITCAD_TEST_WORK:re}/base[.]stl$'
 wait-log '^Export dialog display states: The design.s display [(]3[)] [|] Base Only [(]1[)]$'
 focus-widget exportDisplayState
 key Down
-sleep 300
+expect-widget-property exportDisplayState currentIndex 1
 key Return
 focus-main
 wait-log '^Export by the display state Base Only$' 30

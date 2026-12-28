@@ -36,7 +36,6 @@ mark
 click-pick 'face F7[.]b0/F7:end[(]'
 wait-log '^Panel Measure result values: Distance = 1 in, Δx = 0 in, Δy = 0 in, Δz = 1 in, Minimum distance = 1[.]4142 in'
 expect-log 'distance 25[.]4'
-screenshot '${MITCAD_TEST_WORK}/units-inch-measure.png'
 key Escape
 expect-log '^Command Measure cancelled'
 

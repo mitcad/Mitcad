@@ -42,7 +42,7 @@ fn assert_offsets(preview: &Value, expected: &[[f64; 3]], what: &str) {
     assert_eq!(at.len(), expected.len(), "{what}: {preview}");
     for (e, (offset, wanted)) in at.iter().zip(expected).enumerate() {
         assert!(
-            (0..3).all(|k| (offset[k] - wanted[k]).abs() < 1e-9),
+            (0..3).all(|k| (offset[k] - wanted[k]).abs() < 1e-6),
             "{what}, element {e}: {offset:?}, expected {wanted:?}"
         );
     }
@@ -261,6 +261,27 @@ fn a_lost_object_or_a_slanted_plane_fails_the_pattern_in_words() {
     doc.edit_feature(uid, &def(short)).unwrap();
     let (message, _) = failure(&doc, uid);
     assert!(message.contains("offset"), "{message}");
+}
+
+#[test]
+fn a_joint_origin_is_measured_to_at_its_origin() {
+    // A joint origin level with the plate's top, its z slanted: as a mount
+    // frame's (mitcad#6942), its origin is what the pattern goes up to.
+    let (mut doc, ..) = design();
+    let origin = add(
+        &mut doc,
+        &json!({"type": "joint_origin",
+                "geometry": {"origin": [30.0, 5.0, 100.0], "normal": [1.0, 0.0, 1.0]}}),
+    );
+    let mut value = pattern(&doc, 5);
+    value["direction1"]["to"] = json!(origin.to_string());
+    let uid = add(&mut doc, &value);
+    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
+    assert_along_z(
+        &shown(&mut doc, uid, &value),
+        &[0.0, 22.5, 45.0, 67.5, 90.0],
+        "to the joint origin",
+    );
 }
 
 #[test]

@@ -48,6 +48,10 @@ int guideSectionsTests() {
   // The commands' sections by id; a command without one has none.
   CHECK(mitcad::guideSection(QStringLiteral("solid.router_edge")) == QStringLiteral("Router Edge"));
   CHECK(mitcad::guideSection(QStringLiteral("solid.rectangular_pattern")) == QStringLiteral("Patterns"));
+  // External Flow's (mitcad#7164), for both of its commands.
+  CHECK(mitcad::guideSection(QStringLiteral("simulate.wind")).startsWith(QStringLiteral("External Flow: ")));
+  CHECK(mitcad::guideSection(QStringLiteral("simulate.airflow_results")) ==
+        mitcad::guideSection(QStringLiteral("simulate.wind")));
   CHECK(mitcad::guideSection(QStringLiteral("solid.box")).isEmpty());
   CHECK(mitcad::guideSection(QString()).isEmpty());
 

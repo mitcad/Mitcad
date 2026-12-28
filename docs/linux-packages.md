@@ -14,33 +14,37 @@ it costs in the release, and what is still open.
   ([development.md](development.md#linux-appimage)). Its `usr` folder is
   self-contained: every executable and library finds its libraries through
   an `$ORIGIN` RUNPATH, and MitCad finds its data relative to its own
-  executable (`QCoreApplication::applicationDirPath()`: `../share/mitcad`,
-  `../lib/mitcad/cycles`, `qt.conf`). Installed as `/opt/mitcad`, it runs
+  executable (`app/framework/ProgramFile.hpp`, links resolved, as `/usr/bin/mitcad`
+  is one: `../share/mitcad`, `../lib/mitcad/cycles`). Installed as `/opt/mitcad`, it runs
   as it runs inside the AppImage. No second application build is needed.
 - **One `.deb` and one `.rpm` per architecture** serve all four
   families. The `.deb` takes its dependencies from `dpkg-shlibdeps` on the
   release's build base (Ubuntu 24.04). Debian 13 and Ubuntu 24.04 and
   newer share these package names. The `.rpm` requires the libraries by
-  name (`libGL.so.1()(64bit)`, `libc.so.6(GLIBC_2.38)(64bit)`). Fedora
+  name (`libGL.so.1()(64bit)`, `libc.so.6(GLIBC_2.39)(64bit)`). Fedora
   and openSUSE both provide these names.
 - **Systems:** the payload needs glibc 2.39 and GLib 2.80 or newer, as the
   AppImage does. Ubuntu 24.04 and 26.04, Debian 13, Fedora 43 and 44,
   openSUSE Leap 16.0 and Tumbleweed have them. Debian 12 (glibc 2.36)
   and openSUSE Leap 15.6 (glibc 2.38) do not. Their package managers refuse
   the packages, naming the glibc dependency, instead of installing a
-  MitCad that cannot start. The first clean-system run
-  ([Results](#results)) confirmed this for the `.deb`'s systems, up to the
-  upgrade step. The `.rpm`'s systems have not been run yet.
+  MitCad that cannot start. The clean-system run of the 0.97.0 release
+  ([Results](#results)) confirmed all of this on x86-64: the packages
+  install, start, upgrade and are removed on the seven systems, and the
+  two older ones refuse them.
 - **Architectures:** x86-64 (`amd64`, `x86_64`) from the x86-64 release
   build, and ARM64 (`arm64`, `aarch64`) from the aarch64 AppImage build,
-  by the same script on that machine.
-- **Recommendation:** proceed, as release assets beside the AppImages,
-  once the clean-system run ([Results](#results)) passes on the systems
-  above. It has not yet: the `.deb` installs and starts on all three of its
-  systems, but no run has reached its removal, and no `.rpm` has been made.
-  The packages manage installation, upgrade and removal. They do
-  not yet give automatic system updates: that needs a package repository
-  with a signing key ([Open points](#open-points)).
+  by the same script on that machine. The results in this document are
+  from x86-64.
+- **Recommendation:** proceed on x86-64, as release assets beside the
+  AppImages. The condition for this was that the clean-system run passes on
+  the systems above, and it has ([Results](#results)). The packaging fits
+  the release's time cap and did not make the release wait
+  ([Release time](#release-time)). Whether and when the packages are
+  offered is the project owner's decision. The packages manage
+  installation, upgrade and removal. They do not yet give automatic system
+  updates: that needs a package repository with a signing key
+  ([Open points](#open-points)).
 
 ## The prototype
 
@@ -200,26 +204,24 @@ took these times:
 | `package-test` (`appimage-test.sh`) | 6–11 min |
 | check-all `--full` | 22–57 min |
 
-**The packages' cost.** Measured in the 0.96.0 release's Linux build
-(x86-64, 24 December 2026), which made the `.deb` only:
+**The packages' cost.** Measured in the 0.97.0 release's Linux build
+(x86-64, 26 December 2026), which made both packages:
 
 | Step | Seconds |
 |---|---|
-| snapshot | 0.2 |
-| scan | 14.8 |
-| `.deb` | 69.3 |
-| `.rpm` | not made |
-| **total** | **84.3** |
-| the AppImage step (`appimage` target), for comparison | 191 |
+| snapshot | 0.1 |
+| scan | 3.9 |
+| `.deb` | 29.5 |
+| `.rpm` | 6.5 |
+| **total** | **40.0** |
+| the AppImage step (`appimage` target), for comparison | 96 |
 
-That is 44 % of the AppImage step's time, within the cap of five minutes
-and under three minutes. The payload is about 870 MB unpacked, and the
-`.deb` is 564 MB (the AppImage 539 MB). The `.rpm` packs the same payload
-once more. Its time follows with the next release's run.
+That is 42 % of the AppImage step's time, within the cap of five minutes
+and under three minutes. The `.deb` and the `.rpm` are 624 MB each.
 
 The handoff worked as planned: the packages were made in the background,
-the AppImage was ready 85 s before them, and the release waited 0 s in
-`--wait`. The clean-system run took 494 s beside the release's other work.
+the AppImage was ready 40 s before them, and the release waited 0 s in
+`--wait`. The clean-system run took 835 s for all nine systems.
 
 **AppImage first.** The packaging is built so that the AppImage never
 waits for it:
@@ -336,32 +338,33 @@ check passed.
 
 ## Results
 
-The clean-system run was made for the first time in the 0.96.0 release's
-Linux build (24 December 2026, x86-64, podman 5.7.0, rootless), with the
-`.deb` only ([In the release](#in-the-release)):
+The clean-system run of the 0.97.0 release's Linux build (26 December 2026,
+x86-64, podman 5.7.0, rootless) passed on every system, with
+`mitcad_0.97.0-1_amd64.deb` and `mitcad-0.97.0-1.x86_64.rpm`
+([In the release](#in-the-release)):
 
-- **The `.deb` installs, finds its libraries and starts** on Debian 13,
-  Ubuntu 24.04 and Ubuntu 26.04. `mitcad-cli`, the desktop file, the MIME
-  type and the demo block's screenshot passed on all three. Debian 12
-  refused the package for its glibc (`libc6 (>= 2.39)`), as it should.
-- **The upgrade step failed on all three, by the check's own fault**
-  (mitcad#7025). The package manager had installed the newer package, and
-  `mitcad-cli` ran and printed the right version. The check compared that
-  with the wrong text: the system's `/etc/os-release` had replaced the
-  package's version, and the program's second output line (`trial
-  identity: off`) was compared too. Both are mended, and the ctest
-  `repo.linux-packages-clean-system` covers them.
-- **Removal was not reached**, because a run ends at its first failed step.
-- **No `.rpm` was made**, so Fedora and openSUSE were not run. The release
-  builds in an Ubuntu 24.04 root file system of its own, and the package
-  `rpm` was not installed there, only on the machine around it. Without
-  `rpmbuild` the release makes the `.deb` alone. `rpm` was installed there
-  on 25 December 2026, after that build.
+| System | glibc | Expected | Install | Launch | Upgrade | Remove |
+|---|---|---|---|---|---|---|
+| Debian 13 | 2.41 | installs | ok | ok | ok | ok |
+| Ubuntu 24.04.5 | 2.39 | installs | ok | ok | ok | ok |
+| Ubuntu 26.04.1 | 2.43 | installs | ok | ok | ok | ok |
+| Fedora 43 | 2.42 | installs | ok | ok | ok | ok |
+| Fedora 44 | 2.43 | installs | ok | ok | ok | ok |
+| openSUSE Leap 16.0 | 2.40 | installs | ok | ok | ok | ok |
+| openSUSE Tumbleweed | 2.44 | installs | ok | ok | ok | ok |
+| Debian 12 | 2.36 | refused (glibc) | refused (glibc) | – | – | – |
+| openSUSE Leap 15.6 | 2.38 | refused (glibc) | refused (glibc) | – | – | – |
 
-The next release's Linux build runs the mended check with both formats. Its
-`linux-packages-record.md` fills the rest of the table below and the
-`.rpm`'s time in [Release time](#release-time), and the recommendation
-follows from it.
+"Install" includes the libraries, `mitcad-cli` and the desktop integration.
+The glibc versions are the systems' own, as the run read them. The upgrade
+started from packages of the same AppDir one package release lower
+(`0.97.0-0`), so it shows that the package manager replaces the package. An
+upgrade from an earlier MitCad version was not part of the run.
+
+The first run, in the 0.96.0 release's build, had the `.deb` only, because
+`rpmbuild` was missing from the release's build root. It stopped at the
+upgrade step by the check's own fault (mitcad#7025). Both are mended, and
+the ctest `repo.linux-packages-clean-system` covers the check's steps.
 
 A run by hand, from a build of current `dev`, as the user who runs
 podman:
@@ -375,35 +378,11 @@ tools/linux-packages-release-check.sh --appdir build/linux-release/appimage/AppD
   build/linux-release/linux-packages/mitcad-0.91.0-1.x86_64.rpm
 ```
 
-The glibc versions of the Debian and Ubuntu systems are the run's own. Those
-of Fedora and openSUSE, which have not been run, are the expected ones from
-each release's own announcements. "Install" includes the libraries,
-`mitcad-cli` and the desktop integration.
-
-| System | glibc | Expected | Install | Launch | Upgrade | Remove |
-|---|---|---|---|---|---|---|
-| Ubuntu 24.04 | 2.39 | installs | ok | ok | failed (the check's fault) | not reached |
-| Ubuntu 26.04 | 2.43 | installs | ok | ok | failed (the check's fault) | not reached |
-| Debian 13 | 2.41 | installs | ok | ok | failed (the check's fault) | not reached |
-| Debian 12 | 2.36 | refused (glibc) | refused (glibc) | – | – | – |
-| Fedora 43 | 2.42 (expected) | installs | not run | – | – | – |
-| Fedora 44 | 2.43 (expected) | installs | not run | – | – | – |
-| openSUSE Leap 16.0 | 2.40 (expected) | installs | not run | – | – | – |
-| openSUSE Tumbleweed | rolling | installs | not run | – | – | – |
-| openSUSE Leap 15.6 | 2.38 (expected) | refused (glibc) | not run | – | – | – |
-
 Ubuntu 25.10 and Fedora 42, which the prototype listed, are past their end
 of life. Their repositories are gone from the usual mirrors, so a clean
 container of them can no longer install anything. Leap 15.6 is past its
 end of life too. It only has to refuse the package, which needs none of
-the test's tools. Its repository on the distribution's download server
-still answered in December 2026. Whether the image's package manager
-reaches it is for the run to show.
-
-openSUSE Leap 16.0's repository (December 2026) carries every tool that the
-clean-system script installs there: `xorg-x11-server-Xvfb`, `Mesa-dri`,
-`desktop-file-utils`, `shared-mime-info`, `file` and `findutils`. Its
-glibc is 2.40, as the table expects.
+the test's tools, and in the 0.97.0 run it did so for its glibc.
 
 ## Open points
 

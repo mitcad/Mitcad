@@ -76,13 +76,13 @@ fn a_cancelled_monitor_stops_mesh_exports_with_its_reason() {
 #[test]
 fn an_stl_file_written_as_it_goes_holds_every_placed_copy() {
     let mut b = block();
-    // Body1 in a component placed three times: moved, turned and moved
-    // up.
+    // Body1 in a component placed three times above the XY plane: moved
+    // and turned, and two copies moved up.
     b.doc.components_from_bodies(&[b.body]).unwrap();
     command(
         &mut b.doc,
         json!({"cmd": "set_occurrence_transform", "occurrence": "O1", "transform":
-               {"translation": [100, 0, 0], "rotation": {"axis": [0, 0, 1], "angle": 0.5}}}),
+               {"translation": [100, 0, 30], "rotation": {"axis": [0, 0, 1], "angle": 0.5}}}),
     )
     .unwrap();
     for z in [50, 120] {
@@ -144,11 +144,13 @@ fn an_stl_file_written_as_it_goes_holds_every_placed_copy() {
             }
         }
     }
-    // On the bed: the copies together dropped onto it, none below.
+    // On the bed: the copies together dropped onto it from z 30, as they
+    // stand (not turned), none below.
     let bed = file("copies-bed.stl");
     command(
         &mut b.doc,
-        json!({"cmd": "export", "path": bed, "bodies": ["Body1"], "on_bed": true, "drop": true}),
+        json!({"cmd": "export", "path": bed, "bodies": ["Body1"], "on_bed": true, "drop": true,
+               "auto_orient": false}),
     )
     .unwrap();
     let lowest = read_stl(&std::fs::read(&bed).unwrap())

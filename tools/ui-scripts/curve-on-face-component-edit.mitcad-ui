@@ -14,8 +14,6 @@
 #      still Tangent to their curves.
 #   3. Reopened again: point 3 marked where it was dragged to; points 2 and
 #      4 dragged to (122, 10, 20) and (140, 27, 20); OK keeps all three.
-#   4. Reopened a third time: points 2 and 4 marked where they were
-#      dragged to; Cancel.
 # Run by tools/ui-curve-on-face-component-edit-test.sh (Linux) and
 # tools/ui-windows-curve-on-face-component-edit-test.ps1 (Windows).
 expect-ever 'View area'
@@ -93,17 +91,4 @@ capture-model-number fourthX '{"query":"feature","uid":"F5"}' def.points.3.0
 expect-near ${fourthX} 40 0.5 0.5
 capture-model-number fourthY '{"query":"feature","uid":"F5"}' def.points.3.1
 expect-near ${fourthY} 27 0.5 0.5
-
-# 4. Reopened a third time: points 2 and 4 where they were left; Cancel.
-mark
-dblclick-logged '^Timeline CurveOnFace3 at '
-wait-log '^Editing F5 with Curve on Face' 30
-wait-log '^Curve on Face: loaded 5 points, start tangent, end tangent$' 30
-wait-log '^Preview Curve on Face: ok' 60
-wait-log '^Pick marker Curve on Face 2 world (121[.][5-9][0-9]*|122[.][0-4][0-9]*),(9[.][5-9][0-9]*|10[.][0-4][0-9]*),[-0-9.]+ at ' 30
-wait-log '^Pick marker Curve on Face 4 world (139[.][5-9][0-9]*|140[.][0-4][0-9]*),(26[.][5-9][0-9]*|27[.][0-4][0-9]*),[-0-9.]+ at ' 30
-wait-idle 30
-mark
-button '^Cancel$'
-wait-idle 30
 expect-never 'Failed features: [^n]|Recompute failed|TestDriver: FAIL'

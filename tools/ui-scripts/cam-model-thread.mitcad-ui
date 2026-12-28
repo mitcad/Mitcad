@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: MIT
+# Turn Threading from the thread the model has on the picked face
+# (mitcad#7221, app/command-notes/cam-model-threads.md), on
+# tools/ui-scripts/cam-model-thread.json (a shaft 40 mm across whose end is
+# threaded M40x2 left-handed along 30 mm, on a lathe; its end is the work's
+# Z 0), the shared steps of the Linux, the Windows and the macOS test
+# cam-model-thread:
+#
+#   1. The face picked fills the standard, the size, the pitch, the hand, X1
+#      and the thread's own length, 30 mm of the face's 60; nothing warns;
+#   2. Another size chosen over it stays the user's: the panel says that the
+#      model has another, and so does the operation's Browser row once made;
+#   3. Opened again, the button takes the model's thread; the row no longer
+#      warns;
+#   4. A Z End typed before the pick is not overwritten by it.
+wait-idle
+command view.fit
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. The face alone.
+mark
+command make.cam_turn_thread
+wait-log '^CAM turning panel turn_thread: setup Setup 1, tool 1$'
+mark
+click-pick 'face F1[.]b0/F1:side0'
+wait-log '^CAM thread from the model M40x2 LH: Z 0 mm to -30 mm, X1 40 mm, X2 auto, pitch 2 mm$'
+expect-choice-text side '^Outside$'
+expect-choice-text thread_standard '^ISO Metric profile$'
+expect-choice-text thread_size '^M40x2$'
+expect-choice-text spindle '^Counterclockwise$'
+expect-input-text pitch '^2 mm$'
+expect-input-text z_end '^-30 mm$'
+expect-never '^Panel Threading thread_differs note: '
+
+# 2. A size of the user's own.
+mark
+qt-choice input_thread_size 'M40x3'
+wait-log '^CAM thread from the library M40x3: Z 0 mm to -30 mm, X1 40 mm, X2 auto, pitch 3 mm$'
+wait-log "^Panel Threading thread_differs note: The thread is M40x3 LH in the operation and M40x2 LH in the model[.]; Use the Model's Thread$"
+expect-choice-text thread_size '^M40x3$'
+mark
+key Return
+wait-log '^CAM operation added: Threading 1 to Setup 1$'
+wait-log '^Browser CAM: Setup 1 \[Threading 1 not_generated warned: The thread is M40x3 LH in the operation and M40x2 LH in the model[.]\]$'
+expect-model-text '{"query":"cam_operations","setup":1}' 'operations.0.kind.thread.designation' '^M40x3$'
+
+# 3. The model's thread by the button.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Threading 1 at '
+wait-log '^Editing CAM operation Threading 1 with Threading$'
+wait-log '^Panel Threading action thread_differs[.]0 at '
+mark
+click-logged '^Panel Threading action thread_differs[.]0 at '
+wait-log "^CAM thread from the model's button: Z 0 mm to -30 mm, X1 40 mm, X2 auto, pitch 2 mm$"
+expect-choice-text thread_size '^M40x2$'
+expect-input-text pitch '^2 mm$'
+mark
+key Return
+wait-log '^CAM operation edited: Threading 1 in Setup 1$'
+wait-log '^Browser CAM: Setup 1 \[Threading 1 not_generated\]$'
+expect-model-text '{"query":"cam_operations","setup":1}' 'operations.0.kind.thread.designation' '^M40x2$'
+expect-model-text '{"query":"cam_operations","setup":1}' 'operations.0.spindle' '^ccw$'
+
+# 4. What is typed first stays.
+mark
+command make.cam_turn_thread
+wait-log '^CAM turning panel turn_thread: setup Setup 1, tool 1$'
+mark
+type-in '^Panel Threading input z_end at ' '-20 mm'
+wait-idle
+click-pick 'face F1[.]b0/F1:side0'
+wait-log '^CAM thread from the model M40x2 LH: Z 0 mm to -20 mm, X1 40 mm, X2 auto, pitch 2 mm$'
+expect-input-text z_end '^-20 mm$'
+expect-choice-text thread_size '^M40x2$'
+mark
+key Escape
+wait-log 'Command Threading cancelled'
+expect-never 'TestDriver: FAIL|CAM operation refused|CAM thread face not read|CAM thread not compared'

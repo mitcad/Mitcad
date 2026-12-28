@@ -417,4 +417,7 @@ fn a_ray_without_a_direction_or_with_a_target_is_refused() {
     assert!(dragged.reached.is_some());
     rig.run(json!({"cmd": "drag_occurrence", "occurrence": "Box:1", "target": [3, 4, 0]}));
     assert_eq!(rig.doc.undo_label(), Some("Drag Box:1"));
+    // The box's origin over the target, on the plate's top.
+    let at = rig.at(rig.boxed, [0.0; 3]);
+    assert!(distance(at, [3.0, 4.0, 5.0]) < 1e-6, "{at:?}");
 }

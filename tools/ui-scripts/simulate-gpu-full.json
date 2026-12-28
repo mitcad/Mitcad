@@ -1,0 +1,17 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The UI test simulate-gpu-full (mitcad#7295): the reported block of GitHub mitcad/Mitcad#2020, 200 x 200 x 40 mm of aluminium (Box1, F1), one side face fixed, 1000 N down on the opposite one, on coarse meshes of seconds. Its three studies differ in their meshes, so that none takes another's results from the cache."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, -100],
+    "length": 200, "width": 200, "height": 40, "operation": "new_body"}},
+  {"cmd": "create_material", "id": "al", "name": "Al", "density": 2.7,
+    "properties": {"youngs_modulus": 70000, "poissons_ratio": 0.33, "yield_strength": 240}},
+  {"cmd": "set_body_material", "uid": "F1.b0", "material": "al"},
+  {"cmd": "add_simulation_study", "name": "OnGpu", "kind": "static", "bodies": ["F1.b0"],
+    "supports": [{"name": "Fixed", "faces": ["F1:side3"], "type": "fixed"}],
+    "loads": [{"name": "Tip", "faces": ["F1:side1"], "type": "force", "force": [0, 0, -1000]}],
+    "mesh": {"max_size": 20, "min_size": 10}, "solver": {"method": "iterative"}},
+  {"cmd": "copy_simulation_study", "name": "OnGpu", "new_name": "OnCpu"},
+  {"cmd": "edit_simulation_study", "name": "OnCpu", "mesh": {"max_size": 21, "min_size": 10}},
+  {"cmd": "copy_simulation_study", "name": "OnGpu", "new_name": "Neither"},
+  {"cmd": "edit_simulation_study", "name": "Neither", "mesh": {"max_size": 22, "min_size": 10}},
+  {"expect": {"query": {"query": "simulation_check", "study": "Neither"}, "result": {"ready": true}}}
+]

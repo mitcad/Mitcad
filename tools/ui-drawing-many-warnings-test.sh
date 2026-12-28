@@ -40,20 +40,22 @@ export MITCAD_HANG_WATCHDOG_MS=15000
   { cat "$work/cli.log"; ui_fail "mitcad-cli"; }
 echo "ok   a design of 60 plates, 49 deleted, with a drawing made"
 ui_start_display
-ui_start_app --ui=qt --no-mcp --chrome=docked --no-native-dialogs --open "$work/plates.mitcad"
-for _ in $(seq 1 900); do
-  kill -0 "$UI_RUNNER" 2> /dev/null || break
-  sleep 0.2
-done
-kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'many warnings driver timed out'; exit 1; }
-wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-if grep -F '[hang watchdog]' "$UI_LOG"; then
-  ui_fail "the window stopped answering"
+if ui_layout_part docked; then
+  ui_start_app --ui=qt --no-mcp --chrome=docked --no-native-dialogs --open "$work/plates.mitcad"
+  for _ in $(seq 1 900); do
+    kill -0 "$UI_RUNNER" 2> /dev/null || break
+    sleep 0.2
+  done
+  kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'many warnings driver timed out'; exit 1; }
+  wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
+  if grep -F '[hang watchdog]' "$UI_LOG"; then
+    ui_fail "the window stopped answering"
+  fi
+  echo "ok   no line of the hang watchdog"
+  ui_expect_log 'Drawing view 1 panel warnings (49 of them): an occurrence is gone (49 times)' \
+    'the warning said once, with how many times it came'
+  ui_expect_log 'Drawing view 1 Shows opened' 'its Shows list, folded under its heading, opened'
+  ui_expect_log 'Drawing closed' 'Close Drawing showed the 3D view again'
+  ui_expect_log 'TestDriver: done' 'the drawing opened again, its view selected, its Shows list open, the window answering'
 fi
-echo "ok   no line of the hang watchdog"
-ui_expect_log 'Drawing view 1 panel warnings (49 of them): an occurrence is gone (49 times)' \
-  'the warning said once, with how many times it came'
-ui_expect_log 'Drawing view 1 Shows opened' 'its Shows list, folded under its heading, opened'
-ui_expect_log 'Drawing closed' 'Close Drawing showed the 3D view again'
-ui_expect_log 'TestDriver: done' 'the drawing opened again, its view selected, its Shows list open, the window answering'
 ui_finish "UI drawing view with many warnings test"

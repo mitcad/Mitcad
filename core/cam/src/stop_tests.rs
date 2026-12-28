@@ -11,7 +11,11 @@ use crate::ops::entry::Entry;
 use crate::ops::pocket::PocketOp;
 use crate::ops::raster::tests::{ball, cutting, hemisphere};
 use crate::ops::surface::Surface;
-use crate::ops::{Depths, Direction, Heights, RasterOp, WaterlineOp, pocket, raster, waterline};
+use crate::ops::{
+    Depths, Direction, Heights, Leftover, RasterOp, SlopeOp, WaterlineOp, pocket, raster,
+    runs_into, slope_finish, waterline,
+};
+use crate::stock::HeightMap;
 use crate::tool::Tool;
 use crate::toolpath::Toolpath;
 
@@ -111,4 +115,51 @@ fn a_cancel_stops_the_passes_over_a_surface() {
         ramp: None,
     };
     stops("waterline", &|| waterline(&levels, &surface, &ball(1, 6.0)));
+}
+
+/// Slope Finishing asks at its rows, loops and levels, and so does the look
+/// for stock left standing in its way.
+#[test]
+fn a_cancel_stops_a_slope_finishing_and_the_look_for_leftover_stock() {
+    let phis: Vec<f64> = (0..=6).map(|k| f64::from(k) * 15f64.to_radians()).collect();
+    let surface = Surface::new(&hemisphere([0.0, 0.0, 0.0], 10.0, &phis, 24)).unwrap();
+    let tool = ball(1, 6.0);
+    let of = |shallow: &str| -> SlopeOp {
+        serde_json::from_value(serde_json::json!({
+            "shallow": shallow, "cusp": 0.1, "top": 10.0, "bottom": 1.0,
+            "heights": {"clearance": 25.0, "retract": 15.0},
+            "cutting": cutting(), "tolerance": 0.05}))
+        .unwrap()
+    };
+    for shallow in ["scallop", "parallel"] {
+        let op = of(shallow);
+        stops(shallow, &|| {
+            slope_finish(&op, &surface, &tool).map(|done| done.toolpath)
+        });
+        // Wherever it is asked, it is refused: nothing comes half done.
+        let plan = || slope_finish(&op, &surface, &tool);
+        let (_, asks) = stopped(usize::MAX, plan);
+        for after in [asks / 4, asks / 2, asks - asks / 8, asks] {
+            let (made, _) = stopped(after.max(1), plan);
+            assert_eq!(made.unwrap_err().message, STOPPED, "{shallow}, {after}");
+        }
+    }
+    let path = slope_finish(&of("scallop"), &surface, &tool)
+        .unwrap()
+        .toolpath;
+    let block = crate::machine::Bounds {
+        min: [-14.0, -14.0, -1.0],
+        max: [14.0, 14.0, 12.0],
+    };
+    let stock = HeightMap::of_box(&block, 0.5, 100_000);
+    let look = || {
+        let left = Leftover::new(&stock, &surface, 0.0, 1.5)?;
+        runs_into(&path, &left, &tool)
+    };
+    assert!(look().unwrap().is_some());
+    let (_, asks) = stopped(usize::MAX, look);
+    for after in [1, asks / 2, asks] {
+        let (made, _) = stopped(after.max(1), look);
+        assert_eq!(made.unwrap_err().message, STOPPED, "{after}");
+    }
 }

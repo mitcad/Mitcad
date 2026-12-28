@@ -17,9 +17,9 @@ With `mitcad-cli mcp` on a copy of the design:
   behind the nearest one is painted last, and none left unpainted, with
   Edges on (as saved) and off;
 - the sheet paints the polygons the check counts;
-- saved and written by `mitcad-cli export-drawing`, the SVG paints the same
-  number of shaded polygons in the view's group and the PDF has its faces'
-  mesh shading.
+- written from there (`model_export`), the SVG paints the same number of
+  shaded polygons in the view's group and the PDF has its faces' mesh
+  shading.
 
 Skipped when the folder or the design is not there.
 
@@ -247,18 +247,13 @@ def main():
                     "style": style})
     print(f"ok   view {VIEW} without its edges: the same faces, none wrong")
 
-    session.tool("document_save", {"document": design.document, "path": "saved.mitcad",
-                                   "overwrite": True})
+    for kind in ("svg", "pdf"):
+        session.tool("model_export", {"document": design.document, "path": f"sheet.{kind}", "format": kind,
+                                      "overwrite": True, "drawing": {"drawing": DRAWING}})
     session.close()
 
     svg = os.path.join(work, "sheet.svg")
     pdf = os.path.join(work, "sheet.pdf")
-    for out in (svg, pdf):
-        r = subprocess.run([args.cli, "export-drawing", os.path.join(work, "saved.mitcad"), out,
-                            "--drawing", DRAWING], capture_output=True, text=True,
-                           timeout=TIMEOUT)
-        check(r.returncode == 0, f"export-drawing {os.path.basename(out)} failed "
-                                 f"({r.returncode}):\n{r.stdout[-2000:]}{r.stderr[-2000:]}")
     with open(svg, encoding="utf-8") as f:
         # A shaded face's polygon is outlined in its own paint; an arrow's
         # filled polygon has no outline.

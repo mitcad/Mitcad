@@ -252,6 +252,11 @@ const Allowed kAllowed[] = {
     {"chain_jogs.cpp", "trace_line(\"chain jogs: the short edge \"",
      "trace_jog(): a short edge and its point in the jogs' developer trace (MITCAD_DRESSUP_TRACE, mitcad#5169), "
      "not a user text"},
+    {"draft_cutouts.cpp", "trace(\"  face \"",
+     "trace_failed_draft(): a drafted face and its fixed plane in the draft's developer trace on stderr with "
+     "MITCAD_DRAFT_TRACE (mitcad#6526), not a user text"},
+    {"nearest_curve.cpp", "std::string point_text(",
+     "point_text()'s own head: a point for the detail of placed_error() (mitcad#6977)"},
 };
 
 bool allowed(const std::string& file, const std::string& text) {

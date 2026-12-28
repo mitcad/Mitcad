@@ -108,8 +108,13 @@ mod tests {
         let _turn = TURN
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        set_design_write_guard(Some(Arc::new(|_: &Path, author: Option<&str>| {
-            Err(author.unwrap_or("nobody").to_owned())
+        // Only this test's own path: the tests beside it save designs.
+        set_design_write_guard(Some(Arc::new(|path: &Path, author: Option<&str>| {
+            if path == Path::new("a.mitcad") {
+                Err(author.unwrap_or("nobody").to_owned())
+            } else {
+                Ok(())
+            }
         })));
         let named = check_design_write_by(Path::new("a.mitcad"), Some("A <a@example.invalid>"));
         let unnamed = check_design_write(Path::new("a.mitcad"));

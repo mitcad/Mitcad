@@ -3,19 +3,22 @@
 
 // The drop-downs of a command panel's choices that elide in the middle and
 // open a searchable picker (InputDef::choicePicker, mitcad#1108), shared
-// with the Make tab's body card (mitcad#1239: its Printer and Process).
+// with the Make tab's body card (mitcad#1239: its Printer and Process), and
+// the drop-down whose options are filled in later (mitcad#7484).
 
 #include <QColor>
 #include <QComboBox>
 #include <QHash>
 #include <QImage>
 #include <QPointer>
+#include <QSize>
 #include <QString>
 #include <QVector>
 
 #include "../browser/LibraryPicker.hpp"
 #include "Command.hpp"
 
+class QEvent;
 class QKeyEvent;
 class QPaintEvent;
 class QWheelEvent;
@@ -56,6 +59,28 @@ private:
   Qt::TextElideMode m_elide = Qt::ElideMiddle;
   QString m_logPrefix;
   QString m_loggedText;
+};
+
+// A drop-down whose options are filled in after it was made, and again when
+// they change (InputDef::withChoices): at the least as wide as its widest
+// option needs, as one filled when it is made (mitcad#7484: New Pattern's
+// Direction 1 read "Picked Direc"). QComboBox keeps the first least width it
+// is asked for until its style changes, and a row's layout asks when the row
+// is shown, before its options are there.
+class FilledComboBox : public QComboBox {
+public:
+  using QComboBox::QComboBox;
+
+  // After its options changed: its least width is measured again.
+  void optionsChanged();
+
+  QSize minimumSizeHint() const override;
+
+protected:
+  void changeEvent(QEvent* event) override;
+
+private:
+  mutable QSize m_least; // not valid: to be measured
 };
 
 // A drop-down that opens a searchable picker instead of its list

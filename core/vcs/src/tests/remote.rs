@@ -100,8 +100,8 @@ pub(super) fn tip(repository: &Path, reference: &str) -> String {
 
 /// A fake `ssh` for git (`GIT_SSH_COMMAND`): runs the command git gives it
 /// (`git-upload-pack 'remote.git'`) in the scratch folder, or fails as a
-/// server would (`denied`, `hostkey`) or hangs (`hang`); `notty` fails as
-/// a refused sign-in when it has a terminal to ask on.
+/// server would (`denied`, `hostkey`) or hangs (`hang`, which says so
+/// first: [`cancel_once_ssh_hangs`]).
 pub(super) fn fake_ssh(scratch: &Scratch, cli: &GitCli, mode: &str) -> GitCli {
     let script = scratch.join("fake-ssh.sh");
     fs::write(
@@ -110,9 +110,7 @@ pub(super) fn fake_ssh(scratch: &Scratch, cli: &GitCli, mode: &str) -> GitCli {
          case \"$FAKE_SSH_MODE\" in\n\
          denied) echo 'git@test: Permission denied (publickey).' >&2; exit 255 ;;\n\
          hostkey) echo 'Host key verification failed.' >&2; exit 255 ;;\n\
-         hang) sleep 10; exit 255 ;;\n\
-         notty) if (: < /dev/tty) 2> /dev/null; then\n\
-         echo 'git@test: Permission denied (a terminal to ask on).' >&2; exit 255; fi ;;\n\
+         hang) : > \"$FAKE_SSH_ROOT/ssh-hangs\"; sleep 10; exit 255 ;;\n\
          esac\n\
          cd \"$FAKE_SSH_ROOT\" || exit 1\n\
          command=$(printf '%s' \"$last\" | sed \"s#'/#'#\")\n\
@@ -124,6 +122,18 @@ pub(super) fn fake_ssh(scratch: &Scratch, cli: &GitCli, mode: &str) -> GitCli {
         .with_env("GIT_SSH_VARIANT", "ssh")
         .with_env("FAKE_SSH_ROOT", slashes(&scratch.0))
         .with_env("FAKE_SSH_MODE", mode)
+}
+
+/// Cancels `control` once the ssh of [`fake_ssh`]'s `hang` hangs, so that
+/// a git that runs is what the cancel stops.
+pub(super) fn cancel_once_ssh_hangs(scratch: &Scratch, control: &Control) {
+    let hangs = scratch.join("ssh-hangs");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !hangs.exists() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(10));
+    }
+    control.cancel();
+    assert!(hangs.exists(), "git never started the ssh");
 }
 
 #[test]
@@ -314,10 +324,23 @@ fn git_is_found_with_its_version_and_progress() {
     // A program set for Mitcad that is not there.
     let missing = locate(Some("/no/such/folder/git".into()), None, None).unwrap_err();
     assert_eq!(missing.class, ErrorClass::GitMissing);
-    if !cfg!(windows) {
-        // Relative folders on PATH (the project's own) are not searched.
-        let path = std::env::join_paths([Path::new("."), Path::new("relative")]).unwrap();
-        assert!(locate_in(None, Some(path), &[], None).is_err());
+    #[cfg(unix)]
+    {
+        // Relative folders on PATH (the project's own) are not searched,
+        // also when one holds a git that could be run.
+        let scratch = Scratch::new("relative-path");
+        write_executable(&scratch.join("git"), "#!/bin/sh\nexit 0\n");
+        let mut folder: PathBuf = std::env::current_dir()
+            .unwrap()
+            .components()
+            .skip(1)
+            .map(|_| "..")
+            .collect();
+        folder.push(scratch.0.strip_prefix("/").unwrap());
+        assert!(folder.is_relative() && folder.join("git").is_file());
+        assert!(locate_in(None, Some(folder.into_os_string()), &[], None).is_err());
+        let found = locate_in(None, Some(scratch.0.clone().into_os_string()), &[], None);
+        assert_eq!(found.unwrap(), scratch.join("git"));
     }
     let Some(cli) = system_git() else {
         return;
@@ -824,21 +847,47 @@ fn the_ssh_path_and_its_failures() {
 
 /// git runs in a session of its own, without the terminal the program was
 /// started from: the ssh it starts cannot wait there for a passphrase or a
-/// host key that nobody is asked for (where the tests have no terminal
-/// either, this passes anyway).
+/// host key that nobody is asked for. A fake git says its process's number
+/// and waits while the test asks the system for that process's session,
+/// so the test needs no terminal itself.
 #[cfg(unix)]
 #[test]
 fn git_runs_without_the_terminal() {
-    let Some(cli) = system_git() else {
-        return;
-    };
-    let scratch = Scratch::new("tty");
-    bare(&scratch, "remote.git");
-    let ssh = fake_ssh(&scratch, &cli, "notty");
-    let (a, part) = connected(&scratch, &ssh, "ssh://test/remote.git");
-    new_version(&a, &part, 25.0);
-    assert!(a.push(None).unwrap().pushed);
-    assert_eq!(a.fetch(None).unwrap().behind, Some(0));
+    let scratch = Scratch::new("session");
+    let program = scratch.join("fake-git");
+    // (It ends by itself after some 10 s, when the test has failed.)
+    write_executable(
+        &program,
+        "#!/bin/sh\n\
+         echo $$ > \"$FAKE_PID.part\"\n\
+         mv \"$FAKE_PID.part\" \"$FAKE_PID\"\n\
+         n=0\n\
+         while [ ! -e \"$FAKE_SEEN\" ] && [ $n -lt 200 ]; do sleep 0.05; n=$((n + 1)); done\n",
+    );
+    let (pid_file, seen) = (scratch.join("pid"), scratch.join("seen"));
+    let cli = GitCli::at(&program)
+        .with_env("FAKE_PID", &pid_file)
+        .with_env("FAKE_SEEN", &seen);
+    let (pid, session) = thread::scope(|scope| {
+        let watcher = scope.spawn(|| {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !pid_file.exists() && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(10));
+            }
+            let text = fs::read_to_string(&pid_file).expect("the fake git never started");
+            let pid: libc::pid_t = text.trim().parse().unwrap();
+            // SAFETY: getsid only reads the session of a process, here one
+            // that waits for the file written below.
+            let session = unsafe { libc::getsid(pid) };
+            fs::write(&seen, "").unwrap();
+            (pid, session)
+        });
+        if let Err(error) = cli.run(Some(&scratch.0), &["status"], None) {
+            panic!("the fake git did not run: {error:?}");
+        }
+        watcher.join().unwrap()
+    });
+    assert_eq!(session, pid, "git leads a session of its own");
 }
 
 /// git that is cancelled, or that shows no sign of life, is stopped and
@@ -866,10 +915,7 @@ fn a_cancelled_or_silent_git_is_stopped() {
     let control = Control::new();
     let start = Instant::now();
     let result = thread::scope(|scope| {
-        scope.spawn(|| {
-            thread::sleep(Duration::from_millis(300));
-            control.cancel();
-        });
+        scope.spawn(|| cancel_once_ssh_hangs(&scratch, &control));
         a.fetch(Some(&control))
     });
     assert_eq!(class_of(result), ErrorClass::Cancelled);
@@ -1137,11 +1183,10 @@ fn a_cancelled_git_and_its_children_end_on_sigterm_first() {
 #[cfg(unix)]
 #[test]
 fn preferences_git_check_ends_at_its_timeout() {
-    use std::os::unix::fs::PermissionsExt;
     let scratch = Scratch::new("git-timeout");
     // A fake git: hangs on what FAKE_GIT_HANG names, else answers as git.
     let script = scratch.join("fake-git");
-    fs::write(
+    write_executable(
         &script,
         "#!/bin/sh\n\
          for argument; do\n\
@@ -1151,9 +1196,7 @@ fn preferences_git_check_ends_at_its_timeout() {
          esac\n\
          done\n\
          exit 1\n",
-    )
-    .unwrap();
-    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    );
     let timeout = Duration::from_millis(500);
     let fake = |hang: &str| GitCli::at(&script).with_env("FAKE_GIT_HANG", hang);
 
@@ -1190,13 +1233,10 @@ fn preferences_git_check_ends_at_its_timeout() {
     assert!(slow_lfs.error.is_none(), "{slow_lfs:?}");
     assert_eq!(slow_lfs.version.as_deref(), Some("2.45.1"));
     assert_eq!(slow_lfs.lfs, None);
+    assert_eq!(json!(slow_lfs)["lfs_error"]["class"], "timed_out");
     assert_eq!(
         slow_lfs.lfs_error.map(|error| error.class),
         Some(ErrorClass::TimedOut)
-    );
-    assert_eq!(
-        json!(crate::remote::git_info_within(Ok(fake("lfs")), timeout))["lfs_error"]["class"],
-        "timed_out"
     );
 
     // The environment taken on the UI thread (mitcad#5518): git is looked
@@ -1204,7 +1244,7 @@ fn preferences_git_check_ends_at_its_timeout() {
     let folder = scratch.join("taken-bin");
     fs::create_dir_all(&folder).unwrap();
     let git = folder.join("git");
-    fs::write(
+    write_executable(
         &git,
         "#!/bin/sh\n\
          for argument; do\n\
@@ -1214,9 +1254,7 @@ fn preferences_git_check_ends_at_its_timeout() {
          esac\n\
          done\n\
          exit 1\n",
-    )
-    .unwrap();
-    fs::set_permissions(&git, fs::Permissions::from_mode(0o755)).unwrap();
+    );
     let environment = json!({"PATH": slashes(&folder), "FAKE_TAKEN_VERSION": "2.46.0"});
     let answer: Value = serde_json::from_str(&api::git_info_at(
         "",

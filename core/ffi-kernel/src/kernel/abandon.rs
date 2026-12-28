@@ -51,7 +51,14 @@
 //!   naming and the checker after it have none: a cut of two bodies of 139
 //!   faces up to 0.006 mm apart ran 110 s where it was to stop after 4 s.
 //!   They are given up on a cancel only, never at the time limit: one of
-//!   large bodies takes minutes and still computes.
+//!   large bodies takes minutes and still computes;
+//! - Check Geometry ([`abandonable_on_cancel`], mitcad#7139): a body's check
+//!   and the gaps between bodies. OCCT's checker (`BRepCheck_Analyzer`) has
+//!   no range, and its self-interference check (Crossing Faces,
+//!   `BOPAlgo_ArgumentAnalyzer`) asks its range before each pair of faces,
+//!   not while one pair is intersected nor while it prepares the pairs. A
+//!   large body's check takes many minutes and still finishes: given up on
+//!   a cancel only, never at the time limit.
 //!
 //! Calls that go on past a cancel ([`continued_section`], mitcad#4163): the
 //! section of a body for the sketch's section snaps, read in the background

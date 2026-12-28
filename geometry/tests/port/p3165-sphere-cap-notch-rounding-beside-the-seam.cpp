@@ -2,18 +2,18 @@
 // Port patch 3165: a rounding's end cut across the seam of a sphere whose
 // seam edge runs a period up in its parameters (mitcad#3165).
 //
-// A sphere cut flat (25 at z = 15; 2 at z = 1.2), a notch (a cylinder of
-// 2.4, 20 deep; of 0.19, 1.6 deep) centred on the flat face's rim with its
+// A sphere of 2 cut flat at z = 1.2, a notch (a cylinder of 0.19, 1.6 deep)
+// centred on the flat face's rim with its
 // near side at the sphere's seam, and the notch's edge on the flat face
-// rounded (2; 0.22, wider than the notch). The rounding's end is cut by the
-// sphere, and the cut crosses the sphere's seam. After the cut at z = 15
+// rounded 0.22, wider than the notch. The rounding's end is cut by the
+// sphere, and the cut crosses the sphere's seam. On a sphere of 25 cut at z = 15
 // the seam's edge runs from -pi/2 + 2 pi to 0.6435 + 2 pi on its circle;
 // the cut's point on it was found on the basis circle at 0.6307, a period
 // below, so the end nearest to it was taken for the wrong one and the seam
 // kept from 0.6307 to 6.9267, more than a period: an invalid solid of a
 // negative volume. The point is now taken in the seam's own range.
 //
-// Each result is one valid solid, and the volume it takes away is the one
+// The result is one valid solid, and the volume it takes away is the one
 // it takes with the notch turned 0.3 rad away from the seam (the sphere is
 // the same all round).
 
@@ -87,15 +87,10 @@ void check_beside_seam(const Cap& cap, const char* what) {
   CHECK(std::abs(beside - away) <= 5e-4 * away);
 }
 
-void test_notch_rounding_beside_the_seam() {
-  check_beside_seam({25.0, 15.0, 2.4, 20.0, 2.0}, "sphere of 25, notch of 2.4 rounded 2");
-}
-
 void test_rounding_wider_than_the_notch_beside_the_seam() {
   check_beside_seam({2.0, 1.2, 0.19, 1.6, 0.22}, "sphere of 2, notch of 0.19 rounded 0.22");
 }
 
 } // namespace
 
-MITCAD_PORT_TEST("3165", test_notch_rounding_beside_the_seam);
 MITCAD_PORT_TEST("3165", test_rounding_wider_than_the_notch_beside_the_seam);

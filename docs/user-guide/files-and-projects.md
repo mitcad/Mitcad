@@ -147,6 +147,77 @@ Read-Only…**, **Open from MitCad Cloud…** and **Save to Project…** stay
 in the command search and keep their shortcuts. They go straight to
 their own dialogs.
 
+### Export on Save
+
+A design can write its STEP, STL or 3MF on each save. The file is then
+never older than the design. This is off until you turn it on, for each
+design by itself.
+
+1. In the Browser, open **Design Settings** and double-click **Export on
+   Save**, or select **Manage › Design › Export on Save…**.
+2. Tick **STEP**, **STL** or **3MF**, one or more of them. **Options…**
+   beside a format opens the same options as **File › Export**.
+3. Click **OK**. The change is one undo step. The Browser's row shows the
+   formats, or *Off*.
+
+**What is written.** The bodies that the design shows, as **File › Export**
+writes the visible bodies. The files have the design's name and the ending
+of their format, for example `Bracket.step` beside `Bracket.mitcad`. When
+the timeline is rolled back, the files have what you see, and the status bar
+says that the timeline is rolled back.
+
+**Where.** The files go beside the design. **Folder…** chooses another
+folder, and **Beside the Design** goes back:
+
+- A folder inside the design's own folder or its project is kept in the
+  design. It goes with the design to other computers.
+- Any other folder is kept on this computer only, for this design. On
+  another computer, the design asks for a folder there. Thus a design that
+  you got from somebody else never writes outside its own folder, unless you
+  chose the folder yourself.
+- A design in MitCad Cloud has no folder of its own to show, so the window
+  asks for one. It offers the folder that you used last.
+
+**When.** After **Save**, **Save As…**, **Save All** and the save when you
+close a design. An autosave does not write the files, and a save that
+changed nothing in the bodies, their looks or the options leaves them as
+they are. The files are written in the background, and you can go on with
+the design meanwhile. They have the state that you saved. If you save again
+before they are done, MitCad finishes them and then writes the newest state.
+When you close the design, MitCad waits for them; **Skip** closes at once
+and leaves the older files.
+
+**Edit in Place.** **Save Source** saves the source design without its
+files. Open the source design and save it there to write them.
+
+**A file that is there already.** If MitCad did not write a file of that name
+for this design, the file stays. The status bar asks once: **Replace**
+replaces it now and on later saves, **Folder…** chooses another folder.
+
+**When a file cannot be written.** The design is saved, and the older file
+stays whole. The status bar says why, for example that the disk is full or
+that another program has the file open. **Details** shows each file and
+why it was not written; **Folder…**, in the status bar and in Details,
+chooses another place for them. The next save that changes the design
+tries again; to try at once, click **Folder…** and then **OK**.
+
+**Save As.** The copy keeps the setting and writes files under its own name.
+A folder that is kept on this computer only is asked for again.
+
+**In a project.** The files are not recorded as versions, and MitCad does
+not send them with the project. The Projects panel shows them as `new`
+among the project's other files; only **Record Changes** there records
+them. To keep them out of the panel, of Record Changes and of other programs
+that use git, add lines such as `*.step`, `*.stl` and `*.3mf`, or the
+folder's name with `/` after it, to the project's `.gitignore`. Do not add a
+line for a format of which the project keeps files on purpose. A program
+that synchronizes folders does not read `.gitignore`: exclude the files or
+their folder in its own settings, or choose a folder that it does not
+synchronize.
+
+`mitcad-cli` and agents write the files only when they are asked to:
+[Command line](command-line.md).
+
 ### Optimize Design
 
 A design keeps what you added to it also after nothing uses it any
@@ -554,7 +625,11 @@ the view as it was saved on this computer. Below the list, MitCad
 compares the selected version with the version before it, or with the
 open design. The open design includes its unsaved changes. The
 comparison lists parameters, timeline features, sketches, components and
-bodies. **Compare Geometry** also compares the volumes and the areas of
+bodies. Under **CNC** it lists the setups with the operations and the
+toolpath patterns that changed, for example `Pocket 2: Feed 800 mm/min ->
+1000 mm/min`, and the machines, tools and nests. Click a setup, an operation
+or a pattern there to select it in the browser. New toolpaths and a posted
+program are not changes. **Compare Geometry** also compares the volumes and the areas of
 the bodies. The changes and the comparison are shown in the interface
 language; names, values and the fields of a definition stay as they are.
 
@@ -714,6 +789,16 @@ path. Drag the panel's right edge to make the panel wider. MitCad
 remembers the width in both layouts. The panel reads the projects again
 after a save, after a sync and when MitCad gets the focus back. Thus
 changes made with other programs show then.
+
+**Previews.** To see a picture of each design in its row, turn on **Show
+Previews** in the panel's Projects menu. The picture is the 3D view as it
+was when you last saved the design on this computer, the same as on the
+Start page. A design that you have not saved here yet, for example a
+teammate's, keeps its icon. Its picture shows after you save it. The rows
+of designs are higher with previews, so the option suits a large panel,
+for example one that you moved to another screen in the Docked layout.
+MitCad remembers the option. Turn off Show Previews to get the short rows
+back.
 
 **Folders and Collapse All.** Folders are open until you close them. A
 folder that you close or open with its arrow stays so: also after the

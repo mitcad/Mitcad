@@ -5,7 +5,8 @@
 // each part number of the project is (the rows as they are now over the
 // saved files), a number another part has, the numbers given twice, the
 // rows that numbering gives a number (each owner once, none for a
-// Reference or a row already numbered) and the commands per design.
+// Reference or a row already numbered) and the commands per design; equal
+// library parts, which have one number (mitcad#7323).
 #include "UnitTests.hpp"
 #include "build/ProjectBom.hpp"
 
@@ -13,7 +14,9 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QPair>
 #include <QStringList>
+#include <QVector>
 
 namespace {
 
@@ -101,6 +104,14 @@ void numberTests() {
   CHECK(sharedNumbers(uses) == QStringList{QStringLiteral("P-0002")});
 }
 
+QStringList owners(const MissingNumber& part) {
+  QStringList ids;
+  for (const UnnumberedOwner& one : part.owners) {
+    ids << one.owner;
+  }
+  return ids;
+}
+
 void missingTests() {
   QVector<QJsonObject> rows{row(QStringLiteral("C2"), QString()), row(QStringLiteral("C3"), QStringLiteral("X-1")),
                             row(QStringLiteral("C2"), QString()), row(QStringLiteral("F4.b0"), QString())};
@@ -114,14 +125,18 @@ void missingTests() {
   rows.append(split);
   const QVector<MissingNumber> missing = missingNumbers(rows, QStringLiteral("a.mitcad"));
   CHECK(missing.size() == 2);
-  CHECK(missing.value(0).owner == QStringLiteral("C2") && missing.value(0).design == QStringLiteral("a.mitcad"));
-  CHECK(missing.value(1).owner == QStringLiteral("F4.b0"));
-  CHECK(missing.value(0).name == QStringLiteral("Part C2"));
+  CHECK(owners(missing.value(0)) == QStringList{QStringLiteral("C2")} &&
+        missing.value(0).design == QStringLiteral("a.mitcad"));
+  CHECK(owners(missing.value(1)) == QStringList{QStringLiteral("F4.b0")});
+  CHECK(missing.value(0).name == QStringLiteral("Part C2") && missing.value(0).number.isEmpty());
+  CHECK(newNumberCount(missing) == 2);
 
   // Per design, in the rows' order.
   QVector<MissingNumber> two = missing;
-  two.append({QStringLiteral("b.mitcad"), QStringLiteral("C2"), QStringLiteral("Bracket"),
-              target("Properties", "Part number")});
+  two.append(MissingNumber{QStringLiteral("b.mitcad"),
+                           {UnnumberedOwner{QStringLiteral("C2"), target("Properties", "Part number")}},
+                           QStringLiteral("Bracket"),
+                           QString()});
   const auto commands =
       assignCommands(two, {QStringLiteral("P-0003"), QStringLiteral("P-0004"), QStringLiteral("P-0005")});
   CHECK(commands.size() == 2);
@@ -136,6 +151,94 @@ void missingTests() {
   CHECK(assignCommands(two, {QStringLiteral("P-0003")}).size() == 1);
 }
 
+// The `equal_parts` of a row: each component with its number.
+QJsonArray equalParts(const QVector<QPair<QString, QString>>& parts) {
+  QJsonArray equal;
+  for (const auto& [owner, number] : parts) {
+    equal.append(QJsonObject{{QStringLiteral("owner"), owner},
+                             {QStringLiteral("part_number"), number},
+                             {QStringLiteral("edit"), target("Identity", "Part number")}});
+  }
+  return equal;
+}
+
+// A row of one of the equal parts.
+QJsonObject equalRow(const QString& owner, const QString& number, const QJsonArray& equal) {
+  QJsonObject made = row(owner, number);
+  made.insert(QStringLiteral("equal_parts"), equal);
+  return made;
+}
+
+// The row that combines them.
+QJsonObject combinedRow(const QString& number, const QJsonArray& equal) {
+  return {{QStringLiteral("owners"), equal.size()},
+          {QStringLiteral("designation"), QStringLiteral("Valve")},
+          {QStringLiteral("part_number"), number},
+          {QStringLiteral("equal_parts"), equal}};
+}
+
+// The value each command sets, by its owner.
+QStringList settings(const QVector<QPair<QString, QJsonArray>>& commands) {
+  QStringList set;
+  for (const auto& entry : commands) {
+    for (const QJsonValue& command : entry.second) {
+      set << command.toObject().value(QStringLiteral("owner")).toString() + QLatin1Char('=') +
+                 command.toObject().value(QStringLiteral("value")).toString();
+    }
+  }
+  return set;
+}
+
+void equalPartTests() {
+  const QString design = QStringLiteral("a.mitcad");
+  const QString c1 = QStringLiteral("C1");
+  const QString c4 = QStringLiteral("C4");
+  const QString c7 = QStringLiteral("C7");
+  const QString first = QStringLiteral("P-0001");
+  const QString typed = QStringLiteral("BV-1");
+
+  // One inserted after the first was numbered takes its number: no new one.
+  const QJsonArray later = equalParts({{c1, first}, {c4, QString()}});
+  QVector<MissingNumber> missing = missingNumbers({equalRow(c1, first, later), equalRow(c4, QString(), later)}, design);
+  CHECK(missing.size() == 1 && newNumberCount(missing) == 0);
+  CHECK(owners(missing.value(0)) == QStringList{c4});
+  CHECK(settings(assignCommands(missing, {})) == QStringList{QStringLiteral("C4=P-0001")});
+
+  // A row of two without a number takes one new number for both, beside
+  // another part's.
+  const QJsonArray both = equalParts({{c1, QString()}, {c4, QString()}});
+  missing = missingNumbers({combinedRow(QString(), both), row(c7, QString())}, design);
+  CHECK(missing.size() == 2 && newNumberCount(missing) == 2);
+  CHECK(missing.value(0).name == QStringLiteral("Valve"));
+  CHECK(settings(assignCommands(missing, {first, QStringLiteral("P-0002")})) ==
+        (QStringList{QStringLiteral("C1=P-0001"), QStringLiteral("C4=P-0001"), QStringLiteral("C7=P-0002")}));
+  // Numbered, nothing is missing; read-only, nothing can be set.
+  CHECK(missingNumbers({combinedRow(first, equalParts({{c1, first}, {c4, first}}))}, design).isEmpty());
+  QJsonObject locked = combinedRow(QString(), both);
+  locked.insert(QStringLiteral("read_only"), QStringLiteral("Someone else is editing this design."));
+  CHECK(missingNumbers({locked}, design).isEmpty());
+
+  // A typed number stays: the others take the one that most have, the first
+  // of as many.
+  const QString c10 = QStringLiteral("C10");
+  missing = missingNumbers(
+      {combinedRow(typed, equalParts({{c1, typed}, {c4, first}, {c7, first}, {c10, QString()}}))}, design);
+  CHECK(settings(assignCommands(missing, {})) == QStringList{QStringLiteral("C10=P-0001")});
+  missing = missingNumbers({combinedRow(typed, equalParts({{c1, typed}, {c4, first}, {c7, QString()}}))}, design);
+  CHECK(settings(assignCommands(missing, {})) == QStringList{QStringLiteral("C7=BV-1")});
+
+  // One number on both is no number given twice, nor refused for either;
+  // another part's use of it is.
+  const QJsonArray numbered = equalParts({{c1, first}, {c4, first}});
+  QVector<NumberUse> uses = numberUses({}, {combinedRow(first, numbered)}, design);
+  CHECK(uses.size() == 2 && sharedNumbers(uses).isEmpty());
+  CHECK(otherUse(uses, first, design, c1) == nullptr && otherUse(uses, first, design, c4) == nullptr);
+  CHECK(otherUse(uses, first, design, c7) != nullptr);
+  CHECK(otherUse(uses, first, QStringLiteral("b.mitcad"), c4) != nullptr);
+  uses = numberUses({}, {combinedRow(first, numbered), row(c7, first)}, design);
+  CHECK(sharedNumbers(uses) == QStringList{first});
+}
+
 } // namespace
 
 int projectBomTests() {
@@ -143,6 +246,7 @@ int projectBomTests() {
   targetTests();
   numberTests();
   missingTests();
+  equalPartTests();
   return failures;
 }
 MITCAD_UNIT_TEST(projectBomTests);

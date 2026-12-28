@@ -8,7 +8,8 @@ name (elided with "…" when the room ends, in full in its tooltip), then,
 for a component, the **Activate** radio button and its design policy's
 badge (mitcad#4042: Hybrid, Component, Assembly or Custom, told apart by
 shape as well as word: solid, outlined, faintly filled, dashed; Preferences
-› General › Show design policy in the Browser, off by default), and after
+› General › Show design policy in the Browser, off by default), for a board
+that Bend Board bent its **Flat** or **Bent** badge (below), and after
 them the Make tab's marker, the geometry link marker and the fx badge of a
 row with expressions. Two
 preferences under Display move the two controls: **Browser Activate
@@ -18,9 +19,34 @@ right edge of the visible row, 8 px in from it, the same x on every row
 whatever its depth or name, also with a horizontal scroll bar. When both
 are on the right, the eye is left of the radio button, and every row keeps
 the radio button's place so that the eyes line up. The name is elided a
-gap before the column; the design policy's badge, the fx badge and the
-Make marker stay after the name. With the Rows background every row's box reaches the column at the
+gap before the column; the design policy's badge, a board's Flat or Bent
+badge, the fx badge and the Make marker stay after the name. With the
+Rows background every row's box reaches the column at the
 card's right edge, and the card's width counts the column in.
+
+**A bent board's Flat or Bent badge** (mitcad#6988, GitHub
+mitcad/Mitcad#1986). The row of a body that is a board Bend Board bent
+shows the shape the board has now, **Flat** or **Bent**, in the place, font
+and pill of the design policy's badge, which a body's row never has: Flat
+outlined, Bent faintly filled. It is a button: a click switches the board
+to its other shape, as **Flatten Board** and **Bend Again** do, in one undo
+step, and leaves the selection as it is; a double-click's second press does
+nothing more. Its tooltip says the shape and what a click does (*Bent.
+Click to flatten the board*, *Flat. Click to bend the board again*). A
+switch the model refuses changes nothing and gives its reason, as any
+refused command, and so does a click while a command or a sketch is open.
+The badge follows the board at the timeline marker, also with Undo and
+Redo: any other body, and the board while the marker is before its Bend
+Board, has none. It gives way to the name: where the row would leave the
+name neither all its letters nor eight of average width (a narrow Browser,
+larger text), there is no badge, for either word alike, so that a click
+never takes it away; nor is there one while the name is being edited. The
+row's tooltip (*Board: Bent*) and its accessible description (*Bent*) say
+the shape also then, and the row's menu has the switch. The badge takes no
+keyboard focus: from the keyboard the two commands switch the selected
+board. Logged as `Browser board badge <path> at x,y` with the row's other
+parts, when the shape changes (`Browser board <path>: Bent`, `…: Flat`,
+`…: none`) and when the badge is clicked (`Browser board click <path>`).
 
 **The Browser's scroll bar** (mitcad#425, mitcad#5571). On its card
 (the Card background, and every other list in a card) the vertical

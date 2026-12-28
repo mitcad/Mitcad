@@ -8,16 +8,17 @@
 #      a window, converted into a reference where they were.
 #   3. Insert (I): Door at 100,100 with the value D7; the view zoomed onto
 #      it draws the block's line through the reference.
-#   4. Edit Attributes (ATE): the value set to D8.
-#   5. Edit Block (BE) through the reference, a line drawn in it, Close
+#   4. Edit Block (BE) through the reference, a line drawn in it, Close
 #      Block (BC) saved: the block has three entities and the reference
 #      draws the new line.
-#   8. Edit Block on the sheet (mitcad#6121): a model space view of a black
-#      bar on the sheet fades with the rest of the sheet while a reference
-#      there is edited in place, and is black again once it is closed.
-#   9. Edit Block on the sheet (mitcad#6137): a line of the sheet's own
-#      fades while a reference there is edited in place, and is black again
-#      once it is closed.
+#   5. Insert Block's chooser (mitcad#5810): two blocks listed, Esc, the
+#      filter, Door placed.
+#   6. Its From File…: a block of a second design placed.
+#   7. Edit Block on the sheet: a model space view of a black bar on the
+#      sheet (mitcad#6121) and a line of the sheet's own (mitcad#6137) fade
+#      with the rest of the sheet while a reference there is edited in
+#      place, and are black again once it is closed.
+# (Edit Attributes typed: core/drafting/src/blocks/tests.rs.)
 # Windows' session 0 paints a widget only when it is grabbed: each frame
 # is painted by a screenshot of the drawing area (screenshot-widget).
 # Run by tools/ui-windows-drafting-blocks-test.ps1 (Windows),
@@ -143,22 +144,7 @@ expect-drafting-ink '${MITCAD_TEST_WORK}/blocks-insert.png' 0 10 105,95 135,95
 expect-no-log '^Drawing command refused'
 wait-idle
 
-# 4. The reference's value edited.
-mark
-type ate
-key Return
-wait-log '^Drafting command line: (?=.*"command":"attribute_edit")(?=.*"prompt":"Select a block reference")'
-type 120,101
-key Return
-wait-log '^Drafting command line: (?=.*"prompt":"Number")'
-type D8
-key Return
-wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Edit Attributes in the model space of Drawing1")'
-expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[120,101],"tolerance":0.2}' 'entity.attributes.0.text' '^D8$'
-expect-no-log '^Drawing command refused'
-wait-idle
-
-# 5. The block edited in place through the reference: a line drawn in it,
+# 4. The block edited in place through the reference: a line drawn in it,
 #    saved; every reference follows.
 mark
 type be
@@ -215,42 +201,18 @@ expect-drafting-ink '${MITCAD_TEST_WORK}/blocks-edited.png' 85 100 100,103 100,1
 expect-no-log '^Drawing command refused'
 wait-idle
 
-# 6. Insert Block's chooser (mitcad#5810): with the blocks Door and Window
-#    it lists both; Esc changes nothing; the filter narrows the list to
-#    Door, chosen with Return, and Insert asks its insertion point.
+# 5. Insert Block's chooser (mitcad#5810): with the blocks Door and Window
+#    (made of a line by the model's commands) it lists both; Esc changes
+#    nothing; the filter narrows the list to Door, chosen with Return, and
+#    Insert asks its insertion point.
 mark
-type l
-key Return
-wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
-type 200,200
-key Return
-type 220,200
-key Return
-key Return
-wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Line in the model space of Drawing1")'
-type b
-key Return
-wait-log '^Drafting command line: (?=.*"command":"block")(?=.*"prompt":"Block name")'
-type Window
-key Return
-wait-log '^Drafting command line: (?=.*"prompt":"Base point")'
-type 200,200
-key Return
-wait-log '^Drafting command line: (?=.*"prompt":"Select the block.s entities")'
-type window
-key Return
-wait-log '^Drafting command line: (?=.*"prompt":"First corner of the window")'
-type 190,190
-key Return
-wait-log '^Drafting command line: (?=.*"prompt":"Opposite corner")'
-mark
-type 230,210
-key Return
-wait-log '^Drafting command line: (?=.*"prompt":"Select the block.s entities")'
-key Return
-wait-log '^Drafting command line: (?=.*"prompt":"The selected entities")'
-key Return
-wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Block in the model space of Drawing1")'
+model-command '{"cmd":"drafting_add","drawing":"D1","entities":[{"type":"LINE","start":[200,200],"end":[220,200]}]}'
+wait-log '^TestDriver model command: drafting_add'
+wait-idle
+capture-model-text pane '{"query":"drafting_pick","drawing":"D1","at":[210,200],"tolerance":0.2}' 'entity.handle'
+model-command '{"cmd":"drafting_define_block","drawing":"D1","name":"Window","base":[200,200],"handles":["${pane}"]}'
+wait-log '^TestDriver model command: drafting_define_block'
+wait-idle
 expect-model-text '{"query":"drafting_blocks","drawing":"D1"}' 'blocks.name=Window.entities' '^1$'
 wait-idle
 
@@ -294,7 +256,7 @@ expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[320,300],"toler
 expect-no-log '^Drawing command refused'
 wait-idle
 
-# 7. From File… (mitcad#5810): a design of two drawings (library.mitcad,
+# 6. From File… (mitcad#5810): a design of two drawings (library.mitcad,
 #    made by tools/ui-scripts/drafting-blocks-library.json) lists its
 #    blocks per drawing; A is chosen and comes with the block it holds and
 #    its layer, nothing linked to the file.
@@ -334,17 +296,20 @@ expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[405,300],"toler
 expect-no-log '^Drawing command refused'
 wait-idle
 
-# 8. Edit Block on the sheet (mitcad#6121): a solid 4 high from 100,123 to
-#    140,127 in the model space, a view of 90,90 to 150,130 at 1:1 about
-#    100,100 on the sheet (the solid about 80,115 to 120,115 there) and two
-#    references of Door on the sheet. The view's solid is black, half faded
-#    while the reference at 200,100 is edited in place there, and black
-#    again once it is closed.
+# 7. Edit Block on the sheet: a solid 4 high from 100,123 to 140,127 in the
+#    model space, a view of 90,90 to 150,130 at 1:1 about 100,100 on the
+#    sheet (the solid about 80,115 to 120,115 there), two references of
+#    Door on the sheet and a line of the sheet's own, 2 mm wide from 150,250
+#    to 250,250. The view's solid (mitcad#6121) and the sheet's own line
+#    (mitcad#6137) are black, half faded while the reference at 200,100 is
+#    edited in place there, and black again once it is closed.
 mark
 model-command '{"cmd":"drafting_add","drawing":"D1","entities":[{"type":"SOLID","corners":[[100,123],[140,123],[100,127],[140,127]]}]}'
 model-command '{"cmd":"drafting_add_viewport","drawing":"D1","sheet":0,"window":[[90,90],[150,130]],"place":[100,100],"scale":1}'
 model-command '{"cmd":"drafting_insert_block","drawing":"D1","sheet":0,"block":"Door","at":[200,100]}'
 model-command '{"cmd":"drafting_insert_block","drawing":"D1","sheet":0,"block":"Door","at":[200,180]}'
+model-command '{"cmd":"edit_drawing","drawing":"D1","line_widths":"custom","extra_thick_width":2}'
+model-command '{"cmd":"add_drawing_annotation","drawing":"D1","type":"line","sheet":0,"points":[[150,250],[250,250]],"pen":"extra_thick"}'
 wait-idle
 click-logged '^Drawing Sheet tab 1 at '
 wait-log '^Drawing model space left for sheet 1$'
@@ -352,6 +317,7 @@ wait-idle
 screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/blocks-sheet.png'
 wait-idle
 expect-sheet-color '${MITCAD_TEST_WORK}/blocks-sheet.png' '#000000' 95 100 82,115 118,115
+expect-sheet-color '${MITCAD_TEST_WORK}/blocks-sheet.png' '#000000' 95 100 155,250 245,250
 mark
 focus-widget draft_command_field
 type be
@@ -367,6 +333,8 @@ look-picture blocks-sheet-edit-in-place
 wait-idle
 expect-sheet-color '${MITCAD_TEST_WORK}/blocks-sheet-editing.png' '#808080' 95 100 82,115 118,115
 expect-sheet-color '${MITCAD_TEST_WORK}/blocks-sheet-editing.png' '#000000' 0 0 82,115 118,115
+expect-sheet-color '${MITCAD_TEST_WORK}/blocks-sheet-editing.png' '#808080' 95 100 155,250 245,250
+expect-sheet-color '${MITCAD_TEST_WORK}/blocks-sheet-editing.png' '#000000' 0 0 155,250 245,250
 mark
 type bc
 key Return
@@ -377,51 +345,7 @@ wait-idle
 screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/blocks-sheet-closed.png'
 wait-idle
 expect-sheet-color '${MITCAD_TEST_WORK}/blocks-sheet-closed.png' '#000000' 95 100 82,115 118,115
-expect-no-log '^Drawing command refused'
-expect-never 'TestDriver: FAIL'
-wait-idle
-
-# 9. Edit Block on the sheet (mitcad#6137): a line of the sheet's own, 2 mm
-#    wide from 150,250 to 250,250, is black, half faded while a reference
-#    of Door at 300,200 on the sheet is edited in place, and black again
-#    once it is closed. Starts and ends on the Model tab.
-mark
-model-command '{"cmd":"edit_drawing","drawing":"D1","line_widths":"custom","extra_thick_width":2}'
-model-command '{"cmd":"add_drawing_annotation","drawing":"D1","type":"line","sheet":0,"points":[[150,250],[250,250]],"pen":"extra_thick"}'
-model-command '{"cmd":"drafting_insert_block","drawing":"D1","sheet":0,"block":"Door","at":[300,200]}'
-wait-idle
-click-logged '^Drawing Model tab at '
-wait-idle
-mark
-click-logged '^Drawing Sheet tab 1 at '
-wait-log '^Drawing model space left for sheet 1$'
-wait-idle
-screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/blocks-own-line.png'
-wait-idle
-expect-sheet-color '${MITCAD_TEST_WORK}/blocks-own-line.png' '#000000' 95 100 155,250 245,250
-mark
-focus-widget draft_command_field
-type be
-key Return
-wait-log '^Drafting command line: (?=.*"command":"block_edit")(?=.*"prompt":"Select a block reference")'
-type 320,200
-key Return
-wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Edit Block in the paper space of Sheet1 of Drawing1")'
-wait-idle
-screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/blocks-own-line-editing.png'
-wait-idle
-expect-sheet-color '${MITCAD_TEST_WORK}/blocks-own-line-editing.png' '#808080' 95 100 155,250 245,250
-expect-sheet-color '${MITCAD_TEST_WORK}/blocks-own-line-editing.png' '#000000' 0 0 155,250 245,250
-mark
-type bc
-key Return
-wait-log '^Drafting command line: (?=.*"command":"block_close")(?=.*"prompt":"The block.s changes")'
-key Return
-wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Close Block in the paper space of Sheet1 of Drawing1")'
-wait-idle
-screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/blocks-own-line-closed.png'
-wait-idle
-expect-sheet-color '${MITCAD_TEST_WORK}/blocks-own-line-closed.png' '#000000' 95 100 155,250 245,250
+expect-sheet-color '${MITCAD_TEST_WORK}/blocks-sheet-closed.png' '#000000' 95 100 155,250 245,250
 expect-no-log '^Drawing command refused'
 mark
 click-logged '^Drawing Model tab at '

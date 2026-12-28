@@ -3,7 +3,7 @@
 //! geometry without the model (mitcad#777: below the model, next to the
 //! [`Kernel`] trait, for the mock kernel too).
 
-use mitcad_vec3::{add, distance, scale};
+use mitcad_vec3::{add, cross, distance, scale, sub};
 
 use crate::kernel::Curve3;
 #[cfg(doc)]
@@ -131,6 +131,142 @@ pub fn curve_ends(curve: &Curve3) -> Option<([f64; 3], [f64; 3])> {
             Some((at(*start), at(*end)))
         }
     }
+}
+
+/// The directions of a curve at its start and at its end, along its run (of
+/// any length), from its derivative there, not from a chord (mitcad#7051);
+/// a closed conic's at the point it starts and ends at. None for a point.
+/// A spline whose derivative vanishes at an end has the direction it
+/// leaves or arrives in there.
+pub fn end_tangents(curve: &Curve3) -> Option<([f64; 3], [f64; 3])> {
+    match curve {
+        Curve3::Point(_) => None,
+        Curve3::Line { start, end } => {
+            let d = sub(*end, *start);
+            Some((d, d))
+        }
+        Curve3::Conic {
+            normal,
+            x_axis,
+            major,
+            minor,
+            start,
+            end,
+            closed,
+            ..
+        } => {
+            let y_axis = cross(*normal, *x_axis);
+            let at = |t: f64| {
+                add(
+                    scale(*x_axis, -major * t.sin()),
+                    scale(y_axis, minor * t.cos()),
+                )
+            };
+            let first = at(*start);
+            Some((first, if *closed { first } else { at(*end) }))
+        }
+        Curve3::Helix {
+            axis,
+            x_axis,
+            radius,
+            pitch,
+            start,
+            end,
+            ..
+        } => {
+            let y_axis = cross(*axis, *x_axis);
+            let rise = scale(*axis, pitch / TAU);
+            let at = |t: f64| {
+                add(
+                    add(
+                        scale(*x_axis, -radius * t.sin()),
+                        scale(y_axis, radius * t.cos()),
+                    ),
+                    rise,
+                )
+            };
+            Some((at(*start), at(*end)))
+        }
+        Curve3::BSpline {
+            degree,
+            poles,
+            weights,
+            knots,
+        } => {
+            let p = *degree as usize;
+            if p == 0 || poles.len() <= p || knots.len() != poles.len() + p + 1 {
+                let (first, last) = (poles.first()?, poles.last()?);
+                let d = sub(*last, *first);
+                return Some((d, d));
+            }
+            // The first and the last knot span that has a length.
+            let has_length = |k: &usize| knots[*k] < knots[*k + 1];
+            let first = (p..poles.len()).find(has_length)?;
+            let last = (p..poles.len()).rev().find(has_length)?;
+            let leaving = |k: usize, at: f64, towards: f64| {
+                leaving_direction(&span_poles(p, poles, weights, knots, k, at, towards))
+            };
+            Some((
+                leaving(first, knots[first], knots[first + 1])?,
+                scale(leaving(last, knots[last + 1], knots[last])?, -1.0),
+            ))
+        }
+    }
+}
+
+/// The Bézier poles of a B-spline's knot span `k` (`knots[k] < knots[k +
+/// 1]`), from its end at the knot `at` to its end at the knot `towards`:
+/// the curve's blossom at the two knots, `towards` taken 0 to `degree`
+/// times (rational in homogeneous coordinates, as [`bspline_point`]).
+fn span_poles(
+    degree: usize,
+    poles: &[[f64; 3]],
+    weights: &[f64],
+    knots: &[f64],
+    k: usize,
+    at: f64,
+    towards: f64,
+) -> Vec<[f64; 3]> {
+    let p = degree;
+    (0..=p)
+        .map(|count| {
+            let mut d: Vec<[f64; 4]> = (k - p..=k)
+                .map(|i| {
+                    let w = weights.get(i).copied().unwrap_or(1.0);
+                    let q = poles[i];
+                    [q[0] * w, q[1] * w, q[2] * w, w]
+                })
+                .collect();
+            for r in 1..=p {
+                let t = if r <= count { towards } else { at };
+                for j in (r..=p).rev() {
+                    let i = k + j - p;
+                    // (Holds the span `k`, so it is longer than zero.)
+                    let alpha = (t - knots[i]) / (knots[i + p + 1 - r] - knots[i]);
+                    d[j] = std::array::from_fn(|c| (1.0 - alpha) * d[j - 1][c] + alpha * d[j][c]);
+                }
+            }
+            let h = d[p];
+            [h[0] / h[3], h[1] / h[3], h[2] / h[3]]
+        })
+        .collect()
+}
+
+/// The direction in which a Bézier curve of these poles leaves the first
+/// one: towards the next pole that is not at the same point. None when
+/// they are all there.
+fn leaving_direction(poles: &[[f64; 3]]) -> Option<[f64; 3]> {
+    let first = *poles.first()?;
+    let far = poles.iter().flatten().fold(0.0_f64, |m, v| m.max(v.abs()));
+    let reach = poles
+        .iter()
+        .fold(0.0_f64, |m, q| m.max(distance(*q, first)));
+    // Poles closer than this are one point, apart by rounding only.
+    let same = 1e-9 * reach + 1e-12 * far;
+    poles
+        .iter()
+        .find(|q| distance(**q, first) > same)
+        .map(|q| sub(*q, first))
 }
 
 /// The curve run the other way.

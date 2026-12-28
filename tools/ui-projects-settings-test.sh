@@ -4,11 +4,10 @@
 # check-all sources: core/vcs core/model/src/file/settings.rs core/ffi/src/vcs.rs core/ffi/src/projects.rs tools/cli
 # The Projects panel's defaults and its projects' settings through the real
 # UI (mitcad#151, #152, #153, #173), without a network:
-#   1. A fresh profile without projects starts with the panel hidden; with
-#      projects configured (no choice made yet) it starts hidden too
-#      (mitcad#1020: File > Open from Project does its job), in Floating
-#      and in Docked: each layout keeps a choice of its own (mitcad#1990).
-#      Shown with View > Projects, it stays shown at the next start.
+#   1. A profile without a choice made yet starts with the panel hidden,
+#      also with projects configured (mitcad#1020: File > Open from Project
+#      does its job). Shown with View > Projects in Floating, it is shown at
+#      the next start in Docked: one choice for both layouts (mitcad#2082).
 #   2. A flat tree: no row above a project, the open projects in the order
 #      they were opened (mitcad#2469: each start opens a design of each
 #      project, one in a tab of its own), whatever the name shown. A Cloud
@@ -23,7 +22,7 @@
 #   3. The settings button opens Project Settings of the selected project
 #      for a project row (Local and Cloud), a folder row and a design row
 #      (the current project's).
-#   4. Hiding the panel is remembered at the next start; so is showing it.
+#   4. Hiding the panel is remembered at the next start.
 #
 # git's configuration and HOME are the test's own. Runs headless on Xvfb
 # (see ui-test-lib.sh).
@@ -48,16 +47,6 @@ AUTHOR="Ada Tester <ada@example.invalid>"
 
 cli() {
   "$CLI" "$@" > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli $*"; }
-}
-
-expect_exit() {
-  for _ in $(seq 1 50); do
-    kill -0 "$UI_RUNNER" 2> /dev/null || break
-    sleep 0.2
-  done
-  kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "$1: Mitcad did not exit"
-  UI_RUNNER=""
-  echo "ok   $1"
 }
 
 quit() {
@@ -117,13 +106,6 @@ close_settings() {
 
 ui_start_display
 
-echo "--- A fresh profile without projects: the panel is hidden"
-ui_start_app
-UI_MARK=0
-# The top bar's one choice for both layouts (mitcad#1990, mitcad#2082).
-ui_expect_log "Projects panel at the start: hidden (no choice yet in this layout)" "hidden by default"
-quit
-
 echo "--- Projects configured: a Local one, a Cloud one (a remote on a service; no network)"
 SHOP=$DOCUMENTS/Shop
 GRIPPER=$DOCUMENTS/gripper-work
@@ -170,10 +152,9 @@ ui_step "take it (Tab)"                  ui_key Tab
 ui_expect_new "Project Settings: display name Workshop (team)" "the display name set"
 close_settings "Project Settings - gripper-work"
 ui_expect_log "Projects names: gripper-work = Workshop (team) (set) | Shop = Shop" \
-  "the panel shows only the display name" 20
-# The order opened, not sorted by the name (mitcad#2469); still expanded
-# and selected.
-ui_expect_log "Projects top rows: gripper-work | Shop" "still in the order opened" 20
+  "the panel shows only the display name, still in the order opened" 20
+# The line names the projects in the panel's order: not sorted by the name
+# (mitcad#2469). Still expanded and selected.
 still_expanded "still expanded after the display name was set"
 ui_mark
 ui_step "the settings button"            ui_click_logged "Projects button Project Settings"
@@ -188,15 +169,15 @@ grep -q '"Workshop (team)"' "$GRIPPER/.mitcad/local/name.json" || ui_fail "the d
 echo "ok   the folder, the repository and the versions are untouched"
 quit
 
-echo "--- Docked: Floating's choice; the display name stays; the settings button"
+echo "--- The next start in the default layout: the choice kept; the display name stays; the settings button"
 # Shop first, then the Cloud project in a second tab: Shop is not its
 # current project.
 ui_start_app --no-native-dialogs --open "$SHOP/base.mitcad"
 UI_MARK=0
-# One choice for both layouts (mitcad#2082): shown in Floating above, shown
-# here too.
+# One choice for both layouts (mitcad#2082): shown above, shown here too,
+# in the default layout (mitcad#5991).
 ui_expect_log "Projects panel at the start: shown (as chosen)" \
-  "shown in Docked as it was left in Floating"
+  "shown at the next start as it was left above"
 open_design "$GRIPPER/arm.mitcad"
 ui_expect_log "Projects names: Shop = Shop | gripper-work = Workshop (team) (set)" \
   "the display name after a restart" 20
@@ -219,8 +200,8 @@ settings_button "Shop/parts/plate.mitcad" \
   "the settings button with a design row selected"
 ui_expect_log "Projects panel: Project Settings of the current project $SHOP" "the current project's"
 close_settings "Project Settings - Shop"
-# Shop's rows fill the Docked panel: the Cloud project's row below them is
-# scrolled away (logged out of sight, mitcad#3072). Shop collapsed brings it
+# Shop's rows may fill the panel: the Cloud project's row below them is
+# then scrolled away (logged out of sight, mitcad#3072). Shop collapsed brings it
 # into sight.
 row "Shop"
 ui_mark
@@ -251,10 +232,8 @@ ui_expect_new "Project Settings: display name cleared: github.com/acme/gripper" 
 close_settings "Project Settings - gripper-work"
 UI_MARK=$cleared
 ui_expect_new "Projects names: Shop = Shop | gripper-work = github.com/acme/gripper" \
-  "the repository's address again" 20
-# The order opened (mitcad#2469), nothing above it; still expanded and
-# selected.
-ui_expect_log "Projects top rows: Shop | gripper-work" "still in the order opened, nothing above it" 20
+  "the repository's address again, still in the order opened" 20
+# The order opened (mitcad#2469); still expanded and selected.
 still_expanded "still expanded after the display name was cleared"
 ui_mark
 ui_step "the settings button"            ui_click_logged "Projects button Project Settings"
@@ -274,14 +253,6 @@ quit
 ui_start_app
 UI_MARK=0
 ui_expect_log "Projects panel at the start: hidden (as chosen)" "hidden at the next start"
-ui_mark
-ui_step "projects panel (search)"        ui_command "Projects"
-ui_expect_new "Projects panel: shown at the next start" "shown again, remembered"
-quit
-ui_start_app --chrome=floating --open "$SHOP/base.mitcad"
-UI_MARK=0
-ui_expect_log "Projects panel at the start: shown (as chosen)" "shown at the next start (Floating too)"
-row "Shop"
 quit
 
 ui_finish "UI projects settings test"

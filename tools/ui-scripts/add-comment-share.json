@@ -1,0 +1,6 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A box for tools/ui-scripts/add-comment-share.mitcad-ui (mitcad#7113)."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 30, "width": 20, "height": 10, "operation": "new_body"}}
+]

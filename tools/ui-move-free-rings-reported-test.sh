@@ -47,9 +47,8 @@ if [ -z "$design" ] && [ -n "$(find "$reported" -maxdepth 1 -type f \( -name '*.
   ui_fail "the test files' folder of the report holds neither the archive 03c2e92f nor the design a04a4b77"
 fi
 if [ -z "$design" ]; then
-  echo "skip the reported design of the private test files (MITCAD_MITCAD_REPORTED/cloud-2363)"
-  echo "PASS: Free Move's Y ring after a Z turn on the reported design (skipped)"
-  exit 0
+  echo "skipped: the reported design of the private test files is not here (MITCAD_MITCAD_REPORTED/cloud-2363)"
+  exit 77
 fi
 cp "$design" "$WORK/reported.mitcad"
 
@@ -108,4 +107,4 @@ ui_expect_new "Moved 1 components (Free Move)" "OK moves the component" 30
 ui_wait_idle
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 ui_stop_app
-echo "PASS: Free Move's Y ring after a Z turn on the reported design"
+ui_finish "Free Move's Y ring after a Z turn on the reported design"

@@ -985,7 +985,7 @@ std::optional<CommentImageFile> chooseCommentImage(QWidget* parent) {
   if (!file.open(QIODevice::ReadOnly)) {
     const QString why = QCoreApplication::translate("mitcad::CommentImages", "Could not read %1: %2")
                             .arg(name, file.errorString());
-    qDebug().noquote() << QStringLiteral("Comment image refused: %1").arg(why);
+    qDebug().noquote() << QStringLiteral("Comment image refused: %1").arg(logname::text(why));
     sheetWarning(&over, title, why);
     return std::nullopt;
   }
@@ -997,7 +997,7 @@ std::optional<CommentImageFile> chooseCommentImage(QWidget* parent) {
   if (!problem.isEmpty()) {
     const QString why =
         QCoreApplication::translate("mitcad::CommentImages", "Could not attach %1: %2.").arg(name, problem);
-    qDebug().noquote() << QStringLiteral("Comment image refused: %1").arg(why);
+    qDebug().noquote() << QStringLiteral("Comment image refused: %1").arg(logname::text(why));
     sheetWarning(&over, title, why);
     return std::nullopt;
   }

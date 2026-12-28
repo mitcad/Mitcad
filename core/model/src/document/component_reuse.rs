@@ -29,7 +29,8 @@
 //!   one row.
 //! - The bill of materials counts the occurrences of components with
 //!   options by their source and values, leaving the per-occurrence values
-//!   out, and by their designation.
+//!   out, and by their designation; library parts by their designation
+//!   alone where the values differ (`bom_parts.rs`, mitcad#7319).
 //! - The `form` query of a component and of a library's component before
 //!   it is inserted: the source's form in those values.
 //! - A name the model gave such a component follows its values (its
@@ -39,7 +40,9 @@
 //!   ([`Document::variant_families`], [`Document::per_occurrence_values`],
 //!   the `components` query's `variants` and `per_occurrence`).
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use super::component_options::{
     check_change, naming, record_of, recorded_standard, trial_values_in,
@@ -83,7 +86,7 @@ pub(crate) struct ProductKey {
 }
 
 /// Whether two values are the same: numbers within rounding.
-fn same_value(a: &PartValue, b: &PartValue) -> bool {
+pub(super) fn same_value(a: &PartValue, b: &PartValue) -> bool {
     match (a, b) {
         (PartValue::Number(x), PartValue::Number(y)) => {
             (x - y).abs() <= 1e-9 * x.abs().max(y.abs()).max(1.0)
@@ -107,7 +110,7 @@ fn compared(text: &str) -> String {
 }
 
 /// A parameter's value as a part takes it.
-fn part_value(p: &Parameter) -> PartValue {
+pub(super) fn part_value(p: &Parameter) -> PartValue {
     match p.text() {
         Some(text) => PartValue::Text(text.to_owned()),
         None => PartValue::Number(p.value()),
@@ -197,6 +200,28 @@ pub(super) fn renamed_after_values(
 ) -> Option<String> {
     let (from, to) = automatic_form(name, old, new)?;
     (from != to).then_some(to)
+}
+
+/// The options of a design's components, each configured once however
+/// often it is asked for (mitcad#7018): for one question about all of them
+/// (the `components` query), while the design does not change.
+#[derive(Default)]
+pub struct OptionsOnce(RefCell<BTreeMap<ComponentUid, Option<Rc<ComponentOptions>>>>);
+
+impl OptionsOnce {
+    /// [`Document::component_options`], worked out at the first call.
+    pub fn of<K: Kernel>(
+        &self,
+        doc: &Document<K>,
+        component: ComponentUid,
+    ) -> Option<Rc<ComponentOptions>> {
+        if let Some(known) = self.0.borrow().get(&component) {
+            return known.clone();
+        }
+        let options = doc.component_options(component).map(Rc::new);
+        self.0.borrow_mut().insert(component, options.clone());
+        options
+    }
 }
 
 /// A component whose source keeps values per occurrence, with its variants
@@ -429,9 +454,18 @@ impl<K: Kernel> Document<K> {
         &self,
         component: ComponentUid,
     ) -> Option<BTreeMap<String, String>> {
+        self.per_occurrence_values_in(component, &OptionsOnce::default())
+    }
+
+    /// [`Document::per_occurrence_values`] with the options read `once`.
+    pub fn per_occurrence_values_in(
+        &self,
+        component: ComponentUid,
+        once: &OptionsOnce,
+    ) -> Option<BTreeMap<String, String>> {
         self.options_source(component)?;
-        let options = self.component_options(component)?;
-        let values = per_occurrence_values(&options.configured?.state);
+        let options = once.of(self, component)?;
+        let values = per_occurrence_values(&options.configured.as_ref()?.state);
         (!values.is_empty()).then_some(values)
     }
 
@@ -448,13 +482,19 @@ impl<K: Kernel> Document<K> {
     /// the order of its first component: the Browser shows each as one
     /// entry. Each component's source is configured once.
     pub fn variant_families(&self) -> Vec<VariantFamily> {
+        self.variant_families_in(&OptionsOnce::default())
+    }
+
+    /// [`Document::variant_families`] with the options read `once`.
+    pub fn variant_families_in(&self, once: &OptionsOnce) -> Vec<VariantFamily> {
         let a = &self.state.assembly;
+        let linked = a.linked_in_all();
         let mut keyed = Vec::new();
         for c in &a.components {
-            if a.linked_in(c.uid).is_some() || self.options_source(c.uid).is_none() {
+            if linked.contains_key(&c.uid) || self.options_source(c.uid).is_none() {
                 continue;
             }
-            let Some(options) = self.component_options(c.uid) else {
+            let Some(options) = once.of(self, c.uid) else {
                 continue;
             };
             let Some(configured) = options.configured.as_ref() else {

@@ -61,6 +61,7 @@ pub const OWN_FIELDS: &[&str] = &[
     "cutting",
     "cutting_data",
     "insert",
+    "min_bore",
 ];
 
 /// A tool of a standard library.
@@ -126,9 +127,11 @@ pub fn valid_tool_id(id: &str) -> bool {
 }
 
 /// A tool as a library keeps it: no number, no source, nothing of its own
-/// and no lathe mount or offset.
+/// and no lathe mount or offset, nor its rows for a design's own materials
+/// (mitcad#7215: another design has not got them).
 pub fn as_library_tool(tool: &CamTool) -> CamTool {
     let mut kept = tool.clone();
+    kept.design_cutting_data.clear();
     kept.number = 0;
     kept.source = None;
     kept.own.clear();
@@ -308,6 +311,25 @@ pub const DEFAULT_TOOL_LIBRARIES: &[(&str, &str)] = &[
     ),
 ];
 
+/// Every form a default library's tools had before the one they have now,
+/// each with the version it had then (`tools/cam-default-libraries` adds to
+/// them): what tells a tool of a copy that nobody changed from one the user
+/// did ([`default_tools_for`]).
+const EARLIER_DEFAULT_TOOLS: &[(&str, &str)] = &[
+    (
+        "mitcad-milling-metric",
+        include_str!("../../../../resources/cam/tools/earlier/mitcad-milling-metric.json"),
+    ),
+    (
+        "mitcad-drills-metric",
+        include_str!("../../../../resources/cam/tools/earlier/mitcad-drills-metric.json"),
+    ),
+    (
+        "mitcad-turning-metric",
+        include_str!("../../../../resources/cam/tools/earlier/mitcad-turning-metric.json"),
+    ),
+];
+
 /// The list, in a library folder's `cam/tools`, of the default libraries
 /// copied there once: one listed is never copied again (deleted, it stays
 /// deleted; changed, it is never overwritten).
@@ -353,6 +375,84 @@ pub fn install_default_tool_libraries(folder: &Path) -> Result<Vec<String>, Stri
         std::fs::write(&list, text).map_err(|e| format!("{}: {e}", list.display()))?;
     }
     Ok(copied)
+}
+
+/// A tool of a default library that the user's copy of it can still get
+/// ([`default_tools_for`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DefaultTool {
+    /// The default library's tool as MitCad has it now.
+    pub tool: LibraryTool,
+    /// Where the copy's tool differs; none: the copy has no such tool.
+    pub changes: Option<Vec<FieldChange>>,
+    /// The copy's tool is none that MitCad ever gave: the user changed it,
+    /// and would lose that.
+    pub edited: bool,
+}
+
+/// What MitCad's default library has that `library`, the user's copy of it
+/// (by its id), has not: tools added since it was copied (or deleted from
+/// it), and tools of a later version than the copy's, whose edits there
+/// count as versions too. Empty for any other library.
+pub fn default_tools_for(library: &ToolLibrary) -> Vec<DefaultTool> {
+    let Some((_, text)) = DEFAULT_TOOL_LIBRARIES
+        .iter()
+        .find(|(id, _)| *id == library.id)
+    else {
+        return Vec::new();
+    };
+    let Ok((_, _, defaults)) = parse_tool_library(text) else {
+        return Vec::new();
+    };
+    offered(library, defaults, &earlier_default_tools(&library.id))
+}
+
+/// The forms the tools of the default library `id` had before.
+fn earlier_default_tools(id: &str) -> Vec<LibraryTool> {
+    EARLIER_DEFAULT_TOOLS
+        .iter()
+        .find(|(known, _)| *known == id)
+        .and_then(|(_, text)| serde_json::from_str(text).ok())
+        .unwrap_or_default()
+}
+
+/// Those of the default tools `defaults` that `library` has not, or in an
+/// older version. One there is as MitCad gave it when it has the version and
+/// the values of one of the forms in `earlier`: an edit counts the version
+/// up, also one back to older values.
+fn offered(
+    library: &ToolLibrary,
+    defaults: Vec<LibraryTool>,
+    earlier: &[LibraryTool],
+) -> Vec<DefaultTool> {
+    let as_given = |have: &LibraryTool| {
+        earlier.iter().any(|e| {
+            e.id == have.id
+                && e.version == have.version
+                && differences(&have.tool, &e.tool).is_empty()
+        })
+    };
+    defaults
+        .into_iter()
+        .filter_map(|tool| {
+            let (changes, edited) = match library.get(&tool.id) {
+                None => (None, false),
+                Some(have) if have.version < tool.version => {
+                    let changes = differences(&have.tool, &tool.tool);
+                    if changes.is_empty() {
+                        return None;
+                    }
+                    (Some(changes), !as_given(have))
+                }
+                Some(_) => return None,
+            };
+            Some(DefaultTool {
+                tool,
+                changes,
+                edited,
+            })
+        })
+        .collect()
 }
 
 /// Takes a standard library's file out of a library folder.

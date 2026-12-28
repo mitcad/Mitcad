@@ -2,6 +2,7 @@
 # check-all sources: app/commands app/framework app/browser app/view core/model-api/src core/model/src/document tools/cli
 # check-all sources: core/model-drawing/src third_party/fonts/iso-lettering
 # check-all sources: app/MainWindowMake.cpp
+# check-all sources: tools/ui-windows-next-design-lib.ps1
 # Input-driven Windows UI test of annotations (mitcad#702) in the build VM
 # (tools/ui-windows-lib.ps1 says how the input is posted), as
 # tools/ui-annotations-test.sh on Linux, on the design of
@@ -22,7 +23,7 @@
 #      highlighting its faces; Add Frame... (Alt+F) under it, parallelism to
 #      A. (Picking again from the editor is in the Linux test only: its
 #      buttons are in a dialog.)
-#   7. Saved and opened again.
+#   7. Saved and opened again (a copy of the file: the design is open).
 #   8. Hole Callout from the Annotate group on a plate with four counterbored
 #      through holes (mitcad#902): HoleCallout1 written from the hole's
 #      feature, in the bundled lettering.
@@ -34,6 +35,8 @@
 #  10. A broken annotation (an offset Gone of a block that is deleted) is a
 #      warning (mitcad#1051): the Annotations folder's Browser row and
 #      Gone's row in the Annotations window at the warning level.
+# One start of MitCad: the designs of 7, 8 and 10 are opened (Ctrl+O) in the
+# running application.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-annotations-test.ps1 [-App build\dev\mitcad.exe] [-Out dir] [-QtBin dir]
 param(
@@ -42,6 +45,7 @@ param(
   [string]$QtBin = '')
 
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
+. (Join-Path $PSScriptRoot 'ui-windows-next-design-lib.ps1')
 
 Ui-Init $App $Out $QtBin @{ 'view.annotations' = 'F8'; 'view.export_snapshot' = 'F12'
   'make.dimension' = 'Shift+F2'; 'make.datum_label' = 'Shift+F3'; 'make.frame' = 'Shift+F4'
@@ -81,7 +85,7 @@ function Wait-Enabled([string]$Place) {
   # Looked for every 50 ms (200 ms before, mitcad#870), up to 6 s.
   $clock = [Diagnostics.Stopwatch]::StartNew()
   do {
-    $last = Ui-LastLineWith "$Place at "
+    $last = Ui-DesignLines | Where-Object { $_.Contains("$Place at ") } | Select-Object -Last 1
     if ($last -and -not "$last".EndsWith('(disabled)')) { return }
     Start-Sleep -Milliseconds 50
   } while ($clock.ElapsedMilliseconds -lt 6000)
@@ -96,9 +100,17 @@ function Annotate([string]$Key, [string]$Command) {
   Ui-ExpectNew "Command $Command started" "$Command started"
 }
 
-# Keys to the Annotations window.
+# Open-Next path: the next design. Each design has an Annotations window of
+# its own, which closing hides: those there are now are not the next one's.
+$script:earlier = @()
+function Open-Next([string]$Path) {
+  $script:earlier = Ui-Windows '^Annotations$'
+  Ui-OpenNext $Path
+}
+
+# Keys to the Annotations window of the design shown.
 function Window-Keys([string[]]$Keys) {
-  Ui-FocusDialog '^Annotations$'
+  Ui-FocusDialog '^Annotations$' -Except $script:earlier
   foreach ($key in $Keys) { Ui-Key $key }
 }
 
@@ -301,9 +313,11 @@ foreach ($field in @('"group": "Shop"', '"group": "Inspect"', '"code": "H7"', '"
                      '"characteristic": "perpendicularity"', '"on": "AxisDistance1"')) {
   if (-not (Select-String -Path $design -SimpleMatch -Pattern $field -Quiet)) { Ui-Fail "the design file has no $field" }
 }
-Ui-StartApp 'annotations-again' @('--open', $design)
-Ui-ExpectLog 'Annotations: AxisDistance1 axis_distance in Shop | Diameter1 diameter in Inspect' 'read back in their groups'
-Ui-ExpectLog "Annotations drawn: AxisDistance1 = 50.00 ${pm}0.1 (#495057) | Diameter1 = ${o}10.00 H7 (#495057)" 'drawn as they were'
+$again = Join-Path $work 'axes-again.mitcad'
+Copy-Item $design $again
+Open-Next $again
+Ui-ExpectDesign 'Annotations: AxisDistance1 axis_distance in Shop | Diameter1 diameter in Inspect' 'read back in their groups'
+Ui-ExpectDesign "Annotations drawn: AxisDistance1 = 50.00 ${pm}0.1 (#495057) | Diameter1 = ${o}10.00 H7 (#495057)" 'drawn as they were'
 
 Write-Host '--- 8. A hole callout from the Measure panel'
 $holesJson = Join-Path $work 'holes.json'
@@ -326,8 +340,8 @@ $output = Ui-Run $cli run $holesJson --save $holes
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli (the plate): $($output -join ' / ')" }
 $cbore = [char]0x2334 # counterbore
 $depth = [char]0x21A7 # depth
-Ui-StartApp 'annotations-holes' @('--open', $holes)
-Ui-ExpectLog 'Annotations: none' 'the plate opened without annotations'
+Open-Next $holes
+Ui-ExpectDesign 'Annotations: none' 'the plate opened without annotations'
 Ui-Step 'fit (F6)'                         { Ui-Key 'F6' }
 Annotate 'shift+F5' 'Hole Callout'
 # The front right hole: its callout's text runs right, into the view (the
@@ -441,14 +455,14 @@ Set-Content -Encoding ascii $brokenJson @'
 '@
 $output = Ui-Run $cli run $brokenJson --save $broken
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli (the broken annotation): $($output -join ' / ')" }
-Ui-StartApp 'annotations-broken' @('--open', $broken)
-Ui-ExpectLog 'Annotations: Gone broken: a pick is not there' 'Gone is broken'
-Ui-ExpectLog '/Annotations: warning' 'the Annotations folder''s Browser row is a warning'
+Open-Next $broken
+Ui-ExpectDesign 'Annotations: Gone broken: a pick is not there' 'Gone is broken'
+Ui-ExpectDesign '/Annotations: warning' 'the Annotations folder''s Browser row is a warning'
 Ui-Mark
 Ui-Step 'Annotations window (F8)'         { Ui-Key 'F8' }
 Ui-ExpectNew 'Annotations window opened: 1 annotation(s)' 'the window opened'
 Ui-ExpectNew 'Annotations level Gone: warning' 'Gone''s row is a warning, with its badge'
 Ui-Step 'close the window (Escape)'       { Window-Keys @('Escape'); Ui-FocusMain }
 
-if (Ui-LogLines | Where-Object { $_.Contains('Recompute failed') }) { Ui-Fail 'a recompute failed' }
+if (Ui-DesignLines | Where-Object { $_.Contains('Recompute failed') }) { Ui-Fail 'a recompute failed' }
 Ui-Finish 'UI Windows annotations test'

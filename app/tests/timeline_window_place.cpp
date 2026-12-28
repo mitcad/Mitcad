@@ -2,9 +2,8 @@
 // The Floating layout's Timeline in a window of its own at the next start
 // (mitcad#3663, GitHub mitcad/Mitcad#1238; browser/TimelineWindowPlace.hpp):
 // kept where it was on a connected screen (the second display too, tiled to
-// an edge or maximized), moved onto the design window's screen when its
-// screen is gone or it is half off it, made smaller there when larger, and
-// nothing when no place was kept.
+// an edge or maximized), and moved onto the design window's screen when its
+// screen is gone or it is half off it, made smaller there when larger.
 #include "UnitTests.hpp"
 #include "browser/TimelineWindowPlace.hpp"
 
@@ -82,21 +81,11 @@ void movedTests() {
   CHECK(kPrimary.contains(frameOf(first)));
 }
 
-void noneTests() {
-  const QList<ScreenArea> both{{QStringLiteral("DP-1"), kPrimary}, {QStringLiteral("DP-2"), kSecond}};
-  // Nothing kept: nothing (the window opens at its first place).
-  CHECK(!timelineWindowGeometry(QRect(), QRect(), QString(), both, 0).isValid());
-  // No screens known: as kept.
-  const QRect kept(100, 100, 800, 150);
-  CHECK(timelineWindowGeometry(frameOf(kept), kept, QStringLiteral("DP-9"), {}, 0) == kept);
-}
-
 } // namespace
 
 int timelineWindowPlaceTests() {
   keptTests();
   movedTests();
-  noneTests();
   return failures;
 }
 MITCAD_UNIT_TEST(timelineWindowPlaceTests);

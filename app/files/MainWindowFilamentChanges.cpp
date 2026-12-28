@@ -38,6 +38,7 @@
 #include "../framework/ModelMessages.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../print/FilamentChangeDialog.hpp"
 #include "../view/OriginPlaneNames.hpp"
 
@@ -508,7 +509,7 @@ bool MainWindow::setFilamentChanges(const QJsonArray& events, FilamentChangeDial
   }
   if (!runModelCommand(command)) {
     const QString why = modelMessage(lastError());
-    qWarning().noquote() << QStringLiteral("Filament changes refused: %1").arg(why);
+    qWarning().noquote() << QStringLiteral("Filament changes refused: %1").arg(logname::text(why));
     if (dialog != nullptr) {
       dialog->showRefusal(why);
     } else {

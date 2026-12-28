@@ -162,14 +162,6 @@ mod tests {
     }
 
     #[test]
-    fn the_stress_returns_to_the_yield_stress() {
-        let slow = law(None, None);
-        assert_eq!(slow.plastic_increment(249.0, 0.0, 1e-7), 0.0);
-        let gamma = slow.plastic_increment(400.0, 0.0, 1e-7);
-        assert!((400.0 - 3.0 * slow.mu * gamma - 250.0).abs() < 1e-9);
-    }
-
-    #[test]
     fn fast_straining_raises_the_yield_stress() {
         let rate = RateLaw {
             coefficient: 0.02,

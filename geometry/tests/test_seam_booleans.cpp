@@ -111,6 +111,7 @@ g::ShapePtr cut_once(const TopoDS_Shape& target, const TopoDS_Shape& tool) {
     cut = g::boolean(g::BooleanOp::Cut, {&body}, cutter);
   } catch (const std::exception& error) {
     std::printf("  the cut failed: %s\n", error.what());
+    CHECK(false);
     return nullptr;
   }
   CHECK(cut.touched == std::vector<bool>{true});
@@ -254,6 +255,7 @@ g::ShapePtr join_boss(double x, double degrees) {
     joined = g::boolean(g::BooleanOp::Join, {&body}, tool);
   } catch (const std::exception& error) {
     std::printf("  the join failed: %s\n", error.what());
+    CHECK(false);
     return nullptr;
   }
   CHECK(joined.pieces.size() == 1);

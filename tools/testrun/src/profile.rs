@@ -21,8 +21,12 @@ use crate::options;
 pub const KEPT_RUNS: usize = 5;
 /// The format of the profile file.
 pub const FORMAT: u32 = 1;
-/// Passes under load after which a timing-sensitive test is normal again.
+/// The passes that clear a timing-sensitive mark no failure under load
+/// explains (`passes_to_clear`): as many as the runs kept, so that the kept
+/// runs alone tell it (`old_mark_goes`).
 pub const SENSITIVE_CLEAR_PASSES: u32 = 5;
+/// How often `passes_to_clear` doubles at most: 80 passes.
+const CLEAR_DOUBLINGS: u32 = 4;
 
 /// How a test's run ended.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,7 +90,8 @@ pub struct Run {
     pub cpu: f64,
     /// Peak memory of the process tree, bytes.
     pub peak: u64,
-    /// The system's mean CPU load during the run, 0 to 1.
+    /// Its host's mean CPU load during the run, 0 to 1 (the share of the
+    /// host's threads busy).
     #[serde(default)]
     pub load: f64,
     /// The hard memory limit the run had, bytes.
@@ -96,6 +101,17 @@ pub struct Run {
     /// (`concurrency`); None for the other tests.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beside: Option<u32>,
+    /// A corpus test's run: the seconds of its own children together
+    /// (`corpus::child_seconds`, mitcad#7462); None for the other tests, a
+    /// run cut short and the runs from before they were kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub child_seconds: Option<f64>,
+    /// A run again of a test that failed in the same run of the runner, on
+    /// the same code: the mean load of the attempt that failed, as the
+    /// admission counts it (`runner::node_loads`; `update_mark`,
+    /// mitcad#7480).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rerun_of: Option<f64>,
 }
 
 /// What the file keeps of one test.
@@ -108,12 +124,19 @@ pub struct TestProfile {
     /// pass, never below 0.
     #[serde(default)]
     pub failure_score: f64,
-    /// Failed under load: starts only when the machine is calmer.
+    /// Timing-sensitive, it failed under load and passed when it ran again:
+    /// starts only when the machine is calmer (`update_mark`).
     #[serde(default)]
     pub sensitive: bool,
-    /// Passes under load since it was marked sensitive.
-    #[serde(default)]
-    pub loaded_passes: u32,
+    /// Passes, at any load, since it was marked sensitive.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub mark_passes: u32,
+    /// The failures under load whose rerun passed, over its whole history:
+    /// each doubles the passes that clear its mark (`passes_to_clear`). 0
+    /// with a mark: an older runner set it, by any failure under load
+    /// (`old_mark_goes`).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub load_failures: u32,
     /// Times the test went over its memory limit.
     #[serde(default)]
     pub memory_kills: u32,
@@ -241,9 +264,9 @@ pub const DECLARED_PEAK: &str = "MITCAD_TEST_PEAK";
 /// The peak memory a test's ENVIRONMENT declares (`DECLARED_PEAK`), bytes;
 /// None without one or with one that is no size. A test needs it when its
 /// peak is near `schedule::LIMIT_FLOOR` or above it: the first run of a
-/// new name has no history to take its hard limit from. The first
-/// `cli.f3d_reported_spring_generator_sizes`, a part of a test that peaks
-/// at 3.4 GiB, ran under 4 GiB, where the import cut an item short.
+/// new name has no history to take its hard limit from. One such name, a
+/// part of a test that peaks at 3.4 GiB, ran under 4 GiB, where the import
+/// cut an item short.
 pub fn declared_peak(environment: &[String]) -> Option<u64> {
     environment.iter().find_map(|entry| {
         let size = entry.strip_prefix(DECLARED_PEAK)?.strip_prefix('=')?;
@@ -360,10 +383,42 @@ pub fn calm_runs<'r>(runs: &[&'r Run]) -> Vec<&'r Run> {
     if calm.is_empty() { runs.to_vec() } else { calm }
 }
 
-/// The prediction from a test's runs: the p90 of the last runs' wall
-/// time and cores (of those that tell its own length, `calm_runs`) and of
-/// their peak memory (of all of them, times the margin), or the defaults
-/// when there are none. `processors` is ctest's PROCESSORS property, a
+/// A run this much longer than another kept run, as a share of that one's
+/// wall time, may have waited (`unheld_runs`, mitcad#7547).
+pub const HELD_RISE: f64 = 0.5;
+
+/// Whether `run` waited where `other` did not: it took clearly longer
+/// (`HELD_RISE`), and its CPU time rose by less than half as much.
+fn held_beside(run: &Run, other: &Run) -> bool {
+    let rise = run.wall / other.wall.max(0.01) - 1.0;
+    rise >= HELD_RISE && run.cpu - other.cpu < 0.5 * rise * other.cpu
+}
+
+/// The runs that did not wait for something outside the test
+/// (mitcad#7547); all of them unless the ones that did are fewer than half,
+/// so that a test that waits longer by itself from now on is soon predicted
+/// by its new time. While the file server stalls, the tests of every node
+/// wait and the nodes look calm, so by its load alone (`calm_runs`) a run
+/// held there counted before all others: `cli.gears_crown`, 7 s with 3.7
+/// cores busy, took 24 s with one at a load of 0.15, its other kept runs
+/// were at 0.63 and more, and the next check booked it one core.
+pub fn unheld_runs<'r>(runs: &[&'r Run]) -> Vec<&'r Run> {
+    let unheld: Vec<&Run> = runs
+        .iter()
+        .copied()
+        .filter(|run| !runs.iter().any(|other| held_beside(run, other)))
+        .collect();
+    if 2 * unheld.len() > runs.len() {
+        unheld
+    } else {
+        runs.to_vec()
+    }
+}
+
+/// The prediction from a test's runs: the p90 of the last runs' wall time
+/// and cores (of those that tell its own length, `unheld_runs` and of these
+/// `calm_runs`) and of their peak memory (of all of them, times the margin),
+/// or the defaults when there are none. `processors` is ctest's PROCESSORS property, a
 /// floor for the cores.
 pub fn predict(runs: &[Run], processors: f64, defaults: &Defaults) -> Prediction {
     let measured: Vec<&Run> = runs.iter().filter(|r| r.result.measured()).collect();
@@ -378,7 +433,7 @@ pub fn predict(runs: &[Run], processors: f64, defaults: &Defaults) -> Prediction
             known: false,
         };
     }
-    let calm = calm_runs(&measured);
+    let calm = calm_runs(&unheld_runs(&measured));
     let walls: Vec<f64> = calm.iter().map(|r| r.wall).collect();
     let cores: Vec<f64> = calm.iter().map(|r| r.cpu / r.wall.max(0.01)).collect();
     let peaks: Vec<f64> = measured.iter().map(|r| r.peak as f64).collect();
@@ -432,31 +487,71 @@ pub fn update_score(score: f64, result: ResultKind) -> f64 {
     }
 }
 
-/// Whether a test is timing-sensitive after a run, and its passes under
-/// load since it was marked: a failure under load (the run's mean load at
-/// least `threshold`) of a test that has passed before marks it; then
-/// `SENSITIVE_CLEAR_PASSES` passes under load clear the mark.
-pub fn update_sensitive(
-    sensitive: bool,
-    loaded_passes: u32,
-    result: ResultKind,
-    load: f64,
-    passed_before: bool,
-    threshold: f64,
-) -> (bool, u32) {
-    let loaded = load >= threshold;
-    match result {
-        ResultKind::Failed if loaded && passed_before => (true, 0),
-        ResultKind::Passed if sensitive && loaded => {
-            let passes = loaded_passes + 1;
-            if passes >= SENSITIVE_CLEAR_PASSES {
-                (false, 0)
-            } else {
-                (true, passes)
-            }
-        }
-        _ => (sensitive, loaded_passes),
+/// A test's timing-sensitive mark as its profile keeps it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Mark {
+    pub sensitive: bool,
+    /// Passes since it was marked (`TestProfile::mark_passes`).
+    pub passes: u32,
+    /// `TestProfile::load_failures`.
+    pub load_failures: u32,
+}
+
+/// The passes after which a marked test is normal again: 5 for a mark no
+/// known failure under load explains, 10 after the first one and twice as
+/// many after each further one, at most 80. The passes count at any load,
+/// as the queue places a marked test only on a calm host (mitcad#7480:
+/// passes under load alone hardly ever came, so a mark stayed for good). A
+/// pass on a calm host does not tell that the test bears load, so a test
+/// that fails under load once more after losing its mark keeps the next one
+/// for longer.
+pub fn passes_to_clear(load_failures: u32) -> u32 {
+    SENSITIVE_CLEAR_PASSES << load_failures.min(CLEAR_DOUBLINGS)
+}
+
+/// A test's mark after a run (mitcad#7480). Only one thing sets it: the test
+/// failed under load (a mean load of at least `threshold`) and then passed
+/// when it ran again in the same run of the runner, on the same code
+/// (`Run::rerun_of`; the runner runs such a test again on a calm host). A
+/// failure alone sets none, nor one that the rerun repeats: that fault is
+/// the code's (`cli.weld_pipe_branch` failed in four checks with the same
+/// wrong answer and was marked). `passes_to_clear` passes clear it; a
+/// failure leaves it as it is.
+pub fn update_mark(mark: Mark, run: &Run, threshold: f64) -> Mark {
+    if run.result != ResultKind::Passed {
+        return mark;
     }
+    if run.rerun_of.is_some_and(|load| load >= threshold) {
+        return Mark {
+            sensitive: true,
+            passes: 0,
+            load_failures: mark.load_failures.saturating_add(1),
+        };
+    }
+    let passes = mark.passes.saturating_add(1);
+    if !mark.sensitive || passes >= passes_to_clear(mark.load_failures) {
+        return Mark {
+            sensitive: false,
+            passes: 0,
+            ..mark
+        };
+    }
+    Mark { passes, ..mark }
+}
+
+/// Whether a mark that an older runner set, by any failure under load, goes
+/// by the test's kept runs (mitcad#7480): they all passed (as many as clear
+/// such a mark, `passes_to_clear`), or one of them failed on a calm host
+/// (below `threshold`), so that the test does not fail by load. The file's
+/// next save drops it (`save_runs`), also for a test that no longer runs.
+pub fn old_mark_goes(profile: &TestProfile, threshold: f64) -> bool {
+    let runs = &profile.runs;
+    let passed = runs.iter().all(|r| r.result == ResultKind::Passed);
+    let failed_calm = |r: &Run| r.result == ResultKind::Failed && r.load < threshold;
+    profile.sensitive
+        && profile.load_failures == 0
+        && ((passed && runs.len() >= SENSITIVE_CLEAR_PASSES as usize)
+            || runs.iter().any(failed_calm))
 }
 
 /// Adds a run to a test's profile: the run (keeping the last
@@ -468,7 +563,6 @@ pub fn record(profile: &mut TestProfile, run: Run, sensitive_load: f64) {
     if run.result == ResultKind::NotRun {
         return;
     }
-    let passed_before = profile.runs.iter().any(|r| r.result == ResultKind::Passed);
     let previous = profile.runs.last();
     let contended = previous.and_then(|p| concurrency::contention(p, &run));
     let (room, room_passes) =
@@ -480,16 +574,15 @@ pub fn record(profile: &mut TestProfile, run: Run, sensitive_load: f64) {
         let refunded = profile.failure_score - concurrency::CONTENTION_REFUND;
         profile.failure_score = refunded.max(0.0);
     }
-    let (sensitive, passes) = update_sensitive(
-        profile.sensitive,
-        profile.loaded_passes,
-        run.result,
-        run.load,
-        passed_before,
-        sensitive_load,
-    );
-    profile.sensitive = sensitive;
-    profile.loaded_passes = passes;
+    let mark = Mark {
+        sensitive: profile.sensitive,
+        passes: profile.mark_passes,
+        load_failures: profile.load_failures,
+    };
+    let mark = update_mark(mark, &run, sensitive_load);
+    profile.sensitive = mark.sensitive;
+    profile.mark_passes = mark.passes;
+    profile.load_failures = mark.load_failures;
     if run.result == ResultKind::KilledForMemory {
         profile.memory_kills += 1;
     }
@@ -626,7 +719,9 @@ impl Drop for FileLock {
 
 /// Adds the runs to the file under its lock (`update`), recording each
 /// run. The tests named in `untimed` (`keeps_timing_mark`, mitcad#5631)
-/// keep no timing-sensitive mark: their record clears it.
+/// keep no timing-sensitive mark: their record clears it. The marks of an
+/// older runner that the kept runs do not bear out go from every test of the
+/// file (`old_mark_goes`, mitcad#7480).
 pub fn save_runs(
     path: &Path,
     runs: &[(String, Run)],
@@ -643,6 +738,11 @@ pub fn save_runs(
                 clear_timing_mark(profile);
             }
         }
+        for profile in profiles.tests.values_mut() {
+            if old_mark_goes(profile, sensitive_load) {
+                clear_timing_mark(profile);
+            }
+        }
     })
 }
 
@@ -653,8 +753,8 @@ pub fn save_runs(
 /// time limit of its own; its runs load their host by themselves (two to
 /// three children of several cores each); so any failure of one in a
 /// bundle with an import change marked it, and the passes under load that
-/// clear a mark (`SENSITIVE_CLEAR_PASSES`) never came on the nodes, which
-/// it loads to 0.3 to 0.4. Marked, it waited for a node without UI
+/// then cleared a mark never came on the nodes, which it loads to 0.3 to
+/// 0.4. Marked, it waited for a node without UI
 /// entries below the sensitive load, at most `queue::SENSITIVE_NODES` of
 /// them at once, and no node was held for it (`World::hold_for_long`):
 /// `f3d.corpus_designs` parts 3, 5 and 8 so started only once a check's UI
@@ -668,7 +768,8 @@ pub fn keeps_timing_mark(kind: Kind) -> bool {
 /// Drops a test's timing-sensitive mark (`keeps_timing_mark`).
 pub fn clear_timing_mark(profile: &mut TestProfile) {
     profile.sensitive = false;
-    profile.loaded_passes = 0;
+    profile.mark_passes = 0;
+    profile.load_failures = 0;
 }
 
 /// Adds the corpus tests' file runs to the file under its lock (`update`):
@@ -726,6 +827,8 @@ mod tests {
             load: 0.0,
             limit: None,
             beside: None,
+            child_seconds: None,
+            rerun_of: None,
         }
     }
 
@@ -909,33 +1012,125 @@ mod tests {
         assert_eq!(score, 0.0);
     }
 
-    #[test]
-    fn failures_under_load_mark_a_test_sensitive() {
-        // A failure under load of a test that passed before.
-        let failed =
-            |load, passed| update_sensitive(false, 0, ResultKind::Failed, load, passed, 0.7);
-        assert_eq!(failed(0.9, true), (true, 0));
-        // Not under load, or never passed: a plain failure.
-        assert_eq!(failed(0.5, true), (false, 0));
-        assert_eq!(failed(0.9, false), (false, 0));
-        // Passes under load clear the mark.
-        let passed = |state: (bool, u32), load| {
-            update_sensitive(state.0, state.1, ResultKind::Passed, load, true, 0.7)
-        };
-        let mut state = (true, 0);
-        for _ in 0..SENSITIVE_CLEAR_PASSES {
-            state = passed(state, 0.8);
+    /// A profile after `runs`, each (its result, its load, the load of the
+    /// failure it is the rerun of), from `before` on.
+    fn after(before: TestProfile, runs: &[(ResultKind, f64, Option<f64>)]) -> TestProfile {
+        let mut profile = before;
+        for &(result, load, rerun_of) in runs {
+            let next = Run {
+                load,
+                rerun_of,
+                ..run(result, 20.0, 20.0, 100.0)
+            };
+            record(&mut profile, next, 0.7);
         }
-        assert_eq!(state, (false, 0));
-        // Calm passes do not.
-        assert_eq!(passed((true, 2), 0.2), (true, 2));
+        profile
+    }
+
+    #[test]
+    fn a_failure_under_load_marks_a_test_only_when_its_rerun_passes() {
+        use ResultKind::{Failed, Passed};
+        let passed = after(TestProfile::default(), &[(Passed, 0.2, None)]);
+        // mitcad#7480: cli.weld_pipe_branch failed under load with the same
+        // wrong answer in check after check: its rerun repeats it, no mark.
+        let failed = after(passed.clone(), &[(Failed, 0.99, None)]);
+        assert!(!failed.sensitive);
+        let repeated = after(failed.clone(), &[(Failed, 0.2, Some(0.99))]);
+        assert!(!repeated.sensitive);
+        // A later check's pass is another code's: it tells nothing.
+        assert!(!after(repeated, &[(Passed, 0.2, None)]).sensitive);
+        // Its rerun passes: the failure was the load's.
+        let marked = after(failed, &[(Passed, 0.2, Some(0.99))]);
+        assert!(marked.sensitive);
+        assert_eq!((marked.load_failures, marked.mark_passes), (1, 0));
+        // The failure on a calm host was not, whatever the rerun does.
+        let calm = [(Failed, 0.69, None), (Passed, 0.2, Some(0.69))];
+        assert!(!after(passed, &calm).sensitive);
+    }
+
+    #[test]
+    fn passes_on_calm_nodes_clear_a_mark_and_load_failures_keep_it() {
+        use ResultKind::{Failed, Passed};
+        let by_load = [(Failed, 0.9, None), (Passed, 0.2, Some(0.9))];
+        let calm = |n: usize| vec![(Passed, 0.2, None); n];
+        let marked = after(TestProfile::default(), &by_load);
+        // Where the queue places it, below 0.7: the tenth pass clears it.
+        let nine = after(marked.clone(), &calm(9));
+        assert!(nine.sensitive);
+        assert!(!after(nine.clone(), &calm(1)).sensitive);
+        // A failure that is not the load's neither clears nor keeps it.
+        let broken = after(nine.clone(), &[(Failed, 0.2, None)]);
+        assert!(broken.sensitive);
+        assert!(!after(broken, &calm(1)).sensitive);
+        // One more failure under load keeps it, for twice as many passes;
+        // so does one after it lost the mark.
+        for before in [nine.clone(), after(nine, &calm(1))] {
+            let again = after(before, &by_load);
+            let kept = after(again, &calm(19));
+            assert!(kept.sensitive);
+            assert!(!after(kept, &calm(1)).sensitive);
+        }
+        // At most 80.
+        assert_eq!(passes_to_clear(40), 80);
+    }
+
+    #[test]
+    fn an_older_runners_marks_go_by_the_runs_kept() {
+        use ResultKind::{Failed, Passed, Timeout};
+        // A file of an older runner: marks without a known failure under
+        // load, its count of passes under load no field any more.
+        let old = r#"{"sensitive":true,"loaded_passes":2}"#;
+        let mut profiles = Profiles::default();
+        let mut add = |name: &str, runs: &[(ResultKind, f64)]| {
+            let mut test: TestProfile = serde_json::from_str(old).unwrap();
+            for &(result, load) in runs {
+                test.runs.push(Run {
+                    load,
+                    ..run(result, 9.0, 9.0, 100.0)
+                });
+            }
+            profiles.tests.insert(name.to_owned(), test);
+        };
+        add("passes", &[(Passed, 0.2); 5]);
+        let mut calm = vec![(Passed, 0.2); 4];
+        calm.push((Failed, 0.4));
+        add("fails on a calm host", &calm);
+        // Not told yet: a failure under load, a time limit, too few runs.
+        let mut loaded = vec![(Passed, 0.2); 4];
+        loaded.push((Failed, 0.9));
+        add("failed under load", &loaded);
+        loaded[4] = (Timeout, 0.9);
+        add("timed out", &loaded);
+        add("new", &[(Passed, 0.2); 2]);
+        // This runner's own mark waits for its ten passes.
+        let own = after(
+            TestProfile::default(),
+            &[(Failed, 0.9, None), (Passed, 0.2, Some(0.9))],
+        );
+        let own = after(own, &[(Passed, 0.2, None); 5]);
+        profiles.tests.insert("own".to_owned(), own);
+        let dir = std::env::temp_dir().join(format!("mitcad-7480-profiles-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("profiles.json");
+        fs::write(&path, serde_json::to_string(&profiles).unwrap()).unwrap();
+        // Any run's save drops them, whichever tests it ran.
+        let other = [("other".to_owned(), run(Passed, 1.0, 1.0, 1.0))];
+        save_runs(&path, &other, &Machine::default(), 0.7, &[]).unwrap();
+        let read = load(&path).unwrap();
+        let marked: Vec<&str> = read
+            .tests
+            .iter()
+            .filter(|(_, t)| t.sensitive)
+            .map(|(name, _)| name.as_str())
+            .collect();
+        assert_eq!(marked, ["failed under load", "new", "own", "timed out"]);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_corpus_test_keeps_no_timing_mark() {
         // mitcad#5631: a corpus part's failure under load (a design's
-        // import) marked it timing-sensitive, and its calm passes on the
-        // nodes never cleared the mark.
+        // import) marked it timing-sensitive.
         assert!(!keeps_timing_mark(kind_of("f3d.corpus_designs.5", &[])));
         assert!(!keeps_timing_mark(kind_of(
             "f3d.models_loft",
@@ -943,7 +1138,8 @@ mod tests {
         )));
         assert!(keeps_timing_mark(kind_of("cli.dense_dxf_timing", &[])));
         assert!(keeps_timing_mark(kind_of("app.ui-sketch", &[])));
-        // Its record clears an old mark, and a failure under load sets none.
+        // Its record clears an old mark, and a failure under load whose
+        // rerun passes sets none.
         let dir = std::env::temp_dir().join(format!("mitcad-5631-profiles-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("profiles.json");
@@ -960,7 +1156,7 @@ mod tests {
             );
         }
         profiles.tests.get_mut(&part).unwrap().sensitive = true;
-        profiles.tests.get_mut(&part).unwrap().loaded_passes = 3;
+        profiles.tests.get_mut(&part).unwrap().load_failures = 3;
         fs::write(&path, serde_json::to_string(&profiles).unwrap()).unwrap();
         let passed = run(ResultKind::Passed, 2.0, 1.0, 1.0);
         save_runs(
@@ -973,12 +1169,12 @@ mod tests {
         .unwrap();
         let read = load(&path).unwrap();
         assert!(!read.tests[&part].sensitive);
-        assert_eq!(read.tests[&part].loaded_passes, 0);
-        let failed = Run {
-            load: 0.9,
-            ..run(ResultKind::Failed, 2.0, 1.0, 1.0)
+        assert_eq!(read.tests[&part].load_failures, 0);
+        let again = Run {
+            rerun_of: Some(0.9),
+            ..run(ResultKind::Passed, 2.0, 1.0, 1.0)
         };
-        let runs = [(part.clone(), failed.clone()), (other.clone(), failed)];
+        let runs = [(part.clone(), again.clone()), (other.clone(), again)];
         save_runs(
             &path,
             &runs,
@@ -989,7 +1185,7 @@ mod tests {
         .unwrap();
         let read = load(&path).unwrap();
         assert!(!read.tests[&part].sensitive);
-        // Another test failing under load is marked as before.
+        // Another test's does.
         assert!(read.tests[&other].sensitive);
         let _ = fs::remove_dir_all(&dir);
     }
@@ -1223,5 +1419,28 @@ mod tests {
             at_load(400.0, 400.0, 500.0, 0.95),
         ];
         assert!((predict(&runs, 0.0, &DEFAULTS).wall - 100.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_run_held_on_an_idle_host_does_not_set_the_cores() {
+        // mitcad#7547: cli.gears_crown's kept runs. The one at 0.15 waited
+        // for the file server, the one at 0.99 for a core; of the others
+        // the calmest counts. By the loads alone it was 24.1 s and 0.95 cores.
+        let mut runs = vec![
+            at_load(16.34, 34.57, 307.0, 0.91),
+            at_load(38.35, 34.76, 312.0, 0.99),
+            at_load(16.75, 35.61, 297.0, 0.92),
+            at_load(12.96, 34.50, 285.0, 0.63),
+            at_load(24.14, 22.99, 278.0, 0.15),
+        ];
+        let p = predict(&runs, 0.0, &DEFAULTS);
+        assert!((p.wall - 12.96).abs() < 1e-9, "{}", p.wall);
+        assert!((p.cores - 34.50 / 12.96).abs() < 1e-9, "{}", p.cores);
+
+        // Once most of the runs take that long, it is the test's length.
+        runs.remove(0);
+        runs.push(at_load(24.0, 23.0, 278.0, 0.20));
+        let p = predict(&runs, 0.0, &DEFAULTS);
+        assert!(p.wall > 24.0 && p.cores < 1.0, "{} {}", p.wall, p.cores);
     }
 }

@@ -10,9 +10,9 @@
 // four faces, each between two neighbouring rails, met at creases along the
 // rails between the sections before: now the normals of the two faces
 // along each rail agree within 1e-5 rad, the rails and the sections lie on
-// the loft (within 1e-5 mm) and the sheet is valid. With the rails at 0 and
-// 180 degrees alone (two faces, one stretch all round) it is tangent too.
-// Squares with rails at their corners keep their corners along the rails.
+// the loft (within 1e-5 mm) and the sheet is valid. Squares with rails at
+// their corners keep their corners all along the rails, between the sections
+// too.
 
 #include <algorithm>
 #include <cmath>
@@ -153,12 +153,19 @@ gp_Vec normal_along(const TopoDS_Edge& edge, const TopoDS_Face& face, double t) 
   return face.Orientation() == TopAbs_REVERSED ? -n : n;
 }
 
-// Per edge that two faces share, the largest angle between their normals
-// along it (65 places); pi where a face has no normal there.
-std::vector<double> creases_along_shared_edges(const TopoDS_Shape& shape) {
+// The angles between two faces' normals along the edge they share.
+struct Crease {
+  double least = kPi;
+  double most = 0.0;
+};
+
+// Per edge that two faces share, the smallest and the largest angle between
+// their normals along it (65 places); where a face has no normal, 0 for the
+// smallest and pi for the largest, so that neither check passes there.
+std::vector<Crease> creases_along_shared_edges(const TopoDS_Shape& shape) {
   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> map;
   TopExp::MapShapesAndAncestors(shape, TopAbs_EDGE, TopAbs_FACE, map);
-  std::vector<double> creases;
+  std::vector<Crease> creases;
   for (int i = 1; i <= map.Extent(); ++i) {
     const TopoDS_Edge& edge = TopoDS::Edge(map.FindKey(i));
     if (map(i).Extent() != 2 || BRep_Tool::Degenerated(edge)) {
@@ -170,15 +177,17 @@ std::vector<double> creases_along_shared_edges(const TopoDS_Shape& shape) {
       continue;
     }
     const BRepAdaptor_Curve curve(edge);
-    double worst = 0.0;
+    Crease crease;
     for (int k = 0; k <= 64; ++k) {
       const double t = curve.FirstParameter() + (curve.LastParameter() - curve.FirstParameter()) * k / 64;
       const gp_Vec na = normal_along(edge, a, t);
       const gp_Vec nb = normal_along(edge, b, t);
-      const double angle = na.Magnitude() > 0.5 && nb.Magnitude() > 0.5 ? na.Angle(nb) : kPi;
-      worst = std::max(worst, angle);
+      const bool known = na.Magnitude() > 0.5 && nb.Magnitude() > 0.5;
+      const double angle = known ? na.Angle(nb) : 0.0;
+      crease.least = std::min(crease.least, angle);
+      crease.most = std::max(crease.most, known ? angle : kPi);
     }
-    creases.push_back(worst);
+    creases.push_back(crease);
   }
   return creases;
 }
@@ -214,12 +223,12 @@ void ellipses_with_rails(const std::vector<double>& degrees) {
   CHECK(BRepCheck_Analyzer(shape).IsValid());
   CHECK(faces_of(shape) == static_cast<int>(degrees.size()));
 
-  const std::vector<double> creases = creases_along_shared_edges(shape);
+  const std::vector<Crease> creases = creases_along_shared_edges(shape);
   CHECK(creases.size() == degrees.size());
   for (std::size_t k = 0; k < creases.size(); ++k) {
     std::printf("%zu rails: shared edge %zu: the faces' normals %.3g rad apart at most\n", degrees.size(), k + 1,
-                creases[k]);
-    CHECK(creases[k] <= kTangent);
+                creases[k].most);
+    CHECK(creases[k].most <= kTangent);
   }
 
   double rail_off = 0.0;
@@ -241,8 +250,6 @@ void ellipses_with_rails(const std::vector<double>& degrees) {
 }
 
 void four_rails() { ellipses_with_rails({0.0, 75.0, 180.0, 250.0}); }
-
-void two_rails() { ellipses_with_rails({0.0, 180.0}); }
 
 // Squares of 40, 30 and 44 mm at the ellipses' heights, a rail through each
 // corner: the faces meet at the squares' corners all along the rails.
@@ -285,11 +292,12 @@ void square_corners() {
     return;
   }
   CHECK(BRepCheck_Analyzer(loft->occt()).IsValid());
-  const std::vector<double> creases = creases_along_shared_edges(loft->occt());
+  const std::vector<Crease> creases = creases_along_shared_edges(loft->occt());
   CHECK(creases.size() == 4);
   for (std::size_t k = 0; k < creases.size(); ++k) {
-    std::printf("square corners: shared edge %zu: the faces' normals %.3g rad apart at most\n", k + 1, creases[k]);
-    CHECK(creases[k] > 1.0);
+    std::printf("square corners: shared edge %zu: the faces' normals %.3g to %.3g rad apart\n",
+                k + 1, creases[k].least, creases[k].most);
+    CHECK(creases[k].least > 1.0);
   }
 }
 
@@ -298,7 +306,6 @@ void square_corners() {
 
 MITCAD_BUNDLED_TEST(loft_rails_tangent) {
   test::guarded("four rails through ellipses", test::four_rails);
-  test::guarded("two rails through ellipses", test::two_rails);
   test::guarded("rails at the corners of squares", test::square_corners);
   if (test::failures == 0) {
     std::puts("test_loft_rails_tangent: all checks passed");

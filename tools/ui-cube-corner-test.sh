@@ -12,7 +12,7 @@
 # (tools/ui-scripts/invert-selection.json), at 75 %: with Compact view off
 # (the default) below the rows, the panel whole, in a wide, a 1280 x 720
 # and a narrow window, with the tall selection card and Box's Command card
-# below it; with Compact view on (Preferences › Display) nested in the
+# below it; with Compact view on (Preferences › Appearance) nested in the
 # panel's upper right corner beside the tabs, the search moved left, in
 # the wide and the 1280 x 720 window, below the rows in a narrow window
 # whose groups fill the panel; 150 % nested; off again: below at once.
@@ -24,13 +24,12 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-# The design and the screenshots stay in the git-ignored build folder.
+# The design stays in the git-ignored build folder.
 work=$root/build/ui-cube-corner
 mkdir -p "$work"
 # Without the design locks of a run stopped while its design was open (mitcad#6030).
 ui_clear_design_locks "$work"
 trap 'ui_cleanup' EXIT
-export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/cube-corner.mitcad-ui
 "$cli" run "$here/ui-scripts/invert-selection.json" --save "$work/cube-corner.mitcad" || exit 1
 ui_start_display

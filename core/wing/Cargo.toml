@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-wing"
+description = "The evaluated wing (mitcad#7196): stations, panels and wingtips as surfaces, and the ribs, spars and openings inside them"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "mitcad_wing"
+
+# Below the model, above the sketch, whose airfoils it has: no kernel is
+# called and no parameter read. docs/wings.md.
+[dependencies]
+mitcad-model-base = { path = "../model-base" }
+mitcad-sketch = { path = "../sketch" }
+mitcad-vec3 = { path = "../vec3" }

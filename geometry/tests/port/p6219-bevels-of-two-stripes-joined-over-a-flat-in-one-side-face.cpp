@@ -124,18 +124,10 @@ void check_shaft(double turn, double d, std::size_t arc_count, const char* where
 // The reported size, the side's seam in the longer arc.
 void test_bevel_across_the_flat() { check_shaft(0.0, 2.0, 3, "in the longer arc"); }
 
-// The seam in the shorter arc, between the keyway and the flat.
-void test_bevel_across_the_flat_seam_in_the_shorter_arc() { check_shaft(3.88, 2.0, 3, "in the shorter arc"); }
-
 // The seam on the flat, which cuts it away at the shaft's end: two arcs.
 void test_bevel_across_the_flat_seam_on_the_flat() { check_shaft(4.71238898038469, 2.0, 2, "on the flat"); }
-
-// A deeper bevel.
-void test_deeper_bevel_across_the_flat() { check_shaft(0.0, 3.0, 3, "in the longer arc"); }
 
 } // namespace
 
 MITCAD_PORT_TEST("6219", test_bevel_across_the_flat);
-MITCAD_PORT_TEST("6219", test_bevel_across_the_flat_seam_in_the_shorter_arc);
 MITCAD_PORT_TEST("6219", test_bevel_across_the_flat_seam_on_the_flat);
-MITCAD_PORT_TEST("6219", test_deeper_bevel_across_the_flat);

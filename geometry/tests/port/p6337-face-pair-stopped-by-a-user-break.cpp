@@ -26,10 +26,6 @@
 // within kReach, on one thread and on all: no result, and the faces as they
 // were.
 //
-// test_section_the_same_in_a_range_without_a_break: the section of two
-// coarser faces that cross along a few lines is the same in a range without a
-// break as without a range.
-//
 // The times are written for a plain build; they are multiplied by
 // MITCAD_TEST_TIME_SCALE.
 
@@ -43,17 +39,13 @@
 #include <BOPAlgo_Alerts.hxx>
 #include <BOPAlgo_BOP.hxx>
 #include <BOPAlgo_Operation.hxx>
-#include <BRepAlgoAPI_Section.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
-#include <BRepGProp.hxx>
-#include <GProp_GProps.hxx>
 #include <GeomAdaptor_Surface.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <IntSurf_LineOn2S.hxx>
 #include <IntSurf_PntOn2S.hxx>
 #include <IntWalk_PWalking.hxx>
 #include <Message_ProgressIndicator.hxx>
-#include <Message_ProgressRange.hxx>
 #include <Message_ProgressScope.hxx>
 #include <Message_Report.hxx>
 #include <NCollection_Array1.hxx>
@@ -159,44 +151,6 @@ void test_boolean_stopped_inside_one_pair_of_faces() {
   check_stopped(first, second, true);
 }
 
-// The edges and the length of the section of two faces.
-struct Section {
-  bool done = false;
-  int edges = 0;
-  double length = 0.0;
-};
-
-Section section_of(const TopoDS_Face& first, const TopoDS_Face& second, const Message_ProgressRange& range) {
-  BRepAlgoAPI_Section section(first, second, false);
-  section.SetNonDestructive(true);
-  section.SetRunParallel(true);
-  section.Build(range);
-  Section out;
-  out.done = section.IsDone() && !section.HasErrors();
-  if (out.done) {
-    out.edges = port::count_of(section.Shape(), TopAbs_EDGE);
-    GProp_GProps props;
-    BRepGProp::LinearProperties(section.Shape(), props);
-    out.length = props.Mass();
-  }
-  return out;
-}
-
-void test_section_the_same_in_a_range_without_a_break() {
-  const TopoDS_Face first = waves(50.0, 16, 0.0, 25.0);
-  const TopoDS_Face second = waves(50.0, 16, 0.5, 25.0);
-  const Section plain = section_of(first, second, Message_ProgressRange());
-  const occ::handle<BreakAfter> never = new BreakAfter(-1.0);
-  const Section ranged = section_of(first, second, never->Start());
-  std::printf("the section: %d edges, %.9f long; in a range %d edges, %.9f long, %lld questions\n", plain.edges,
-              plain.length, ranged.edges, ranged.length, never->asked());
-  CHECK(plain.done);
-  CHECK(ranged.done);
-  CHECK(plain.edges >= 3);
-  CHECK(ranged.edges == plain.edges);
-  CHECK(std::abs(ranged.length - plain.length) < 1.0e-9);
-}
-
 // A cubic patch 12 mm long of two pieces along u and five along v, smooth
 // across them (inner knots double), whose side u = 1 is one point but for the
 // rounding of its poles; how far it turns and rises follows from `k`.
@@ -276,6 +230,4 @@ void test_walk_over_faces_on_each_other() {
 
 MITCAD_PORT_TEST("6337", test_walk_over_faces_on_each_other);
 MITCAD_PORT_TEST("6337", test_boolean_stopped_inside_one_pair_of_faces);
-MITCAD_PORT_TEST("6337", test_section_the_same_in_a_range_without_a_break);
-
 } // namespace

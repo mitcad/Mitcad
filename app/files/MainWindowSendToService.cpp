@@ -10,6 +10,7 @@
 #include "../MainWindow.hpp"
 
 #include <exception>
+#include <utility>
 
 #include <QDir>
 #include <QFileInfo>
@@ -27,6 +28,7 @@
 #include "../framework/ShowFile.hpp"
 #include "../framework/UserText.hpp"
 #include "../report/ReportCenter.hpp"
+#include "LeftOutWings.hpp"
 #include "ManufacturingServices.hpp"
 #include "Print3d.hpp"
 #include "../mcp/LogNames.hpp"
@@ -74,7 +76,7 @@ QStringList MainWindow::sheetBodyUids() const {
   return uids;
 }
 
-QStringList MainWindow::bodiesForService(const ManufacturingService& service) const {
+QStringList MainWindow::bodiesForService(const ManufacturingService& service, QStringList* leftOut) const {
   QStringList bodies;
   for (const SelectionItem& item : m_selection) {
     const bool ofBody = item.kind == SelectKind::Body || item.kind == SelectKind::Face ||
@@ -86,17 +88,34 @@ QStringList MainWindow::bodiesForService(const ManufacturingService& service) co
   if (!bodies.isEmpty()) {
     return bodies;
   }
-  // Nothing selected: the only body there is to send.
-  const QStringList all = service.process == ManufacturingService::Process::SheetMetal
-                              ? sheetBodyUids()
-                              : QStringList(m_snapshot.bodies.keys());
+  // Nothing selected: the only body there is to send, not counting a wing
+  // that is only its structure's reference (mitcad#7196).
+  QStringList all;
+  if (service.process == ManufacturingService::Process::SheetMetal) {
+    all = sheetBodyUids();
+  } else {
+    for (const DocumentSnapshot::Body& body : std::as_const(m_snapshot.bodies)) {
+      if (!body.reference) {
+        all << body.uid;
+      }
+    }
+    if (all.size() == 1) {
+      try {
+        *leftOut = leftOutWings(queryArray(QStringLiteral("bodies")));
+      } catch (const std::exception& e) {
+        qWarning().noquote() << QStringLiteral("The bodies could not be read: %1")
+                                    .arg(logname::text(QString::fromUtf8(e.what())));
+      }
+    }
+  }
   return all.size() == 1 ? all : QStringList();
 }
 
 void MainWindow::sendToService(const ManufacturingService& service) {
   QString title = service.displayName();
   title.remove(QChar(0x2026));
-  const QStringList bodies = bodiesForService(service);
+  QStringList leftOut;
+  const QStringList bodies = bodiesForService(service, &leftOut);
   if (bodies.isEmpty()) {
     qInfo().noquote() << QStringLiteral("%1: no body selected").arg(QLatin1String(service.command));
     showHint(service.process == ManufacturingService::Process::SheetMetal
@@ -140,7 +159,8 @@ void MainWindow::sendToService(const ManufacturingService& service) {
                   &result)) {
     // runCommand has shown why; with the body it is about, the message
     // marks it in the view while the pointer is over it.
-    qInfo().noquote() << QStringLiteral("%1 refused: %2").arg(QLatin1String(service.command), m_lastError);
+    qInfo().noquote() << QStringLiteral("%1 refused: %2")
+                             .arg(QLatin1String(service.command), logname::text(m_lastError));
     const QJsonArray places = userPlaces(m_lastModelError);
     if (!places.isEmpty()) {
       showPlacedStatus(m_lastError, NoticeLevel::Error, places);
@@ -156,9 +176,10 @@ void MainWindow::sendToService(const ManufacturingService& service) {
   // The file manager first, so that the browser comes up over it.
   showFileInManager(path);
   openExternalUrl(QUrl(QString::fromLatin1(service.quoteUrl)));
-  showStatus(tr("Wrote %1. Drop it on the upload area of the quote page in your browser.")
-                 .arg(QDir::toNativeSeparators(path)),
-             NoticeLevel::Success);
+  const QString wrote = tr("Wrote %1. Drop it on the upload area of the quote page in your browser.")
+                            .arg(QDir::toNativeSeparators(path));
+  showStatus((QStringList{wrote} + leftOut).join(QLatin1Char(' ')),
+             leftOut.isEmpty() ? NoticeLevel::Success : NoticeLevel::Warning);
 }
 
 } // namespace mitcad

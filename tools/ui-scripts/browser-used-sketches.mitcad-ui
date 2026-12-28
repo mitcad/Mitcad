@@ -80,7 +80,7 @@ wait-log '^Timeline selected: F1$'
 wait-idle
 mark
 click-logged '^Browser eye Root/Features/Extrude2/Sketch1 at '
-wait-log '^Visibility Root/Features/Extrude2/Sketch1: (shown|hidden)$'
+wait-log '^Visibility Root/Features/Extrude2/Sketch1: shown$'
 wait-idle
 
 # 4. The feature row's menu is the timeline's; Edit Sketch from the sketch

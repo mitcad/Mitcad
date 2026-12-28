@@ -59,5 +59,7 @@ symmetry() {
 }
 
 symmetry "Floating" --chrome=floating
-symmetry "Docked" --chrome=docked
+if ui_layout_part docked; then
+  symmetry "Docked" --chrome=docked
+fi
 ui_finish 'UI sketch Symmetry about a center point'

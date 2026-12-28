@@ -93,11 +93,9 @@ written so while they need nothing more, both lists read; a note on a
 component's face following its occurrence, a body without a point
 refused; a view seen along a length; a length's drawing in its plane, its
 text and line moved, following a parameter, back to the defaults, a
-picked plane and a broken one; a view's plane and places; notes pointing
-at a face's point, following it, refused fields, broken; fit codes'
+picked plane and a broken one; fit codes'
 deviations and the size range; several edited, undone, renamed, given
-other picks and deleted as one step; rolled back with the features after
-the marker without a warning, broken with the marker at the end),
+other picks and deleted as one step),
 `api::annotations::tests` (values, prefixes, decimals, own text and every
 tolerance in words, with their own decimals, a radius' fit; the layouts
 of a length, a circle, an angle and a note), `document::annotations::tests`
@@ -193,6 +191,11 @@ broken:
   control frames](#datums-and-feature-control-frames) give them; a hole
   callout's as [Hole callouts and the reference
   look](#hole-callouts-and-the-reference-look) give them;
+- `disagrees: true` (only when so): its own text in place of the value is a
+  number that the geometry does not measure, as a dimension of a STEP file
+  can bring ([Annotations in STEP AP242
+  files](import-export.md#annotations-in-step-ap242-files)); `label`'s
+  `warning` says both, `the text gives 20.25, the geometry measures 20`;
 - `deviations`: `{"upper", "lower"}` of its tolerance (mm or degrees);
 - `drawing`, in the design's coordinates: `plane` (`origin`; `x` and `y`,
   the unit axes `text_offset` is along — a length's dimension line and
@@ -257,8 +260,7 @@ views](drawing-views.md#the-models-items-in-drawing-views)).
 Code: `core/model/src/document/annotations.rs` (`annotation_features`,
 `shown_bodies`, `ShownBodies`, `annotation_geometry_shown`),
 `core/model-api/src/annotations.rs` (`laid_out`). Tests:
-`core/model-tests/analysis/src/annotation_scope_tests.rs` (two bodies
-with a note on each, hidden and isolated; a dimension across both with a
+`core/model-tests/analysis/src/annotation_scope_tests.rs` (a dimension across two bodies with a
 frame under it and an annotation on the origin's planes; notes on two
 placements of one component, an occurrence hidden and isolated; an
 edit's roll-back keeping the notes' features).
@@ -417,7 +419,9 @@ the hole's size, depth and thread:
   (`F6:inst1(F4:inst2(F3:hole0.wall))`), each once whatever pieces its
   faces are in. Only what the body has counts: a copy left out of the
   pattern, or cut away since, does not. Neither does a copy of another
-  size than the hole picked (a Size per Step, a stepped parameter). Copies
+  size than the hole picked (a Size per Step, a stepped parameter, a
+  table's row): not its diameter only, its depth, counterbore,
+  countersink and thread too. Copies
   on other bodies are those bodies'. Without copies the count is the
   feature's points.
 - A copy of another size than the hole writes its own sizes, as the
@@ -430,9 +434,11 @@ the hole's size, depth and thread:
   parameters](solid-features.md#pattern-increments-boundary-and-overrides)
   has their values at that copy. One that a `scale` about the centre of
   mass, a mirror of a scaled copy or a pattern of the body scales whole has
-  its depths scaled too. A hole to an object has the length of the copy's
-  own wall. A row's values of a [table_pattern](solid-features.md#table_pattern)
-  are not read: its copies write the hole's sizes.
+  its depths scaled too, and so has a hole in a body scaled after it, its
+  thread at the size it has there ([The thread of a body scaled after
+  it](core.md#the-thread-of-a-body-scaled-after-it)). A hole to an object has the length of the copy's
+  own wall. A copy of a [table_pattern](solid-features.md#table_pattern) has
+  the values its row sets.
 - A round face of a thread feature: its thread (`M10x1.5 - 6g`) and `↧`
   its length when it has one.
 - A face of a shaft spline (or an edge between it and another face):
@@ -513,6 +519,9 @@ told from its copies, a body's holes counted once each),
 `core/model-tests/features-patterns/src/copied_hole_callouts_6723_tests.rs`
 and with the real kernel `tools/cli/drawing-scaled-copy-callout-test.py`
 (copies of another size write their own),
+`core/model-tests/features-patterns/src/copied_hole_rows_6730_tests.rs` and
+`tools/cli/drawing-table-row-callout-test.py` (a table's rows, threads of
+copies scaled whole),
 `api::annotations::tests`
 (`extension_lines_start_at_the_picked_geometry_not_at_a_box`,
 `a_datum_stands_on_its_faces_outline_and_a_diameter_on_a_leader`, the
@@ -575,7 +584,6 @@ of the part), `document::annotations::tests` (old default colours read
 as Auto, the ISO 3098 series by size, heights refused),
 `core/model-tests/analysis/src/annotation_tests.rs`
 (`lengths_are_placed_outside_the_body_and_stack_outside_each_other`,
-`old_default_colours_are_read_as_auto`,
 `the_text_height_is_automatic_or_set_for_the_design`).
 
 ### `set_annotation_text_height`
@@ -618,7 +626,7 @@ and [`drawing`](#drawing) (the sheet as drawn).
 |---|---|---|
 | `dimension` | one or two | the dimension its picks choose, stored as that type ([Dimensions chosen by their picks](#dimensions-chosen-by-their-picks)) |
 | `linear` | two | the distance of the picks along the view's x (`"along": "horizontal"`), its y (`"vertical"`) or `"aligned"` (square to a straight edge picked, else along the line between them), or along or square to a reference edge (`"parallel_to_edge"`, `"perpendicular_to_edge"` with `reference`: [Linear dimensions parallel or perpendicular to an edge](#linear-dimensions-parallel-or-perpendicular-to-an-edge)); left out, from the placing click ([Linear and ordinate dimensions](#linear-and-ordinate-dimensions)); a straight edge stands for its middle, its extension line starts at its end nearer the dimension line |
-| `angle` | two straight edges, circles or arcs seen edge on, centre lines, edge extensions' lines or straight lines drawn in the view | the angle of one sector of their crossing as seen, an arc about their corner (refused for parallel ones) with an arrow at each end, each along the chord from its tip to the arc's point an arrow length back so that its base's middle lies on the arc; the value outside the arc's middle, across its bisector, its near edge 1 mm clear of the arc whatever the text's height ([Angles](#angles)) |
+| `angle` | two straight edges, circles or arcs seen edge on, free-form edges drawn as straight lines, centre lines, edge extensions' lines or straight lines drawn in the view | the angle of one sector of their crossing as seen, an arc about their corner (refused for parallel ones) with an arrow at each end, each along the chord from its tip to the arc's point an arrow length back so that its base's middle lies on the arc; the value outside the arc's middle, across its bisector, its near edge 1 mm clear of the arc whatever the text's height ([Angles](#angles)) |
 | `radius`, `diameter` | a circle or a round face, or a centre pattern's circle | its true radius or diameter: end on, a line from the centre (across for a diameter) to the rim, run on to the text on a shoulder; from the side, a linear dimension across it ([Radii and diameters](#radii-and-diameters)) |
 | `ordinate` | an origin and a point | the point's coordinate from the origin along the view's x or y (`along`), on a leader to the origin's level |
 | `center_mark` | a circle seen end on, or a round face from the side | crossed centre lines beyond the rim, or the face's centreline ([Centre marks, centrelines, centre patterns and edge extensions](#centre-marks-centrelines-centre-patterns-and-edge-extensions)) |
@@ -942,11 +950,13 @@ The pick follows the model edge or face by its name: the dimension is
 measured on the model geometry, not on the lines the view draws, so it is
 the same whether the view is drawn exactly or as fitted strokes. An edge
 on no line and no circle (a free-form one) keeps its stored type and is
-still picked whole, by its ends and for a linear dimension; its chord is
-no straight edge: the Angle type does not pick it, Auto makes a linear
-dimension rather than an angle of it and another edge, and an `angle` on
-it is refused (`an angle is between two straight edges: a curved edge has
-no straight line to measure it on`). A circle's or an arc's edge seen edge
+still picked whole, by its ends and for a linear dimension; where the view
+draws it curved, its chord is no straight edge: the Angle type does not
+pick it, Auto makes a linear dimension rather than an angle of it and
+another edge, and an `angle` on it is refused (`an angle is between two
+straight edges: a curved edge has no straight line to measure it on`).
+Where the view draws it as its chord it is a straight edge
+([Angles](#angles)). A circle's or an arc's edge seen edge
 on is drawn as a straight line and is one for an angle ([Angles](#angles)). A fitted stroke the view draws is
 never taken for a circle.
 
@@ -984,7 +994,8 @@ A point (an edge's end, a circle's centre, an extreme point, a crossing a
 dimension takes) within 2 mm of paper comes first, else an edge or a face
 within 3 mm, of what the type wants: an ordinate a point, a circle's rim
 or a round face giving its centre; an angle a straight edge, a circle or
-an arc seen edge on or a centre line the view draws; a radius, a diameter and a centre mark a circle or a
+an arc seen edge on, a free-form edge drawn as a straight line or a centre
+line the view draws; a radius, a diameter and a centre mark a circle or a
 round face; a hole callout a circle or a round face. Picks as near as one
 another (within 0.25 mm of paper) are told apart by the view: the one the
 projection draws as a visible line first, then the one nearest the eye.
@@ -1054,8 +1065,9 @@ A plain click takes only what the view draws, for every `type` and
   without a mark keeps its rim and centre picks only); a round face seen
   from the side is picked on its axis, its centreline.
 - **Words in the answer**: `seam: true` for a seam or a point of one,
-  `rim: true` for a whole circle's rim point, `undrawn` (`hidden` or
-  `tangent`) for what the view leaves out, `feature`, the name of the
+  `rim: true` for a whole circle's rim point, `undrawn` for what the view
+  does not draw (`hidden`, `tangent`, or `left_out` where the view's own
+  line choice leaves it out, `shown: false`), `feature`, the name of the
   feature that made the round face (a cylinder or a torus) the pick is of
   or bounds (`Hole1`), so that the application can name a centre and a
   point beside it differently ("Hidden edge of Plate").
@@ -1195,7 +1207,7 @@ answers for the circle, the arc or the round face a click at `at` finds
 `near` and `far` its tangent point nearest or furthest from the other
 pick, `from_edge` else `from`. Refused: `Tangent Near and Tangent Far are
 taken against another pick: pick a straight edge or a point first`
-(neither given), `the other pick lies at the centre: the circle has no
+(neither given), `the other pick lies at the center: the circle has no
 near or far side from it`, and `tangent` with `choices` (`a pick's
 tangent side is asked of one pick, not of a list`). No round there:
 `"pick": null`.
@@ -1277,7 +1289,7 @@ Each is found again on every draw from what draws it, so a dimension on
 it follows the model, the pattern, the line's reach edits (Link Ends too)
 and the drawing's `center_reach`; a whole line resolves to the line with
 its ends moved. It is broken, with words for a person, when what draws it
-is gone: `the center pattern it is drawn by is gone`, `the centreline it
+is gone: `the center pattern it is drawn by is gone`, `the centerline it
 is drawn by is gone`, `the center mark it is drawn by is gone` (its
 annotation deleted and no centre mark drawn on the circle any more), `the
 view no longer draws its automatic centerlines`, `the edge extension
@@ -1383,7 +1395,7 @@ type chosen (`linear`, `radius`, …), so files keep their form; with
 | a circle or an arc drawn in the view alone (`drawn` `view_arc`) | `diameter` of a circle, `radius` of an arc, with no text of its own (`Ø60`; `format.after` adds `PCD`) |
 | a bend line of a Flat Pattern view alone | `linear`, its length from its start to its end |
 | a straight edge and an extreme point along its normal | `linear` square to the edge wherever it is placed (vertical for a horizontal edge, horizontal for a vertical one, aligned for a slanted one) |
-| two straight edges that are not parallel (on a view seen from an angle: none); a circle or an arc seen edge on counts as the straight line it is drawn as | `angle` |
+| two straight edges that are not parallel (on a view seen from an angle: none); a circle or an arc seen edge on, and a free-form edge drawn as a straight line, count as that line | `angle` |
 | any other two | `linear` |
 
 **The two outlines of a round face.** A pick lies along an outline when
@@ -1554,8 +1566,8 @@ the fields it measures towards both far ends.
 - `drawing_snap` of an angle's placing click answers the sector the click
   would measure: `corner` (sheet), `rays` (unit, sheet) and
   `reverse_a`/`reverse_b`.
-- The picks: two straight edges, circles or arcs seen edge on, centre
-  lines the view draws, edge extensions' lines and straight lines drawn in
+- The picks: two straight edges, circles or arcs seen edge on, free-form
+  edges drawn as straight lines, centre lines the view draws, edge extensions' lines and straight lines drawn in
   the view ([Picks of drawn lines](#picks-of-drawn-lines)), found again on
   every draw, so the angle follows the model. An angle's arc keeps a radius
   of 2 mm at least.
@@ -1567,6 +1579,20 @@ the fields it measures towards both far ends.
   or tilted (drawn as an ellipse) is no such line: the Angle type does not
   pick it, Auto makes a `linear` dimension of it and an edge, and an
   `angle` on it is refused (`an angle is between two straight edges`).
+- A free-form edge (an ellipse, a spline) picked whole is a straight edge
+  where the view draws it as one: where every point along it lies within
+  0.01 mm of its chord in the view (`annotate::curve_seen_as_chord`, on the
+  points of [Edges that are no circles seen on a
+  circle](#edges-that-are-no-circles-seen-on-a-circle-a-bend-cut-across)).
+  A corner cut round on a bent flange is one, seen along the bend: an
+  ellipse in the flange's plane, which lies along the line of sight. The
+  Angle type picks it, a held press lists it, Auto makes an `angle` of it
+  and an edge that crosses it (`linear` where they are parallel), and it is
+  a straight edge for what else takes one by a click (an auxiliary view, a
+  reference edge, an edge extension). It is `line` in `seen`, as before.
+  Drawn curved, seen as a point or running on past one of its ends in the
+  view, it is none. An angle on one the model or the view turns so that it
+  is drawn curved is broken, with the refusal's words.
 - A model angle shown on a drawing is laid out from the directions its
   annotation keeps (`layout_angle`), the far ends of its rays.
 
@@ -1577,7 +1603,10 @@ Code: `ViewAnnotation::reverse_a`, `reverse_b` (`annotate_def.rs`),
 `core/model-tests/drawing-views/src/angle_follow_4612_tests.rs`; on a circle
 seen edge on: `core/model-drawing/src/angle_edge_on_6126_tests.rs`,
 `core/model-tests/drawing-views/src/angle_edge_on_6126_tests.rs`,
-`cli.drawing_angle_edge_on_circle`.
+`cli.drawing_angle_edge_on_circle`; on a free-form edge drawn as a straight
+line: `core/model-drawing/src/annotate_curve_chord_6832_tests.rs`,
+`core/model-tests/drawing-views/src/angle_free_form_6832_tests.rs`,
+`cli.drawing_angle_free_form_edge`.
 
 #### Radii and diameters
 
@@ -1798,8 +1827,8 @@ sketch dimension), `annotate_asme_tests.rs`, `annotate_asme_drag_tests.rs`
 (a drag of 0 mm and of 5 mm past the end, either end and an aligned line,
 a value that fits, ISO unchanged), and
 `core/model-tests/drawing-views/src/asme_leader_tests.rs` (through the
-JSON api: placed, dragged across the centre, a two-line diameter and a
-short vertical dimension on either side, the `drawing` query's texts at
+JSON api: a radius placed and dragged across the centre, a short
+vertical dimension on its elbow, the `drawing` query's texts at
 the places the PDF export writes them, the picks kept, a value past its
 line's end dragged from where it is).
 
@@ -1999,8 +2028,11 @@ information on a leader note, picked on the view instead of a hole table:
   a circle when each center is within 0.01 mm of it, as a
   `center_pattern`'s; where they are on none (or not evenly spaced) the
   line is left out and the entry has a `warning`. A hole's axis is read
-  from its round faces: holes a modeled thread left none of (one with a
-  radial clearance, right through) are counted, but have no circle.
+  from its round faces: its wall or, where a modeled thread took all of it
+  (one with a radial clearance), the thread's crests and roots, on copies
+  and on a moved body too. Holes with no round face left (a
+  [thread](holes-machine-elements.md#thread) feature with `rounded` crests
+  and roots, right through) are counted, but have no circle.
   Refused on another type of annotation.
 - **Its own texts** are `format`'s `before`, `after` and `replace`, as a
   dimension's (no `decimals`, `prefix` or `tolerance`, no `text`:
@@ -2068,7 +2100,9 @@ counted (`holes_on`, `holes_alike`, `hole_callouts.rs`). Tests:
 and even counts, of a part of a circle, holes on none, templates),
 `tools/cli/drawing-hole-pattern-callout-test.py` (a Circular Pattern on the
 real kernel: its quantity and radius, the hole's diameter and thread
-changed, saved, opened again, exported), the UI script
+changed, saved, opened again, exported; holes with a modeled thread,
+without and with a radial clearance, their body moved and mirrored), the
+UI script
 `tools/ui-scripts/drawing-hole-pattern-callout.mitcad-ui`,
 `core/model-drawing/src/annotate.rs`
 (`hole_callout_tests`: the exact lines of a simple, a counterbored, a
@@ -2765,6 +2799,10 @@ as the tail. Sizes are in the sheet's length unit (else the design's).
 `picks` (picks of parts on the view) limits the proposal to the welds of
 those parts; `weld` and `members` are refused with `from_model`.
 
+**On a section view** a symbol goes on an edge the section shows: behind its
+planes, and in front of them too on a part it leaves whole (not sectioned)
+and draws.
+
 **Proposing again**: a proposal keeps its symbol as edited (its edge found
 again when its pick is gone), a new joint or weld gets one, and the
 proposals of joints no longer there (of the members asked for) or of welds
@@ -2775,9 +2813,12 @@ Tests: `core/model-tests/build-frames/src/weld_proposal_tests.rs` (a
 two-member T: one fillet all around keyed by its joint, a member picked,
 proposing again keeping an edited one, a deleted one back with the weld
 asked for; two members crossing side by side: a fillet all around where
-they touch; a joint touching along no edge skipped in words naming it),
+they touch; a joint touching along no edge skipped in words naming it; a
+member a section leaves whole),
 `core/model-tests/drawing-views/src/model_weld_symbol_tests.rs` (a symbol
-from the model's weld).
+from the model's weld),
+`core/model-tests/drawing-views/src/section_beads_7008_tests.rs` (on a part
+left whole in each kind of section).
 
 ## Tables on drawing views
 
@@ -2845,7 +2886,9 @@ corner on the sheet, mm; needed), and `table`, its settings:
   first-level assembly with what it holds; `parts` as the parts-only
   view), only rows of the same BOM Structure, every grouped source and
   placement keeping the grouped item number for its balloons. Row levels,
-  sorting and shown property columns apply as without it.
+  sorting and shown property columns apply as without it. Equal library
+  parts are one row without it too, each one's balloon with the row's
+  number ([The parts list](linked-designs.md#the-parts-list)).
 - `title`: over the table; its own, `HOLES (mm)` (the sheet's unit),
   `BILL OF MATERIALS` or `BENDS (mm)`, when left out or `null`; `""` (or
   only spaces): no title at all ([A drawing table without a
@@ -3006,7 +3049,8 @@ the add and edit paths, `grid_entry`, `available_column`
 `table_format_4704_tests` (`model-tests/drawing`: a bill of materials with
 a property column, alignment, Portuguese headers, a wrapped long header, a
 reordered column, the last column widened, undo and redo, refusals,
-cleared fields, saved and read again, the SVG and DXF; a hole table).
+cleared fields, saved and read again; a hole table; in the exported
+files: `template_table_formats_5676_tests`).
 
 ### Missing balloons
 
@@ -3207,7 +3251,8 @@ model edge, whole, whatever its curve: what Edit Line changes),
 `dimension` (as `any`, and a centre pattern's circle), `round` (what a
 radius or a diameter measures: a circle, a round face or a centre
 pattern's circle), `straight` (what an angle is between: a straight edge,
-a circle or an arc seen edge on, a centre line the view draws, an edge extension's line or a straight line
+a circle or an arc seen edge on, a free-form edge drawn as a straight
+line, a centre line the view draws, an edge extension's line or a straight line
 drawn in the view). A `type` picks what that type wants (`radius` and
 `diameter` as `round`, `angle` as `straight`, `center_pattern` circles,
 `edge_extension` straight edges, `hole_callout` a circle or a round
@@ -4025,7 +4070,9 @@ stores it in, its own sets first; else the set `Set/Key` names; else the
 set the design keeps that key in; else `Identity`), or null for a value
 worked out or a library's alone (`Computed`, `Library`, `Mass`,
 `Designation`, `Version`…), which stays read-only. A row combining several
-owners (Group identical parts) has `owners`, their count, and no `edit`.
+owners (Group identical parts, or equal library parts: [The parts
+list](linked-designs.md#the-parts-list)) has `owners`, their count, and no
+`edit`.
 A component's own `Supplier` comes before its library's, which
 `Library/Supplier` and `supplier_parts` keep. A body listed on its own has
 its own `part_number`, `supplier` and property columns, a standing
@@ -4080,7 +4127,8 @@ identical parts in Parts only and Structured), `tools/ui-bom-edit-test.sh`.
 
 Each row: `body`, `name` (the body's), `component`, `component_name`,
 `quantity` (how many times the design places its component), `thickness`
-(mm), `material` (its material's name, or `No material`), `width` and
+(mm), `material` (its material's name, or `No material`), `kerf` (its Sheet
+Rules', mm; 0 for none), `width` and
 `height` (the developed blank's box, mm), `area` (mm²) and `bends`, from
 the body's Flat Pattern with its own settings and side, or a new
 pattern's settings when it has none (`Document::developed_flat_pattern`);
@@ -4184,7 +4232,8 @@ both.
   face's circle in the view, it is that circle, seen end on, with the
   face's own radius and the face's axis as its centre, its arc going round
   as the edge does from its first point to its last (whole where it closes
-  or turns a whole turn). A Dimension's Auto on it is then the face's
+  or turns a whole turn; one that turns back, as a hole's edge where it
+  leaves through a round, runs once over the arc it covers). A Dimension's Auto on it is then the face's
   Radius (`R9` inside the bend, `R11` outside), its leader and arrow on the
   arc; its linear dimensions measure to the circle as to any arc.
 - **Else its points fit a circle.** An edge on no such face is seen as the
@@ -4202,8 +4251,8 @@ both.
   circle, which then takes the piece of the circle it draws. A point of the
   edge (its start or end) is picked where it is. Edges stored as lines and
   circles, and round faces seen from the side (`Seen::Axis`), are not
-  touched by it; a view line style draws `Other` edges by their ends
-  (`drawing_lines.rs`).
+  touched by it; a view line style finds `Other` edges' lines by the
+  points along them (`drawing_lines.rs`).
 - **A round face that no circle bounds, seen end on.** A round face seen
   end on takes its arc from the widest circle bounding it; where its ends
   are all curves that are no circles (the bend cut at both ends), its arc
@@ -4867,7 +4916,9 @@ application:
 A sheet template keeps, besides its frame, title block and revision
 table, the format a new table of each kind starts with on its sheets:
 `table_formats`, keyed `parts_list` (a Bill of
-Materials), `hole_table` and `bend_table`. A format is a table's
+Materials), `hole_table`, `bend_table` and `inspection_table` ([Inspection
+balloons, fiducials and inspection
+tables](#inspection-balloons-fiducials-and-inspection-tables)). A format is a table's
 settings (`table` of the `drawing` query's annotation) without `place`,
 with `height` (its letters', paper mm; the drawing's when left out):
 the columns and their order, `sort`, `descending`, `title`,
@@ -4892,7 +4943,7 @@ and has none.
 
 | Command | Fields | Result |
 |---|---|---|
-| `save_drawing_table_format` | `drawing`, `annotation` (a Bill of Materials, a Hole Table or a Bend Table) | `drawing`, `sheet`, `type`, `format`; the table's format kept for its kind in its sheet's copy of its template (a sheet of the simple title block takes a copy of the ISO template first, as `edit_drawing_title_block` does), replacing the kind's format; undo step `Save table format to template of Sheet1 of Drawing1` |
+| `save_drawing_table_format` | `drawing`, `annotation` (a Bill of Materials, a Hole Table, a Bend Table or an Inspection Table) | `drawing`, `sheet`, `type`, `format`; the table's format kept for its kind in its sheet's copy of its template (a sheet of the simple title block takes a copy of the ISO template first, as `edit_drawing_title_block` does), replacing the kind's format; undo step `Save table format to template of Sheet1 of Drawing1` |
 | `apply_drawing_table_format` | `drawing`, `annotation` | `drawing`, `annotation`; the table takes the template's format for its kind, every setting and its letters' height (a column format the template lacks cleared), its rows from its own view; it keeps its place, its header row put on the other side keeping its grid's lower left corner as Header Row does, and is docked only when the format is; undo step `Apply template format to Bill of Materials 3 of Drawing1`. Refused when the sheet's template keeps no format for its kind ("the sheet's template keeps no format for a Bill of Materials: …") |
 
 ```json
@@ -5074,7 +5125,6 @@ Code: `core/model/src/document/annotations.rs` (`MeasurePick::sketch`,
 (`notes_point_at_their_picks`,
 `a_note_on_a_sketchs_construction_line_stays_on_it_as_the_parameters_change`,
 `a_note_on_deleted_sketch_geometry_stays_broken_until_undone`,
-`sketch_geometry_takes_only_a_notes_own_pick`,
 `a_note_on_a_placed_3d_sketchs_curve_follows_its_occurrence`). The
 application: [app/COMMANDS.md](../../../../app/COMMANDS.md#notes-on-sketch-geometry).
 
@@ -5668,7 +5718,7 @@ size and what its own curves draw.
 - **Following**: the projected curves are fixed reference curves, moved
   each time the sketch is edited or drawn to where the view shows the
   drafted items: after an edit of the item, a move, turn or scale of a
-  reference, and a change of the view's window or scale. When the window
+  reference, and a change of the view's window, scale or turn. When the window
   moves over the drafting, a sketch with such curves moves with the
   drafting, its own curves too, in the window's undo step.
 - **Lost**: an item deleted, on a layer no longer shown or outside the
@@ -5767,5 +5817,205 @@ Code: `LineReach` (`core/model-api/src/annotations.rs`), `movedLength`,
 `movedLengthLine` (`app/view/MeasurementDrawing.cpp`). Tests:
 `an_offset_of_planes_leaves_the_body_at_its_outline`
 (`core/model-api/src/annotations.rs`),
-`a_dragged_length_takes_its_line_and_text_in_one_step_and_keeps_them`
+`a_dimension_is_drawn_in_its_plane_relative_to_its_picks`
 (`core/model-tests/analysis/src/annotation_tests.rs`).
+
+## Inspection balloons, fiducials and inspection tables
+
+An inspection report on the drawing: inspection balloons
+number its dimensions and annotations, an inspection table lists them with
+cells to fill in by hand, and fiducials show an item's number elsewhere on a
+sheet. They are annotations of their sheet, not of a view, with ids from the
+drawing's annotations' ids.
+
+| Command | Fields | Result |
+|---|---|---|
+| `add_inspection_balloons` | `drawing`, `annotations` (ids, on any of the drawing's sheets) | `drawing`, `balloons` (each `annotation`, `item`, `of`, `sheet`): a balloon beside each annotation on its own sheet, numbered on in the order given. One that has a balloon keeps it; refused when all of them have. One undo step |
+| `renumber_inspection_balloons` | `drawing` | `drawing`, `renumbered` (how many numbers changed), `removed` (the balloons and fiducials taken away): the balloons whose annotation was deleted go with their fiducials, the others are numbered from 1 without gaps in their order. One undo step; none when nothing changes |
+| `add_fiducial` | `drawing`, `sheet` (0), `item` (an inspection item's number), `at`, `view` (optional: the view it moves with) | `drawing`, `annotation` |
+| `add_inspection_table` | `drawing`, `sheet` (0), `at` (its upper left corner), `table` (settings, as [every table's](#tables-on-drawing-views)), `own_columns`, `sign_off` (true) | `drawing`, `annotation`; it starts with the format its sheet's template keeps for inspection tables |
+
+```json
+{"cmd": "add_inspection_balloons", "drawing": "D1", "annotations": [1, 2, 3, 4]}
+{"cmd": "add_inspection_table", "drawing": "D1", "sheet": 1, "at": [30, 280], "own_columns": ["Gauge"]}
+{"cmd": "add_fiducial", "drawing": "D1", "sheet": 0, "item": 2, "at": [85, 220], "view": 1}
+{"cmd": "renumber_inspection_balloons", "drawing": "D1"}
+```
+
+**What is numbered.** A dimension or any other annotation of a view or of
+what is drawn on the sheet, a text, a table; not a line, an arc, a hatch or
+another inspection item, and none that is hidden or broken. An annotation
+has one balloon at most.
+
+**A balloon** is a number in a hexagon on a short leader from its
+annotation, placed clear of the sheet's texts and other balloons, and keeps
+its place relative to the annotation. It is hidden with its annotation. When
+the annotation is deleted or broken, the balloon is `broken` and its row's
+dimension shows `?`. Deleting a balloon takes its fiducials along; deleting
+a view or a sheet takes the balloons and the fiducials on it.
+
+**A fiducial** is the number in a triangle, with no datum behind it.
+`add_fiducial` with a `view` keeps its place from the view's.
+
+**`edit_drawing_annotation`** moves them (`at`, `move`), sets `height`,
+`color` and `text_color`, a table's `table`, and takes `inspection`:
+
+| Field of `inspection` | Of | Meaning |
+|---|---|---|
+| `cells` | a balloon | what is typed for its item in the tables, by the columns' keys: `{"name": "Width", "own:Gauge": "Caliper"}`; `null` or a blank text clears one |
+| `own_columns` | a table | the names of its own columns, all of them in their order |
+| `sign_off` | a table | the final sign-off row, on or off |
+
+**The table** has a row for each inspection balloon of the drawing, whatever
+sheet it is on, by default in the order of the numbers. Its columns:
+
+| Column | Header | Cell |
+|---|---|---|
+| `item` | Item Number | the number |
+| `name` | Name | typed |
+| `dimension` | Dimension | a dimension's value as its sheet writes it, without its tolerance; a hole callout's lines. Of another annotation: typed, else a note's or a text's words |
+| `tolerance` | Tolerance | the dimension's tolerance as its sheet writes it (`±0.05`, `H7`), a feature control frame's; else typed |
+| `fiducial` | Fiducial | the sheet and zone of each of the item's fiducials (`Sheet1 B2`) |
+| `inspected_value`, `inspection_date`, `inspector` | Inspected Value, Inspection Date, Inspector | blank, for the inspector |
+| `own:<name>` | the name | typed; a column named in `own_columns` |
+
+The typed cells are the balloon's, so that they stay with their item however
+the table is sorted, and every table of the drawing shows them; a cell the
+annotation writes itself takes no text. The sign-off row under the rows has
+cells labelled Serial Number, Purchase Order, Company Name, Signatory,
+Date-Time and Signature.
+
+**The zone** in the Fiducial column is the field that the frame of the
+fiducial's sheet marks there, by the rule of [A sheet's
+zones](drawing-views.md#a-sheets-zones): ISO 5457 on the A sizes and a size
+of its own (letters from the top down, numbers from the left), ASME Y14.1 on
+the ANSI sizes (letters from the bottom up, numbers from the right). On a
+sheet without `zones` the same fields are counted over the whole sheet,
+whatever its margins. The column follows `zones`, the sheet's size and
+orientation, and the fiducial, each time the table is drawn.
+
+**The `drawing` query** lists them among the drawn sheet's annotations with
+`view` null: `inspection_balloon` (`item`, `of`, `offset`, `cells`),
+`fiducial` (`item`, `balloon`, `at`, `on_view`) and `inspection_table`
+(`columns`, `available`, `own_columns`, `sign_off`, `cells`, `items`: each
+row's `item`, `balloon`, `sheet`, `broken` and `box`; `typed_cells`: the
+cells that take a text, each `balloon`, `item`, `column`, `text` and `box`).
+The drawing's `inspection` lists its items over all sheets: `item`,
+`balloon`, `sheet`, `of`, `name`, and `lost` when the annotation is gone.
+
+**Its format in the sheet template.** `save_drawing_table_format` and
+`apply_drawing_table_format`
+([Table formats](#table-formats-kept-in-the-sheet-template)) take an
+inspection table; the template keeps the format as `inspection_table`, with
+its `own_columns` and `sign_off`.
+
+**The PDF's fields.** `export_drawing` writes the blank cells to fill in by
+hand (the inspector's three columns, own columns' cells with nothing typed,
+the sign-off row) as text fields of the PDF's form over their cells, and the
+Signature cell as an unsigned signature field. `"fillable_fields": false`
+(true when left out) writes a plain PDF. The other formats and the print draw
+the cells empty; a drawing without an inspection table has no form.
+
+Code: `core/model/src/drawing/inspection_def.rs`,
+`core/model-drawing/src/inspection.rs`, `pdf_form.rs`,
+`core/model-api/src/drawing_annotations/inspection.rs`. Tests:
+`core/model-drawing/src/inspection_6963_tests.rs`,
+`core/model-tests/drawing/src/inspection_6963_tests.rs`,
+`core/model-tests/drawing/src/fiducial_zones_7074_tests.rs`,
+`tools/ui-drawing-inspection-test.sh`. The application:
+[inspection-balloons.md](../../../../app/command-notes/inspection-balloons.md).
+
+## Picks on the legs of an angled section
+
+An angled section draws each leg of its line turned into the first one's
+plane, so an edge that runs across a bend is drawn once on
+each. A pick on such a view has `leg`, the leg it was picked on: 1 for the
+leg after the first bend, 2 for the next; left out for the first leg, and on
+every other view.
+
+```json
+{"body": "F4.b0", "edge": "E{F4:side(c2)|F4:end(c2)}", "leg": 1}
+```
+
+`drawing_pick` gives it, and an annotation keeps it. A pick given without it
+is the first leg's that shows what it names; where the leg of a kept pick no
+longer shows it (the section's line was moved), the first leg that does
+stands in. An offset section draws the model once, unturned: its picks have
+no `leg`.
+
+Code: `ViewPick::leg` (`core/model/src/drawing/annotate_def.rs`),
+`ViewAt::placings_for`, `with_leg`
+(`core/model-api/src/drawing_annotations/legs.rs`). Tests:
+`an_edge_across_a_bend_is_picked_on_the_leg_it_was_clicked_on`
+(`core/model-tests/drawing-views/src/section_legs_6999_tests.rs`).
+
+## Dimension text kept in the middle on the grid
+
+`edit_drawing` takes `center_dimension_text` (a boolean, false when a
+drawing has none; the `drawing` query answers it): the drawing's Center
+Dimension Text. It acts only while `snap_grid` is on too, on `linear`
+dimensions, whatever their direction, on a view (its view's grid) or of
+what is drawn on the sheet (the sheet's grid):
+
+- the text stays in the middle between the extension lines (no
+  `text_offset`);
+- the middle of the dimension line goes to where the way it moves out
+  along (square to the dimension, through the middle of its picks) crosses
+  the grid's line nearest the click or the drop: a horizontal dimension's
+  line lies on a grid row, a vertical one's on a column, a slanted one's
+  middle on a row when it runs nearer horizontal, else on a column.
+  Dimensions over the same middle, one outside the other, are then evenly
+  spaced. Along its line the middle is the picks' own, so that it is a grid
+  point only where that way passes through one.
+
+What follows it, with the `on_grid` of
+[`add_drawing_annotation`](#add_drawing_annotation) and
+[`edit_drawing_annotation`](#edit_drawing_annotation):
+
+| With `on_grid` | Fields | Result |
+|---|---|---|
+| `add_drawing_annotation` | `at`, `on_grid` | placed so, in place of the text's slide along the line; every text of a `series` in the middle, the first line on the grid, the others from it as always |
+| `edit_drawing_annotation` | `move` (or `at`), `on_grid` | dragged (placed) so |
+| `edit_drawing_annotation` | `picks`, `on_grid` | re-attached: from where its line is with the new picks |
+
+A click or a drag that takes the text clearly beyond an extension line
+(further from the middle than half the way between the picks) leaves it
+there, on the grid point nearest, as with the setting off. An edit's
+`on_grid` changes nothing with either setting off, or on any other type. A
+dimension stays as it is until it is moved, re-attached or centered. An
+ASME value drawn past the line's end for want of room has no `text_offset`
+and stays drawn there.
+
+`drawing_snap` of a placing click answers `at` as the line's middle and
+`text_at` the same place; of a drag, the `move` that takes the line and the
+text there, `line_offset`, `text_offset` (null) and the `preview`. The
+application then runs the command with `on_grid`. With `together` (several
+items dragged by one snap) the drag snaps as with the setting off, and each
+linear dimension's own `on_grid` puts it on the grid.
+
+**Center Text.** `edit_drawing_annotation` with `"center_text": true` puts
+a linear dimension's text back in the middle, and its line's middle on the
+grid while Snap to Grid and Center Dimension Text are both on; one undo
+step. Refused on any other type: `only a linear dimension's text goes back
+to the middle between its extension lines`.
+
+```json
+{"cmd": "edit_drawing", "drawing": "D1", "snap_grid": true, "center_dimension_text": true}
+{"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": 3, "center_text": true}
+```
+
+Files: the drawing's `center_dimension_text`, left out when false.
+
+Code: `DrawingDefaults::centering_grid`
+(`core/model/src/drawing/def.rs`), `center_text`, `place_centered` and
+`move_centered` (`core/model-drawing/src/grid.rs`),
+`core/model-api/src/drawing_spacing.rs`,
+`core/model-api/src/drawing_annotations/sheet_drawn.rs`. Tests:
+`center_dimension_text_puts_a_lines_middle_on_the_grid_at_any_angle`
+(`grid.rs`),
+`center_dimension_text_keeps_a_linear_dimensions_text_in_the_middle`
+(`core/model-tests/drawing-views/src/grid_snap_tests.rs`),
+`a_dimension_of_what_is_drawn_snaps_as_it_is_dragged`
+(`core/model-tests/drawing/src/sheet_drawn_5682_tests.rs`),
+`tools/ui-drawing-center-text-test.sh`. The application:
+[center-dimension-text.md](../../../../app/command-notes/center-dimension-text.md).

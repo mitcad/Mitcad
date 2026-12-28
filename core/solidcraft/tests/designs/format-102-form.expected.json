@@ -1,0 +1,10 @@
+{
+  "comment": "mitcad#7141: the smooth body of a 20 cube as its control cage. Its volume from subdividing the cage six times and following the halving of the error; the middle of each side is a limit point, which gives the box.",
+  "volume_tolerance": 0.01,
+  "bbox_tolerance": 0.05,
+  "body_count": 1,
+  "total": {"volume_mm3": 2620.419},
+  "bbox": {"min": [1.605, 1.605, 1.605], "max": [18.395, 18.395, 18.395]},
+  "valid": true,
+  "timeline": [{"name": "Pebble"}]
+}

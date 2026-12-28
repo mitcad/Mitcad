@@ -361,21 +361,21 @@ fn requests_receipts_answers_and_hand_over() {
     let seen = poll(&p.b, SB);
     assert_eq!(seen["my_requests"][0]["state"], "seen", "{seen}");
 
-    // Keep 15 more minutes.
+    // Keep two more minutes.
     let kept = ok(
         &p.a,
         json!({"cmd": "lock_answer", "path": part(&p.a), "session": SA, "request": request,
-               "answer": "keep", "minutes": 15}),
+               "answer": "keep", "minutes": 2}),
     );
     assert_eq!(kept["outcome"], "answered", "{kept}");
     let seen = poll(&p.b, SB);
     let mine = &seen["my_requests"][0];
     assert_eq!(mine["state"], "kept", "{seen}");
     assert!(mine["answer"]["until"].is_string());
-    // Kept: while A refreshes its lock, it is not stale before the 15
-    // minutes, the idle time and two polls (on B's clock, from when B saw
-    // the answer); then it is.
-    for step in 0..19 {
+    // Kept: while A refreshes its lock, it is not stale before the two
+    // minutes, the idle time and two polls (190 s on B's clock, from when B
+    // saw the answer); then it is. (Unrefreshed it would be after 70 s.)
+    for step in 0..3 {
         advance(&p.clock_b, 50);
         // A new activity time: a refresh in the same second as the last
         // one would write the same commit.
@@ -445,6 +445,28 @@ fn requests_receipts_answers_and_hand_over() {
     assert_eq!(taken["outcome"], "refreshed", "{taken}");
     assert_eq!(taken["lock"]["handed_over_from"]["name"], "Mitcad Test");
     assert_eq!(lock_refs(&p.remote), [format!("refs/mitcad/locks/{id}")]);
+    // mitcad#4278: Edit in Place holds a shared source's lock, and a
+    // hand-over keeps the pending edits in the former holder's window.
+    // Their save asks for the lock again (lock_take, then lock_status
+    // without the network), A not having looked since: held by the
+    // requester, who is named, so the save is refused.
+    let held = take(&p.a, SA, AUTHOR);
+    assert_eq!(held["outcome"], "held", "{held}");
+    assert_eq!(held["lock"]["mine"], false, "{held}");
+    assert_eq!(held["lock"]["same_owner"], false, "{held}");
+    assert_eq!(held["lock"]["owner"]["name"], "Other Tester", "{held}");
+    assert_eq!(status(&p.a, SA)["lock"]["mine"], false);
+    let text =
+        p.a.command_text(
+            &json!({"cmd": "lock_take", "path": part(&p.a), "session": SA, "author": AUTHOR})
+                .to_string(),
+        )
+        .unwrap();
+    assert!(
+        text.contains("part.mitcad is being edited by Other Tester"),
+        "{text}"
+    );
+    assert_eq!(status(&p.b, SB)["lock"]["mine"], true);
     // A no longer holds it, and knows.
     assert_eq!(poll(&p.a, SA)["lost"], json!([]), "handed over, not lost");
     assert_eq!(status(&p.a, SA)["lock"]["mine"], false);
@@ -653,10 +675,18 @@ fn a_waiting_requester_refreshes_its_request_which_keeps_its_id() {
     assert_eq!(seen["message"], "May I?");
     assert!(seen["refreshed_at"].is_string());
     // Refreshed in time, it never goes stale for A: unchanged at most the
-    // half idle time and one of B's polls.
-    for _ in 0..4 {
+    // half idle time and one of B's polls. Nor does A's lock for B: A
+    // refreshes it, and the 30 minutes it keeps it run on through B's own
+    // refreshes. (Each of A's with an activity time of its own: two in the
+    // same second would write the same commit.)
+    for step in 0..4 {
         advance(&p.clock_a, 300);
         advance(&p.clock_b, 300);
+        ok(
+            &p.a,
+            json!({"cmd": "lock_refresh", "path": part(&p.a), "session": SA,
+                   "active_at": format_time(1_791_466_800 + step)}),
+        );
         let polled = poll(&p.b, SB);
         assert_eq!(
             polled["refreshed_requests"],
@@ -664,14 +694,10 @@ fn a_waiting_requester_refreshes_its_request_which_keeps_its_id() {
             "{polled}"
         );
         assert_eq!(polled["my_requests"][0]["state"], "kept", "{polled}");
+        assert_eq!(polled["my_requests"][0]["stale"], Value::Null, "{polled}");
         let polled = poll(&p.a, SA);
         assert_eq!(polled["removed_requests"], json!([]), "{polled}");
         assert_eq!(polled["locks"][0]["requests"][0]["stale"], Value::Null);
-        ok(
-            &p.a,
-            json!({"cmd": "lock_refresh", "path": part(&p.a), "session": SA,
-                   "active_at": "now"}),
-        );
     }
     let polled = poll(&p.a, SA);
     assert_eq!(
@@ -749,6 +775,33 @@ fn a_hand_over_passes_declined_and_stale_requests_by() {
         handed["to"]["session"], sb2,
         "the declined request passed by"
     );
+
+    // A stale one: seen by A and not refreshed for the project's idle time
+    // (10 minutes) and two of its polls (10 s), before another session
+    // asks. No poll of A's comes between, which would remove it.
+    let Some(p) = pair("lock-hand-over-stale") else {
+        return;
+    };
+    take(&p.a, SA, AUTHOR);
+    ok(
+        &p.b,
+        json!({"cmd": "lock_request", "path": part(&p.b), "session": SB, "author": OTHER}),
+    );
+    poll(&p.a, SA);
+    advance(&p.clock_a, 620);
+    let b2 = ProjectRepo::open(p.b.root()).unwrap();
+    b2.set_git(p.cli.clone());
+    ok(
+        &b2,
+        json!({"cmd": "lock_request", "path": part(&b2), "session": sb2, "author": OTHER}),
+    );
+    assert_eq!(request_refs(&p.remote).len(), 2);
+    let handed = ok(
+        &p.a,
+        json!({"cmd": "lock_hand_over", "path": part(&p.a), "session": SA}),
+    );
+    assert_eq!(handed["outcome"], "handed_over", "{handed}");
+    assert_eq!(handed["to"]["session"], sb2, "the stale request passed by");
 }
 
 #[test]

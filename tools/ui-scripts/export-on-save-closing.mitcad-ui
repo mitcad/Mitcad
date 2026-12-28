@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: MIT
+# Export on Save while its files take long (mitcad#7241): started with
+# MITCAD_TEST_JOB_SLEEP_MS="export on save=60000" on export-on-save.json's
+# box, whose design has STL ticked already; see export-on-save.mitcad-ui.
+#   1. The save ends while its file is still being written; the design is
+#      edited and saved again meanwhile, and the second save waits.
+#   2. Exit waits for the files with a note and Skip; Skip closes at once
+#      and no file is there (the test script looks).
+wait-idle
+window-resize 1280 860
+focus-main
+expect-ever '^Browser Root/Design Settings at '
+click-logged '^Browser arrow Root/Design Settings at '
+expect-log '^Browser Root/Design Settings/Export on Save: STL at '
+screenshot ${MITCAD_TEST_SHOTS}/export-on-save-${MITCAD_TEST_COLOR_SCHEME}-row.png
+mark
+dblclick-logged '^Browser Root/Design Settings/Export on Save: STL at '
+focus-dialog '^Export on Save$'
+expect-log '^Export on Save dialog: STEP off, STL on, 3MF off; Beside the design$'
+screenshot-dialog ${MITCAD_TEST_SHOTS}/export-on-save-${MITCAD_TEST_COLOR_SCHEME}-window.png
+button '^Cancel$'
+focus-main
+
+# 1. The design is edited and saved while the file is written.
+mark
+model-command '{"cmd": "add_parameter", "name": "first", "expression": "5 mm"}'
+wait-idle
+command file.save
+wait-log '^Export on Save: writing in the background$' 30
+model-command '{"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [30, 0], "length": 10, "width": 10, "height": 10, "operation": "new_body"}}'
+wait-idle
+expect-model-bodies 2 9000
+command file.save
+wait-log '^Export on Save: waits for the files being written$' 30
+wait-idle
+expect-no-log '^Export on Save: stl '
+
+# 2. Exit with Skip.
+mark
+command file.exit
+wait-log '^Export on Save: closing waits for the files$' 20
+focus-dialog '^Export on Save$|^Writing the exports of '
+screenshot-dialog ${MITCAD_TEST_SHOTS}/export-on-save-${MITCAD_TEST_COLOR_SCHEME}-closing.png
+button '^Skip$'
+wait-log '^Export on Save: skipped at closing$'
+wait-log '^Document windows closed: empty process registry$' 20
+# Not reached when MitCad quit.
+sleep 5000
+expect-never 'TestDriver: FAIL'

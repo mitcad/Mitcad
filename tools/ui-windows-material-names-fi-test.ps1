@@ -35,7 +35,7 @@ Ui-StartApp 'material-names-fi' @('--ui=qt', '--no-mcp', '--no-native-dialogs', 
 # The handle read while the app runs: without it ExitCode stays empty after
 # the exit (Start-Process -PassThru), which read as a failure on Windows.
 $null = $script:UiProcess.Handle
-if (-not $script:UiProcess.WaitForExit(300000)) { Ui-Fail 'material names driver timed out' }
+if (-not $script:UiProcess.WaitForExit(270000)) { Ui-Fail 'material names driver timed out' }
 $exitCode = $script:UiProcess.ExitCode
 if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
   Ui-Fail "material names driver failed (exit code $exitCode)"

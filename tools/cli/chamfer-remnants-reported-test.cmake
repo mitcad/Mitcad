@@ -17,9 +17,9 @@ cmake_minimum_required(VERSION 3.24)
 # features of the design's components C1 and C8, and C8 takes geometry from
 # C5. Four others (two more nuts, a plug and a tool: C3, C4, C6 and C7)
 # took 28 of the recompute's 81 s and are checked by nothing here; their
-# features are suppressed in the copy. cli.chamfer_end_wall_reported and
-# cli.dressup_blend_remnants_reported open earlier states of the same
-# design whole, those four components with them.
+# features are suppressed in the copy. cli.dressup_blend_remnants_reported
+# opens earlier states of the same design whole, those four components with
+# them.
 #
 # The run has the timing traces of slow-steps.cmake (mitcad#4855): its
 # standard error in <WORK>/steps.log, and the features and fillet and

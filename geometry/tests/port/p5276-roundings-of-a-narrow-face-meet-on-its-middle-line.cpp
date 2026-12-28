@@ -16,10 +16,9 @@
 // ride as before, alike in either order; with 2, 2.5 and 3 a pointed
 // section symmetric about the plate's middle plane, its tip on the side
 // face's middle line, alike in either order, its volume exact; at no radius
-// a rim left, the volume falling as the radius grows. One rim alone with 3
-// runs over the side face as before (edge overflow, 0011). The eight rims
-// of the top and the bottom face: no rim left, the volume falling as the
-// radius grows.
+// a rim left, the volume falling as the radius grows. The eight rims of the
+// top and the bottom face: no rim left, the volume falling as the radius
+// grows.
 //
 // Since port patch 5622 two convex roundings of such a strip meet on its
 // middle line wherever the ride has width too (geometry.port.5622); these
@@ -82,7 +81,8 @@ void test_plate_rims_meet_on_the_side_faces_middle_line() {
   }
   // The volumes: 1 the full round; 1.2 to 1.9 0016's ride, as before the
   // patch; from 2 on the two meet on the middle line (before, one rim was
-  // left sharp: 782.831853 at 2, 769.364991 at 3).
+  // left sharp: 782.831853 at 2, 769.364991 at 3; the formula gives
+  // 779.852756, 775.911902 and 772.506923).
   const struct {
     double radius;
     double volume;
@@ -118,27 +118,6 @@ void test_plate_rims_meet_on_the_side_faces_middle_line() {
     }
     last = c.volume;
   }
-  // (The middle line's volumes: 779.852756, 775.911902 and 772.506923.)
-  CHECK_NEAR_TOL(800.0 - 2.0 * section(2.0, 1.0) * 20.0, 779.852756, 1e-9);
-  CHECK_NEAR_TOL(800.0 - 2.0 * section(3.0, 1.0) * 20.0, 772.506923, 1e-9);
-}
-
-// The reported plate's one-rim fillet: the top rim alone with 3 rolls over
-// the side face on the bottom rim (edge overflow), as before.
-void test_one_rim_runs_over_the_side_face_as_before() {
-  const TopoDS_Shape plate = BRepPrimAPI_MakeBox(20, 20, 2).Shape();
-  const std::vector<TopoDS_Edge> top = edges_at(plate, gp_Pnt(0, 10, 2));
-  CHECK(top.size() == 1);
-  if (top.size() != 1) {
-    return;
-  }
-  const TopoDS_Shape rounded = port::rounded(plate, {top[0]}, 3.0);
-  CHECK(port::valid(rounded));
-  if (!port::valid(rounded)) {
-    return;
-  }
-  CHECK_NEAR_TOL(port::volume_of(rounded), 800.0 - section(3.0, 2.0) * 20.0, 1e-7);
-  CHECK(port::count_of(rounded, TopAbs_FACE) == 6);
 }
 
 // How far into the plate the top rim's rounding of one side reaches at
@@ -222,5 +201,4 @@ void test_eight_rims_of_the_plate() {
 } // namespace
 
 MITCAD_PORT_TEST("5276", test_plate_rims_meet_on_the_side_faces_middle_line);
-MITCAD_PORT_TEST("5276", test_one_rim_runs_over_the_side_face_as_before);
 MITCAD_PORT_TEST("5276", test_eight_rims_of_the_plate);

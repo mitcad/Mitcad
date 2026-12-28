@@ -44,9 +44,8 @@ if [ -n "${MITCAD_MITCAD_REPORTED:-}" ] && [ -d "$MITCAD_MITCAD_REPORTED/github-
   done
 fi
 if [ -z "$REPORTED" ]; then
-  echo "skip the reported design of GitHub #1799 (MITCAD_MITCAD_REPORTED/github-1799)"
-  echo "PASS: UI large selection, the reported design's quarters (skipped)"
-  exit 0
+  echo "skipped: the reported design of GitHub #1799 is not here (MITCAD_MITCAD_REPORTED/github-1799)"
+  exit 77
 fi
 
 ui_start_display

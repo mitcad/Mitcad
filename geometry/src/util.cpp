@@ -5,8 +5,10 @@
 #include <array>
 #include <atomic>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <exception>
 #include <limits>
 #include <map>
 #include <optional>
@@ -41,6 +43,7 @@
 #include <NCollection_DataMap.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
+#include <OSD_Parallel.hxx>
 #include <Precision.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopExp.hxx>
@@ -55,7 +58,17 @@
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
 
+// OSD_Parallel.hxx brings in windows.h on Windows, whose empty near and far
+// macros would remove those names.
+#ifdef near
+#undef near
+#endif
+#ifdef far
+#undef far
+#endif
+
 #include "content_cache.hpp"
+#include "mitcad/analysis/common.hpp"
 
 namespace mitcad::geometry::detail {
 namespace {
@@ -124,15 +137,18 @@ std::optional<double> curve_on_surface_gap(const TopoDS_Edge& edge, const TopoDS
 
 namespace {
 
-// What shape_key and piece_order measure of a shape: its centre of mass,
-// its size (volume, area or length; 0 for a vertex) and its bounding box.
-struct Measure {
-  gp_Pnt centre;
-  double size = 0.0;
-  double xmin = 0.0, ymin = 0.0, zmin = 0.0, xmax = 0.0, ymax = 0.0, zmax = 0.0;
-};
+// What shape_key and the orders measure of a shape.
+using Measure = PieceMeasure;
 
-Measure measured(const TopoDS_Shape& shape) {
+using Clock = std::chrono::steady_clock;
+
+double seconds_since(Clock::time_point start) {
+  return std::chrono::duration<double>(Clock::now() - start).count();
+}
+
+// The measure of a shape; the times of its parts are added to `work`.
+Measure measured(const TopoDS_Shape& shape, PieceWork& work) {
+  const Clock::time_point start = Clock::now();
   GProp_GProps props;
   switch (shape.ShapeType()) {
   case TopAbs_SOLID:
@@ -158,11 +174,14 @@ Measure measured(const TopoDS_Shape& shape) {
     m.centre = props.CentreOfMass();
     m.size = props.Mass();
   }
+  work.integrals += seconds_since(start);
+  const Clock::time_point boxed = Clock::now();
   Bnd_Box box;
   BRepBndLib::Add(shape, box);
   if (!box.IsVoid()) {
     box.Get(m.xmin, m.ymin, m.zmin, m.xmax, m.ymax, m.zmax);
   }
+  work.boxes += seconds_since(boxed);
   return m;
 }
 
@@ -170,20 +189,33 @@ Measure measured(const TopoDS_Shape& shape) {
 // pieces of a modelled thread's faces are ordered by their measures after
 // every dressup and boolean, and each works on a copy of its input, so the
 // same faces come again as new shapes. A face's surface integral takes
-// longer than writing it.
-Measure measure(const TopoDS_Shape& shape) {
+// longer than writing it. (By the bytes of the face alone, mitcad#7386:
+// with its neighbours' surfaces a face of a union of wrapped copies took
+// about a megabyte, so that some 250 filled the cache, and a new neighbour
+// made the face a new one.)
+Measure measure(const TopoDS_Shape& shape, PieceWork& work) {
+  ++work.pieces;
   if (shape.ShapeType() != TopAbs_FACE) {
-    return measured(shape);
+    return measured(shape, work);
   }
   static ContentCache<Measure> kept(20000, std::size_t(256) << 20);
-  std::string key = shape_bytes(shape);
+  const Clock::time_point start = Clock::now();
+  std::string key = face_bytes(TopoDS::Face(shape));
   Measure m;
-  if (!key.empty() && kept.find(key, m)) {
+  const bool found = !key.empty() && kept.find(key, m);
+  work.bytes += seconds_since(start);
+  if (found) {
+    ++work.kept;
     return m;
   }
-  m = measured(shape);
+  m = measured(shape, work);
   kept.keep(std::move(key), m);
   return m;
+}
+
+Measure measure(const TopoDS_Shape& shape) {
+  PieceWork work;
+  return measure(shape, work);
 }
 
 ShapeKey key_of(const Measure& m) {
@@ -274,14 +306,55 @@ ShapePlace shape_place(const TopoDS_Shape& shape) {
   // (Measured, not looked up by its bytes: a face kept there has the same
   // bytes, so the same measure, and writing a copy of a face of thousands
   // of new pieces costs more than the lookup saves.)
-  const Measure m = measured(shape);
+  PieceWork work;
+  const Measure m = measured(shape, work);
   return {m.centre, m.size, key_of(m)};
 }
 
+std::vector<PieceMeasure> piece_measures(const std::vector<TopoDS_Shape>& pieces, PieceWork* work) {
+  std::vector<PieceMeasure> measures(pieces.size());
+  std::vector<PieceWork> works(pieces.size());
+  std::vector<std::exception_ptr> errors(pieces.size());
+  // (Fewer take less time than waking the threads, where their faces are
+  // planes and cylinders.)
+  constexpr std::size_t kThreaded = 8;
+  OSD_Parallel::For(
+      0, static_cast<int>(pieces.size()),
+      [&](int i) {
+        const auto k = static_cast<std::size_t>(i);
+        try {
+          OCC_CATCH_SIGNALS
+          measures[k] = measure(pieces[k], works[k]);
+        } catch (...) {
+          errors[k] = std::current_exception();
+        }
+      },
+      pieces.size() < kThreaded);
+  for (const std::exception_ptr& error : errors) {
+    if (error) {
+      std::rethrow_exception(error);
+    }
+  }
+  if (work != nullptr) {
+    for (const PieceWork& one : works) {
+      work->pieces += one.pieces;
+      work->kept += one.kept;
+      work->bytes += one.bytes;
+      work->integrals += one.integrals;
+      work->boxes += one.boxes;
+    }
+  }
+  return measures;
+}
+
 std::vector<std::size_t> piece_order(const std::vector<TopoDS_Shape>& pieces) {
-  std::vector<PlaceKey<10>> keys(pieces.size());
-  for (std::size_t i = 0; i < pieces.size(); ++i) {
-    const Measure m = measure(pieces[i]);
+  return piece_order(piece_measures(pieces));
+}
+
+std::vector<std::size_t> piece_order(const std::vector<PieceMeasure>& measures) {
+  std::vector<PlaceKey<10>> keys(measures.size());
+  for (std::size_t i = 0; i < measures.size(); ++i) {
+    const Measure& m = measures[i];
     keys[i].place = {comparable(m.centre.X()), comparable(m.centre.Y()), comparable(m.centre.Z()),
                      comparable(m.xmin),       comparable(m.ymin),       comparable(m.zmin),
                      comparable(m.size),       comparable(m.xmax),       comparable(m.ymax),
@@ -1252,6 +1325,10 @@ double volume_of(const TopoDS_Shape& shape) {
   BRepGProp::VolumeProperties(shape, props);
   return props.Mass();
 }
+
+double closed_volume_of(const TopoDS_Shape& shape) { return analysis::closed_volume(shape); }
+
+double spanned_area_of(const TopoDS_Shape& shape) { return analysis::surface_properties(shape).Mass(); }
 
 TopoDS_Compound compound_of(const std::vector<TopoDS_Shape>& shapes) {
   BRep_Builder builder;

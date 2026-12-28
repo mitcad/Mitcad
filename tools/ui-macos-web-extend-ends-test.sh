@@ -6,7 +6,8 @@
 # A Web's Extend Ends and mitred corner (mitcad#1968): the shared input
 # script tools/ui-scripts/web-extend-ends.mitcad-ui of
 # tools/ui-web-extend-ends-test.sh in the Qt frontend: Extend Ends checked
-# for a new web, the walls reaching the walls, mitred at the corner.
+# for a new web, the walls reaching the walls, mitred at the corner; and a
+# web from a circle (mitcad#2364).
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-macos-lib.sh"

@@ -45,14 +45,19 @@ const MAX_CROSSING: usize = 32;
 pub(super) struct Shown<'a> {
     pub(super) tables: &'a Tables,
     pub(super) frozen: &'a [Handle],
+    /// Entities of the space passed over (mitcad#7453: those a drag moves).
+    pub(super) except: &'a [Handle],
 }
 
 impl Shown<'_> {
     /// The layer an entity of the space draws on; None when it is not
-    /// drawn, as the reference a block is edited in place through.
+    /// drawn, as the reference a block is edited in place through, or
+    /// passed over.
     fn layer(&self, e: &Entity) -> Option<Handle> {
         let edit = self.tables.block_edit.as_ref();
-        if edit.is_some_and(|edit| edit.reference == Some(e.handle)) {
+        if edit.is_some_and(|edit| edit.reference == Some(e.handle))
+            || self.except.contains(&e.handle)
+        {
             return None;
         }
         shown_layer(&e.common, self.tables, None, self.frozen)
@@ -877,7 +882,7 @@ impl Inside<'_, '_> {
         if depth >= MAX_DEPTH {
             return;
         }
-        let Shown { tables, frozen } = self.shown;
+        let Shown { tables, frozen, .. } = self.shown;
         let Some(def) = tables.blocks.get(insert.block) else {
             return;
         };

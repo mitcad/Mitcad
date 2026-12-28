@@ -19,6 +19,7 @@ trap 'ui_cleanup' EXIT
 UI_SCREEN_HEIGHT=600
 ui_start_display
 for chrome in floating docked; do
+  ui_layout_pass "$chrome" || continue
   MITCAD_TEST_INPUT=$here/ui-scripts/feedback-short-screen.mitcad-ui \
     ui_start_app --ui=qt --no-mcp --chrome=$chrome
   for _ in $(seq 1 900); do

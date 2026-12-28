@@ -167,6 +167,23 @@ pub fn has_nonlinear_contacts(study: &SimulationStudy) -> bool {
         .any(|c| !c.suppressed && c.kind != ContactType::Bonded)
 }
 
+/// The rows as the results depend on them (mitcad#7419): without the
+/// suppressed ones, whether each was found or added by hand, and a
+/// coefficient of friction that its type does not use.
+pub fn solved_rows(contacts: &[StudyContact]) -> Vec<StudyContact> {
+    contacts
+        .iter()
+        .filter(|contact| !contact.suppressed)
+        .map(|contact| StudyContact {
+            automatic: false,
+            friction: contact
+                .friction
+                .filter(|_| contact.kind == ContactType::Friction),
+            ..contact.clone()
+        })
+        .collect()
+}
+
 /// The study's rows with a fresh detection merged in: rows added by hand
 /// stay; a found pair that shares faces with an automatic row keeps that
 /// row's name, type, friction, suppression and tolerance with the faces

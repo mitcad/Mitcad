@@ -341,6 +341,47 @@ fn a_whole_setup_makes_a_new_setup_with_its_machine() {
     set_user_cam_library(None);
 }
 
+/// A setup's template names nothing of its design: a picked axis its
+/// pattern goes round is kept in numbers (mitcad#7227).
+#[test]
+fn a_setup_s_template_keeps_a_picked_axis_in_numbers() {
+    let _library = lock();
+    let user = unique_temp_dir("cam-templates-pattern");
+    set_user_cam_library(Some(user.clone()));
+    let mut doc = job();
+    let face = ops(&doc, 1)[0]["id"].clone();
+    command(
+        &mut doc,
+        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"patterns": [
+            {"name": "Ring", "operations": [face], "kind":
+                {"type": "circular", "axis": {"at": {"point": [150, 20, 0]}}, "count": 3}}]}}),
+    );
+    let row = |doc: &Document<MockKernel>, setup: &Value| {
+        query(doc, json!({"query": "cam_setups"}))["setups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == *setup)
+            .unwrap()["patterns"][0]
+            .clone()
+    };
+    let center = row(&doc, &json!(1))["center"].clone();
+    assert!(center.is_array(), "{}", row(&doc, &json!(1)));
+    let saved = command(
+        &mut doc,
+        json!({"cmd": "cam_template_save", "name": "Ring", "setup": 1}),
+    );
+    assert_eq!(saved["patterns_left_out"], json!([]), "{saved}");
+    let inserted = command(
+        &mut doc,
+        json!({"cmd": "cam_template_insert", "template": saved["id"]}),
+    );
+    let kept = row(&doc, &inserted["setup"]);
+    assert_eq!(kept["kind"]["axis"], center, "{kept}");
+    assert_eq!(kept["kind"]["count"], json!(3));
+    set_user_cam_library(None);
+}
+
 /// Into the job it came from: the operations and the setup take the next
 /// free names, as Duplicate gives them.
 #[test]

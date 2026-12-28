@@ -2,7 +2,8 @@
 //! The `cam_table` query (FX1, docs/cam.md "The machine's table"): the
 //! table of a milling setup's machine in the setup's work coordinates, as
 //! Simulate draws it, and the `cam_table_from_file` query (FX2): the table
-//! a part file makes. Nothing is checked against a table.
+//! a part file makes. Only a tool that cuts from below is checked against a
+//! table ([`dives`]): it goes under the part on purpose.
 
 #[allow(unused_imports)]
 use crate::ops::*;
@@ -10,10 +11,12 @@ use crate::ops::*;
 use serde_json::{Value, json};
 
 use super::super::{Document, ModelError, invalid};
-use super::NO_MACHINE;
+use super::{NO_MACHINE, drilled_first};
+use crate::cam::engine::Program;
 use crate::cam::engine::machine::{Bounds, Placement};
 use crate::cam::engine::table::{PartUp, Table, TableKind, table_from_mesh};
-use crate::cam::{SetupRef, part_table};
+use crate::cam::engine::toolpath::Move;
+use crate::cam::{CamMachine, CamSetup, SetupRef, part_table};
 use crate::exchange::{MeshTolerance, ReadOptions};
 use crate::kernel::Kernel;
 
@@ -29,6 +32,74 @@ const FINENESS: [(f64, f64); 5] = [
 ];
 /// The triangles a part's table aims at.
 const AIM: usize = 6_000;
+
+/// The table's material as boxes in the work coordinates, when the table's
+/// and the work zero's places on the machine are known; none otherwise.
+pub(crate) fn known_boxes(machine: &CamMachine, setup: &CamSetup, stock: &Bounds) -> Vec<Bounds> {
+    let placement = setup.placement.map(|work_origin| Placement { work_origin });
+    let Some(table) = &machine.machine.table else {
+        return Vec::new();
+    };
+    let (o, true) = table.origin_in_work(placement.as_ref(), stock) else {
+        return Vec::new();
+    };
+    let at = |p: [f64; 3]| [p[0] + o[0], p[1] + o[1], p[2] + o[2]];
+    let boxes = table.boxes().into_iter();
+    boxes
+        .map(|b| Bounds {
+            min: at(b.min),
+            max: at(b.max),
+        })
+        .collect()
+}
+
+/// The first of `moves` that takes a tool of `radius` into one of the
+/// `boxes`, and where it ends.
+pub(crate) fn first_into(
+    boxes: &[Bounds],
+    radius: f64,
+    moves: &[Move],
+) -> Option<(usize, [f64; 3])> {
+    let mut at = moves.first()?.to();
+    moves.iter().enumerate().find_map(|(k, m)| {
+        let to = m.to();
+        let (lo, hi) = drilled_first::reach(at, m, radius);
+        let lowest = at[2].min(to[2]);
+        at = to;
+        let hits = boxes.iter().any(|b| {
+            lowest < b.max[2] - 1e-6 && (0..2).all(|i| lo[i] < b.max[i] && hi[i] > b.min[i])
+        });
+        hits.then_some((k, to))
+    })
+}
+
+/// An operation that goes into the table: which of the program's, its first
+/// move there and where that ends.
+pub(super) type Dive = (usize, usize, [f64; 3]);
+
+/// The operations of `program` with a tool that cuts from below whose tool
+/// goes into the machine's table, where the place of that is known: which,
+/// its first move there and where that ends. The other operations are not
+/// looked at, as a router's bed is cut into on purpose.
+pub(super) fn dives(
+    machine: &CamMachine,
+    setup: &CamSetup,
+    stock: &Bounds,
+    program: &Program,
+) -> Vec<Dive> {
+    let boxes = known_boxes(machine, setup, stock);
+    if boxes.is_empty() {
+        return Vec::new();
+    }
+    let below = program.operations.iter().enumerate();
+    below
+        .filter(|(_, op)| op.tool.undercut().is_some())
+        .filter_map(|(k, op)| {
+            let (index, at) = first_into(&boxes, op.tool.radius(), &op.toolpath.moves)?;
+            Some((k, index, at))
+        })
+        .collect()
+}
 
 /// Commands and queries of this file, on a document.
 pub trait CamTableCommands<K: Kernel> {

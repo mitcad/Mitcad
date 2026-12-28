@@ -121,7 +121,7 @@ QString minRadiusAnalysisText(const QJsonObject& answer, const BodyNames& name, 
     parts << QObject::tr("Smallest radius: <b>%1</b> on %2")
                  .arg(smallestText(answer, unit), nameOf(answer, QStringLiteral("body_name"), name).toHtmlEscaped());
   } else {
-    parts << QObject::tr("No face bends: every face analysed is flat.");
+    parts << QObject::tr("No face bends: every face analyzed is flat.");
   }
   if (hasLimit) {
     const QString under =

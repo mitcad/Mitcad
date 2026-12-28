@@ -18,6 +18,7 @@
 #include <utility>
 
 #include <Message_Alert.hxx>
+#include <Message_Gravity.hxx>
 #include <Message_Report.hxx>
 #include <TopoDS_AlertWithShape.hxx>
 #include <BRepAdaptor_Surface.hxx>
@@ -50,6 +51,8 @@
 #include <Geom_Plane.hxx>
 #include <Precision.hxx>
 #include <ShapeAnalysis_Surface.hxx>
+#include <Standard_Failure.hxx>
+#include <Standard_OutOfMemory.hxx>
 #include <Standard_Type.hxx>
 #include <TopoDS_Vertex.hxx>
 #include <gp_Dir2d.hxx>
@@ -78,7 +81,9 @@
 #include "history.hpp"
 #include "mitcad/analysis/common.hpp"
 #include "mitcad/geometry/cancel.hpp"
+#include "mitcad/geometry/guard.hpp"
 #include "mitcad/geometry/query.hpp"
+#include "sphere_poles.hpp"
 #include "union_groups.hpp"
 #include "util.hpp"
 
@@ -107,11 +112,27 @@ constexpr std::size_t kProbeFrom = 8;
 // its memory.
 constexpr int kKeptFaces = 1000;
 
+// (mitcad#6829) What may follow OCCT's unions that end with an error, in one
+// call of unite: at most kUnionsAfterError further unions of all or some of
+// its shapes, however many of its unions end so, and fuzzy ones only of two
+// shapes that have at most kRetriedFaces faces together. A union of 76
+// shapes halved down to the two that fail takes some 12 at most, and those two
+// 4 more. Before this bound the Join of 76 wrapped copies ran 40 minutes
+// without an end and took 14 GB.
+constexpr int kUnionsAfterError = 24;
+constexpr int kRetriedFaces = 1000;
+
 // The fewest shapes a union looks among for two that tell alone that a
 // fuzzy union of all is wrong (united, mitcad#6112; of fewer, two are most
 // of the union), and the most pairs it asks at each fuzzy value.
 constexpr std::size_t kSeamsFrom = 4;
 constexpr std::size_t kSeamsAsked = 2;
+
+// The most places at which a union asks the few faces there, at each fuzzy
+// value, whether a union of all is wrong (united, mitcad#7337). Where
+// sub-shapes of one shape came to meet in the exact union they mostly do at
+// the fuzzy values too, at one of three places or another.
+constexpr std::size_t kPlacesAsked = 3;
 
 double area(const TopoDS_Shape& face) {
   GProp_GProps props;
@@ -839,8 +860,8 @@ FaceTool tool_by_removal(const Shape& body, const std::vector<int>& indices) {
                                 kFacesAdvice);
   }
   const TopoDS_Shape filled = removal.Shape();
-  const double before = volume_of(body.occt());
-  const double after = volume_of(filled);
+  const double before = detail::closed_volume_of(body.occt());
+  const double after = detail::closed_volume_of(filled);
   FaceTool result;
   // A pocket filled adds material; a boss taken away removes it.
   result.material = after < before;
@@ -940,12 +961,13 @@ int count_in(const TopoDS_Shape& shape, TopAbs_ShapeEnum type) {
   return n;
 }
 
-// The keys of the warnings of OCCT's union, each with how often it came, for
-// the union's trace (each key once: a union of two ring sections warned
-// dozens of times of one kind, and the line was cut before its end).
-std::string warning_keys(const BRepAlgoAPI_Fuse& fuse) {
+// The keys of the warnings of OCCT's union (or, with Message_Fail, of its
+// errors, mitcad#6829), each with how often it came, for the union's trace
+// (each key once: a union of two ring sections warned dozens of times of
+// one kind, and the line was cut before its end).
+std::string alert_keys(const BRepAlgoAPI_Fuse& fuse, Message_Gravity gravity) {
   std::vector<std::pair<std::string, int>> counts;
-  for (const occ::handle<Message_Alert>& alert : fuse.GetReport()->GetAlerts(Message_Warning)) {
+  for (const occ::handle<Message_Alert>& alert : fuse.GetReport()->GetAlerts(gravity)) {
     const std::string key(alert->GetMessageKey());
     const auto known =
         std::find_if(counts.begin(), counts.end(), [&key](const auto& entry) { return entry.first == key; });
@@ -994,28 +1016,158 @@ bool dumping_every_union() {
   return on;
 }
 
+// `<folder>/union-<stamp>-` of this process's dumps, empty without a folder.
+const std::string& dump_prefix() {
+  static const std::string prefix = [] {
+    const std::string folder = environment_value("MITCAD_UNION_DUMP");
+    if (folder.empty()) {
+      return std::string();
+    }
+    const auto now = std::chrono::system_clock::now().time_since_epoch();
+    return folder + "/union-" +
+           std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(now).count()) + "-";
+  }();
+  return prefix;
+}
+
+void write_dump(const TopoDS_Shape& shape, const std::string& path) {
+  const bool written = BRepTools::Write(shape, path.c_str());
+  std::fprintf(stderr, "union-trace: %s %s\n", written ? "wrote" : "could not write", path.c_str());
+  std::fflush(stderr);
+}
+
 void dump_union(const std::vector<const Shape*>& shapes, const Shape* result = nullptr) {
-  static const std::string folder = environment_value("MITCAD_UNION_DUMP");
-  if (folder.empty()) {
+  if (dump_prefix().empty()) {
     return;
   }
-  static const std::string stamp = std::to_string(
-      std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
-          .count());
   static std::atomic<int> dumps{0};
-  const int k = dumps++;
-  const auto write = [](const TopoDS_Shape& shape, const std::string& path) {
-    const bool written = BRepTools::Write(shape, path.c_str());
-    std::fprintf(stderr, "union-trace: %s %s\n", written ? "wrote" : "could not write", path.c_str());
-  };
-  const std::string prefix = folder + "/union-" + stamp + "-" + std::to_string(k);
+  const std::string prefix = dump_prefix() + std::to_string(dumps++);
   for (std::size_t i = 0; i < shapes.size(); ++i) {
-    write(shapes[i]->occt(), prefix + "-input-" + std::to_string(i) + ".brep");
+    write_dump(shapes[i]->occt(), prefix + "-input-" + std::to_string(i) + ".brep");
   }
   if (result != nullptr) {
-    write(result->occt(), prefix + "-result.brep");
+    write_dump(result->occt(), prefix + "-result.brep");
   }
-  std::fflush(stderr);
+}
+
+// (mitcad#6829) A face, an edge or a vertex for the union's trace: its kind,
+// its box without the tolerances, its tolerance and an edge's length.
+std::string traced_place(const TopoDS_Shape& shape) {
+  const char* kind = "shape";
+  double tolerance = 0.0;
+  double length = -1.0;
+  if (shape.ShapeType() == TopAbs_FACE) {
+    kind = "face";
+    tolerance = BRep_Tool::Tolerance(TopoDS::Face(shape));
+  } else if (shape.ShapeType() == TopAbs_EDGE) {
+    const TopoDS_Edge& edge = TopoDS::Edge(shape);
+    kind = BRep_Tool::Degenerated(edge) ? "degenerated edge" : "edge";
+    tolerance = BRep_Tool::Tolerance(edge);
+    if (!BRep_Tool::Degenerated(edge)) {
+      GProp_GProps along;
+      BRepGProp::LinearProperties(edge, along);
+      length = along.Mass();
+    }
+  } else if (shape.ShapeType() == TopAbs_VERTEX) {
+    kind = "vertex";
+    tolerance = BRep_Tool::Tolerance(TopoDS::Vertex(shape));
+  }
+  Bnd_Box box;
+  BRepBndLib::Add(shape, box, false);
+  if (box.IsVoid()) {
+    return std::string(kind) + " without a box";
+  }
+  box.SetGap(0.0);
+  const gp_Pnt low = box.CornerMin();
+  const gp_Pnt high = box.CornerMax();
+  char text[256];
+  std::snprintf(text, sizeof text, "%s (%.6f, %.6f, %.6f) to (%.6f, %.6f, %.6f), tolerance %.2e", kind, low.X(),
+                low.Y(), low.Z(), high.X(), high.Y(), high.Z(), tolerance);
+  std::string out = text;
+  if (length >= 0.0) {
+    std::snprintf(text, sizeof text, ", length %.6f", length);
+    out += text;
+  }
+  return out;
+}
+
+// (mitcad#6829) Where OCCT's alerts of an exact union are: the face, edges
+// or vertices each lists. The kinds that leave the union wrong (pieces left
+// unused, a step that failed) up to kTracedAlerts each, the others, of
+// which there are many, three each. A Join of two copies in a reported ring
+// left edges of three faces unused, and the log said only how many.
+constexpr int kTracedAlerts = 20;
+constexpr int kTracedParts = 12;
+
+void trace_alerts(const BRepAlgoAPI_Fuse& fuse) {
+  if (!tracing_union()) {
+    return;
+  }
+  std::vector<std::pair<std::string, int>> counts;
+  for (const Message_Gravity gravity : {Message_Fail, Message_Warning}) {
+    for (const occ::handle<Message_Alert>& alert : fuse.GetReport()->GetAlerts(gravity)) {
+      const occ::handle<TopoDS_AlertWithShape> with = occ::down_cast<TopoDS_AlertWithShape>(alert);
+      if (with.IsNull() || with->GetShape().IsNull()) {
+        continue;
+      }
+      const std::string key(alert->GetMessageKey());
+      auto known = std::find_if(counts.begin(), counts.end(), [&key](const auto& entry) { return entry.first == key; });
+      if (known == counts.end()) {
+        known = counts.emplace(counts.end(), key, 0);
+      }
+      const bool breaks = key.find("Unused") != std::string::npos || key.find("Failed") != std::string::npos;
+      if (++known->second > (breaks ? kTracedAlerts : 3)) {
+        continue;
+      }
+      trace_union("  %s %d:", key.c_str(), known->second);
+      try {
+        if (with->GetShape().ShapeType() > TopAbs_WIRE || with->GetShape().ShapeType() == TopAbs_FACE) {
+          trace_union("    %s", traced_place(with->GetShape()).c_str());
+          continue;
+        }
+        int parts = 0;
+        for (TopoDS_Iterator it(with->GetShape()); it.More() && parts < kTracedParts; it.Next(), ++parts) {
+          trace_union("    %s", traced_place(it.Value()).c_str());
+        }
+      } catch (const Standard_Failure& failure) {
+        trace_union("    its place cannot be told: %s", failure.what());
+      }
+    }
+  }
+}
+
+// (mitcad#6829) Every face OCCT's checker refuses in the union `result` of
+// `shapes`, with the wires, edges and vertices it refuses in it, and which
+// of the shapes it refuses themselves; the union is written beside the
+// dumped shapes (`union-<stamp>-refused-<k>.brep`). Asked only where the
+// union fails for that.
+void trace_refused(const std::vector<const Shape*>& shapes, const TopoDS_Shape& result) {
+  if (!dump_prefix().empty()) {
+    static std::atomic<int> refused{0};
+    write_dump(result, dump_prefix() + "refused-" + std::to_string(refused++) + ".brep");
+  }
+  if (!tracing_union()) {
+    return;
+  }
+  try {
+    for (std::size_t i = 0; i < shapes.size(); ++i) {
+      const std::optional<detail::CheckFinding> finding = detail::check_finding(shapes[i]->occt());
+      trace_union("  input %zu is %s%s", i, finding ? "not valid" : "valid", finding ? finding->text.c_str() : "");
+    }
+    const std::vector<detail::RefusedFace> faces = detail::refused_where_changed(result, ShapeMap());
+    trace_union("OCCT's checker refuses %zu faces of the union:", faces.size());
+    for (std::size_t i = 0; i < faces.size() && i < static_cast<std::size_t>(kTracedAlerts); ++i) {
+      trace_union("  %s", traced_place(faces[i].face).c_str());
+      int parts = 0;
+      for (const TopoDS_Shape& part : faces[i].parts) {
+        if (parts++ < kTracedParts) {
+          trace_union("    %s", traced_place(part).c_str());
+        }
+      }
+    }
+  } catch (const Standard_Failure& failure) {
+    trace_union("the refused faces cannot be told: %s", failure.what());
+  }
 }
 
 // Whether a union of the shapes lost material they hold (mitcad#1273): it
@@ -1111,7 +1263,20 @@ bool free_form(const Shape& shape) {
 // exact union of all (a union whose near misses are united already).
 enum class Start { probe, exact };
 
-ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start start = Start::probe);
+// (mitcad#6829) What a union still may do once OCCT ended one with an error:
+// `left`, the further unions the call of unite may make (shared by the
+// unions it makes beside each other), and `on`, whether this union follows
+// such an error. One that does is bounded: each union it makes counts, they
+// are made one after the other and never of more than the shapes of the one
+// that failed, a union of more than two is made exactly only and else of its
+// two halves (no groups beside each other, no fuzzy value of all), and the
+// first that cannot be made ends it.
+struct AfterError {
+  std::atomic<int>* left = nullptr;
+  bool on = false;
+};
+
+ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start start, AfterError after);
 
 // (mitcad#4219) A union that lost material, with the shapes it lost (those
 // of the shapes it was given of which it holds no solid, detail::
@@ -1134,6 +1299,45 @@ private:
 
 constexpr const char* kLostMaterial = "the union lost material of the shapes it joins";
 
+// (mitcad#6829) A union that could not be made at all (OCCT's union failed
+// or came out empty or invalid, and nothing tried after it gave a sound
+// one), with the shapes it could not join. unite() names them in its error
+// (detail::unjoined_inputs_error), so that a Combine's message can say
+// which bodies: "the union failed" alone told a reporter nothing.
+class NotJoined : public std::runtime_error {
+public:
+  NotJoined(const std::string& message, std::vector<const Shape*> shapes)
+      : std::runtime_error(message), m_shapes(std::move(shapes)) {}
+
+  const std::vector<const Shape*>& shapes() const { return m_shapes; }
+
+private:
+  std::vector<const Shape*> m_shapes;
+};
+
+constexpr const char* kUnionFailed = "the union failed";
+
+// Whether an error's text is of an operation that ran out of memory
+// (util.hpp's run): no fault of the shapes.
+bool out_of_memory(const std::string& text) { return text.find("out of memory") != std::string::npos; }
+
+// For tests of what follows a union that OCCT refuses (mitcad#6829): true
+// where MITCAD_TEST_OCCT_REFUSES names this one: "union" every union,
+// "exact union" those without a fuzzy value, "union of more than two", and
+// "union smaller first" those whose first shape is not the largest.
+bool union_refused(const std::vector<const Shape*>& shapes, double fuzzy) {
+  if (detail::refusal_asked("union") || (fuzzy <= 0.0 && detail::refusal_asked("exact union")) ||
+      (shapes.size() > 2 && detail::refusal_asked("union of more than two"))) {
+    return true;
+  }
+  if (!detail::refusal_asked("union smaller first")) {
+    return false;
+  }
+  const double first = volume_of(shapes.front()->occt());
+  return std::any_of(shapes.begin(), shapes.end(),
+                     [first](const Shape* shape) { return volume_of(shape->occt()) > first; });
+}
+
 // The shapes of `shapes` at the indices `indices`.
 std::vector<const Shape*> shapes_at(const std::vector<const Shape*>& shapes, const std::vector<std::size_t>& indices) {
   std::vector<const Shape*> out;
@@ -1145,31 +1349,78 @@ std::vector<const Shape*> shapes_at(const std::vector<const Shape*>& shapes, con
   return out;
 }
 
+// The shapes of the sides (each the shapes one input of a union was made of)
+// that may meet a shape of another side, by their boxes (mitcad#6829): where
+// two halves of a ring could not be joined, the shapes at their two seams
+// and not the whole ring. All of them where the boxes tell no two.
+std::vector<const Shape*> meeting_shapes(const std::vector<std::vector<const Shape*>>& sides) {
+  std::vector<const Shape*> all;
+  std::vector<std::size_t> side_of;
+  std::vector<Bnd_Box> boxes;
+  for (std::size_t side = 0; side < sides.size(); ++side) {
+    for (const Shape* shape : sides[side]) {
+      Bnd_Box box;
+      BRepBndLib::Add(shape->occt(), box);
+      if (!box.IsVoid()) {
+        box.Enlarge(detail::kUnusedReach);
+      }
+      all.push_back(shape);
+      side_of.push_back(side);
+      boxes.push_back(box);
+    }
+  }
+  std::vector<const Shape*> meeting;
+  for (std::size_t i = 0; i < all.size(); ++i) {
+    bool meets = false;
+    for (std::size_t j = 0; j < all.size() && !meets; ++j) {
+      meets = side_of[j] != side_of[i] && !boxes[i].IsVoid() && !boxes[j].IsVoid() && !boxes[i].IsOut(boxes[j]);
+    }
+    if (meets) {
+      meeting.push_back(all[i]);
+    }
+  }
+  return meeting.size() > 1 ? meeting : all;
+}
+
 // The union of `next` (united), some of which are unions of others made on
 // the way (`made_of`: each such union with the shapes it was made of): a
 // union that lost one of those lost the shapes it was made of (mitcad#4219),
-// so that the shapes it names are the caller's.
+// and one that could not join one of those could not join those of them that
+// meet the others (mitcad#6829), so that the shapes it names are the
+// caller's.
 ShapePtr united_of(const std::vector<const Shape*>& next,
                    const std::vector<std::pair<const Shape*, std::vector<const Shape*>>>& made_of, double within,
-                   Start start) {
+                   Start start, AfterError after) {
+  const auto sources = [&made_of](const Shape* shape) {
+    const auto made =
+        std::find_if(made_of.begin(), made_of.end(), [shape](const auto& entry) { return entry.first == shape; });
+    return made == made_of.end() ? std::vector<const Shape*>{shape} : made->second;
+  };
   try {
-    return united(next, within, start);
+    return united(next, within, start, after);
   } catch (const LostMaterial& failure) {
     std::vector<const Shape*> lost;
     for (const Shape* shape : failure.lost()) {
-      const auto made = std::find_if(made_of.begin(), made_of.end(),
-                                     [shape](const auto& entry) { return entry.first == shape; });
-      if (made == made_of.end()) {
-        lost.push_back(shape);
-      } else {
-        lost.insert(lost.end(), made->second.begin(), made->second.end());
-      }
+      const std::vector<const Shape*> from = sources(shape);
+      lost.insert(lost.end(), from.begin(), from.end());
     }
     throw LostMaterial(failure.what(), std::move(lost));
+  } catch (const NotJoined& failure) {
+    std::vector<std::vector<const Shape*>> sides;
+    bool of_others = false;
+    for (const Shape* shape : failure.shapes()) {
+      sides.push_back(sources(shape));
+      of_others = of_others || sides.back().size() != 1 || sides.back().front() != shape;
+    }
+    if (!of_others) {
+      throw;
+    }
+    throw NotJoined(failure.what(), meeting_shapes(sides));
   }
 }
 
-ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start start) {
+// The union itself (united, which names the shapes of one that fails).
+ShapePtr united_shapes(const std::vector<const Shape*>& shapes, double within, Start start, AfterError after) {
   if (shapes.size() == 1) {
     return std::make_shared<Shape>(*shapes.front());
   }
@@ -1183,8 +1434,10 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
   const std::vector<std::vector<std::size_t>> groups =
       detail::box_groups(shapes, std::max(kTolerance, within));
   if (groups.size() > 1) {
-    return detail::grouped_union(shapes, groups,
-                                 [within](const std::vector<const Shape*>& group) { return united(group, within); });
+    return detail::grouped_union(
+        shapes, groups,
+        [within, after](const std::vector<const Shape*>& group) { return united(group, within, Start::probe, after); },
+        after.on);
   }
   // (mitcad#400) The shapes of elementary faces are joined first, and the
   // shapes with free-form faces then with their union. OCCT's union
@@ -1208,9 +1461,9 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
     (free_form(*shape) ? rest : elementary).push_back(shape);
   }
   if (elementary.size() > 1 && !rest.empty() && rest.size() <= kFewFreeForm) {
-    const ShapePtr first = united(elementary, within);
+    const ShapePtr first = united(elementary, within, Start::probe, after);
     rest.insert(rest.begin(), first.get());
-    return united_of(rest, {{first.get(), elementary}}, within, Start::probe);
+    return united_of(rest, {{first.get(), elementary}}, within, Start::probe, after);
   }
   // (mitcad#1278) Shapes that meet only within micrometres, a vertex of
   // one near a face of the other but not on it (detail::near_misses: two
@@ -1224,7 +1477,7 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
   // such places took a second union of all (below): a machine's 257
   // bodies, 105 places in 18 of them, two unions of some 10 s each. Pairs
   // whose boxes do not meet have no such place.
-  if (start == Start::probe && shapes.size() >= kProbeFrom) {
+  if (start == Start::probe && shapes.size() >= kProbeFrom && !after.on) {
     const std::vector<std::pair<std::size_t, std::size_t>> pairs =
         detail::box_pairs(shapes, std::max(kTolerance, within));
     const std::vector<char> missed = detail::near_misses(shapes, pairs, detail::kUnusedReach);
@@ -1247,7 +1500,7 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
         for (const std::size_t i : spots[k]) {
           members.push_back(shapes[i]);
         }
-        mended[k] = united(members, within, Start::exact);
+        mended[k] = united(members, within, Start::exact, after);
       });
       // The shapes in their order, each spot's union in the place of its
       // first shape.
@@ -1268,7 +1521,7 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
           made_of.emplace_back(mended[k].get(), shapes_at(shapes, spots[k]));
         }
       }
-      return united_of(next, made_of, within, Start::exact);
+      return united_of(next, made_of, within, Start::exact, after);
     }
   }
   // The union, whether OCCT left edges or faces of it unused (a face it
@@ -1281,8 +1534,11 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
   // of which a solid lies outside OCCT's union (MaterialCheck::missing,
   // mitcad#2053), looked for in every union that is not empty or, without
   // `whole`, left pieces unused. Without `whole`, a union OCCT left pieces
-  // of unused, an empty one, or one that misses a shape, is not named (it
-  // is not used). `kept`: the faces of the copies of the shapes the union
+  // of unused or an empty one is not named (it is not used), and one that
+  // misses a shape never is (mitcad#7342). `merged` and `plain` hold their
+  // faces' names as carried; the pieces of split faces are numbered only in
+  // the one that is taken (shape_of), as that measures every such piece.
+  // `kept`: the faces of the copies of the shapes the union
   // was made of, which the union and its merge keep as they were where
   // they change nothing on them (mitcad#3825, joined below).
   //
@@ -1308,7 +1564,13 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
     // (mitcad#6112) `dropped` by an acquired self-intersection, whether or
     // not also by the others.
     bool self_met = false;
+    // (mitcad#7337) Where they came to meet (detail::meeting_place), of the
+    // exact union.
+    std::vector<Bnd_Box> met;
     int solids = 0;
+    // (mitcad#6829) OCCT's union ended with an error and gave no shape: it
+    // counts as an empty one, whatever the shapes are.
+    bool failed = false;
     bool empty = false;
     bool warned = false; // any warning of OCCT's
     std::vector<Bnd_Box> unused;
@@ -1331,28 +1593,37 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
   trace_inputs(shapes, within);
   const MaterialCheck material(shapes);
   // The rest of a union `out` that OCCT made (`made`), where it is made
-  // whole: what it holds, its faces named, and them merged.
-  const auto completed = [&](Fused out, Made& made, double fuzzy, bool whole) {
+  // whole: what it holds, its faces named, and them merged. (mitcad#7342)
+  // One that misses a shape is taken by nothing, whatever its faces: it is
+  // neither named nor merged. A reported Join of two wrapped copies spent
+  // 14 s on that, as long as on the union, and then failed for the copy it
+  // had lost. (mitcad#7337) Nor is one that came out empty: nothing takes it
+  // either, and where the exact union was only not valid, the empty one,
+  // which has nothing to check, passed for a valid one.
+  const auto completed = [&](Fused out, Made& made, double fuzzy) {
     // Every shape in the union, warned or not (mitcad#2053); a fuzzy union
     // may move faces by its fuzzy value.
     out.tolerance = std::max(kTolerance, fuzzy);
-    if (!out.empty) {
-      out.missing = material.missing(made.fuse.Shape(), out.tolerance);
-      trace_union("union at fuzzy %.1e: %zu of the shapes lie outside it", fuzzy, out.missing.size());
-    }
-    if (!whole && !out.missing.empty()) {
+    if (out.empty) {
       return out;
     }
+    out.missing = material.missing(made.fuse.Shape(), out.tolerance);
+    trace_union("union at fuzzy %.1e: %zu of the shapes lie outside it", fuzzy, out.missing.size());
+    if (!out.missing.empty()) {
+      return out;
+    }
+    // (Without the numbers of split faces' pieces: shape_of.)
     const auto named = [&] {
       detail::FaceNamer namer(made.fuse.Shape());
       for (const Shape* shape : shapes) {
         namer.carry(made.fuse, *shape, made.copy);
       }
-      namer.finish();
       return namer;
     };
     out.plain.emplace(named());
+    trace_union("its faces are named as made");
     made.fuse.SimplifyResult();
+    trace_union("its faces are merged");
     out.merged.emplace(named());
     trace_union("its faces are named and merged: %d faces", count_in(made.fuse.Shape(), TopAbs_FACE));
     if (inputs_valid) {
@@ -1365,6 +1636,10 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
     return out;
   };
   const auto fused = [&](double fuzzy, bool whole) {
+    if (after.on && after.left->fetch_sub(1) <= 0) {
+      trace_union("no further union is made: %d were made after OCCT's error", kUnionsAfterError);
+      throw std::runtime_error(kUnionFailed);
+    }
     trace_union("making the union, fuzzy value %.1e", fuzzy);
     // On a copy of the shapes, as a boolean operation (boolean.cpp): the
     // face merge writes into the sub-shapes the union kept.
@@ -1396,9 +1671,21 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
     if (fuzzy > 0.0) {
       fuse.SetFuzzyValue(fuzzy);
     }
+    const std::size_t allocations = failed_allocations_in_thread();
     detail::build(fuse);
-    if (!fuse.IsDone() || fuse.HasErrors()) {
-      throw std::runtime_error("the union failed");
+    if (!fuse.IsDone() || fuse.HasErrors() || union_refused(shapes, fuzzy)) {
+      // (An error OCCT made of an allocation that failed is no fault of the
+      // shapes.)
+      detail::throw_if_allocation_failed(allocations);
+      trace_union("union at fuzzy %.1e: OCCT's union failed; errors: %s; warnings: %s", fuzzy,
+                  alert_keys(fuse, Message_Fail).c_str(), alert_keys(fuse, Message_Warning).c_str());
+      if (fuzzy <= 0.0) {
+        trace_alerts(fuse);
+      }
+      Fused none;
+      none.failed = true;
+      none.empty = true;
+      return none;
     }
     Fused out;
     for (std::size_t i = 0; i < shapes.size(); ++i) {
@@ -1420,6 +1707,11 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
       const bool self_met = alert->IsKind(STANDARD_TYPE(BOPAlgo_AlertAcquiredSelfIntersection));
       out.left_unused = out.left_unused || !self_met;
       out.self_met = out.self_met || self_met;
+      if (self_met && fuzzy <= 0.0) {
+        if (const Bnd_Box place = detail::meeting_place(alert, detail::kUnusedReach); !place.IsVoid()) {
+          out.met.push_back(place);
+        }
+      }
       const occ::handle<TopoDS_AlertWithShape> with = occ::down_cast<TopoDS_AlertWithShape>(alert);
       Bnd_Box box;
       if (!with.IsNull() && !with->GetShape().IsNull()) {
@@ -1438,7 +1730,11 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
     trace_union("union at fuzzy %.1e: %d solids, %d shells, %d faces; pieces unused %d (edges or faces %d), "
                 "empty %d; warnings: %s",
                 fuzzy, out.solids, count_in(fuse.Shape(), TopAbs_SHELL), count_in(fuse.Shape(), TopAbs_FACE),
-                out.dropped ? 1 : 0, out.left_unused ? 1 : 0, out.empty ? 1 : 0, warning_keys(fuse).c_str());
+                out.dropped ? 1 : 0, out.left_unused ? 1 : 0, out.empty ? 1 : 0,
+                alert_keys(fuse, Message_Warning).c_str());
+    if (fuzzy <= 0.0) {
+      trace_alerts(fuse);
+    }
     if (!whole && (out.dropped || out.empty)) {
       // (Of shapes with many faces it is let go, for its memory.)
       if (!out.empty && (shapes.size() < kProbeFrom || out.kept.Extent() <= kKeptFaces)) {
@@ -1446,7 +1742,7 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
       }
       return out;
     }
-    return completed(std::move(out), *made, fuzzy, whole);
+    return completed(std::move(out), *made, fuzzy);
   };
   // Whether OCCT's checker finds the union `result` of a candidate valid:
   // where it changed, where every shape was found valid (mitcad#5491).
@@ -1489,6 +1785,24 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
     return candidate.empty || !candidate.missing.empty() ||
            (candidate.warned && candidate.plain && material.lost(candidate.plain->result()));
   };
+  // The shape of the union taken, merged or as made, with its faces' names
+  // (mitcad#7342): the pieces of its split faces are numbered here, where it
+  // is taken. Numbering integrates the area of every such piece; before, the
+  // faces as made and the merged ones were both numbered and one of the two
+  // thrown away.
+  const auto shape_of = [](const detail::FaceNamer& taken) {
+    trace_union("numbering the pieces of its split faces");
+    detail::FaceNamer namer = taken;
+    detail::PieceWork work;
+    namer.finish(&work);
+    // (mitcad#7386) Which part of it took the time.
+    trace_union("the pieces of its split faces are numbered: %zu pieces, %zu of them measured before; on all "
+                "threads together %.2f s for their bytes, %.2f s for their areas, %.2f s for their boxes",
+                work.pieces, work.kept, work.bytes, work.integrals, work.boxes);
+    ShapePtr shape = namer.shape();
+    trace_union("its edges are named");
+    return shape;
+  };
   // (mitcad#3825) The union taken of a candidate with its faces that lie
   // on one surface and meet along an edge joined into one face, keeping
   // all their names, as a boolean operation's are (boolean.cpp,
@@ -1504,17 +1818,23 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
   // group whose joined face would not be valid stays apart, said in an
   // information of the result. Real creases (normals more than 1e-9 rad
   // apart), steps and gaps stay.
-  const auto finished = [](const Fused& candidate, const detail::FaceNamer& taken) {
-    return detail::join_same_surfaces_near(checked(taken.shape()), candidate.kept);
+  const auto finished = [&shape_of](const Fused& candidate, const detail::FaceNamer& taken) {
+    return detail::join_same_surfaces_near(checked(shape_of(taken)), candidate.kept);
   };
+  // (mitcad#6829) One that OCCT ends with an error is wrong as an empty one
+  // is, not the end of the union: a reported Join of two neighbours in a
+  // ring of 76 wrapped copies failed there with "the union failed", and
+  // nothing below was tried. What follows it is bounded (AfterError).
   Fused exact = fused(0.0, false);
+  after.on = after.on || exact.failed;
   if (const detail::FaceNamer* taken = sound(exact)) {
     trace_union("the exact union is taken");
     return finished(exact, *taken);
   }
   const bool wrong = exact.dropped || lost_in(exact);
-  trace_union("the exact union is not taken: %s", wrong ? "it is wrong (pieces unused or material lost)"
-                                                        : "it is not valid");
+  trace_union("the exact union is not taken: %s", exact.failed ? "OCCT could not make it"
+                                                  : wrong      ? "it is wrong (pieces unused or material lost)"
+                                                               : "it is not valid");
   // (mitcad#1273) A union whose pieces OCCT left unused, or that lost
   // material, is wrong whatever the tolerance: OCCT's exact union of
   // shapes that meet only within micrometres (two copies of a plate whose
@@ -1528,7 +1848,7 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
   // union of all is made twice, not once for every fuzzy value tried; a
   // union of many whose near misses (above) were the wrong places is made
   // once.
-  if (wrong && !exact.unused.empty() && shapes.size() > 2) {
+  if (wrong && !exact.unused.empty() && shapes.size() > 2 && !after.on) {
     std::vector<const Shape*> reaching;
     std::vector<const Shape*> others;
     for (const Shape* shape : shapes) {
@@ -1558,7 +1878,7 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
         for (const std::size_t i : spots[k]) {
           members.push_back(reaching[i]);
         }
-        repaired[k] = united(members, within);
+        repaired[k] = united(members, within, Start::probe, after);
       });
       std::vector<std::pair<const Shape*, std::vector<const Shape*>>> made_of;
       for (std::size_t k = 0; k < repaired.size(); ++k) {
@@ -1566,10 +1886,26 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
         made_of.emplace_back(repaired[k].get(), shapes_at(reaching, spots[k]));
       }
       if (next.size() < shapes.size()) {
-        return united_of(next, made_of, within, Start::exact);
+        return united_of(next, made_of, within, Start::exact, after);
       }
     }
   }
+  // The union of two parts of the shapes, each part united on its own beside
+  // the other (after an error one after the other, the first that fails the
+  // last) and the two unions then together, exactly.
+  const auto parts_together = [&](const std::vector<std::vector<const Shape*>>& parts, Start first) {
+    std::vector<ShapePtr> halves(parts.size());
+    const auto half = [&](std::size_t k) { halves[k] = united(parts[k], within, first, after); };
+    if (after.on) {
+      for (std::size_t k = 0; k < parts.size(); ++k) {
+        half(k);
+      }
+    } else {
+      detail::parallel_jobs(parts.size(), half);
+    }
+    return united_of({halves[0].get(), halves[1].get()},
+                     {{halves[0].get(), parts[0]}, {halves[1].get(), parts[1]}}, within, Start::exact, after);
+  };
   // (mitcad#2053) An exact union that misses shapes (a hub with 30 blades,
   // triangles, rods and a ring kept the hub and the six blades on it,
   // without a warning): the shapes it holds and the shapes it misses are
@@ -1578,7 +1914,7 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
   // Null where that does not apply: a union of two that misses one goes on
   // to the fuzzy values (below), and fails where none holds both.
   const auto split = [&](const Fused& candidate) -> ShapePtr {
-    if (candidate.missing.empty() || candidate.missing.size() >= shapes.size() || shapes.size() <= 2) {
+    if (candidate.missing.empty() || candidate.missing.size() >= shapes.size() || shapes.size() <= 2 || after.on) {
       return nullptr;
     }
     std::vector<std::vector<const Shape*>> parts(2);
@@ -1590,10 +1926,49 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
       }
       parts[missed ? 1 : 0].push_back(shapes[i]);
     }
-    std::vector<ShapePtr> halves(parts.size());
-    detail::parallel_jobs(parts.size(), [&](std::size_t k) { halves[k] = united(parts[k], within); });
-    return united_of({halves[0].get(), halves[1].get()},
-                     {{halves[0].get(), parts[0]}, {halves[1].get(), parts[1]}}, within, Start::exact);
+    return parts_together(parts, Start::probe);
+  };
+  // (mitcad#6829) A union of more than two shapes that OCCT ends with an
+  // error says nothing of where: it is made of the unions of its two halves,
+  // one after the other, each halved again where it cannot be made exactly
+  // either, down to the two shapes that OCCT cannot join, which alone then
+  // go on to the other order and the fuzzy values below.
+  // The halves are cut from the shapes in the order in which they meet,
+  // from the first one on, so that a half's shapes meet each other where
+  // they can (half a ring, not every other tile of it). Where a half fails,
+  // so does the union, with the shapes of that half that could not be
+  // joined: the union of all holds the same two.
+  const auto divided = [&]() -> ShapePtr {
+    std::vector<std::vector<std::size_t>> beside(shapes.size());
+    for (const auto& [a, b] : detail::box_pairs(shapes, std::max(kTolerance, within))) {
+      beside[a].push_back(b);
+      beside[b].push_back(a);
+    }
+    std::vector<std::size_t> order;
+    std::vector<char> reached(shapes.size(), 0);
+    for (std::size_t i = 0; i < shapes.size(); ++i) {
+      if (reached[i] != 0) {
+        continue;
+      }
+      reached[i] = 1;
+      order.push_back(i);
+      for (std::size_t k = order.size() - 1; k < order.size(); ++k) {
+        for (const std::size_t j : beside[order[k]]) {
+          if (reached[j] == 0) {
+            reached[j] = 1;
+            order.push_back(j);
+          }
+        }
+      }
+    }
+    const auto middle = order.begin() + static_cast<std::ptrdiff_t>((order.size() + 1) / 2);
+    std::sort(order.begin(), middle);
+    std::sort(middle, order.end());
+    const std::vector<std::vector<const Shape*>> parts = {
+        shapes_at(shapes, std::vector<std::size_t>(order.begin(), middle)),
+        shapes_at(shapes, std::vector<std::size_t>(middle, order.end()))};
+    trace_union("the union is made of its two halves, of %zu and %zu shapes", parts[0].size(), parts[1].size());
+    return parts_together(parts, Start::exact);
   };
   // (mitcad#2053) A wrong union of shapes some of which lie wholly inside
   // others (detail::contained_inputs) is made again of the others,
@@ -1623,7 +1998,7 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
         }
       }
       try {
-        ShapePtr result = united(outside, within, Start::exact);
+        ShapePtr result = united(outside, within, Start::exact, after);
         const std::vector<std::size_t> left = material.missing(result->occt(), std::max(kTolerance, within));
         if (left.empty()) {
           return result;
@@ -1661,16 +2036,89 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
                      [&volumes](std::size_t a, std::size_t b) { return volumes[a] > volumes[b]; });
     return std::is_sorted(order.begin(), order.end()) ? std::vector<const Shape*>() : shapes_at(shapes, order);
   };
+  // A union OCCT left pieces of unused that no fuzzy value mends stands as
+  // it was when it is valid and holds the shapes' material, as before; one
+  // that misses a shape is split as above (when OCCT also left pieces
+  // unused, what it misses is known only now), else fails (mitcad#2053).
   std::exception_ptr larger_first_failed;
+  const auto as_made = [&]() -> ShapePtr {
+    if (!exact.plain && !lost_in(exact)) {
+      if (const std::shared_ptr<Made> made = std::move(exact.made)) {
+        trace_union("the exact union is completed as it was made");
+        exact = completed(std::move(exact), *made, 0.0);
+      } else {
+        exact = fused(0.0, true);
+      }
+      if (ShapePtr mended = split(exact)) {
+        return mended;
+      }
+    }
+    if (lost_in(exact)) {
+      trace_union("no union holds the shapes: the exact one is %s",
+                  exact.failed  ? "not made"
+                  : exact.empty ? "empty"
+                                : "short of material");
+      if (exact.empty) {
+        // Why the union with the larger shape first failed, where it was
+        // tried (above).
+        if (larger_first_failed) {
+          std::rethrow_exception(larger_first_failed);
+        }
+        throw std::runtime_error(exact.failed ? kUnionFailed : "the union of the shapes gave an empty result");
+      }
+      // The shapes it misses (mitcad#4219); none known where only its
+      // volume fell short.
+      throw LostMaterial(kLostMaterial, shapes_at(shapes, exact.missing));
+    }
+    // (The merged one is checked once, mitcad#6112: found valid here, it is
+    // not checked again.)
+    const bool merged = valid_union(exact, exact.merged->result()) && merged_holds(exact);
+    const detail::FaceNamer& taken = merged ? *exact.merged : *exact.plain;
+    if (!merged) {
+      try {
+        if (exact.checked_kept) {
+          detail::require_valid_where_changed(taken.result(), *exact.checked_kept, "the union");
+        } else {
+          detail::require_valid(taken.result(), "the union");
+        }
+      } catch (const std::runtime_error& failure) {
+        if (!out_of_memory(failure.what())) {
+          trace_refused(shapes, taken.result());
+        }
+        throw;
+      }
+    }
+    trace_union("the exact union stands as made, its faces %s", merged ? "merged" : "not merged");
+    return finished(exact, taken);
+  };
   try {
     if (ShapePtr mended = split(exact)) {
       return mended;
+    }
+    // (mitcad#6829) After an error a union of more than two shapes has no
+    // fuzzy values: it stands as made where it can (below), else it is made
+    // of its halves.
+    if (after.on && shapes.size() > 2) {
+      if (!exact.failed) {
+        try {
+          return as_made();
+        } catch (const Cancelled&) {
+          throw;
+        } catch (const std::exception& failure) {
+          throw_if_cancelled();
+          if (out_of_memory(failure.what())) {
+            throw;
+          }
+          trace_union("the exact union does not stand as made: %.300s", failure.what());
+        }
+      }
+      return divided();
     }
     if (exact.empty) {
       if (const std::vector<const Shape*> reordered = larger_first(); !reordered.empty()) {
         trace_union("the union is made again with its shapes the larger first");
         try {
-          return united(reordered, within, start);
+          return united(reordered, within, start, after);
         } catch (const Cancelled&) {
           throw;
         } catch (const std::exception& failure) {
@@ -1681,13 +2129,25 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
           throw_if_cancelled();
           larger_first_failed = std::current_exception();
         }
+        // (After an error that order has tried the fuzzy values, and they
+        // are not tried again in this one, mitcad#6829.)
+        if (after.on) {
+          std::rethrow_exception(larger_first_failed);
+        }
       }
     }
+    const auto few_faces = [&shapes] {
+      int faces = 0;
+      for (const Shape* shape : shapes) {
+        faces += shape->face_count();
+      }
+      return faces <= kRetriedFaces;
+    };
     // (mitcad#397) Within the caller's tolerance: the smallest fuzzy value
     // that gives a sound union (faces that lie on each other only within an
     // importer's geometric tolerance); a wrong union tries fuzzy values from
     // kUnusedStart up to kUnusedReach also without one.
-    if (wrong || within > 0.0) {
+    if ((wrong || within > 0.0) && (!after.on || few_faces())) {
       const double lowest = wrong ? detail::kUnusedStart : kFuzzyStart;
       const double reach = std::max(within, wrong ? detail::kUnusedReach : kFuzzyStart);
       std::vector<double> steps;
@@ -1727,6 +2187,25 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
       // as made. Asked only where the exact union acquired one, first the
       // two that told it at the fuzzy value before, then those at whose
       // seams it has most of its unused places.
+      // (mitcad#7337) Before them the few faces at the places where the
+      // exact union acquired one (detail::meeting_faces) are asked, of two
+      // shapes and three too: every face that reaches such a place is among
+      // them, so where parts of one shape meet there between these faces
+      // alone, they do in the union of all. The joins of a ring's section
+      // with one copy more, or of three copies, made three fuzzy unions of
+      // all for nothing before the exact one stood, each as slow as the
+      // exact one; the faces at one place are a few of the shapes'.
+      std::vector<detail::MeetingFaces> places;
+      if (!whole_fuzzy && exact.self_met) {
+        places = detail::meeting_faces(shapes, exact.met, 10.0 * reach);
+        const std::size_t found = places.size();
+        if (places.size() > kPlacesAsked) {
+          places.erase(places.begin() + static_cast<std::ptrdiff_t>(kPlacesAsked), places.end());
+        }
+        trace_union("%zu groups of faces asked for each fuzzy value, of %zu at the %zu places where parts of one "
+                    "shape meet",
+                    places.size(), found, exact.met.size());
+      }
       std::vector<detail::LoneSeam> seams;
       if (!whole_fuzzy && exact.self_met && shapes.size() >= kSeamsFrom) {
         seams = detail::lone_seams(shapes, 10.0 * reach);
@@ -1749,6 +2228,15 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
                     seams.size(), ranked.size());
       }
       const auto told_wrong = [&](double step) {
+        for (std::size_t k = 0; k < places.size(); ++k) {
+          if (detail::acquires_self_intersection(places[k], step)) {
+            trace_union("no union at fuzzy %.1e: parts of one shape meet in it, as %zu faces at one place alone tell",
+                        step, places[k].faces);
+            const auto at = places.begin() + static_cast<std::ptrdiff_t>(k);
+            std::rotate(places.begin(), at, at + 1);
+            return true;
+          }
+        }
         for (std::size_t k = 0; k < seams.size(); ++k) {
           const detail::LoneSeam seam = seams[k];
           if (detail::acquires_self_intersection(*shapes[seam.first], *shapes[seam.second], step)) {
@@ -1781,10 +2269,10 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
           }
           if (!wrong && !valid && fuzzy.merged && fuzzy.missing.empty()) {
             if (valid_union(fuzzy, fuzzy.merged->result()) && merged_holds(fuzzy)) {
-              valid = checked(fuzzy.merged->shape());
+              valid = checked(shape_of(*fuzzy.merged));
               valid_kept = fuzzy.kept;
             } else if (valid_union(fuzzy, fuzzy.plain->result())) {
-              valid = checked(fuzzy.plain->shape());
+              valid = checked(shape_of(*fuzzy.plain));
               valid_kept = fuzzy.kept;
             }
           }
@@ -1802,49 +2290,7 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
         return detail::join_same_surfaces_near(valid, valid_kept);
       }
     }
-    // A union OCCT left pieces of unused that no fuzzy value mends stands
-    // as it was when it is valid and holds the shapes' material, as before;
-    // one that misses a shape is split as above (when OCCT also left pieces
-    // unused, what it misses is known only now), else fails (mitcad#2053).
-    if (!exact.plain && !lost_in(exact)) {
-      if (const std::shared_ptr<Made> made = std::move(exact.made)) {
-        trace_union("the exact union is completed as it was made");
-        exact = completed(std::move(exact), *made, 0.0, true);
-      } else {
-        exact = fused(0.0, true);
-      }
-      if (ShapePtr mended = split(exact)) {
-        return mended;
-      }
-    }
-    if (lost_in(exact)) {
-      trace_union("no union holds the shapes: the exact one is %s",
-                  exact.empty ? "empty" : "short of material");
-      if (exact.empty) {
-        // Why the union with the larger shape first failed, where it was
-        // tried (above).
-        if (larger_first_failed) {
-          std::rethrow_exception(larger_first_failed);
-        }
-        throw std::runtime_error("the union of the shapes gave an empty result");
-      }
-      // The shapes it misses (mitcad#4219); none known where only its
-      // volume fell short.
-      throw LostMaterial(kLostMaterial, shapes_at(shapes, exact.missing));
-    }
-    // (The merged one is checked once, mitcad#6112: found valid here, it is
-    // not checked again.)
-    const bool merged = valid_union(exact, exact.merged->result()) && merged_holds(exact);
-    const detail::FaceNamer& taken = merged ? *exact.merged : *exact.plain;
-    if (!merged) {
-      if (exact.checked_kept) {
-        detail::require_valid_where_changed(taken.result(), *exact.checked_kept, "the union");
-      } else {
-        detail::require_valid(taken.result(), "the union");
-      }
-    }
-    trace_union("the exact union stands as made, its faces %s", merged ? "merged" : "not merged");
-    return finished(exact, taken);
+    return as_made();
   } catch (const Cancelled&) {
     throw;
   } catch (...) {
@@ -1856,9 +2302,41 @@ ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start st
   }
 }
 
-} // namespace
+// (mitcad#6829) A union that fails names the shapes it was given where the
+// failure names none itself: the innermost union that failed, whose shapes
+// united_of then tells in the caller's.
+ShapePtr united(const std::vector<const Shape*>& shapes, double within, Start start, AfterError after) {
+  const std::size_t allocations = failed_allocations_in_thread();
+  try {
+    return united_shapes(shapes, within, start, after);
+  } catch (const Cancelled&) {
+    throw;
+  } catch (const NotJoined&) {
+    throw;
+  } catch (const LostMaterial& failure) {
+    if (!failure.lost().empty()) {
+      throw;
+    }
+    throw NotJoined(failure.what(), shapes);
+  } catch (const Standard_OutOfMemory&) {
+    throw;
+  } catch (const Standard_Failure& failure) {
+    if (failed_allocations_in_thread() != allocations) {
+      throw;
+    }
+    throw_if_cancelled();
+    // (As util.hpp's run says it.)
+    throw NotJoined(std::string("union: ") + failure.what(), shapes);
+  } catch (const std::runtime_error& failure) {
+    if (out_of_memory(failure.what())) {
+      throw;
+    }
+    throw NotJoined(failure.what(), shapes);
+  }
+}
 
-ShapePtr unite(const std::vector<const Shape*>& shapes, double within) {
+// unite() of the shapes as they are given.
+ShapePtr unite_as_given(const std::vector<const Shape*>& shapes, double within) {
   if (shapes.empty()) {
     throw std::invalid_argument("there are no shapes to unite");
   }
@@ -1866,9 +2344,20 @@ ShapePtr unite(const std::vector<const Shape*>& shapes, double within) {
   for (const Shape* shape : shapes) {
     detail::require_surfaces(shape->occt(), "union");
   }
+  // The places among those given of the shapes a failure names.
+  const auto places_of = [&shapes](const std::vector<const Shape*>& named) {
+    std::vector<std::size_t> places;
+    for (std::size_t i = 0; i < shapes.size(); ++i) {
+      if (std::find(named.begin(), named.end(), shapes[i]) != named.end()) {
+        places.push_back(i);
+      }
+    }
+    return places;
+  };
   return detail::run("union", [&] {
     try {
-      ShapePtr result = united(shapes, within);
+      std::atomic<int> after_error{kUnionsAfterError};
+      ShapePtr result = united(shapes, within, Start::probe, AfterError{&after_error, false});
       if (dumping_every_union()) {
         dump_union(shapes, result.get());
       }
@@ -1879,18 +2368,51 @@ ShapePtr unite(const std::vector<const Shape*>& shapes, double within) {
       dump_union(shapes);
       // The shapes it lost by their places among those given (mitcad#4219):
       // in the error's detail and as points inside them.
-      std::vector<std::size_t> lost;
-      for (std::size_t i = 0; i < shapes.size(); ++i) {
-        if (std::find(failure.lost().begin(), failure.lost().end(), shapes[i]) != failure.lost().end()) {
-          lost.push_back(i);
-        }
-      }
-      throw std::runtime_error(detail::lost_inputs_error(shapes, lost, failure.what()));
+      throw std::runtime_error(detail::lost_inputs_error(shapes, places_of(failure.lost()), failure.what()));
+    } catch (const NotJoined& failure) {
+      dump_union(shapes);
+      // Those it could not join, the same way (mitcad#6829).
+      throw std::runtime_error(detail::unjoined_inputs_error(shapes, places_of(failure.shapes()), failure.what()));
     } catch (const std::exception&) {
       dump_union(shapes);
       throw;
     }
   });
+}
+
+} // namespace
+
+ShapePtr unite(const std::vector<const Shape*>& shapes, double within) {
+  // (mitcad#7156) A pattern's copies of a ball and the rods on it, turned
+  // about an axis through the ball's centre: the balls lie on each other,
+  // each closed along another line. They are united with the coincident
+  // spheres on one parametrization (detail::coincident_spheres_on_one_axis),
+  // the same solids; where that union fails, as they are given.
+  const std::vector<ShapePtr> turned =
+      detail::run("union", [&] { return detail::coincident_spheres_on_one_axis(shapes); });
+  if (turned.empty()) {
+    return unite_as_given(shapes, within);
+  }
+  std::vector<const Shape*> used = shapes;
+  for (std::size_t i = 0; i < shapes.size(); ++i) {
+    if (turned[i]) {
+      used[i] = turned[i].get();
+    }
+  }
+  trace_union("coincident spheres of the shapes are put on one axis");
+  const std::size_t allocations = failed_allocations_in_thread();
+  try {
+    return unite_as_given(used, within);
+  } catch (const Cancelled&) {
+    throw;
+  } catch (const std::exception& failure) {
+    throw_if_cancelled();
+    if (failed_allocations_in_thread() != allocations) {
+      throw;
+    }
+    trace_union("the union with the spheres on one axis failed: %.300s", failure.what());
+  }
+  return unite_as_given(shapes, within);
 }
 
 FaceTool face_tool(const Shape& body, const std::vector<std::string>& names) {

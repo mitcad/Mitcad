@@ -1,0 +1,148 @@
+# SPDX-License-Identifier: MIT
+# Add Comment without a text, and its three buttons (mitcad#7113), on a box
+# (add-comment-share.json), in the layout the runner chose:
+#   1. Whole Design and nothing typed: the grey hint, no error box, both OK
+#      buttons off; the same with a face picked.
+#   2. A text: both on. Cancel, OK and OK and Share with AI whole in the
+#      panel, in the light theme and in the dark one (a picture of each).
+#   3. At the Point Clicked: OK and Share with AI adds C1 on the picked face
+#      and approves it; Enter adds C2, which waits.
+#   4. Its own keys: nothing while it is off; then C3, approved. Undone.
+#   5. The approval cannot be saved (the runner puts a folder in the file's
+#      place): C3 again, not approved, and the error comes after "Done.",
+#      which does not take its place: the runner checks the Floating band,
+#      add-comment-share-wide.mitcad-ui the Docked status line (told).
+# In the Docked layout the runner appends add-comment-share-wide.mitcad-ui.
+# Run by tools/ui-add-comment-share-test.sh (Linux). The hint and the button
+# on Windows and macOS: comments-thread.mitcad-ui.
+expect-ever 'View area'
+wait-idle
+window-resize 1280 800
+command view.fit
+wait-idle
+
+# 1. Nothing written.
+mark
+command comment.add
+wait-log '^Command Add Comment started'
+wait-idle
+click-logged '^Panel Add Comment input whole_design at '
+wait-log '^Panel Add Comment message: hint: Write the comment: what should change in the design[.]$'
+wait-idle
+expect-no-log '^Panel Add Comment (error|message box): '
+expect-widget-property commandOk enabled false
+expect-widget-property commandOkThen enabled false
+mark
+key Escape
+wait-log 'Command Add Comment cancelled'
+wait-idle
+mark
+command comment.add
+wait-log '^Command Add Comment started'
+wait-idle
+click-pick 'face F1[.]b0/F1:top at '
+wait-log '^Add Comment On: 1 face'
+wait-log '^Panel Add Comment message: hint: Write the comment: what should change there[.]$'
+wait-idle
+expect-no-log '^Panel Add Comment (error|message box): '
+expect-widget-property commandOk enabled false
+expect-widget-property commandOkThen enabled false
+expect-widget-property commandOkThen toolTip 'Lets the AI assistants on this computer read this comment and its images (Alt+Enter)'
+screenshot '${MITCAD_TEST_WORK}/add-comment-hint.png'
+# Pinned to the point clicked.
+click-logged '^Panel Add Comment input at_point at '
+wait-idle
+
+# 2. A text: the buttons on and whole, light and dark.
+mark
+type-in '^Panel Add Comment input text at ' 'Make this face 2 mm thicker'
+wait-log '^Panel Add Comment message hidden, panel width '
+wait-idle
+expect-widget-property commandOk enabled true
+expect-widget-property commandOkThen enabled true
+wait-log '^Panel Add Comment third button at -?[0-9]+,-?[0-9]+, on (its own|one) line$'
+expect-no-log '^Panel Add Comment inputs clipped: .*command(Ok|OkThen|Cancel) '
+expect-widgets-disjoint commandOk commandOkThen
+expect-widgets-disjoint commandCancel commandOkThen
+screenshot '${MITCAD_TEST_WORK}/add-comment-share-light.png'
+color-scheme dark
+wait-idle
+expect-widgets-disjoint commandOk commandOkThen
+screenshot '${MITCAD_TEST_WORK}/add-comment-share-dark.png'
+color-scheme light
+wait-idle
+
+# 3. OK and Share with AI, then plain OK.
+mark
+click-logged '^Panel Add Comment third button at '
+wait-log '^Comment C1 shared with AI assistants as added$'
+wait-log '^AI assistant content: approved one item$'
+wait-log '^Comment added on face F1:top.* at the point clicked$'
+wait-log '^Done Add Comment$'
+wait-log '^Comments open: 1$'
+wait-idle
+mark
+command comment.add
+wait-log '^Command Add Comment started'
+wait-idle
+click-logged '^Panel Add Comment input whole_design at '
+wait-log '^Panel Add Comment message: hint: Write the comment: '
+type-in '^Panel Add Comment input text at ' 'Name the bodies'
+wait-log '^Panel Add Comment message hidden, panel width '
+key Return
+wait-log '^Done Add Comment$'
+wait-log '^Comments open: 2$'
+wait-log '^AI assistant content: 1 item[(]s[)] waiting for review$'
+expect-no-log '^AI assistant content: approved one item$'
+expect-no-log '^Comment C2 shared with AI assistants'
+wait-idle
+
+# 4. The keyboard: Alt+Enter, wherever the keyboard is.
+mark
+command comment.add
+wait-log '^Command Add Comment started'
+wait-idle
+click-logged '^Panel Add Comment input whole_design at '
+wait-log '^Panel Add Comment message: hint: Write the comment: '
+key alt+Return
+wait-idle
+expect-no-log '^Add Comment: OK and Share with AI pressed$'
+type-in '^Panel Add Comment input text at ' 'Move the holes inward'
+wait-log '^Panel Add Comment message hidden, panel width '
+expect-widget-property commandOkThen enabled true
+key alt+Return
+wait-log '^Add Comment: OK and Share with AI pressed$'
+wait-log '^Comment C3 shared with AI assistants as added$'
+wait-log '^Comments open: 3$'
+wait-idle
+# The keys went with the panel.
+mark
+key alt+Return
+wait-idle
+expect-no-log '^Add Comment: OK and Share with AI pressed$'
+mark
+key Ctrl+z
+wait-log '^Comments open: 2$'
+wait-idle
+
+# 5. The user is told when it could not be approved, and it stays shown.
+replace-file '${MITCAD_TEST_WORK}/block' '${MITCAD_TEST_WORK}/approvals.json'
+expect-file '${MITCAD_TEST_WORK}/blocked' 20
+mark
+command comment.add
+wait-log '^Command Add Comment started'
+wait-idle
+click-logged '^Panel Add Comment input whole_design at '
+wait-log '^Panel Add Comment message: hint: Write the comment: '
+type-in '^Panel Add Comment input text at ' 'Add a rib'
+wait-log '^Panel Add Comment message hidden, panel width '
+expect-widget-property commandOkThen enabled true
+click-logged '^Panel Add Comment third button at '
+wait-log '^Done Add Comment$'
+capture told '^Status error: (Could not save the approval: .*)$'
+wait-log '^Comments open: 3$'
+wait-log '^Message band full: error Could not save the approval: '
+wait-idle
+expect-no-log '^Comment C[0-9]+ shared with AI assistants'
+expect-no-log '^AI assistant content: approved one item$'
+expect-never 'TestDriver: FAIL'

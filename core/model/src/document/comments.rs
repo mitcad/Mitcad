@@ -19,7 +19,9 @@
 //! dimension, a parameter, a free point in its component's coordinates
 //! placed by an occurrence, as an annotation's `at` is, or the whole design
 //! (mitcad#2010: a request about the design as a whole, possible before it
-//! has any geometry; no place, never orphaned). The model checks a
+//! has any geometry; no place, never orphaned), or a CAM setup, an
+//! operation or a toolpath pattern (mitcad#7223, `comments_cam.rs`; no
+//! place). The model checks a
 //! target's form; the API (`model-api/src/comments.rs`) finds it at the
 //! timeline marker, refuses one that is not there when it is added or
 //! retargeted, and settles the comments after every command
@@ -48,6 +50,7 @@
 
 use serde::{Deserialize, Deserializer, Serialize};
 
+use super::comments_cam::cam_target_name;
 use super::{DocState, Document, EmbeddedImage, ModelError, invalid};
 use crate::appearance::ImageData;
 use crate::datum::Vec3;
@@ -103,8 +106,9 @@ impl CommentStatus {
 /// or `vertex` and `occurrence`, `{"sketch"}` with one of `curve`, `point`,
 /// `constraint` or `dimension`, `{"parameter"}`, `{"at"}` (a point in
 /// its component's coordinates) with an optional `component` (empty or
-/// left out: the root) and `occurrence`, or `{"design": true}` (the whole
-/// design, mitcad#2010). An empty `occurrence` is the root's (or the
+/// left out: the root) and `occurrence`, `{"design": true}` (the whole
+/// design, mitcad#2010), or one of `{"cam_setup"}`, `{"cam_operation"}` and
+/// `{"cam_pattern"}` (mitcad#7223). An empty `occurrence` is the root's (or the
 /// owner's only placement), as in `measure`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -156,6 +160,16 @@ pub struct CommentTarget {
     /// refuses a design that has such a comment (an unknown field).
     #[serde(default, skip_serializing_if = "is_false")]
     pub design: bool,
+    /// A CAM setup or an operation, by its id, or a toolpath pattern, by
+    /// the id of one of its operations (mitcad#7223, `comments_cam.rs`);
+    /// each alone. A build without them refuses a design that has such a
+    /// comment, as `design`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cam_setup: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cam_operation: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cam_pattern: Option<u32>,
 }
 
 /// A component id, or the root for an empty one (`""`, null).
@@ -196,13 +210,19 @@ pub enum CommentTargetKind<'a> {
     Point(Vec3),
     /// The whole design (mitcad#2010).
     Design,
+    /// A CAM setup and an operation by their ids, a toolpath pattern by one
+    /// of its operations' (mitcad#7223).
+    CamSetup(u32),
+    CamOperation(u32),
+    CamPattern(u32),
 }
 
 /// The forms a target takes, for an error.
 const TARGET_FORMS: &str = "a target is {\"feature\"}, {\"body\"} with an optional \"face\", \
      \"edge\" or \"vertex\" and \"occurrence\", {\"sketch\"} with one \"curve\", \"point\", \
      \"constraint\" or \"dimension\", {\"parameter\"}, {\"at\": [x, y, z]} with an optional \
-     \"component\" and \"occurrence\", or {\"design\": true}";
+     \"component\" and \"occurrence\", {\"cam_setup\"}, {\"cam_operation\"} or {\"cam_pattern\"} \
+     with an id, or {\"design\": true}";
 
 impl CommentTarget {
     /// What the target is, or why its fields are no target (not whether
@@ -216,6 +236,9 @@ impl CommentTarget {
             self.parameter.is_some(),
             self.at.is_some(),
             self.design,
+            self.cam_setup.is_some(),
+            self.cam_operation.is_some(),
+            self.cam_pattern.is_some(),
         ]);
         let names = count(&[
             self.face.is_some(),
@@ -239,6 +262,17 @@ impl CommentTarget {
                 return Err(form());
             }
             return Ok(CommentTargetKind::Design);
+        }
+        let cam = self
+            .cam_setup
+            .map(CommentTargetKind::CamSetup)
+            .or(self.cam_operation.map(CommentTargetKind::CamOperation))
+            .or(self.cam_pattern.map(CommentTargetKind::CamPattern));
+        if let Some(cam) = cam {
+            if names + items > 0 || placed || in_component {
+                return Err(form());
+            }
+            return Ok(cam);
         }
         if let Some(uid) = self.feature {
             if names + items > 0 || placed || in_component {
@@ -664,6 +698,10 @@ pub struct Comment {
     /// has no place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<Vec3>,
+    /// The name its setup, operation or toolpath pattern had last
+    /// (mitcad#7223), for when it is deleted; none for any other target.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_name: Option<String>,
     /// Its images (mitcad#2011), in the order they were attached; files
     /// keep them in `comment_attachments`.
     #[serde(skip)]
@@ -876,6 +914,7 @@ impl<K: Kernel> Document<K> {
             .checked_add(1)
             .ok_or_else(|| invalid("no comment ids are left"))?;
         let (attachments, next_attachment) = self.attach(attachments)?;
+        let last_name = cam_target_name(&self.state.cam, &target).map(str::to_owned);
         let comment = Comment {
             id,
             text,
@@ -888,6 +927,7 @@ impl<K: Kernel> Document<K> {
             replies: Vec::new(),
             created: now(),
             place: finite(place),
+            last_name,
             attachments,
         };
         let name = comment.name();
@@ -1127,8 +1167,10 @@ impl<K: Kernel> Document<K> {
             return Ok(false);
         }
         let label = format!("Retarget {}", comment.name());
+        let last_name = cam_target_name(&self.state.cam, &target).map(str::to_owned);
         self.apply_with(|state| {
             let comment = &mut state.comments[i];
+            comment.last_name = last_name;
             comment.target = target;
             comment.orphaned = false;
             comment.place = place;
@@ -1237,7 +1279,8 @@ impl<K: Kernel> Document<K> {
     /// Takes where the comments' targets are at the marker after a change,
     /// as the API found them (by comment number): a target found keeps its
     /// place as the last known one and its comment is no orphan; a target
-    /// gone makes its comment orphaned at its last known place. Neither an
+    /// gone makes its comment orphaned at its last known place, a setup, an
+    /// operation or a toolpath pattern by its last name. Neither an
     /// undo step nor a new revision: the places follow the model as the
     /// results do, and undo takes back a state as it was settled. Returns
     /// whether anything changed.
@@ -1251,6 +1294,11 @@ impl<K: Kernel> Document<K> {
                 CommentFound::At(place) => {
                     if comment.orphaned {
                         comment.orphaned = false;
+                        changed = true;
+                    }
+                    let name = cam_target_name(&self.state.cam, &comment.target);
+                    if name.is_some() && name != comment.last_name.as_deref() {
+                        comment.last_name = name.map(str::to_owned);
                         changed = true;
                     }
                     if let Some(place) = finite(*place)
@@ -1304,6 +1352,9 @@ mod tests {
             json!({"parameter": "width"}),
             json!({"at": [1, 2, 3], "component": "", "occurrence": ""}),
             json!({"design": true}),
+            json!({"cam_setup": 1}),
+            json!({"cam_operation": 4}),
+            json!({"cam_pattern": 4}),
         ];
         for value in kinds {
             assert!(target(value.clone()).kind().is_ok(), "{value}");
@@ -1323,6 +1374,9 @@ mod tests {
             json!({"design": true, "feature": "F7"}),
             json!({"design": true, "occurrence": "O1"}),
             json!({"design": true, "component": "C1"}),
+            json!({"cam_setup": 1, "cam_operation": 4}),
+            json!({"cam_operation": 4, "occurrence": "O1"}),
+            json!({"cam_pattern": 4, "feature": "F7"}),
         ] {
             assert!(target(value.clone()).kind().is_err(), "{value}");
         }

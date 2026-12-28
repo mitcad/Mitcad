@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: MIT
+# The CAM in the design's services (mitcad#7223, docs/cam.md "In the
+# design's services") on cam-design-services.json: Setup 1 with Pocket 1,
+# which cuts Sketch2, in a folder of its own.
+#   1. Comparing versions: Pocket 1's feed changed from 800 to 1000 mm/min,
+#      Save to Project (the design's folder becomes the project: the design
+#      as saved is the first version, the open one the second). Version
+#      History compares them: under CNC, Setup 1, Pocket 1 and its feed. A
+#      click on Pocket 1 there selects its row in the Browser.
+#   2. Dependencies…: Sketch2's Timeline cell shows Pocket 1 under Used By;
+#      a click on it selects its row in the Browser. From Pocket 1's own row
+#      the window shows Sketch2 and Setup 1 under Made From.
+#   3. Comments: Add Comment… in Pocket 1's menu; the row has the comment's
+#      mark. With Setup 1 selected instead, a click on the comment in the
+#      Comments panel selects Pocket 1. Resolve takes the mark away.
+# The author is typed in New Project, as git's configuration is the test's
+# own, without a user. Run by tools/ui-cam-design-services-test.sh (Linux),
+# tools/ui-windows-cam-design-services-test.ps1 (Windows) and
+# tools/ui-macos-cam-design-services-test.sh (macOS).
+expect-ever 'View area'
+wait-idle 30
+expect-ever '^Timeline Sketch2 at ' 30
+
+# 1. The feed changed, two versions, compared.
+mark
+model-command '{"cmd":"cam_operation_edit","operation":2,"changes":{"cutting":{"feed":1000}}}'
+wait-idle 30
+command file.save_to_project
+wait-log '^Project picker Save to Project: a place, reading the projects' 20
+focus-dialog '^Save to Project$'
+button '^New Project'
+# The design's own folder, which is in no repository.
+wait-log '^New Project dialog: folder ${MITCAD_TEST_WORK:re}: designs$' 20
+focus-dialog '^Save to Project$'
+type 'Test Author'
+key Tab
+type 'author@example.invalid'
+key Return
+focus-main
+wait-log '^Version recorded: plate[.]mitcad ' 30
+wait-log '^Version status: .*, v2$' 20
+wait-idle 30
+mark
+command file.version_history
+wait-log '^Version History: 2 versions of plate[.]mitcad: v2 ' 30
+wait-log '^Version History compare v2 with v1: .*CNC:.*Setup 1:.*Pocket 1: Feed 800 mm/min -> 1000 mm/min' 20
+focus-dialog '^Version History - plate[.]mitcad$'
+wait-log '^Version History line Pocket 1 at ' 20
+mark
+dialog-click-logged '^Version History line Pocket 1 at '
+wait-log '^Revealed Pocket 1$'
+wait-log '^Version History selects Pocket 1: in the Browser$'
+button '^Close$'
+wait-log '^Version History closed$'
+focus-main
+wait-idle 30
+
+# 2. From the sketch to the operation, and back.
+mark
+context-menu-logged '^Timeline Sketch2 at ' keep-open
+wait-log '^Context menu: .*Dependencies…'
+popup 'Dependencies…'
+wait-log '^Dependencies opened$'
+focus-dialog '^Dependencies$'
+wait-log '^Dependencies of Sketch2: .*; children Pocket 1 in Setup 1 [(]Input[)]$'
+# Used By's first row (the tree's rows: Made From, Sketch2, Used By).
+mark
+click-row dependenciesTree 2/0
+wait-log '^Dependencies highlight Pocket 1 in Setup 1: 0 faces, 0 edges$'
+wait-log '^Revealed Pocket 1$'
+button '^Close$'
+wait-log '^Dependencies closed$'
+focus-main
+wait-idle 30
+mark
+context-menu-logged '^Browser Root/CAM/Setup 1/Pocket 1 at ' keep-open
+wait-log '^Context menu: .*Add Comment….*Dependencies…'
+popup 'Dependencies…'
+wait-log '^Dependencies opened$'
+focus-dialog '^Dependencies$'
+wait-log '^Dependencies of Pocket 1 in Setup 1: 2 parent[(]s[)], 0 child[(]ren[)]: '
+wait-log '^Dependencies of Pocket 1 in Setup 1: .*Sketch2 [(]Input[)]'
+wait-log '^Dependencies of Pocket 1 in Setup 1: .*Setup 1 [(]Setup[)]'
+button '^Close$'
+wait-log '^Dependencies closed$'
+focus-main
+wait-idle 30
+
+# 3. A comment on the operation.
+mark
+context-menu-logged '^Browser Root/CAM/Setup 1/Pocket 1 at ' 'Add Comment…'
+focus-dialog '^Add Comment$'
+wait-log '^Comment dialog opened: Add Comment: Pocket 1$'
+focus-widget commentText
+type 'Try the new end mill here'
+key Return
+focus-main
+wait-log '^Comment added on Pocket 1$'
+wait-log '^Comment C1: open, user, Pocket 1: Try the new end mill here$'
+wait-log '^Browser comment marks: Root/CAM/Setup 1/Pocket 1$'
+wait-idle 30
+click-logged '^Browser Root/CAM/Setup 1 at '
+wait-idle
+mark
+command view.comments
+focus-dialog '^Comments$'
+wait-log '^Comments row C1 at '
+dialog-click-logged '^Comments row C1 at '
+wait-log '^Comments selected: C1$'
+wait-log '^Revealed Pocket 1$'
+wait-log '^Comment target shown: C1: Pocket 1 [(]in the Browser[)]$'
+mark
+dialog-click-logged '^Comments Resolve at '
+wait-log '^Browser comment marks: none$'
+button '^Close$' commentsClose
+focus-main
+expect-never 'Recompute failed|TestDriver: FAIL'

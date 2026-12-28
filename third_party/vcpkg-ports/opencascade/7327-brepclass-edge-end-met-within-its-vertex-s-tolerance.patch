@@ -1,0 +1,115 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BRepClass: in a face hardly wider than 1e-5 in its parameters a ray meets the
+end of an edge within its vertex's tolerance, not within a fixed 1e-5
+(mitcad#7327).
+
+The common of two slices 0.00016 mm thick (a tolerance of 1e-5 mm) that face
+each other was one whole slice, valid but 42 % too large.
+
+- The parameter across the slices' curved sides runs from 0 to 1 over 10 mm:
+  such a side is 1.6e-5 wide there, and its vertices' tolerance is 1.2e-6.
+- The sides meet in two lines. The second one's middle is 9.1e-6 from one long
+  edge of the side and 6.9e-6 from the other. The ray along the side that tells
+  whether it is inside met the ends of both, as BRepClass_Intersector took an
+  edge's end to reach a fixed 1e-5 round it, and which of them counted was
+  chance: the middle was told outside, and the line was left out.
+- The side was then not divided there, and the whole slice counted as inside
+  the other one.
+
+In a face no wider than 4e-5, where the surroundings of the ends take up half
+its width or more, EndTolerance (new) gives an end its vertex's tolerance, or its
+edge's where that is larger, if that is less than 1e-5. Port patch 2979 did so
+for edges that close on their one vertex. In wider faces nothing changes: there
+the 1e-5 also closes gaps a face's curves have at a vertex. The face's width is
+asked for only when a ray passes an end within 1e-5.
+
+It needs port patch 2979 before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7327.
+
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepClass/BRepClass_Intersector.cxx b/src/ModelingAlgorithms/TKTopAlgo/BRepClass/BRepClass_Intersector.cxx
+index 64874ec9..db87778b 100644
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepClass/BRepClass_Intersector.cxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepClass/BRepClass_Intersector.cxx
+@@ -21,6 +21,7 @@
+ #include <BRepAdaptor_Surface.hxx>
+ #include <BRepClass_Edge.hxx>
+ #include <BRepClass_Intersector.hxx>
++#include <BRepTools.hxx>
+ #include <ElCLib.hxx>
+ #include <Extrema_ExtPC2d.hxx>
+ #include <GC_MakeSegment2d.hxx>
+@@ -74,6 +75,12 @@ static double MaxTol2DCurEdge(const TopoDS_Vertex& theV1,
+                               const TopoDS_Face&   theF,
+                               const double         theTol);
+ 
++static double EndTolerance(const gp_Lin2d&      theL,
++                           const gp_Pnt2d&      theEnd,
++                           const TopoDS_Vertex& theV,
++                           const TopoDS_Edge&   theE,
++                           const TopoDS_Face&   theF);
++
+ static bool IsInter(Bnd_Box2d& theBox, const gp_Lin2d& theL, const double theP);
+ 
+ //=================================================================================================
+@@ -119,6 +126,45 @@ double MaxTol2DCurEdge(const TopoDS_Vertex& theV1,
+ 
+ //=================================================================================================
+ 
++// (mitcad#7327) How far from the end of an edge that has two vertices the
++// line still meets that end, in the face's parameters: 1e-5, which also closes
++// the gaps a face's curves may have at a vertex. In a face no wider than a few
++// times that (a strip 0.00016 mm wide on a surface whose parameter runs from 0
++// to 1 over 10 mm: 1.6e-5) a line along the strip's middle met an end of each
++// of its long edges, 9e-6 aside, and which of these counted was chance: the
++// middle was taken for outside the face. Where these ends' surroundings take up
++// half the face's width or more, an end is met within its vertex's tolerance
++// (or the edge's), if that is smaller.
++double EndTolerance(const gp_Lin2d&      theL,
++                    const gp_Pnt2d&      theEnd,
++                    const TopoDS_Vertex& theV,
++                    const TopoDS_Edge&   theE,
++                    const TopoDS_Face&   theF)
++{
++  const double aTolMax = 1.e-5;
++  if (theV.IsNull() || theL.Distance(theEnd) > aTolMax)
++  {
++    // no vertex to tell, or the line passes the end in any case
++    return aTolMax;
++  }
++  const BRepAdaptor_Surface aSurf(theF, false);
++  const double aTol3D = std::max(BRep_Tool::Tolerance(theV), BRep_Tool::Tolerance(theE));
++  const double aTol2D = std::max(aSurf.UResolution(aTol3D), aSurf.VResolution(aTol3D));
++  if (aTol2D >= aTolMax)
++  {
++    return aTolMax;
++  }
++  double aUMin = 0., aUMax = 0., aVMin = 0., aVMax = 0.;
++  BRepTools::UVBounds(theF, aUMin, aUMax, aVMin, aVMax);
++  if (std::min(aUMax - aUMin, aVMax - aVMin) > 4. * aTolMax)
++  {
++    return aTolMax;
++  }
++  return std::max(aTol2D, Precision::PConfusion());
++}
++
++//=================================================================================================
++
+ bool IsInter(Bnd_Box2d& theBox, const gp_Lin2d& theL, const double theP)
+ {
+   bool aStatusInter = true;
+@@ -415,6 +461,11 @@ void BRepClass_Intersector::Perform(const gp_Lin2d&       L,
+     toldeb = std::max(MaxTol2DCurEdge(aVDeb, aVFin, F, Precision::PConfusion()), aTolE2D);
+     tolfin = toldeb;
+   }
++  else
++  {
++    toldeb = EndTolerance(L, pdeb, aVDeb, EE, F);
++    tolfin = EndTolerance(L, pfin, aVFin, EE, F);
++  }
+ 
+   IntRes2d_Domain DL;
+   //

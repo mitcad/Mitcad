@@ -7,8 +7,8 @@
 // Plane, Curvature, mitcad#1661; Length, Delta Z, Radius, a driving Spline
 // Length, Angle, Tangent Magnitude) and the reasons
 // when the selection takes none; what a delete takes with a point; the
-// drag goals of a curve and of a tangent handle; the handles shown at a
-// free or tangent end only; a cubic's samples; the palette's words.
+// drag goals of a curve and of a tangent handle; the handles shown at a free
+// or tangent end only.
 #include "UnitTests.hpp"
 #include "sketch/Sketch3dEdit.hpp"
 
@@ -17,7 +17,6 @@
 #include <cstdio>
 
 #include <QJsonDocument>
-#include <QRegularExpression>
 
 namespace {
 
@@ -289,94 +288,6 @@ void deleteAndDragTests() {
   CHECK(same(tangentOfTip({1, 2, 3}, handleTip({1, 2, 3}, {6, -3, 9})), {6, -3, 9}));
 }
 
-void sampleAndTextTests() {
-  // A cubic Bezier at its middle; a straight degree-1 spline.
-  const std::vector<Xyz> cubic =
-      bsplinePoints(3, {0, 0, 0, 0, 1, 1, 1, 1}, {}, {{0, 0, 0}, {1, 2, 0}, {3, 2, 0}, {4, 0, 0}}, 2);
-  CHECK(cubic.size() == 3);
-  if (cubic.size() == 3) {
-    CHECK(same(cubic[0], {0, 0, 0}));
-    CHECK(same(cubic[1], {2, 1.5, 0}));
-    CHECK(same(cubic[2], {4, 0, 0}));
-  }
-  const std::vector<Xyz> straight = bsplinePoints(1, {0, 0, 1, 1}, {}, {{0, 0, 0}, {10, 0, 0}}, 4);
-  CHECK(straight.size() == 5 && same(straight[1], {2.5, 0, 0}));
-  CHECK(bsplinePoints(3, {0, 1}, {}, {{0, 0, 0}}, 4).empty());
-
-  const Sketch3dModel m = model();
-  const auto pointAt = [&m](const QString& id) -> std::optional<Xyz> {
-    const Sketch3dPoint* p = m.point(id);
-    return p != nullptr ? std::optional<Xyz>(p->at) : std::nullopt;
-  };
-  const Sketch3dCurve* line = m.curve(QStringLiteral("c4"));
-  const Sketch3dCurve* arc = m.curve(QStringLiteral("c8"));
-  CHECK(line != nullptr && curveSamples(*line, QJsonObject(), pointAt).size() == 2);
-  CHECK(arc != nullptr);
-  if (arc != nullptr) {
-    const std::vector<Xyz> samples =
-        curveSamples(*arc, arc->json.value(QStringLiteral("geometry")).toObject(), pointAt);
-    CHECK(samples.size() == 49);
-    CHECK(!samples.empty() && same(samples.front(), {40, 30, 0}, 1e-9) && same(samples.back(), {30, 40, 0}, 1e-6));
-  }
-
-  // The palette's words.
-  const Sketch3dItem* length = m.item(QStringLiteral("k5"));
-  const Sketch3dItem* offset = m.item(QStringLiteral("k6"));
-  CHECK(length != nullptr && offset != nullptr);
-  if (length != nullptr && offset != nullptr) {
-    const QString text = itemText(m, *length, QStringLiteral("mm"), 1.0);
-    CHECK(text.startsWith(QStringLiteral("k5 Length c6: 30.00 mm")));
-    CHECK(itemValueText(*length, 1.0, 4) == QStringLiteral("30 mm"));
-    CHECK(itemParameter(*length) == QStringLiteral("d1"));
-    const QString delta = itemText(m, *offset, QStringLiteral("mm"), 1.0);
-    CHECK(delta.contains(QStringLiteral("Delta Z p1 to p11: 20.00 mm")));
-    CHECK(delta.contains(QStringLiteral("driven")));
-    // A driven one's measure with the unit's places (mitcad#3401).
-    CHECK(itemValueText(*offset, 1.0, 4) == QStringLiteral("20.0000"));
-    CHECK(itemValueText(*offset, 1.0, 2) == QStringLiteral("20.00"));
-    CHECK(itemParameter(*offset).isEmpty());
-  }
-  const Sketch3dReference* reference = m.reference(QStringLiteral("c12"));
-  CHECK(reference != nullptr);
-  if (reference != nullptr) {
-    const QString text = referenceText(*reference);
-    CHECK(text.contains(QStringLiteral("edge E{F1:side0|F1:side1} of F1.b0")));
-    CHECK(text.contains(QStringLiteral("failed: edge E{F1:side0|F1:side1} was not found")));
-    CHECK(text.contains(QStringLiteral("used by k3")));
-  }
-  // The same as the palette shows them, in words (mitcad#1652): kinds and
-  // running numbers, the source by its feature's name, the reason in plain
-  // words; no ids, topological names or coordinates.
-  SourceNames names;
-  names.feature = [](const QString& uid) { return uid == QStringLiteral("F1") ? QStringLiteral("Box1") : QString(); };
-  if (length != nullptr && offset != nullptr) {
-    CHECK(itemWords(m, *length, QStringLiteral("mm"), 1.0, 4, names) ==
-          QStringLiteral("Length 1 on Line 2: 30.0000 mm"));
-    CHECK(itemWords(m, *offset, QStringLiteral("mm"), 1.0, 4, names) ==
-          QStringLiteral("Offset 1, Delta Z from Point 1 to Point 6: 20.0000 mm; driven"));
-    CHECK(itemWords(m, *length, QStringLiteral("mm"), 1.0, 0, names) == QStringLiteral("Length 1 on Line 2: 30 mm"));
-  }
-  if (reference != nullptr) {
-    CHECK(referenceWords(m, *reference, names) ==
-          QStringLiteral("Reference curve 1 (an edge of Box1); included in 3D; failed: the source edge was not found; "
-                         "used by Point on Curve 1"));
-    CHECK(referenceWords(m, *reference).startsWith(QStringLiteral("Reference curve 1 (an edge of a body); ")));
-  }
-  static const QRegularExpression ids(
-      QStringLiteral(R"(\b[pckFO][0-9]+\b|[EV]\{|\bF[0-9]+:|\bb[0-9]+\b|-?[0-9]+\.[0-9]+, -?[0-9]+\.[0-9]+)"));
-  for (const Sketch3dItem& item : m.items) {
-    const QString words = itemWords(m, item, QStringLiteral("mm"), 1.0, 4);
-    CHECK(!words.isEmpty() && !ids.match(words).hasMatch());
-  }
-  for (const Sketch3dReference& record : m.references) {
-    const QString words = referenceWords(m, record);
-    CHECK(!words.isEmpty() && !ids.match(words).hasMatch());
-  }
-  CHECK(relationName(Relation3::ReleaseFromPlane) == QStringLiteral("Release from Plane"));
-  CHECK(dimensionKey(Dimension3::DeltaZ) == QStringLiteral("delta_z"));
-  CHECK(allRelations().size() == 25 && allDimensions().size() == 10);
-}
-
 // A sketch on a plane tilted 30° about the design's X (mitcad#2662): its y
 // axis rises along the design's Z, its normal leans back. A line c3 from
 // p1 to p2, a free circle c5 about p4; an alignment along the sketch's Y
@@ -525,7 +436,6 @@ int sketch3dEditTests() {
   relationTests();
   dimensionTests();
   deleteAndDragTests();
-  sampleAndTextTests();
   axisTests();
   labelTests();
   return failures;

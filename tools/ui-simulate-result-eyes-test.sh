@@ -11,7 +11,9 @@
 # and the thermal study solved; each study's eye showing its results and its
 # tab, one eye on at a time; the results following the tabs (Static,
 # Thermal, Static; the unsolved study's tab showing nothing); Hide Results
-# turning the eye and the switch off; the unsolved study's eye saying so.
+# turning the eye and the switch off; the unsolved study's eye saying so; a
+# deleted study's name on a new one, which has no results, and Undo bringing
+# the first one back with its own (mitcad#7414).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-simulate-result-eyes-test.sh
@@ -45,5 +47,7 @@ run_layout() {
 }
 
 run_layout floating
-run_layout docked
+if ui_layout_part docked; then
+  run_layout docked
+fi
 ui_finish "UI Simulate: the studies' Show eyes in both layouts"

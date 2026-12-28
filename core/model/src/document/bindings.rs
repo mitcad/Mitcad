@@ -10,7 +10,7 @@
 //!   two, gives the body a warning and the default look: no appearance of
 //!   its own (its material's), or no material of its own (its component's).
 //! - Suppression and visibility follow a condition: a number, true when it
-//!   is not zero (`Color = 'Black'`, `Length > 1 m`). A condition that
+//!   is not zero (`Color == 'Black'`, `Length > 1 m`). A condition that
 //!   cannot be evaluated (a parameter it names is gone) leaves the value as
 //!   it was, with a warning.
 //! - The expression is kept beside the value it gives (`appearance_expr`
@@ -405,8 +405,15 @@ impl DocState {
                     .map(|(_, text)| text.as_str()),
             )
             // And the purchased items' quantities and lengths (mitcad#2913).
-            .chain(self.purchased_items.iter().flat_map(|item| item.texts()));
-        Self::expression_parameters(texts)
+            .chain(self.purchased_items.iter().flat_map(|item| item.texts()))
+            // And the tolerance stacks' typed values (mitcad#7237).
+            .chain(self.tolerance_stack_texts());
+        // And the flow data's values (mitcad#7193).
+        let flow: Vec<String> = self
+            .flow_blocks()
+            .flat_map(|(_, block)| block.texts())
+            .collect();
+        Self::expression_parameters(texts.chain(flow.iter().map(String::as_str)))
             .iter()
             .filter_map(|name| self.parameters.find(name))
             .collect()
@@ -485,6 +492,10 @@ impl DocState {
         }
         // The purchased items (mitcad#2913).
         users.extend(self.purchased_item_users(by_expression));
+        // The flow data (mitcad#7193).
+        users.extend(self.flow_users_where(by_expression));
+        // The tolerance stacks (mitcad#7237).
+        users.extend(self.tolerance_stack_users(by_expression));
         users
     }
 
@@ -519,6 +530,11 @@ impl DocState {
         for item in &mut self.purchased_items {
             item.edit_texts(&mut edit);
         }
+        // The flow data's values (mitcad#7193).
+        self.edit_flow_texts(&mut edit);
+        // The tolerance stacks' expressions and picked dimensions
+        // (mitcad#7237).
+        self.edit_tolerance_stack_texts(&mut edit);
     }
 
     /// A binding's expression as it is kept (trimmed, decimal points), or
@@ -692,8 +708,16 @@ impl<K: Kernel> Document<K> {
     /// features from it on recompute when the suppression changes.
     pub fn bind_suppressed(&mut self, uid: FeatureUid, expression: &str) -> Result<(), ModelError> {
         let position = self.state.require(uid)?;
-        self.state
-            .editable(self.state.features[position].component)?;
+        // A linked design's features too (mitcad#7370): what is suppressed
+        // here is this design's, as `set_suppressed` by hand and an
+        // occurrence's Show When have it; the link's file and its Update
+        // Link are not concerned. Only the assembly around a design edited
+        // in place stays as it is.
+        let component = self.state.features[position].component;
+        let around = self.state.assembly.component(component);
+        if around.is_some_and(|c| c.in_place) {
+            self.state.editable(component)?;
+        }
         let text = self
             .state
             .checked_binding(BindingKind::Condition, expression)?;

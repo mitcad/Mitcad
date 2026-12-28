@@ -18,5 +18,5 @@
   {"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"status":"valid"}}},
   {"comment":"A radius of 20 below: no round tangent to the long side within it and to the radius-4 arc, refused."},
   {"cmd":"edit_feature","uid":"F5","def":{"type":"sheet_corner_round","body":"F3.b0","corners":[{"panel":{"feature":"F3","slot":0},"incoming":{"type":"sketch","sketch":"F2","segment":"c7[c4,c10]"},"outgoing":{"type":"sketch","sketch":"F2","segment":"c10[c7,c13]"}}],"radius":20}},
-  {"expect":{"feature":"F5","status":"error"}}
+  {"expect":{"feature":"F5","status":"error","error_contains":"the round is larger than the sides of the corner allow"}}
 ]

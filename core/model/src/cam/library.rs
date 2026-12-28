@@ -148,6 +148,15 @@ pub fn parse_machine(id: &str, text: &str) -> Result<(u32, CamMachine), String> 
     Ok((file.version, machine))
 }
 
+/// A machine's tools as a file outside the design keeps them: without their
+/// rows for the design's own materials (mitcad#7215), which no other design
+/// has.
+fn library_tools(machine: &CamMachine) -> CamToolLibrary {
+    let mut machine = machine.clone();
+    machine.leave_design();
+    machine.tools
+}
+
 /// A machine file's text: the design's machine at a version.
 pub fn machine_text(machine: &CamMachine, version: u32) -> String {
     let file = MachineFile {
@@ -155,7 +164,7 @@ pub fn machine_text(machine: &CamMachine, version: u32) -> String {
         version,
         id: None,
         machine: machine.machine.clone(),
-        tools: machine.tools.clone(),
+        tools: library_tools(machine),
     };
     let mut text = serde_json::to_string_pretty(&file).expect("a machine file always serializes");
     text.push('\n');
@@ -171,7 +180,7 @@ pub fn exported_machine_text(machine: &CamMachine, version: u32) -> String {
         version: version.max(1),
         id: Some(machine.id.clone()),
         machine: machine.machine.clone(),
-        tools: machine.tools.clone(),
+        tools: library_tools(machine),
     };
     let mut text = serde_json::to_string_pretty(&file).expect("a machine file always serializes");
     text.push('\n');
@@ -315,6 +324,16 @@ pub fn write_machine_expecting(
     crate::file::write_atomically(&path, machine_text(machine, version).as_bytes())
         .map_err(|e| format!("The machine file cannot be written: {e}"))?;
     Ok((path, version))
+}
+
+/// Refuses a change of the library machine `id` when its file's version is
+/// no longer `expected` (another save in between, mitcad#7226).
+pub fn check_machine_version(folder: &Path, id: &str, expected: Option<u32>) -> Result<(), String> {
+    let path = folder.join(MACHINES_DIR).join(format!("{id}.json"));
+    let now = super::tool_library::current_version(&path, |text| {
+        parse_machine(id, text).ok().map(|(version, _)| version)
+    });
+    super::tool_library::check_expected("The machine", expected, now)
 }
 
 // Posts of the user's own (mitcad#2838): one file per post,

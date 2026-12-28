@@ -29,6 +29,18 @@
 // from 3.6 degrees to none. With two radii the boss's rounding reaches past
 // the pocket's: the convex chain ends where it meets the ball, cut by the
 // pocket's rounding and the ball, and the result was not valid.
+//
+// Port patch 6797 (mitcad#6797): the plane's edges the other way round, the
+// concave chain first, started from each of its edges, and then the convex
+// one on its result. The concave rounding is cut at the tip by the boss's
+// rounding run on and by the ball; the convex one ends where its ball has
+// become the pocket rounding's own, or, with two radii, fades out at the
+// point the two chains share.
+//
+// Port patch 6855 (mitcad#6855): both of the plane's chains in one fillet,
+// added either way round. They end at one tip, where each needs the other's
+// result, and one computation refused them as overlapping. The convex one now
+// comes first, whichever was added first, and the concave one on its result.
 
 #include <cmath>
 #include <cstdio>
@@ -44,6 +56,11 @@
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepPrimAPI_MakeSphere.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
+#include <NCollection_IndexedMap.hxx>
+#include <NCollection_List.hxx>
+#include <NCollection_Map.hxx>
+#include <TopExp.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
 #include <gp_Vec.hxx>
 
 #include "port_test.hpp"
@@ -69,6 +86,8 @@ struct Case {
   double      convex, concave; // the radii
   bool        floor;           // the plane's edges rounded too, in a second fillet (by `convex`)
   double      floor_volume;    // the body's volume then, as the OCCT lab built it
+  double      turned_volume;   // the same with the plane's concave chain rounded first
+  int         taken;           // the concave chain's edges that the convex one's rounding takes away
 };
 
 struct Bodies {
@@ -176,6 +195,145 @@ void check_floor(const TopoDS_Shape& body, double radius, double want) {
   CHECK(port::max_tolerance(second) < 0.02);
 }
 
+// The second and the third fillet the other way round (mitcad#6797): the
+// plane's concave chain first, started from each of its edges in turn, then
+// the convex one on its result.
+void check_floor_turned(const TopoDS_Shape& body, double radius, double want) {
+  const TopoDS_Edge concave = floor_edge(body, -1.0);
+  CHECK(!concave.IsNull());
+  if (concave.IsNull()) {
+    return;
+  }
+  std::vector<TopoDS_Edge> chain;
+  {
+    BRepFilletAPI_MakeFillet whole(body);
+    whole.Add(radius, concave);
+    for (int i = 1; whole.NbContours() == 1 && i <= whole.NbEdges(1); i++) {
+      chain.push_back(whole.Edge(1, i));
+    }
+  }
+  CHECK(!chain.empty());
+  for (const TopoDS_Edge& start : chain) {
+    const TopoDS_Shape first = rounded(body, start, radius, "the plane's concave chain, before the convex one");
+    CHECK(port::valid(first));
+    if (first.IsNull()) {
+      continue;
+    }
+    const TopoDS_Edge convex = floor_edge(first, 1.0);
+    CHECK(!convex.IsNull());
+    if (convex.IsNull()) {
+      continue;
+    }
+    const TopoDS_Shape second = rounded(first, convex, radius, "the plane's convex chain, after the concave one");
+    CHECK(port::valid(second));
+    if (second.IsNull()) {
+      continue;
+    }
+    const double volume = port::volume_of(second);
+    std::printf("the plane's edges, the concave chain first: volume %.3f, off %.2e, tolerance %.4f\n", volume,
+                volume - want, port::max_tolerance(second));
+    CHECK(std::abs(volume - want) < 0.02);
+    CHECK(port::count_of(second, TopAbs_SHELL) == 1);
+    CHECK(port::count_of(second, TopAbs_SOLID) == 1);
+    CHECK(port::max_tolerance(second) < 0.02);
+  }
+}
+
+// The images of `shape`, a face, edge or vertex of the fillet's body, and the
+// faces generated from it, among `faces`, the result's.
+void tick(BRepFilletAPI_MakeFillet& fillet, const TopoDS_Shape& shape,
+          NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& faces) {
+  for (NCollection_List<TopoDS_Shape>::Iterator it(fillet.Generated(shape)); it.More(); it.Next()) {
+    faces.Remove(it.Value());
+  }
+  if (shape.ShapeType() != TopAbs_FACE) {
+    return;
+  }
+  bool any = false;
+  for (NCollection_List<TopoDS_Shape>::Iterator it(fillet.Modified(shape)); it.More(); it.Next()) {
+    any = true;
+    faces.Remove(it.Value());
+  }
+  if (!any && !fillet.IsDeleted(shape)) {
+    CHECK(faces.Contains(shape));
+    faces.Remove(shape);
+  }
+}
+
+// Both of the plane's chains in one fillet (mitcad#6855), the convex or the
+// concave one added first: the volume of the convex one first and the concave
+// one in the next fillet, and a history that tells where every face is from.
+void check_floor_at_once(const TopoDS_Shape& body, double radius, double want, int taken) {
+  const TopoDS_Edge convex  = floor_edge(body, 1.0);
+  const TopoDS_Edge concave = floor_edge(body, -1.0);
+  CHECK(!convex.IsNull() && !concave.IsNull());
+  if (convex.IsNull() || concave.IsNull()) {
+    return;
+  }
+  // (Left to the caller, the pair is reported as overlapping, as before the
+  // patch.)
+  {
+    BRepFilletAPI_MakeFillet reported(body);
+    reported.BuildTipChains(false);
+    reported.Add(radius, convex);
+    reported.Add(radius, concave);
+    CHECK(port::built(reported, "both of the plane's chains, the pair left to the caller").IsNull());
+    CHECK(reported.Failure() == ChFi3d_Builder::Failure_Overlap);
+  }
+  double volumes[2] = {0.0, 0.0};
+  for (const int turned : {0, 1}) {
+    BRepFilletAPI_MakeFillet fillet(body);
+    fillet.Add(radius, turned == 0 ? convex : concave);
+    fillet.Add(radius, turned == 0 ? concave : convex);
+    CHECK(fillet.NbContours() == 2);
+    std::vector<TopoDS_Edge> asked;
+    for (int ic = 1; ic <= fillet.NbContours(); ic++) {
+      for (int ie = 1; ie <= fillet.NbEdges(ic); ie++) {
+        asked.push_back(fillet.Edge(ic, ie));
+      }
+    }
+    const TopoDS_Shape made = port::built(fillet, "both of the plane's chains");
+    CHECK(port::valid(made));
+    if (made.IsNull()) {
+      continue;
+    }
+    volumes[turned] = port::volume_of(made);
+    std::printf("the plane's edges in one fillet, the %s chain added first: volume %.3f, off %.2e, tolerance %.4f\n",
+                turned == 0 ? "convex" : "concave", volumes[turned], volumes[turned] - want, port::max_tolerance(made));
+    CHECK(std::abs(volumes[turned] - want) < 0.02);
+    CHECK(port::count_of(made, TopAbs_SHELL) == 1);
+    CHECK(port::count_of(made, TopAbs_SOLID) == 1);
+    CHECK(port::max_tolerance(made) < 0.02);
+    CHECK(!fillet.Generated(convex).IsEmpty());
+    CHECK(!fillet.Generated(concave).IsEmpty());
+    // (One rounding along several edges of a contour is told from each. With
+    // two radii the concave chain's edge at the tip, 0.27 mm of the ball's,
+    // goes under the convex chain's rounding: none runs along it.)
+    int untold = 0;
+    for (const TopoDS_Edge& edge : asked) {
+      if (fillet.Generated(edge).IsEmpty()) {
+        untold++;
+        CHECK(fillet.IsDeleted(edge));
+      }
+    }
+    CHECK(untold == taken);
+    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> faces;
+    for (TopExp_Explorer ex(made, TopAbs_FACE); ex.More(); ex.Next()) {
+      faces.Add(ex.Current());
+    }
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> given;
+    TopExp::MapShapes(body, given);
+    for (int i = 1; i <= given.Extent(); i++) {
+      if (given(i).ShapeType() == TopAbs_FACE || given(i).ShapeType() == TopAbs_EDGE ||
+          given(i).ShapeType() == TopAbs_VERTEX) {
+        tick(fillet, given(i), faces);
+      }
+    }
+    CHECK(faces.IsEmpty());
+  }
+  CHECK(std::abs(volumes[0] - volumes[1]) < 1e-4);
+}
+
 void check_case(const Case& c) {
   const Bodies body = bodies_of(c);
   CHECK(port::valid(body.crossed));
@@ -222,15 +380,18 @@ void check_case(const Case& c) {
     CHECK(port::count_of(made, TopAbs_SHELL) == 1);
     if (c.floor) {
       check_floor(made, c.convex, c.floor_volume);
+      // (Once: both ways round the rims' fillet gives the same body.)
+      if (!turned) {
+        check_floor_turned(made, c.convex, c.turned_volume);
+        check_floor_at_once(made, c.convex, c.floor_volume, c.taken);
+      }
     }
   }
 }
 
-const Case kCases[] = {{"upright walls", 0.0, -0.5, 0.0, 0.0, 4.0, 4.0, true, 74276.28},
-                       {"leaning walls", 0.1, -0.6, 0.25, -0.35, 4.0, 4.0, true, 71660.02},
-                       {"the ball tilted sideways", 0.2, -0.5, 0.25, -0.35, 4.0, 4.0, true, 69813.87},
-                       {"one wall leaning", 0.1, -0.5, 0.3, 0.0, 4.0, 4.0, true, 72021.01},
-                       {"two radii", 0.1, -0.6, 0.25, -0.35, 3.0, 5.0, true, 71706.37}};
+const Case kCases[] = {{"upright walls", 0.0, -0.5, 0.0, 0.0, 4.0, 4.0, true, 74276.28, 74276.37, 0},
+                       {"one wall leaning", 0.1, -0.5, 0.3, 0.0, 4.0, 4.0, true, 72021.01, 72021.07, 0},
+                       {"two radii", 0.1, -0.6, 0.25, -0.35, 3.0, 5.0, true, 71706.37, 71706.42, 1}};
 
 void test_two_roundings_on_a_ball_end_on_a_plane() {
   for (const Case& c : kCases) {

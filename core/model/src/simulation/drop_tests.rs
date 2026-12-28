@@ -122,7 +122,7 @@ fn checks_refuse_in_words() {
     );
     assert_eq!(
         refused(json!({"frames": 0})),
-        "Case: a drop study keeps 1 to 400 moments"
+        "Case: a drop test keeps 1 to 400 moments"
     );
     assert_eq!(
         refused(json!({"bodies": [{"body": "F1.b7"}]})),
@@ -382,7 +382,7 @@ fn the_key_follows_the_fall_and_the_law() {
         name: "P".to_owned(),
         at: [0.0; 3],
     }];
-    assert_eq!(key(&probed.solved_part()), first);
+    assert_eq!(key(&probed), first);
 }
 
 /// The top of a body 40 mm square, of two triangles, and one below it.

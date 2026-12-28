@@ -15,10 +15,10 @@
 //!   whose Base a joint of the root moves alone) do not change.
 //! - DOF counts Base and Cap as one unit under Switch:1; a drag of Cap
 //!   takes Base along.
-//! - A group of top-level occurrences reads and saves as before (uids);
-//!   picks in two places keep their own paths (a group across levels
-//!   since mitcad#4012); with Switch:1 rigid again the group joins
-//!   nothing and says why.
+//! - Two picks in one part give one member; a group of top-level
+//!   occurrences reads and saves as before (uids); with Switch:1 rigid
+//!   again the group joins nothing and says why. Picks in two places:
+//!   `rigid_group_across_levels_4012_tests.rs`.
 
 use std::path::PathBuf;
 
@@ -371,14 +371,6 @@ fn dof_and_drag_follow_the_group_of_free_parts() {
 fn rigid_group_members_and_their_files() {
     let mut l = linked("rigid-group-4009-members");
     let a = l.doc.assembly();
-    // Picks inside one Flexible placement: through it.
-    assert_eq!(
-        rigid_group_members(a, &[vec![l.switch1, l.base], vec![l.switch1, l.cap, l.top]]),
-        vec![
-            OccurrencePath(vec![l.switch1, l.base]),
-            OccurrencePath(vec![l.switch1, l.cap])
-        ]
-    );
     // Two picks in one part: one member.
     assert_eq!(
         rigid_group_members(
@@ -398,15 +390,6 @@ fn rigid_group_members_and_their_files() {
         .unwrap();
     block(&mut l.doc);
     l.doc.activate_component(ComponentUid::ROOT).unwrap();
-    // Picks in two places keep their own paths since mitcad#4012: a group
-    // across levels (rigid_group_across_levels_4012_tests.rs).
-    assert_eq!(
-        rigid_group_members(l.doc.assembly(), &[vec![l.switch1, l.base], vec![post]]),
-        vec![
-            OccurrencePath(vec![l.switch1, l.base]),
-            OccurrencePath(vec![post])
-        ]
-    );
 
     // A group of top-level occurrences reads and saves as before: uids.
     let def: FeatureDef<ValueInput> = serde_json::from_value(json!({

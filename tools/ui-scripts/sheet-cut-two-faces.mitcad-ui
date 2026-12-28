@@ -44,7 +44,6 @@ click-pick 'face F3[.]b0/F5:sheet_bend_(front|back)[(]0[)] at '
 wait-log '^Sheet Cut Across Bends: 2 faces' 30
 wait-log '^Preview Sheet Cut: ok' 60
 wait-idle 60
-screenshot '${MITCAD_TEST_WORK}/sheet-cut-two-faces-preview.png'
 mark
 button '^OK$'
 wait-log '^Added Sheet Cut as F8$' 60

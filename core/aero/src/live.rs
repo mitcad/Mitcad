@@ -8,9 +8,10 @@
 //! study is solved. A condition is then a few steps of Newton's method on
 //! the strips, each a system of 66 unknowns (`n³/3`, 96,000 multiplications)
 //! with its matrix and rests (20,000), and one sum over the panels (`2 · 476
-//! · 72`, 69,000): below a million near the solved flight. A condition
+//! · 72`, 69,000), in a sideslip once more `n³` (290,000) for the wake that
+//! goes to the side: about a million near the solved flight. A condition
 //! farther off is reached in parts, each strip's turn the start of the next
-//! part's, as the curves by angle are: at most about ten parts, 6 million.
+//! part's, as the curves by angle are: at most about ten parts, 9 million.
 //!
 //! A condition's answer depends on the condition alone, not on the one
 //! asked before it: the way always begins at the solved flight.

@@ -36,6 +36,7 @@
 #include "../framework/NoticeLevel.hpp"
 #include "../library/PartSuppliers.hpp"
 #include "../library/SupplierShops.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../platform/MacDialogs.hpp"
 
 namespace mitcad::build {
@@ -182,7 +183,7 @@ void OrderListDialog::showProblem(const QString& message) {
   refresh();
   m_problem->setText(message);
   m_problem->setVisible(true);
-  qInfo().noquote() << QStringLiteral("Order list problem: %1").arg(message);
+  qInfo().noquote() << QStringLiteral("Order list problem: %1").arg(logname::text(message));
 }
 
 QJsonObject OrderListDialog::ask(const QString& supplier, const QJsonObject& extra) const {
@@ -272,7 +273,7 @@ void OrderListDialog::refresh(bool fill) {
   if (!error.isEmpty()) {
     m_problem->setText(modelMessage(error));
     m_problem->setVisible(true);
-    qWarning().noquote() << QStringLiteral("Order list not made: %1").arg(error);
+    qWarning().noquote() << QStringLiteral("Order list not made: %1").arg(logname::text(error));
   }
   // For UI tests: what the list holds.
   qInfo().noquote() << QStringLiteral("Order list: %1, %2 line(s), %3 unresolved, %4 left out")
@@ -295,7 +296,7 @@ void OrderListDialog::refresh(bool fill) {
   }
   for (const OrderLeftOut& part : std::as_const(m_list.leftOut)) {
     qInfo().noquote() << QStringLiteral("Order list left out: %1 x %2: %3")
-                             .arg(QString::number(part.pieces), part.designation, part.why);
+                             .arg(QString::number(part.pieces), part.designation, logname::text(part.why));
   }
 }
 
@@ -484,7 +485,7 @@ void OrderListDialog::saveUpload() {
   const QString error =
       answer.value(QStringLiteral("error")).toObject().value(QStringLiteral("message")).toString();
   if (!error.isEmpty()) {
-    qWarning().noquote() << QStringLiteral("Order list not written: %1").arg(error);
+    qWarning().noquote() << QStringLiteral("Order list not written: %1").arg(logname::text(error));
     sheetCritical(this, tr("Save Order List"), modelMessage(error));
     return;
   }

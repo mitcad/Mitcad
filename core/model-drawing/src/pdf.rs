@@ -8,6 +8,10 @@
 //! that cannot be read as its outline; a shaded view's faces as triangle
 //! mesh shadings in their bodies' colours (mitcad#2660, [`super::shade`]).
 //!
+//! The places filled in by hand (an inspection table's blank cells and its
+//! sign-off row, mitcad#6963) are form fields over their cells
+//! ([`super::pdf_form`]); a document without any has no form.
+//!
 //! Hangul, kana and CJK ideographs (mitcad#4011; [`super::sheet::is_wide`])
 //! are written in an East Asian font of Adobe's character collections,
 //! Korean, Japanese or Simplified Chinese, through its predefined Unicode
@@ -34,6 +38,7 @@ use std::f64::consts::{FRAC_PI_2, TAU};
 use std::fmt::Write as _;
 
 use super::P2;
+use super::pdf_form;
 use super::pdf_image::{self, PdfImage};
 use super::plot::{PlotLayer, SheetPlot, dot_width, group_rgb, group_width};
 use super::plot_gradient::Paint;
@@ -224,9 +229,9 @@ fn opacity_states(content: &[u8]) -> Vec<String> {
 }
 
 /// Points per millimetre.
-const PT: f64 = 72.0 / 25.4;
+pub(crate) const PT: f64 = 72.0 / 25.4;
 
-fn n(v: f64) -> String {
+pub(crate) fn n(v: f64) -> String {
     trim_number(v, 4)
 }
 
@@ -253,7 +258,7 @@ fn pdf_string(text: &str) -> Vec<u8> {
 /// A document's text string (its title): as [`pdf_string`] when Latin-1
 /// holds it, otherwise UTF-16BE after its byte order mark, in hex
 /// (mitcad#4011: a design named in Hangul).
-fn pdf_text_string(text: &str) -> Vec<u8> {
+pub(crate) fn pdf_text_string(text: &str) -> Vec<u8> {
     if text
         .chars()
         .all(|c| matches!(c, ' '..='~' | '\u{a0}'..='\u{ff}'))
@@ -853,7 +858,7 @@ fn plot_text(
     } else {
         1.0
     };
-    let (s, c) = run.rotation.sin_cos();
+    let (s, c) = (run.rotation + layer.turn.radians()).sin_cos();
     let slant = run.oblique.tan();
     let (mut a, mut b) = (stretch * c, stretch * s);
     let (mut cc, mut d) = (-s + slant * c, c + slant * s);
@@ -902,8 +907,8 @@ fn plot_text(
 }
 
 /// A sheet's drafting as plotted: each space's groups in its own graphics
-/// state, a viewport's clipped to its window; each group's wipeouts
-/// (white), fills, polylines' widths, gradients ([`plot_gradient`]), lines,
+/// state, a viewport's clipped to its window, a detail's to its circle;
+/// each group's wipeouts (white), fills, polylines' widths, gradients ([`plot_gradient`]), lines,
 /// dots and texts in its color, line weight and opacity.
 fn plot_content(
     out: &mut Vec<u8>,
@@ -915,7 +920,10 @@ fn plot_content(
 ) {
     for layer in &plot.layers {
         let _ = writeln!(text, "q");
-        if let Some([min, max]) = layer.clip {
+        if let Some((center, radius)) = layer.circle {
+            arc_path(text, center, radius, 0.0, TAU);
+            let _ = writeln!(text, "W n");
+        } else if let Some([min, max]) = layer.clip {
             let _ = writeln!(
                 text,
                 "{} {} {} {} re W n",
@@ -1178,6 +1186,8 @@ pub fn write_plotted(sheets: &[Sheet], plots: &[Option<SheetPlot>], title: &str)
     // Objects: 1 catalog, 2 pages, 3 font, 4 info, then a page and its
     // content per sheet.
     let mut objects: Vec<Vec<u8>> = Vec::new();
+    // The form's fields (mitcad#6963): numbered once every other object is.
+    let mut form = pdf_form::Form::of(sheets, plots);
     let pages = sheets.len();
     let kids: Vec<String> = (0..pages).map(|i| format!("{} 0 R", 5 + 2 * i)).collect();
     objects.push(b"<< /Type /Catalog /Pages 2 0 R >>".to_vec());
@@ -1258,6 +1268,15 @@ pub fn write_plotted(sheets: &[Sheet], plots: &[Option<SheetPlot>], title: &str)
     for (k, (resource, _)) in used_faces.iter().enumerate() {
         let _ = write!(font_resources, " {resource} {} 0 R", first_face + k);
     }
+    // The form's objects (mitcad#6963) after every other.
+    form.number_from(first_face + used_faces.len());
+    if !form.is_empty() {
+        objects[0] = format!(
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm {} >>",
+            form.dictionary()
+        )
+        .into_bytes();
+    }
     for (i, sheet) in sheets.iter().enumerate() {
         // The images this page draws.
         let used: Vec<String> = numbers
@@ -1302,10 +1321,11 @@ pub fn write_plotted(sheets: &[Sheet], plots: &[Option<SheetPlot>], title: &str)
             .map_or((sheet.width, sheet.height), |p| (p.width, p.height));
         objects.push(
             format!(
-                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] /Resources << /Font << {font_resources} >>{x_objects}{states}{meshes} >> /Contents {} 0 R >>",
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] /Resources << /Font << {font_resources} >>{x_objects}{states}{meshes} >> /Contents {} 0 R{} >>",
                 n(width * PT),
                 n(height * PT),
-                6 + 2 * i
+                6 + 2 * i,
+                form.annotations(i)
             )
             .into_bytes(),
         );
@@ -1370,6 +1390,7 @@ pub fn write_plotted(sheets: &[Sheet], plots: &[Option<SheetPlot>], title: &str)
             .into_bytes(),
         );
     }
+    objects.extend(form.objects());
     let mut out: Vec<u8> = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n".to_vec();
     let mut offsets = Vec::with_capacity(objects.len());
     for (i, object) in objects.iter().enumerate() {
@@ -1699,5 +1720,23 @@ mod tests {
         assert!(pdf.contains("/BaseFont /Helvetica-Oblique "), "{pdf}");
         assert!(pdf.contains("/BaseFont /Helvetica-BoldOblique "), "{pdf}");
         assert!(pdf.contains("/Size 13 "), "{pdf}");
+        // Bold texts alone name no face they do not use.
+        let mut group = Group::new("parts-list");
+        group.styled_text(
+            [10.0, 10.0],
+            3.5,
+            0.0,
+            Anchor::Start,
+            "ITEM",
+            TextFace {
+                bold: true,
+                italic: false,
+            },
+        );
+        let mut sheet = text_sheet(&[]);
+        sheet.groups = vec![group];
+        let pdf = String::from_utf8_lossy(&write(&[sheet], "Part")).into_owned();
+        assert!(pdf.contains("/BaseFont /Helvetica-Bold "), "{pdf}");
+        assert!(!pdf.contains("Oblique"), "{pdf}");
     }
 }

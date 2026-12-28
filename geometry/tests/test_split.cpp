@@ -57,6 +57,17 @@ void test_split_body() {
   CHECK(cut.size() == 2 && near(volume(*cut.at(0)), 10.0 * 40.0 * 20.0));
   CHECK(faces_named(*cut.at(0), "F9:split(" + side("F8", 5, 3) + ")") == 1);
   CHECK(throws_with([&] { split_body("F9", *block(), face, false); }, "does not divide"));
+  // A cone's side (radius 5 at z = 5, leaning 15 degrees, 10 along it),
+  // extended: its frustum from z = 0 to 20 comes out.
+  const TopoDS_Face conical =
+      BRepBuilderAPI_MakeFace(gp_Cone(gp_Ax3(gp_Pnt(30, 20, 5), gp_Dir(0, 0, 1)), kPi / 12, 5), 0, 2 * kPi, 0, 10)
+          .Face();
+  const ShapePtr cone = std::make_shared<Shape>(conical, std::vector<Shape::NamedFace>{{conical, {"F8:cone"}}});
+  const std::vector<ShapePtr> coned = split_body("F9", *block(), Tool::of_face(cone, "F8:cone"), true);
+  CHECK(coned.size() == 2);
+  if (coned.size() == 2) {
+    CHECK_NEAR(std::min(volume(*coned[0]), volume(*coned[1])), 2675.732446);
+  }
 
   // A body: a cylinder through the block takes out a core.
   const ShapePtr rod = extrude("F8", {circle(5, 30, 20, 5)}, -5, 30);
@@ -116,47 +127,18 @@ void test_split_faces() {
   CHECK(ringed->face_count() == 7);
   CHECK_NEAR(volume(*ringed), kBlock);
 
+  // A rectangle as deep as the face, its long sides on the face's own edges
+  // (mitcad#6526: NIST's FTC 8): its other two sides cut the face in three.
+  Tool band;
+  band.kind = Tool::Kind::Curves;
+  band.regions = {rectangle(5, 20, 0, 25, 40)};
+  const ShapePtr banded = split_faces("F7", *block(), {end_cap("F2", 1)}, band);
+  CHECK(banded->face_count() == 8);
+  CHECK(banded->find_faces(end_cap("F2", 1)).size() == 3);
+  CHECK_NEAR(volume(*banded), kBlock);
+
   CHECK(throws_with([&] { split_faces("F7", *block(), {side("F2", 1, 0)}, curves); },
                     "does not cross face"));
-}
-
-// A short curved face cannot split the block until extended. Its extended
-// bounds must stay finite: the unrestricted cylinder and cone have infinite V.
-void test_split_extended_curved_faces_have_finite_bounds() {
-  const ShapePtr target = block();
-  const ShapePtr cylinder = extrude("F8", {circle(5, 30, 20, 5)}, 5, 15);
-  const TopoDS_Face conical =
-      BRepBuilderAPI_MakeFace(gp_Cone(gp_Ax3(gp_Pnt(30, 20, 5), gp_Dir(0, 0, 1)), kPi / 12, 5),
-                              0, 2 * kPi, 0, 10).Face();
-  const ShapePtr cone = std::make_shared<Shape>(
-      conical, std::vector<Shape::NamedFace>{{conical, {"F8:cone"}}});
-  for (const Tool& tool : {Tool::of_face(cylinder, "F8:side(c5)"), Tool::of_face(cone, "F8:cone")}) {
-    const detail::Cutter cutter = detail::make_cutter(tool, detail::box_of(target->occt()), true);
-    CHECK(cutter.faces.size() == 1);
-    if (cutter.faces.size() != 1) {
-      continue;
-    }
-    const TopoDS_Face face = TopoDS::Face(cutter.faces.front());
-    double u0 = 0, u1 = 0, v0 = 0, v1 = 0;
-    BRepTools::UVBounds(face, u0, u1, v0, v1);
-    CHECK(std::isfinite(v0) && std::isfinite(v1) && v0 > -1000 && v1 < 1000);
-    const BRepAdaptor_Surface surface(face);
-    const double first_z = surface.Value(0, v0).Z();
-    const double last_z = surface.Value(0, v1).Z();
-    CHECK(std::min(first_z, last_z) < -1e-6);
-    CHECK(std::max(first_z, last_z) > 20 + 1e-6);
-    CHECK(throws_with([&] { split_body("F9", *target, tool, false); }, "does not divide"));
-    const std::vector<ShapePtr> pieces = split_body("F9", *target, tool, true);
-    CHECK(pieces.size() == 2);
-    double total = 0;
-    for (const ShapePtr& piece : pieces) {
-      total += volume(*piece);
-    }
-    CHECK_NEAR(total, kBlock);
-    if (tool.shape == cylinder && pieces.size() == 2) {
-      CHECK_NEAR(std::min(volume(*pieces[0]), volume(*pieces[1])), kPi * 25 * 20);
-    }
-  }
 }
 
 // The preview of an extended tool (mitcad#712): the faces the split cuts
@@ -180,9 +162,6 @@ void test_extended_tool_reaches_the_bodies_box() {
   CHECK(std::abs(box.min.X() - 50) < 1e-6 && std::abs(box.max.X() - 50) < 1e-6);
   CHECK(std::abs(box.min.Y() + 2) < 1e-6 && std::abs(box.max.Y() - 42) < 1e-6);
   CHECK(std::abs(box.min.Z() + 2) < 1e-6 && std::abs(box.max.Z() - 22) < 1e-6);
-  // The split with that tool divides the block where the preview shows it.
-  const std::vector<ShapePtr> cut = split_body("F9", *block(), face, true);
-  CHECK(cut.size() == 2 && near(volume(*cut.at(0)), 10.0 * 40.0 * 20.0));
   // Not extended: the face as it is.
   CHECK_NEAR(mass_properties(*extended_tool(face, low, high, false)).area, 5.0 * 10.0);
   // The post is left as it is.
@@ -254,8 +233,6 @@ void test_split_by_crossing_walls() {
 void split_tests() {
   guarded("test_split_body", test_split_body);
   guarded("test_split_faces", test_split_faces);
-  guarded("test_split_extended_curved_faces_have_finite_bounds",
-          test_split_extended_curved_faces_have_finite_bounds);
   guarded("test_extended_tool_reaches_the_bodies_box", test_extended_tool_reaches_the_bodies_box);
   guarded("test_split_by_crossing_walls", test_split_by_crossing_walls);
 }

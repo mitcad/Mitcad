@@ -83,7 +83,7 @@ fn settings_out_of_range_are_refused() {
         kept.kind = kind;
         assert_eq!(
             settings.check(&kept),
-            Err("Flight: only an aerodynamics study takes flight settings".to_owned())
+            Err("Flight: only an aircraft study takes flight settings".to_owned())
         );
         assert_eq!(good.check(&kept), Ok(()));
     }
@@ -125,16 +125,21 @@ fn the_notes_tell_the_limits_a_light_and_an_unstable_aircraft() {
         stalled,
     };
     let notes = flight_notes(&aircraft(0.03), Some(&trim(0.01, 0.0)));
-    assert_eq!(notes.len(), 2, "{notes:?}");
+    assert_eq!(notes.len(), 3, "{notes:?}");
     assert!(notes[0].contains("indicative"));
+    assert!(
+        notes[2].contains("as dense at every height"),
+        "{}",
+        notes[2]
+    );
     let notes = flight_notes(&aircraft(0.06), Some(&trim(-0.012, 0.25)));
-    assert_eq!(notes.len(), 5, "{notes:?}");
-    assert!(notes[2].contains("about 12 % of its mass"), "{}", notes[2]);
+    assert_eq!(notes.len(), 6, "{notes:?}");
+    assert!(notes[3].contains("about 12 % of its mass"), "{}", notes[3]);
     assert_eq!(
-        notes[3],
+        notes[4],
         "Unstable: the center of gravity is 12 mm behind the neutral point."
     );
-    assert!(notes[4].contains("25 % of the wing and tail area is stalled"));
+    assert!(notes[5].contains("25 % of the wing and tail area is stalled"));
 }
 
 /// The glider modelled as bodies (1.6 m, 0.6 kg) at a speed: read off its
@@ -241,7 +246,7 @@ fn the_document_prepares_only_an_aircrafts_flight() {
     let why = refused(&doc, Some(&with("Propeller1")));
     assert_eq!(
         why,
-        "Aerodynamics1: solve the propeller study Propeller1 first: its propeller pulls the aircraft"
+        "Aircraft1: solve the propeller study Propeller1 first: its propeller pulls the aircraft"
     );
 }
 

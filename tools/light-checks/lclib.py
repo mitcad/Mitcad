@@ -10,13 +10,15 @@ missing file it needs, a base git does not know), 3 when it found nothing
 that fails but warns (`file:line: warning: ...` lines). The files it reads:
 
 - by default those the branch changed since the merge base of HEAD and
-  `--base` (origin/dev): committed, uncommitted and untracked;
+  `--base` (origin/dev; merge_base() below): committed, uncommitted and
+  untracked;
 - `--files F...`: those files (relative to the worktree), whole;
 - `--all`: every file of its kind, whole (the proof that the tree as it is
   has no finding).
 """
 
 import argparse
+import functools
 import os
 import re
 import subprocess
@@ -43,8 +45,50 @@ def git(root, *args, check=True, errors=None):
     return result.stdout
 
 
+# What a branch of another line (its --base names that line) can have merged.
+SHARED = ("origin/dev", "origin/main")
+
+
+def revision(root, name):
+    """The commit a name stands for, "" when git knows none."""
+    return git(root, "rev-parse", "-q", "--verify", name + "^{commit}", check=False).strip()
+
+
+def nearest(root, bases):
+    """The commit of `bases` the worktree is nearest to: of the merge bases
+    of what it holds (HEAD, and while a merge is not committed yet what is
+    being merged) the latest, and of two on different lines the one fewer
+    files differ from."""
+    heads = [head for head in ("HEAD", "MERGE_HEAD") if head == "HEAD" or revision(root, head)]
+    found = []
+    for base in bases:
+        for head in heads:
+            commit = git(root, "merge-base", head, base, check=base == bases[0] and head == "HEAD").strip()
+            if commit and commit not in found:
+                found.append(commit)
+    if len(found) > 1:
+        found = [commit for commit in found if not any(
+            other != commit and git(root, "merge-base", commit, other, check=False).strip() == commit for other in found)]
+    if len(found) == 1:
+        return found[0]
+    return min(found, key=lambda commit: git(root, "diff", "--name-only", "--no-renames", commit).count("\n"))
+
+
+@functools.lru_cache(maxsize=None)
+def cut_from(root, base):
+    """The commit of `base` the worktree goes on from."""
+    return nearest(root, (base,))
+
+
+@functools.lru_cache(maxsize=None)
 def merge_base(root, base):
-    return git(root, "merge-base", "HEAD", base).strip()
+    """The commit a worktree's change is counted from (README.md, "What a
+    branch changed"): where it goes on from `base`, or, on a branch of
+    another line than dev, from dev or main when it has merged them since.
+    What dev and main have was checked there."""
+    if base in SHARED:
+        return cut_from(root, base)
+    return nearest(root, (base, *(name for name in SHARED if revision(root, name))))
 
 
 def changed_files(root, base):

@@ -1,0 +1,467 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BRepOffset_MakeOffset, sharp joins: a plate with rounded corners under a ruled
+loft in one surface up to a circle (mitcad#6614), offset inside by other depths
+than the plate is thick, and outside (mitcad#6733).
+
+Four such offsets were not done: 1.5 inside a plate 56 x 24 x 3, and 1.9 and
+2.1 inside and 1 outside a plate 64 x 26 x 2. Each was stopped by one step:
+
+- 1.5 inside: the top's section with the loft is one closed curve that the
+  loft's seam meets where it closes, 0.003 apart. The curve kept a vertex of its
+  own there, and the loft's loop closed without it. It takes the seam's vertex
+  for both its ends (BRepOffset_MakeOffset, TrimEdge), where that is no farther
+  off than the offset may be open along its seam (SeamGapLimit new, the limit of
+  6614's StaysClosed), and farther than the loops' own 0.001: nearer, they take
+  the two for one, as at the rim of a bore through a cylinder's side. As every face has its loop then, 6614's refusal
+  (IsLeftOpen) asks for a valid shell there too: 2 inside, where the loft's
+  offset folds over itself, stays not done;
+- 1.9 inside: across a rounded corner that vanishes, the bottom's sections with
+  the loft and the side cross on another piece of the crease than the last one,
+  the only one looked at. The two pieces that cross nearest to the corner are
+  taken (BRepOffset_Inter2d, PiecesThatCross new);
+- 2.1 inside: a rounded corner that vanishes altogether was taken to keep a
+  width at its smooth edge to the side (StaysAtSmoothEnd). The point where the
+  offsets of loft and side meet in the plane across that edge was sought by
+  nearest points on both, which left it, from 0.0002 beside it to 0.56 above.
+  Where that does not come to an end, the point is solved for in the
+  parameters of both surfaces (MeetInPlane new);
+- 1 outside: BRepLib::SameParameter replaces an uneven curve on a face by one
+  parametrised by its length before it fits it to the edge. Where the fit was
+  worse than the curve before, it stored the one by length, with the error of
+  the one before: a crease's curve on the loft, right within 0.0008, came back 39
+  away at its start. The corner's vertex took that for its tolerance, and the
+  loft and one rounded corner got no loop. The curve the error is of is stored.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6733.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+index fb995136..c3edbd98 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+@@ -3995,6 +3995,68 @@ static TopoDS_Vertex JointOnOtherImage(const NCollection_Sequence<TopoDS_Shape>&
+   return aFound;
+ }
+ 
++//=======================================================================
++// function : PiecesThatCross
++// purpose  : (mitcad#6733) Of the images thePieces1 and thePieces2 of two
++//            edges, each in one piece or more, the two pieces theE1 and theE2
++//            that cross nearest to theVref, not past theLimit. Across a face
++//            whose offset vanishes the corner may lie on any piece of a
++//            crease: its section with the bottom of a plate thinner than the
++//            offset is deep lies beside the place where the crease turns from
++//            convex to concave and its pieces are joined, on the one side of
++//            it or the other, not on the piece at the chain's end.
++//=======================================================================
++static bool PiecesThatCross(const TopoDS_Face&                        theF,
++                            const BRepAdaptor_Surface&                theBAsurf,
++                            const NCollection_Sequence<TopoDS_Shape>& thePieces1,
++                            const NCollection_Sequence<TopoDS_Shape>& thePieces2,
++                            const TopoDS_Vertex&                      theVref,
++                            const LimitOfKept*                        theLimit,
++                            TopoDS_Edge&                              theE1,
++                            TopoDS_Edge&                              theE2)
++{
++  constexpr double aTol2d  = 1.e-7; // as RefEdgeInter's
++  const gp_Pnt     aPRef   = BRep_Tool::Pnt(theVref);
++  double           aBest   = RealLast();
++  bool             isFound = false;
++  for (int i = 1; i <= thePieces1.Length(); ++i)
++  {
++    const TopoDS_Edge&              aE1 = TopoDS::Edge(thePieces1(i));
++    double                          aF1 = 0., aL1 = 0.;
++    const occ::handle<Geom2d_Curve> aC1 = BRep_Tool::CurveOnSurface(aE1, theF, aF1, aL1);
++    if (aC1.IsNull() || BRep_Tool::Degenerated(aE1))
++    {
++      continue;
++    }
++    for (int j = 1; j <= thePieces2.Length(); ++j)
++    {
++      const TopoDS_Edge&              aE2 = TopoDS::Edge(thePieces2(j));
++      double                          aF2 = 0., aL2 = 0.;
++      const occ::handle<Geom2d_Curve> aC2 = BRep_Tool::CurveOnSurface(aE2, theF, aF2, aL2);
++      if (aC2.IsNull() || BRep_Tool::Degenerated(aE2) || aE1.IsSame(aE2))
++      {
++        continue;
++      }
++      const Geom2dAdaptor_Curve aGAC1(aC1, aF1, aL1), aGAC2(aC2, aF2, aL2);
++      const Geom2dInt_GInter    anInter(aGAC1, aGAC2, aTol2d, aTol2d);
++      for (int k = 1; anInter.IsDone() && k <= anInter.NbPoints(); ++k)
++      {
++        const gp_Pnt2d aP2d  = anInter.Point(k).Value();
++        const gp_Pnt   aP    = theBAsurf.Value(aP2d.X(), aP2d.Y());
++        const double   aDist = aP.Distance(aPRef);
++        if (aDist < aBest && (theLimit == nullptr || !theLimit->IsPast(aP)))
++        {
++          aBest   = aDist;
++          theE1   = aE1;
++          theE2   = aE2;
++          isFound = true;
++        }
++      }
++    }
++  }
++  return isFound;
++}
++
+ //=================================================================================================
+ 
+ bool BRepOffset_Inter2d::ConnexIntByInt(
+@@ -4706,10 +4768,18 @@ bool BRepOffset_Inter2d::ConnexIntByInt(
+               && !ShareVertex(aE1, aE2, AsDes2d))
+           {
+             const TopoDS_Vertex aJoint = JointOnOtherImage(NE1seq, NE2seq, Vref, isLimited ? &aLimit : nullptr);
+-            if (!aJoint.IsNull())
++            const bool isMet = !aJoint.IsNull()
++                               && MeetAtCorner(aFIOInter, NE1seq, NE2seq, anOrOf1, anOrOf2, aJoint, AsDes2d, Tol,
++                                               Vref, theImageVV, theDMVV);
++            // (mitcad#6733) Or, across a face whose offset vanishes, on
++            // another piece than the one at the chain's end.
++            if (!isMet && aChoice == 1 && CommonVertex(CurE, NextE).IsNull()
++                && PiecesThatCross(aFIOInter, BAsurf, NE1seq, NE2seq, Vref, isLimited ? &aLimit : nullptr, aE1, aE2))
+             {
+-              MeetAtCorner(aFIOInter, NE1seq, NE2seq, anOrOf1, anOrOf2, aJoint, AsDes2d, Tol, Vref, theImageVV,
+-                           theDMVV);
++              anOr1 = aE1.Orientation() == TopAbs_REVERSED ? TopAbs::Reverse(anOrOf1) : anOrOf1;
++              anOr2 = aE2.Orientation() == TopAbs_REVERSED ? TopAbs::Reverse(anOrOf2) : anOrOf2;
++              RefEdgeInter(aFIOInter, BAsurf, aE1, aE2, anOr1, anOr2, AsDes2d, Tol, true, Vref, theImageVV, theDMVV,
++                           bCoincide, 0., isLimited ? &aLimit : nullptr);
+             }
+           }
+         }
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 3bdb183c..32779b2b 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -23,6 +23,9 @@
+ #include <BRep_PointRepresentation.hxx>
+ #include <NCollection_List.hxx>
+ #include <BRep_CurveRepresentation.hxx>
++#include <math_Vector.hxx>
++#include <math_Matrix.hxx>
++#include <math_Gauss.hxx>
+ #include <BRep_TEdge.hxx>
+ #include <BRep_Tool.hxx>
+ #include <BRep_TVertex.hxx>
+@@ -4273,6 +4276,11 @@ static bool RunsRoundOnly(const TopoDS_Face& theFace)
+ //            no offset of theInput by theOffset by its volume: an offset
+ //            outside encloses the solids, one inside lies in them (theOffset
+ //            0: not asked, faces with offsets of their own).
++//            (mitcad#6733) The same is asked where an edge is closed in a
++//            vertex beside its ends, the offset open along a seam (TrimEdge):
++//            every face of a plate under a loft bent tighter than the offset
++//            is deep gets its loop, but its section with the plate's side
++//            crosses itself.
+ //            A face without a loop is dropped, and those round it can close
+ //            up without it: of a plate under a loft only the loft's offset
+ //            and the bottom's were left, back to back, a closed shell
+@@ -4295,34 +4303,49 @@ static bool IsLeftOpen(const TopoDS_Shape&
+   {
+     return true;
+   }
+-  for (NCollection_List<TopoDS_Shape>::Iterator it(theImages.Roots()); it.More(); it.Next())
++  bool isToCheck = false;
++  for (NCollection_List<TopoDS_Shape>::Iterator it(theImages.Roots()); it.More() && !isToCheck; it.Next())
+   {
+-    if (it.Value().ShapeType() == TopAbs_FACE && !theVanished.Contains(it.Value())
+-        && (!theImages.HasImage(it.Value()) || theImages.Image(it.Value()).IsEmpty()))
++    isToCheck = it.Value().ShapeType() == TopAbs_FACE && !theVanished.Contains(it.Value())
++                && (!theImages.HasImage(it.Value()) || theImages.Image(it.Value()).IsEmpty());
++  }
++  for (TopExp_Explorer aExp(theResult, TopAbs_EDGE); aExp.More() && !isToCheck; aExp.Next())
++  {
++    const TopoDS_Edge& aE = TopoDS::Edge(aExp.Current());
++    TopoDS_Vertex      aV1, aV2;
++    TopExp::Vertices(aE, aV1, aV2);
++    if (aV1.IsNull() || !aV1.IsSame(aV2) || BRep_Tool::Degenerated(aE))
+     {
+-      if (!BRepCheck_Analyzer(theResult).IsValid())
+-      {
+-        return true;
+-      }
+-      for (TopExp_Explorer aExp(theResult, TopAbs_FACE); aExp.More(); aExp.Next())
+-      {
+-        if (RunsRoundOnly(TopoDS::Face(aExp.Current())))
+-        {
+-          return true;
+-        }
+-      }
+-      if (theOffset == 0.)
+-      {
+-        return false;
+-      }
+-      GProp_GProps anInput, aResult;
+-      BRepGProp::VolumeProperties(theInput, anInput);
+-      BRepGProp::VolumeProperties(theResult, aResult);
+-      const double aMore = std::abs(aResult.Mass()) - std::abs(anInput.Mass());
+-      return theOffset > 0. ? aMore < 0. : aMore > 0.;
++      continue;
+     }
++    double                        aF = 0., aL = 0.;
++    const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(aE, aF, aL);
++    isToCheck = !aC.IsNull() && BRep_Tool::Pnt(aV1).Distance(aC->Value(aF)) > Precision::Confusion();
+   }
+-  return false;
++  if (!isToCheck)
++  {
++    return false;
++  }
++  if (!BRepCheck_Analyzer(theResult).IsValid())
++  {
++    return true;
++  }
++  for (TopExp_Explorer aExp(theResult, TopAbs_FACE); aExp.More(); aExp.Next())
++  {
++    if (RunsRoundOnly(TopoDS::Face(aExp.Current())))
++    {
++      return true;
++    }
++  }
++  if (theOffset == 0.)
++  {
++    return false;
++  }
++  GProp_GProps anInput, aResult;
++  BRepGProp::VolumeProperties(theInput, anInput);
++  BRepGProp::VolumeProperties(theResult, aResult);
++  const double aMore = std::abs(aResult.Mass()) - std::abs(anInput.Mass());
++  return theOffset > 0. ? aMore < 0. : aMore > 0.;
+ }
+ 
+ //=======================================================================
+@@ -5876,6 +5899,82 @@ static occ::handle<Geom_Surface> OffsetSurface(
+   return aOS;
+ }
+ 
++//! (mitcad#6733) The point theX where the surfaces theS1 and theS2 meet in the
++//! plane through theP across theDir, by Newton's method in the parameters of
++//! both from theUV1 and theUV2, each step halved until it brings the two
++//! points and the plane nearer together. The surfaces run on past the faces'
++//! own ranges, as the offsets do; a nearest-point search is held at the end
++//! of the range, and at a face's corner its point there is no foot. False
++//! where it does not come to an end.
++static bool MeetInPlane(const occ::handle<Geom_Surface>& theS1,
++                        const occ::handle<Geom_Surface>& theS2,
++                        const gp_Pnt&                    theP,
++                        const gp_Vec&                    theDir,
++                        const gp_Pnt2d&                  theUV1,
++                        const gp_Pnt2d&                  theUV2,
++                        gp_Pnt&                          theX)
++{
++  constexpr int aNbSteps = 20, aNbHalvings = 10;
++  const auto    aMiss    = [&](const gp_Pnt& theQ1, const gp_Pnt& theQ2) {
++    return std::max(theQ1.Distance(theQ2), std::abs(theDir.Dot(gp_Vec(theP, theQ1))));
++  };
++  math_Vector aPar(1, 4), aStep(1, 4);
++  aPar(1) = theUV1.X();
++  aPar(2) = theUV1.Y();
++  aPar(3) = theUV2.X();
++  aPar(4) = theUV2.Y();
++  gp_Pnt aQ1, aQ2;
++  gp_Vec aD1U, aD1V, aD2U, aD2V;
++  for (int anIter = 0; anIter < aNbSteps; ++anIter)
++  {
++    theS1->D1(aPar(1), aPar(2), aQ1, aD1U, aD1V);
++    theS2->D1(aPar(3), aPar(4), aQ2, aD2U, aD2V);
++    const double aNow = aMiss(aQ1, aQ2);
++    if (aNow < Precision::Confusion())
++    {
++      theX = aQ1;
++      return true;
++    }
++    math_Matrix aM(1, 4, 1, 4);
++    math_Vector aB(1, 4);
++    const gp_Vec aGap(aQ1, aQ2);
++    for (int i = 1; i <= 3; ++i)
++    {
++      aM(i, 1) = aD1U.Coord(i);
++      aM(i, 2) = aD1V.Coord(i);
++      aM(i, 3) = -aD2U.Coord(i);
++      aM(i, 4) = -aD2V.Coord(i);
++      aB(i)    = aGap.Coord(i);
++    }
++    aM(4, 1) = theDir.Dot(aD1U);
++    aM(4, 2) = theDir.Dot(aD1V);
++    aM(4, 3) = aM(4, 4) = 0.;
++    aB(4)               = -theDir.Dot(gp_Vec(theP, aQ1));
++    const math_Gauss aSolver(aM);
++    if (!aSolver.IsDone())
++    {
++      return false;
++    }
++    aSolver.Solve(aB, aStep);
++    bool   isNearer = false;
++    double aPart    = 1.;
++    for (int k = 0; k < aNbHalvings && !isNearer; ++k, aPart *= 0.5)
++    {
++      const math_Vector aTry = aPar + aStep * aPart;
++      isNearer = aMiss(theS1->Value(aTry(1), aTry(2)), theS2->Value(aTry(3), aTry(4))) < aNow;
++      if (isNearer)
++      {
++        aPar = aTry;
++      }
++    }
++    if (!isNearer)
++    {
++      return false;
++    }
++  }
++  return false;
++}
++
+ //! Image of the point of parameter theT of the edge theE of the face theF on
+ //! the boundary of the offset of theF: moved along the normal where the edge
+ //! is smooth or free, else where the offsets of theF and of the face beyond
+@@ -6005,6 +6104,7 @@ static bool ImageOnOffsetBoundary(
+     // the offset surfaces share the parameters of the faces' surfaces
+     double aU[2] = {aUVF.X(), aUVG.X()};
+     double aV[2] = {aUVF.Y(), aUVG.Y()};
++    bool   isMet = false;
+     for (int anIter = 0; anIter < 4; ++anIter)
+     {
+       gp_Pnt aQ[2];
+@@ -6052,9 +6152,20 @@ static bool ImageOnOffsetBoundary(
+       aX                    = aXI;
+       if (bConverged)
+       {
++        isMet = true;
+         break;
+       }
+     }
++    // (mitcad#6733) The steps may not come to an end: at the end of a plate's
++    // rounded corner under a loft, where the offsets of the two are nearly
++    // tangent, they ran from 0.0002 beside the point to 0.56 above it, and
++    // the corner, gone altogether, was taken to keep a height there.
++    gp_Pnt aXM;
++    if (!isMet && MeetInPlane(aSF, aSG, theP, aTE, aUVF, aUVG, aXM)
++        && aXM.Distance(aX0) <= std::abs(aDF) + std::abs(aDG))
++    {
++      aX = aXM;
++    }
+   }
+   theImage = aX;
+   return true;
+@@ -15256,6 +15367,45 @@ static bool EndsAnotherEdge(const TopoDS_Vertex&               theV,
+   return false;
+ }
+ 
++//! (mitcad#6733) The distance within which the loops take two vertices for
++//! one (BRepAlgo_Loop's own, SetTolConf).
++static constexpr double THE_LOOPS_TOLERANCE = 1.e-3;
++
++//=======================================================================
++// function : SeamGapLimit
++// purpose  : (mitcad#6733) How far the offset face that theE is a section of
++//            may be open along its seam and still be closed there:
++//            StaysClosed's limit (BRepOffset_Tool), 0.001 and the offset
++//            times a crease of 0.02 of the surface at its seam.
++//=======================================================================
++static double SeamGapLimit(const TopoDS_Edge& theE)
++{
++  double anOffset = 0.;
++  for (NCollection_List<occ::handle<BRep_CurveRepresentation>>::Iterator it(
++         occ::down_cast<BRep_TEdge>(theE.TShape())->Curves());
++       it.More();
++       it.Next())
++  {
++    if (!it.Value()->IsCurveOnSurface())
++    {
++      continue;
++    }
++    occ::handle<Geom_Surface>                        aS = it.Value()->Surface();
++    const occ::handle<Geom_RectangularTrimmedSurface> aTrimmed =
++      occ::down_cast<Geom_RectangularTrimmedSurface>(aS);
++    if (!aTrimmed.IsNull())
++    {
++      aS = aTrimmed->BasisSurface();
++    }
++    const occ::handle<Geom_OffsetSurface> anOS = occ::down_cast<Geom_OffsetSurface>(aS);
++    if (!anOS.IsNull())
++    {
++      anOffset = std::max(anOffset, std::abs(anOS->Offset()));
++    }
++  }
++  return 1.e-3 + 0.02 * anOffset;
++}
++
+ //=======================================================================
+ // function : TrimEdge
+ // purpose  : Trim the edge of the largest of descendants in AsDes2d.
+@@ -15622,6 +15772,39 @@ bool TrimEdge(
+       //
+       bTrim = true;
+     }
++    else if (aWholeClosed && !V1.IsSame(aVClosed) && std::abs(UMin - aT1) < Precision::PConfusion()
++             && std::abs(UMax - aT2) < Precision::PConfusion()
++             && BRep_Tool::Pnt(V1).Distance(BRep_Tool::Pnt(aVClosed)) > THE_LOOPS_TOLERANCE
++             && std::max(BRep_Tool::Pnt(V1).Distance(aCurve->Value(aT1)),
++                         BRep_Tool::Pnt(V1).Distance(aCurve->Value(aT2)))
++                  < SeamGapLimit(NE))
++    {
++      // (mitcad#6733) Met only where it closes, by the seam of a face (the
++      // end circle of a loft): it closes in the vertex the seam ends at. Its
++      // own vertex lies there too, but the two points were found apart by up
++      // to the gap of the offset along the seam (0.003 on a loft bent with a
++      // radius of 1.7), and past the loops' tolerance they were not taken for
++      // one: the loft's loop went up the seam and back without the circle.
++      // (Within the loops' tolerance they do take them for one, and the edge
++      // keeps its own: with the seam's in its place, the rim of a bore
++      // through a cylinder's side, the two 0 apart, left the bore's offset
++      // without a loop.)
++      // (Farther off it is no meeting there: a vertex with a tolerance of
++      // 127, 17 beside the start of the section, is taken for one too.)
++      NE.Free(true);
++      BRep_Builder             B;
++      const TopAbs_Orientation Or = NE.Orientation();
++      NE.Orientation(TopAbs_FORWARD);
++      TopoDS_Vertex VF, VL;
++      TopExp::Vertices(NE, VF, VL);
++      B.Remove(NE, VF);
++      B.Remove(NE, VL);
++      B.Add(NE, V1.Oriented(TopAbs_FORWARD));
++      B.Add(NE, V1.Oriented(TopAbs_REVERSED));
++      NE.Orientation(Or);
++      const gp_Pnt aPV = BRep_Tool::Pnt(V1);
++      B.UpdateVertex(V1, std::max(aPV.Distance(aCurve->Value(aT1)), aPV.Distance(aCurve->Value(aT2))));
++    }
+   }
+   //
+   if (!bTrim)
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx b/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx
+index e7d9db9d..808ed213 100644
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx
+@@ -1395,6 +1395,8 @@ TopoDS_Edge BRepLib::SameParameter(const TopoDS_Edge& theEdge,
+         GAC2d.Load(curPC, f3d, l3d);
+ 
+         double error = ComputeTol(HC, HC2d, HS, NCONTROL);
++        // (mitcad#6733) the curve error is of, where one by its length took its place
++        occ::handle<Geom2d_Curve> aPCOfError;
+ 
+         if (error > BigError)
+         {
+@@ -1604,6 +1606,7 @@ TopoDS_Edge BRepLib::SameParameter(const TopoDS_Edge& theEdge,
+                                                     10);
+               if (AppCurPar.IsDone() || AppCurPar.HasResult())
+               {
++                aPCOfError = curPC;
+                 bs2d = AppCurPar.Curve2d1();
+                 GAC2d.Load(bs2d, f3d, l3d);
+                 curPC = bs2d;
+@@ -1658,6 +1661,13 @@ TopoDS_Edge BRepLib::SameParameter(const TopoDS_Edge& theEdge,
+             else
+             {
+               maxdist = std::max(maxdist, error);
++              // (mitcad#6733) The one parametrised by its length is not
++              // within error: a crease's curve on a loft, right within 0.0008,
++              // was stored 39 away at its start under that tolerance.
++              if (!aPCOfError.IsNull())
++              {
++                curPC = aPCOfError;
++              }
+             }
+             if (updatepc)
+             {

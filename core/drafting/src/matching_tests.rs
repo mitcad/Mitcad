@@ -62,7 +62,7 @@ fn a_text_takes_the_style_and_height_and_other_kinds_nothing() {
         .add(&SpaceId::Model, Common::on(layer), mtext(style, 5.0))
         .unwrap();
     let target = d
-        .add(&SpaceId::Model, Common::on(layer), mtext(style, 2.5))
+        .add(&SpaceId::Model, Common::on(layer), mtext(Handle::NONE, 2.5))
         .unwrap();
     let line = d
         .add(&SpaceId::Model, Common::on(layer), polyline(1.0))
@@ -70,7 +70,7 @@ fn a_text_takes_the_style_and_height_and_other_kinds_nothing() {
     let from = entity(&d, source);
     let mut to = entity(&d, target);
     match_entity(&from, &mut to, &MatchProperty::EVERY, &d.tables);
-    assert!(matches!(&to.kind, EntityKind::MText(t) if t.height == 5.0));
+    assert!(matches!(&to.kind, EntityKind::MText(t) if t.height == 5.0 && t.style == style));
     let mut other = entity(&d, line);
     let before = other.kind.clone();
     match_entity(&from, &mut other, &MatchProperty::EVERY, &d.tables);

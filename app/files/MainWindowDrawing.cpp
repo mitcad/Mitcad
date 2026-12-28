@@ -14,7 +14,9 @@
 #include <QtLogging>
 
 #include "../framework/Dialogs.hpp"
+#include "../framework/ModelMessages.hpp"
 #include "../framework/WaitCursor.hpp"
+#include "../mcp/LogNames.hpp"
 #include "DrawingDialog.hpp"
 
 namespace mitcad {
@@ -96,6 +98,8 @@ void MainWindow::exportDrawing() {
   // as it is: it follows the model already, and what was made on it by
   // hand stays. Only a new one is laid out from the dialog's settings.
   bool added = false;
+  // What the layout could not do, said once the file is written.
+  QStringList layoutWarnings;
   if (!choice->drawing.isEmpty()) {
     drawing = choice->drawing;
     qDebug().noquote() << QStringLiteral("Drawing exported as it is: %1").arg(drawing);
@@ -128,10 +132,11 @@ void MainWindow::exportDrawing() {
     // What the layout could not do (views that show nothing, a scale that
     // does not fit), as the export says it.
     for (const QJsonValue warning : made.value(QStringLiteral("warnings")).toArray()) {
-      qWarning().noquote() << QStringLiteral("Export drawing: %1").arg(warning.toString());
+      qWarning().noquote() << QStringLiteral("Export drawing: %1").arg(logname::text(warning.toString()));
+      layoutWarnings << mitcad::modelMessage(warning.toString());
     }
   } else {
-    qDebug().noquote() << QStringLiteral("Drawing not kept: %1").arg(changeBlockedReason());
+    qDebug().noquote() << QStringLiteral("Drawing not kept: %1").arg(logname::text(changeBlockedReason()));
   }
   QJsonObject command = options;
   if (!drawing.isEmpty()) {
@@ -140,6 +145,9 @@ void MainWindow::exportDrawing() {
                {QStringLiteral("format"), options.value(QStringLiteral("format"))},
                {QStringLiteral("drawing"), drawing},
                {QStringLiteral("title"), base}};
+    if (!choice->fillableFields) {
+      command.insert(QStringLiteral("fillable_fields"), false);
+    }
   }
   // A DXF file's length unit (mitcad#1408): always the one the dialog
   // shows, also when it is the design's (mitcad#1610). Left out, the
@@ -158,7 +166,7 @@ void MainWindow::exportDrawing() {
   if (!written) {
     const QString error = m_lastError;
     const bool cancelled = m_lastCancelled;
-    qWarning().noquote() << QStringLiteral("Export of %1 failed: %2").arg(choice->path, error);
+    qWarning().noquote() << QStringLiteral("Export of %1 failed: %2").arg(choice->path, logname::text(error));
     // No file, no new drawing: the one kept for it goes again, to the
     // checkpoint, else by Undo; no redo step left either way.
     if (added) {
@@ -173,7 +181,7 @@ void MainWindow::exportDrawing() {
         qDebug().noquote() << QStringLiteral("Drawing not kept: %1 was not written").arg(choice->path);
       } else {
         qWarning().noquote() << QStringLiteral("Drawing %1 kept although %2 was not written: %3")
-                                    .arg(drawing, choice->path, m_lastError);
+                                    .arg(drawing, choice->path, logname::text(m_lastError));
       }
     }
     discard();
@@ -184,7 +192,11 @@ void MainWindow::exportDrawing() {
   }
   discard();
   for (const QJsonValue warning : result.value(QStringLiteral("warnings")).toArray()) {
-    qWarning().noquote() << QStringLiteral("Export drawing: %1").arg(warning.toString());
+    qWarning().noquote() << QStringLiteral("Export drawing: %1").arg(logname::text(warning.toString()));
+    // Laid out for the file alone: the layout's are the file's.
+    if (drawing.isEmpty()) {
+      layoutWarnings << mitcad::modelMessage(warning.toString());
+    }
   }
   const int views = result.value(QStringLiteral("views")).toInt();
   const auto bodies = result.value(QStringLiteral("bodies")).toArray().size();
@@ -211,6 +223,12 @@ void MainWindow::exportDrawing() {
                .arg(QDir::toNativeSeparators(choice->path), viewsOfBodies,
                     QString(sheet).replace(QLatin1Char('_'), QLatin1Char(' ')), scale,
                     sheets > 1 ? tr(", %1 sheets").arg(sheets) : QString()));
+  // What the layout could not do, in the message band too (mitcad#6948):
+  // the views do not fit the sheet, or show nothing.
+  layoutWarnings.removeDuplicates();
+  if (!layoutWarnings.isEmpty()) {
+    showWarning(layoutWarnings.join(QStringLiteral("; ")));
+  }
 }
 
 } // namespace mitcad

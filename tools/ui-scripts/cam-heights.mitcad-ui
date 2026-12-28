@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: MIT
+# The heights of a milling operation in the view (docs/cam.md "Heights in
+# the view"), the input script of tools/ui-cam-heights-test.sh:
+#
+#   1. a drag of Clearance's name moves it, down only to 1 mm above the
+#      stock;
+#   2. a drag of Retract's name stops at the Clearance and at the Top;
+#   3. a click on a name types over it;
+#   4. a Clearance in the stock is said once, in the row with its button,
+#      and not finished; the button puts it right;
+#   5. seen from straight above a name only types;
+#   6. a Clearance under the setup's Clamp Height is finished.
+wait-idle
+command view.fit
+wait-idle
+mark
+workspace MAKE
+wait-idle
+dblclick-logged '^Browser Root/CAM/Setup 1/Saved helix at '
+wait-log '^Editing CAM operation Saved helix with '
+wait-idle
+mark
+drag-from '^Manipulator Adaptive Clearing clearance at ' 0 -60
+wait-log '^Manipulator Adaptive Clearing clearance dragged to [0-9.]+$'
+wait-idle
+mark
+drag-from '^Manipulator Adaptive Clearing clearance at ' 0 500
+wait-log '^Manipulator Adaptive Clearing clearance dragged to 1$'
+wait-idle
+
+# 3. Typed over its name (the drag opened the fields' section).
+click-logged '^Manipulator Adaptive Clearing clearance at '
+wait-log '^Value box Adaptive Clearing clearance opened: '
+key Ctrl+a
+type '12 mm'
+key Return
+wait-log '^Value box Adaptive Clearing clearance closed'
+wait-idle
+
+# 2. The Retract between the Top and the Clearance.
+mark
+drag-from '^Manipulator Adaptive Clearing retract at ' 0 -500
+wait-log '^Manipulator Adaptive Clearing retract dragged to 12$'
+wait-idle
+mark
+drag-from '^Manipulator Adaptive Clearing retract at ' 0 500
+wait-log '^Manipulator Adaptive Clearing retract dragged to 0$'
+wait-idle
+expect-no-log '^Panel Adaptive Clearing note height_fix: .'
+
+# 4. In the stock: said, not finished, put right.
+mark
+focus-widget input_clearance
+key Ctrl+a
+type '-3 mm'
+wait-log '^Panel Adaptive Clearing note height_fix: +\[Use Clearance Auto \(15 mm\)\] \(error: The Clearance Height is below the Retract Height[.]\)$' 10
+wait-log '^Preview Adaptive Clearing: not built: The Clearance Height is below the Retract Height[.]$' 10
+wait-log '^Panel Adaptive Clearing note height_fix revealed: ' 10
+expect-no-log '^Panel Adaptive Clearing (error|message box: error): The Clearance Height'
+expect-widget-property commandOk enabled false
+key Return
+wait-idle
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.name' '^Saved helix$'
+expect-no-log '^CAM operation (edited|changed)'
+mark
+button '^Use Clearance Auto' note_action_0
+wait-log '^CAM height fix: clearance = \(auto\)$'
+wait-idle
+expect-no-log '^Panel Adaptive Clearing (error|message box: error): The Clearance Height'
+expect-widget-property commandOk enabled true
+
+# 5. Seen from straight above a name does not drag: the press types.
+mark
+command view.top
+wait-log '^Camera direction -?0 -?0 -1 up ' 30
+wait-idle
+mark
+drag-from '^Manipulator Adaptive Clearing clearance at ' 0 -60
+wait-log '^Value box Adaptive Clearing clearance opened: '
+expect-no-log '^Manipulator Adaptive Clearing clearance dragged to '
+key Escape
+wait-log '^Value box Adaptive Clearing clearance closed'
+wait-idle
+button '.*' commandCancel
+wait-idle
+
+# 6. The setup's Clamp Height raises a Clearance under it: no conflict,
+#    and the operation is saved.
+model-command '{"cmd":"cam_setup_edit","setup":1,"changes":{"clamp_height":40}}'
+wait-idle
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Saved helix at '
+wait-log '^Editing CAM operation Saved helix with '
+wait-log '^Panel Adaptive Clearing input max_engagement at ' 10
+wait-idle
+mark
+click-logged '^Manipulator Adaptive Clearing clearance at '
+wait-log '^Value box Adaptive Clearing clearance opened: '
+key Ctrl+a
+type '-3 mm'
+key Return
+wait-log '^Value box Adaptive Clearing clearance closed'
+wait-idle
+expect-no-log '^Panel Adaptive Clearing note height_fix: .'
+button '.*' commandOk
+wait-log '^CAM operation edited: Saved helix in Setup 1$' 30
+wait-idle

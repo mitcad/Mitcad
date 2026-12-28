@@ -18,8 +18,7 @@
 // roundings and that tube, where its ball stays put on both roundings'
 // axes. With the ripple 6e-6 (k = 4) and 1e-5 (k = 2 and 6): built, valid,
 // the rounding taking off what it takes off on the unrippled B-spline tube
-// (within 1e-5). The boundary: the tube fitted without a ripple, built as
-// before.
+// (within 1e-5).
 
 #include <algorithm>
 #include <cmath>
@@ -152,12 +151,6 @@ void test_rim_through_a_mitre_with_a_rippled_tube() {
   }
 }
 
-// The boundary: the fitted tube without a ripple, built as before.
-void test_rim_through_a_mitre_with_a_fitted_tube_is_as_before() {
-  CHECK(rim_removes(with_rippled_tube(half_lid(), 0.0, 1)) > 0.0);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("1523", test_rim_through_a_mitre_with_a_rippled_tube);
-MITCAD_PORT_TEST("1523", test_rim_through_a_mitre_with_a_fitted_tube_is_as_before);

@@ -15,6 +15,9 @@
 //     the dovetail's body is still there with its volume, the cut still
 //     cuts its own plate and warns that it leaves a whole body of another
 //     component as it is, and no feature fails;
+//   - the loft along a center line that Joint1 stands on (F20), whose end
+//     section is wider than the bend there, is built, with a warning that
+//     says so (mitcad#7054);
 //   - undo: Joint1 back, the cut without the warning, the body there;
 //   - redo: as deleted.
 
@@ -48,6 +51,7 @@ void check(bool condition, const char* expression, int line) {
 const char* const kJoint = "F47";
 const char* const kBody = "F38.b0";
 const char* const kCut = "F51";
+const char* const kLoft = "F20";
 // The cut's warning (core/model/src/features/extrude_scope.rs, KEPT_WHOLE).
 const char* const kKeptWhole = "The cut would take away a whole body of another component, so that body is left as it is.";
 
@@ -87,6 +91,19 @@ std::string timeline_entry(const mitcad::Document& document, const std::string& 
   return timeline.substr(begin);
 }
 
+// The loft Joint1 stands on: built, its fold told; and, where a check failed,
+// what the timeline says of the loft, the joint and the cut.
+void loft_and_failures(const mitcad::Document& document, int failures_before) {
+  const std::string loft = timeline_entry(document, kLoft);
+  CHECK(contains(loft, R"("status":"warning")"));
+  CHECK(contains(loft, "the loft passes through itself: a section reaches "));
+  if (failures != failures_before) {
+    for (const char* const uid : {kLoft, kJoint, kCut}) {
+      std::fprintf(stderr, "%s: %s\n", uid, timeline_entry(document, uid).c_str());
+    }
+  }
+}
+
 double body_volume(const mitcad::Document& document) {
   const auto body = document.body_shape(kBody);
   return body ? mitcad::geometry::volume(*body) : 0.0;
@@ -94,15 +111,18 @@ double body_volume(const mitcad::Document& document) {
 
 // Joint1 in place: the cut cuts its plate only, without a word.
 void as_joined(const mitcad::Document& document, double volume) {
+  const int before = failures;
   CHECK(!timeline_entry(document, kJoint).empty());
   CHECK(std::abs(body_volume(document) - volume) <= 1.0e-6 * volume);
   const std::string cut = timeline_entry(document, kCut);
   CHECK(contains(cut, R"("status":"ok")"));
   CHECK(!contains(cut, kKeptWhole));
+  loft_and_failures(document, before);
 }
 
 // Joint1 deleted: the body kept, the cut's warning, nothing failed.
 void as_deleted(const mitcad::Document& document, double volume) {
+  const int before = failures;
   CHECK(timeline_entry(document, kJoint).empty());
   CHECK(document.body_shape(kBody) != nullptr);
   CHECK(std::abs(body_volume(document) - volume) <= 1.0e-6 * volume);
@@ -110,6 +130,7 @@ void as_deleted(const mitcad::Document& document, double volume) {
   CHECK(contains(cut, R"("status":"warning")"));
   CHECK(contains(cut, kKeptWhole));
   CHECK(!contains(std::string(document.query(R"({"query": "timeline"})")), R"("status":"error")"));
+  loft_and_failures(document, before);
 }
 
 void delete_joint(const fs::path& design) {

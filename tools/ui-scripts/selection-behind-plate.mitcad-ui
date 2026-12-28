@@ -1,0 +1,264 @@
+# SPDX-License-Identifier: MIT
+# Nothing of a body shows through a thin plate in front of it at a shallow
+# view angle (mitcad#7104), on selection-behind-plate.json: the plate Body1
+# (F2.b0) from (0, 0, 0) to (2000, 1500, 5) and the stiffener Body2 (F4.b0)
+# from (0, 700, -100) to (2000, 710, 0) under it, and two more like it from
+# y 1200 and y 1350, made by one step (Extrude3, F6). Seen along (-0.457, 0.785,
+# -0.419) at 10 mm per device pixel the faces' offset pushes the plate back
+# by 21.7 mm along the line of sight and the stiffener's side face (y 700) by
+# 6.4 mm, while the plate is 11.9 mm in front: the side face won the depth
+# test in a band 0.2 of a pixel tall along the stiffener's top edge, which
+# was numbered as the stiffener's (view/BodyStencil.hpp), and its edges and
+# the selected face's boundary were drawn there over the plate, one or two
+# samples of four in most columns (#ced7f5, #acbef8, and #99aeee with a
+# hidden edge's dash, on the plate's paper #eaedf1). One pixel can miss
+# them: every pixel of the plate over the stiffener's top edge is read, x 100
+# to 1900 and y 640 to 760, with the reported points 600, 1000 and
+# 1400,705,0 among them. No pixel there has its blue more than 22 above its
+# red (the plate, its paper and the dashes at most 15, one sample of the
+# selection's blue 39 and more), in the four edge styles; in Wireframe with
+# Visible Edges Only, where nothing else is drawn there, every pixel is the
+# paper itself within 30 (one sample of a dark edge 70, of the selection 54);
+# in Shaded with Visible Edges Only the plate's own color within 12
+# (mitcad#7106).
+# Nothing selected (step 1), the side face (step 2), the whole stiffener
+# (step 3), the timeline's hover of it (step 4) and of the step that made
+# two bodies (step 5). From below, along
+# (-0.457, 0.785, 0.419), the stiffener is in sight and each still shows.
+# Run by tools/ui-selection-behind-plate-test.sh, Floating.
+expect-ever 'View area'
+wait-idle
+expect-model-bodies 4 21000000
+# Settings the app keeps: set each run. Selection Through Bodies' faint copy
+# shows through on purpose (mitcad#1956): off, on again at the end.
+command view.orthographic
+wait-idle
+expect-view-projection orthographic
+mark
+command view.selection_through
+wait-log '^View selection through bodies: off$'
+wait-idle
+
+# 1. Nothing selected: the stiffener's own edges.
+view-look -0.457,0.785,-0.419
+view-scale 10 1000,700,0
+wait-idle
+mark
+command view.style.wireframe_visible
+wait-log '^Visual style Wireframe with Visible Edges Only$' 10
+wait-idle
+capture-view-point-pixel plainPaper 1000,400,5
+expect-view-area near '${plainPaper}' 30 100,640,5 1900,640,5 1900,760,5 100,760,5
+mark
+command view.style.visible_edges
+wait-log '^Visual style Shaded with Visible Edges Only$' 10
+wait-idle
+# The plate in its own color there (mitcad#7106): one sample in four of the
+# side face's color showed in the band in most columns. Its front edges are
+# solid, as they were.
+expect-ever '^View body faces against other bodies: at the faces. own depth$' 20
+capture-view-point-pixel plainPlate 1000,400,5
+expect-view-area near '${plainPlate}' 12 100,640,5 1900,640,5 1900,760,5 100,760,5
+expect-view-line-solid 100,0,2.5 1900,0,2.5 Edge ${plainPlate}
+# The stiffener's side face from below, for what covers it in steps 2 to 4.
+view-look -0.457,0.785,0.419
+view-scale 10 1000,700,0
+wait-idle
+capture-view-point-pixel below 1000,700,-50
+capture-view-point-pixel belowTwo 1000,1200,-50
+
+# 2. The stiffener's side face selected: picked in the Front view fitted,
+# where it is in sight below the plate.
+command view.front
+wait-idle
+command view.fit
+wait-idle
+mark
+click-view-point 1000,700,-50
+wait-log '^Selected: 1 face \[face [^ ]*F4:side[^ ]* of F4[.]b0\]$' 20
+wait-log '^View highlights on bodies: F4[.]b0$' 20
+wait-log '^View fills against other bodies: at the faces. own depth$' 20
+wait-idle
+view-look -0.457,0.785,-0.419
+view-scale 10 1000,700,0
+wait-idle
+# The pointer off the plate: no hover of it.
+view-pointer move 50 75 none
+wait-idle
+mark
+command view.style.wireframe_visible
+wait-log '^Visual style Wireframe with Visible Edges Only$' 10
+wait-idle
+capture-view-point-pixel facePaper 1000,400,5
+expect-view-area near '${facePaper}' 30 100,640,5 1900,640,5 1900,760,5 100,760,5
+expect-view-area no-bluer 22 100,640,5 1900,640,5 1900,760,5 100,760,5
+mark
+command view.style.hidden_edges
+wait-log '^Visual style Shaded with Hidden Edges$' 10
+wait-idle
+expect-view-area no-bluer 22 100,640,5 1900,640,5 1900,760,5 100,760,5
+mark
+command view.style.wireframe_hidden
+wait-log '^Visual style Wireframe with Hidden Edges$' 10
+wait-idle
+expect-view-area no-bluer 22 100,640,5 1900,640,5 1900,760,5 100,760,5
+mark
+command view.style.visible_edges
+wait-log '^Visual style Shaded with Visible Edges Only$' 10
+wait-idle
+expect-view-area no-bluer 22 100,640,5 1900,640,5 1900,760,5 100,760,5
+view-look -0.457,0.785,0.419
+view-scale 10 1000,700,0
+wait-idle
+expect-view-point-pixel 1000,700,-50 share '${below}' Select 0.2 1.1
+
+# 3. The whole stiffener selected: shadows of its faces and of its edges.
+focus-main
+mark
+key Escape
+wait-log '^Selected: nothing$' 20
+wait-idle
+view-look -0.457,0.785,-0.419
+view-scale 10 1000,700,0
+wait-idle
+expect-ever '^Browser Root/Bodies/Body2 at '
+mark
+click-logged '^Browser Root/Bodies/Body2 at '
+wait-log '^Browser selected: Root/Bodies/Body2$' 20
+leave-widget modelBrowserTree
+wait-idle
+expect-selection 1 0
+wait-log '^View body highlights: F4[.]b0$' 20
+wait-log '^View fills against other bodies: at the faces. own depth$' 20
+wait-idle
+mark
+command view.style.wireframe_visible
+wait-log '^Visual style Wireframe with Visible Edges Only$' 10
+wait-idle
+capture-view-point-pixel bodyPaper 1000,400,5
+expect-view-area near '${bodyPaper}' 30 100,640,5 1900,640,5 1900,760,5 100,760,5
+expect-view-area no-bluer 22 100,640,5 1900,640,5 1900,760,5 100,760,5
+mark
+command view.style.hidden_edges
+wait-log '^Visual style Shaded with Hidden Edges$' 10
+wait-idle
+expect-view-area no-bluer 22 100,640,5 1900,640,5 1900,760,5 100,760,5
+mark
+command view.style.wireframe_hidden
+wait-log '^Visual style Wireframe with Hidden Edges$' 10
+wait-idle
+expect-view-area no-bluer 22 100,640,5 1900,640,5 1900,760,5 100,760,5
+mark
+command view.style.visible_edges
+wait-log '^Visual style Shaded with Visible Edges Only$' 10
+wait-idle
+expect-view-area no-bluer 22 100,640,5 1900,640,5 1900,760,5 100,760,5
+view-look -0.457,0.785,0.419
+view-scale 10 1000,700,0
+wait-idle
+expect-view-point-pixel 1000,700,-50 share '${below}' Select 0.1 1.1
+
+# 4. The timeline's hover of the stiffener's step. Its x-ray and its opaque
+# outline show through the plate on purpose (docs/ui-conventions.md, "A hover
+# of something hidden"), over the band along the top edge too; its tint in
+# sight does not: half way down the side faces the plate goes 0.15 to 0.55 of
+# the way to Hover, the x-ray of one or two faces alone (as
+# edges-behind-plate.mitcad-ui step 8).
+focus-main
+mark
+key Escape
+wait-log '^Selected: nothing$' 20
+wait-idle
+view-look -0.457,0.785,-0.419
+view-scale 10 1000,700,0
+wait-idle
+mark
+command view.style.wireframe_visible
+wait-log '^Visual style Wireframe with Visible Edges Only$' 10
+wait-idle
+capture-view-point-pixel hover1 1000,700,-50
+mark
+hover-logged '^Timeline Extrude2 at '
+wait-log '^Timeline hover highlighted: F4 ' 20
+wait-log '^View fills against other bodies: at the faces. own depth$' 20
+wait-idle
+expect-view-point-pixel 1000,700,-50 share '${hover1}' Hover 0.15 0.55
+timeline-leave
+expect-timeline-hover none
+wait-idle
+mark
+command view.style.hidden_edges
+wait-log '^Visual style Shaded with Hidden Edges$' 10
+wait-idle
+capture-view-point-pixel hover2 1000,700,-50
+mark
+hover-logged '^Timeline Extrude2 at '
+wait-log '^Timeline hover highlighted: F4 ' 20
+wait-log '^View fills against other bodies: at the faces. own depth$' 20
+wait-idle
+expect-view-point-pixel 1000,700,-50 share '${hover2}' Hover 0.15 0.55
+timeline-leave
+expect-timeline-hover none
+wait-idle
+mark
+command view.style.wireframe_hidden
+wait-log '^Visual style Wireframe with Hidden Edges$' 10
+wait-idle
+capture-view-point-pixel hover3 1000,700,-50
+mark
+hover-logged '^Timeline Extrude2 at '
+wait-log '^Timeline hover highlighted: F4 ' 20
+wait-log '^View fills against other bodies: at the faces. own depth$' 20
+wait-idle
+expect-view-point-pixel 1000,700,-50 share '${hover3}' Hover 0.15 0.55
+timeline-leave
+expect-timeline-hover none
+wait-idle
+mark
+command view.style.visible_edges
+wait-log '^Visual style Shaded with Visible Edges Only$' 10
+wait-idle
+capture-view-point-pixel hover0 1000,700,-50
+mark
+hover-logged '^Timeline Extrude2 at '
+wait-log '^Timeline hover highlighted: F4 ' 20
+wait-log '^View fills against other bodies: at the faces. own depth$' 20
+wait-idle
+expect-view-point-pixel 1000,700,-50 share '${hover0}' Hover 0.15 0.55
+timeline-leave
+expect-timeline-hover none
+wait-idle
+# From below the tint in sight (half) lies over the stiffener, under the
+# x-ray (a quarter): blended in linear light 0.45 of the way on a light face
+# and more on a darker one, the x-ray alone 0.16 to 0.29.
+view-look -0.457,0.785,0.419
+view-scale 10 1000,700,0
+wait-idle
+mark
+hover-logged '^Timeline Extrude2 at '
+wait-log '^Timeline hover highlighted: F4 ' 20
+wait-idle
+expect-view-point-pixel 1000,700,-50 share '${below}' Hover 0.4 1.1
+timeline-leave
+expect-timeline-hover none
+wait-idle
+
+# 5. The hover of a step whose faces are on two bodies: no one body's number
+# for its lines, its tint in sight takes part as that of one body (the log's
+# line; none did before), and lies over the first of its bodies from below.
+mark
+hover-logged '^Timeline Extrude3 at '
+wait-log '^Timeline hover highlighted: F6 ' 20
+wait-log '^View fills against other bodies: at the faces. own depth$' 20
+wait-idle
+expect-view-point-pixel 1000,1200,-50 share '${belowTwo}' Hover 0.4 1.1
+timeline-leave
+expect-timeline-hover none
+wait-idle
+
+# Selection Through Bodies on again for the next run.
+mark
+command view.selection_through
+wait-log '^View selection through bodies: on$'
+wait-idle
+expect-model-bodies 4 21000000

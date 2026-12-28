@@ -162,3 +162,7 @@ mod tests;
 // and the .iam import's report as text with its parts' light bulbs.
 pub mod iam_report;
 pub mod sldprt_replay;
+
+// The components an .iam assembly places absurdly far from the rest
+// (mitcad#7093).
+pub mod iam_far;

@@ -41,11 +41,13 @@ constexpr double kRuleWidth = 0.25;
 // columns first close up to `smallGap` and the name column takes the room
 // left, its names then wrapped onto two lines; the name column keeps at
 // least its header and a third of the page (all its names, when they need
-// less), and only when the others do not fit beside that are the widest of
+// less). When the others do not fit beside that, their headings take two
+// lines (`wrapped`: each column's widest text with its heading so,
+// mitcad#7302), and only when that is too wide as well are the widest of
 // them narrowed to one width, their texts cut. Without a name column the
 // widest columns are narrowed so.
-QVector<double> fitColumns(const QVector<double>& texts, int name, double nameHeader, double width, double gap,
-                           double smallGap) {
+QVector<double> fitColumns(const QVector<double>& texts, const QVector<double>& wrapped, int name, double nameHeader,
+                           double width, double gap, double smallGap) {
   QVector<double> widths(texts.size(), 0.0);
   double total = 0.0;
   for (int c = 0; c < texts.size(); ++c) {
@@ -97,6 +99,15 @@ QVector<double> fitColumns(const QVector<double>& texts, int name, double nameHe
     widths[name] = std::min(rest, texts[name] + gap);
     return widths;
   }
+  rest = width;
+  for (const int c : others) {
+    widths[c] = wrapped[c] + smallGap;
+    rest -= widths[c];
+  }
+  if (rest >= least) {
+    widths[name] = std::min(rest, texts[name] + gap);
+    return widths;
+  }
   widths[name] = least;
   narrow(others, width - least);
   return widths;
@@ -127,6 +138,19 @@ QStringList twoLines(const QFontMetricsF& metrics, const QString& name, double w
   }
   const QString second = text.mid(end).trimmed();
   return {text.left(end).trimmed(), metrics.elidedText(second, Qt::ElideRight, width)};
+}
+
+// The least width that holds `text` on two lines broken at a space; the
+// whole text's without one.
+double twoLineWidth(const QFontMetricsF& metrics, const QString& text) {
+  double least = metrics.horizontalAdvance(text);
+  for (int i = 1; i < text.size(); ++i) {
+    if (text.at(i).isSpace()) {
+      least = std::min(least, std::max(metrics.horizontalAdvance(text.left(i).trimmed()),
+                                       metrics.horizontalAdvance(text.mid(i).trimmed())));
+    }
+  }
+  return least;
 }
 
 } // namespace
@@ -234,22 +258,26 @@ int paintListPages(QPagedPaintDevice& device, const QString& title, const QStrin
       nameColumn = -1;
     }
     QVector<double> texts(columns, 0.0);
+    QVector<double> wrapped(columns, 0.0);
     double nameHeader = 0.0;
     for (const ListTable* table : over) {
       for (int c = 0; c < table->columns.size(); ++c) {
         const double w = boldMetrics.horizontalAdvance(table->columns[c]);
         texts[c] = std::max(texts[c], w);
+        wrapped[c] = std::max(wrapped[c], twoLineWidth(boldMetrics, table->columns[c]));
         if (c == nameColumn) {
           nameHeader = std::max(nameHeader, w);
         }
       }
       for (const QStringList& row : table->rows) {
         for (int c = 0; c < row.size() && c < texts.size(); ++c) {
-          texts[c] = std::max(texts[c], bodyMetrics.horizontalAdvance(row[c]));
+          const double w = bodyMetrics.horizontalAdvance(row[c]);
+          texts[c] = std::max(texts[c], w);
+          wrapped[c] = std::max(wrapped[c], w);
         }
       }
     }
-    widths = fitColumns(texts, nameColumn, nameHeader, width, gap, smallGap);
+    widths = fitColumns(texts, wrapped, nameColumn, nameHeader, width, gap, smallGap);
   };
   // A row's lines: one, or a name too long for its column wrapped onto a
   // second (cut only when two lines cannot hold it).
@@ -293,8 +321,34 @@ int paintListPages(QPagedPaintDevice& device, const QString& title, const QStrin
   // The column header and the rule under it: the shared one, or the table's
   // whose rows are being painted.
   QStringList header;
+  // Its headings' lines: one, or two for a heading too long for its column
+  // (mitcad#7302), cut only when two lines cannot hold it.
+  const auto headingLines = [&] {
+    QVector<QStringList> lines;
+    for (int c = 0; c < header.size() && c < widths.size(); ++c) {
+      lines.append(twoLines(boldMetrics, header[c], widths[c] - perPoint));
+    }
+    return lines;
+  };
+  const auto headerLines = [&] {
+    qsizetype most = 1;
+    const QVector<QStringList> lines = headingLines();
+    for (const QStringList& one : lines) {
+      most = std::max(most, one.size());
+    }
+    return static_cast<double>(most);
+  };
   const auto drawHeader = [&] {
-    drawCells(header, bold, {});
+    const double h = lineOf(bold);
+    const QVector<QStringList> lines = headingLines();
+    double x = 0.0;
+    for (int c = 0; c < lines.size(); ++c) {
+      for (int l = 0; l < lines[c].size(); ++l) {
+        painter.drawText(QRectF(x, y + h * l, widths[c], h), Qt::AlignLeft | Qt::AlignVCenter, lines[c][l]);
+      }
+      x += widths[c];
+    }
+    y += h * headerLines();
     drawRule();
   };
   // The caption of the table whose rows are being painted, for a page that
@@ -347,7 +401,7 @@ int paintListPages(QPagedPaintDevice& device, const QString& title, const QStrin
     const double line = lineOf(bold);
     // The caption with its first row (and its header) on one page.
     const double first = lineOf(body) * std::max<qsizetype>(1, nameLinesOf(table->rows.front()).size());
-    room(options.sharedColumns ? line + first : line * 2 + rule + first);
+    room(options.sharedColumns ? line + first : line * (1.0 + headerLines()) + rule + first);
     drawLine(table->heading, bold);
     if (!options.sharedColumns) {
       drawHeader();

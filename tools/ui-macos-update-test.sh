@@ -438,7 +438,11 @@ helper_log=$download_dir/updater.log
 wait_for "$helper_log" '^Update: copying the new bundle'
 UI_TIMEOUT=15 run_app during-copy --ui=qt --no-recovery
 ui_expect_log '^Update: installation already in progress, closing this start for ' 'second start sees the running update'
-ui_expect_no_log '^Update not installed:|TLS initialization failed' 'second start reports no update failure'
+if grep -Eq '^Update not installed:|TLS initialization failed' "$UI_LOG_FILE"; then
+  ui_fail 'second start reports no update failure'
+else
+  ui_pass 'second start reports no update failure'
+fi
 check_run during-copy
 [ -z "$(fixture_pids)" ] || { echo 'FAIL: the second start left a running application'; exit 1; }
 

@@ -49,7 +49,8 @@ OCCT's offset (`TKOffset`), the projection of a curve onto a surface
 
 The patches 0100 and later change OCCT's offset (`TKOffset`, mitcad#172);
 `geometry/tests/test_shell_vanishing.cpp` rebuilds the cases with exact
-volumes, partly with OCCT alone.
+volumes, `geometry/tests/port/p0100-offset-vanishing-face.cpp` with OCCT
+alone.
 
 ### 0100-brepoffset-faces-vanishing-within-the-offset
 
@@ -408,7 +409,7 @@ inside and outside with `BRepOffset_UnknownError` ("the offset faces do
 not close up"), also with the design's roundings suppressed, and the
 closed inward offsets of MitCad's cavity fallback
 (`geometry/src/shell_cavity.cpp`) failed or hollowed nothing. With OCCT
-alone (the probe of `test_shell_boss_on_corner`): with the intersection
+alone (a probe since removed from `test_shell_boss_on_corner`): with the intersection
 join the shells and closed offsets were not done, or not valid with the
 foot's faces apart; with the arc join they were valid; with a smaller
 cylinder on the axis, or a larger corner (the foot's edge a whole circle),
@@ -458,46 +459,43 @@ face at the vertex has an image.
 
 ## Reports and tests
 
-- 0100: mitcad#172 and `geometry/tests/test_shell_vanishing.cpp`, which
-  rebuilds the cases with exact volumes, partly with OCCT alone.
+- 0100: mitcad#172, `geometry/tests/test_shell_vanishing.cpp`, which
+  rebuilds the cases with exact volumes, and
+  `geometry/tests/port/p0100-offset-vanishing-face.cpp` with OCCT alone.
 - 0960: mitcad#504 and the OCCT-only test `geometry.projection_boundary`
   (described with the patch above).
 - 1130: mitcad#1184 and `geometry/tests/test_shell_loft_to_circle.cpp`
-  (octagon-to-circle lofts of radii 24.5 and 21.7, the seam on a side and
-  on a corner, shelled 0.5 to 3 mm with both ends removed, a square to a
-  circle of radius 20 shelled 0.5 to 2 mm, and the closed inward offset,
+  (an octagon-to-circle loft of radius 24.5, the seam on a side, shelled 1
+  and 3 mm with both ends removed, and the closed inward offset,
   with OCCT alone; the reported loft shelled through the geometry facade:
   valid single solids, both ends open, the walls the thickness within
   1e-6 mm; every OCCT-only case fails without the patch).
 - 1160: mitcad#1199 and `geometry/tests/test_offset_loft_circle_seam.cpp`
-  (a square to a circle of radius 15 offset 0.5 to 3 mm and of radius
-  14.142 offset 2 mm, the octagon to a circle of radius 21.7 offset 0.5 to
-  3 mm, the seam on a side, closed inward offsets with OCCT alone: valid
-  single solids, the walls the thickness within 1e-6 mm, the volume within
+  (a square to a circle of radius 15 offset 1 mm, the seam on a side, a
+  closed inward offset with OCCT alone: a valid
+  single solid, the walls the thickness within 1e-6 mm, the volume within
   bounds from the areas and of the seam-on-a-corner loft's offset within
-  3e-5; every case but radius 15 at 0.5 mm fails without the patch).
+  3e-5; it fails without the patch).
 - 1180: mitcad#1201 and the same test (a square to a circle of radius 20
-  offset 0.5, 1 and 2 mm, the seam on a side: valid, edges within
+  offset 0.5 mm, the seam on a side: valid, edges within
   0.001 mm, the volume that of the seam-on-a-corner loft's offset within
-  1e-5 where that one is valid; all three fail without the patch on the
-  edges, at 0.5 and 1 mm on the volume).
+  1e-5; it fails without the patch on the edges and on the volume).
 - 1190: mitcad#1193 and `geometry/tests/test_shell_loft_to_circle.cpp`: a
-  square to circles of radii 8, 10 and 14.1 shelled 0.5 to 3 mm with both
+  square to a circle of radius 8 shelled 1 and 3 mm with both
   ends removed, the volume of the shell open at both ends against the
-  one-end shells and the closed offset for three of them, and a loft
+  one-end shells and the closed offset at 3 mm, and a loft
   leaning in shelled through the geometry facade (invalid on Windows with
   1200 before the wider search, mitcad#1217). mitcad#1199's lean-in cases
   in `geometry/tests/test_offset_loft_circle_seam.cpp`, the ctest
-  `geometry.offset_loft_circle_seam_lean_in`: a square to circles of
-  radii 6 (1 to 3 mm), 8 (0.5 to 2 mm) and 14.142 (0.5 mm), the octagon to
-  circles of radii 14 (0.5, 1, 3 mm) and 12 (0.5 to 3 mm), the seam on a
-  side, closed inward offsets with OCCT alone, checked as for 1160.
+  `geometry.offset_loft_circle_seam_lean_in`: a square to a circle of
+  radius 8 and the octagon to a circle of radius 12, each 1 mm, the seam on
+  a side, closed inward offsets with OCCT alone, checked as for 1160.
 - 1200: mitcad#1202 and the same test (the square to a circle of radius 20
   offset 3 mm, the seam on a side: edges within 0.001 mm, the volume that
   of the seam-on-a-corner loft's offset within 1e-5; the octagon to a
-  circle of radius 24.5 offset 1 and 2 mm, the seam on a side: valid, the
-  volume that of the seam on a corner within 3e-5; at 3 mm the edges fail
-  without the patch, at 1 and 2 mm the octagon's offsets without 1190).
+  circle of radius 24.5 offset 1 mm, the seam on a side: valid, the
+  volume that of the seam on a corner within 3e-5; the square's edges fail
+  without the patch, the octagon's offset without 1190).
 - 2050: mitcad#2050 and `geometry/tests/test_shell_boss_on_corner.cpp`
   (the ctest `geometry.shell_boss_on_corner`: the plate 75 x 50 x 10
   rounded 15 with the cylinder of radius 15 on a corner's axis, also with

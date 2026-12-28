@@ -360,11 +360,6 @@ Nothing changes for a rounding whose contacts do not turn back.
   there. Building the file's loft would be a new surface construction,
   left to the owner's decision. `cli.wavy_fillet_reported` keeps its
   named difference.
-- Probe: `test_geometry_fillet_t_z fillet_wave_crests --probe` prints, for 2.5, 2.9, 3, 5 and
-  8.5, what OCCT's own fillet of the band's upper top edge gives (done,
-  failure, each contour's status and computed surfaces, the volume) with
-  the walk traced (the folds found, the guide's splits, each piece walked,
-  each cusp crossed).
 - Tests: `geometry.port.2228` (the band made with OCCT alone, rounded
   with OCCT's fillet at 2.5, 3, 5 and 8.5),
   `geometry.fillet_wave_crests` (through MitCad's fillet, one edge and
@@ -536,11 +531,11 @@ the walls and the cone) would be a new construction and is not made.
   3325.940 mm³, each variant one body by its faces' areas. 4995's case
   `4995-fold-trimmed-at-a-tight-bend-of-a-closed-chain` is as its section
   says (valid, 70 faces, 60735.433 mm³, the same pieces).
-- `geometry.port.5275` (OCCT alone, the same block in all 16 combinations
-  at both sizes) and `cli.fillet_closed_chain_directions_reported` (the
-  reporter's design: `Fillet1` and `Fillet2` without an error and the same
-  volume and area, extruded 10 and rounded with 1, and extruded 5 and
-  rounded with 2): [opencascade-patch-tests.md, section 5275](opencascade-patch-tests.md#5275).
+- `geometry.port.5275` (OCCT alone, the block extruded 10 and rounded with 1 in
+  five of the 16 combinations) and `cli.fillet_closed_chain_directions_reported` (the reporter's design:
+  `Fillet1` and `Fillet2` without an error and the same volume and area,
+  extruded 10 and rounded with 1, and extruded 5 and rounded with 2):
+  [opencascade-patch-tests.md, section 5275](opencascade-patch-tests.md#5275).
 - The lab's shared set and OCCT's own blend and chamfer groups are the
   same with and without the patch, but for this case and two offsets'
   run-to-run variations (the same section).

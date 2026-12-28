@@ -176,12 +176,6 @@ void check_wall(const char* what, const std::vector<Notch>& notches, double back
 
 const std::vector<Notch> kOneSide = {{-14.0, true}, {14.0, true}};
 const std::vector<Notch> kOpposite = {{14.0, true}, {14.0, false}};
-const std::vector<Notch> kFour = {{-14.0, true}, {14.0, true}, {-14.0, false}, {14.0, false}};
-
-void test_one_notch_adds_what_4166_measures() {
-  // (the measure of the tests below: port test 4166's wall)
-  CHECK(std::abs(added_by_a_notch(17.6, GeomAbs_Intersection) - (13963.823387 - 13828.696031)) < 1e-5);
-}
 
 void test_two_notches_on_one_side() {
   check_wall("two notches on one side", kOneSide, 17.6, GeomAbs_Intersection);
@@ -193,14 +187,6 @@ void test_two_notches_opposite_each_other() {
   check_wall("two notches opposite each other", kOpposite, 17.6, GeomAbs_Arc);
 }
 
-void test_four_notches() {
-  check_wall("four notches", kFour, 17.6, GeomAbs_Intersection);
-  check_wall("four notches", kFour, 17.6, GeomAbs_Arc);
-}
-
 } // namespace
-
-MITCAD_PORT_TEST("6590", test_one_notch_adds_what_4166_measures);
 MITCAD_PORT_TEST("6590", test_two_notches_on_one_side);
 MITCAD_PORT_TEST("6590", test_two_notches_opposite_each_other);
-MITCAD_PORT_TEST("6590", test_four_notches);

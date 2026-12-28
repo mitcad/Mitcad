@@ -15,9 +15,10 @@
 #   2. Its own limits: Minimum 2.5 mm marks the plate's top and bottom,
 #      Maximum 4 mm the boss's top and the plate's sides.
 #   3. The Color Scale between the limits: the legend runs from 2.5 to 4 mm.
-#   4. OK keeps it as Thickness1, shown; its light bulb hides and shows it;
-#      a double-click edits it with its limits; saved (the runner checks the
-#      file); deleted from its context menu and undone.
+#   4. OK keeps it as Thickness1, shown; a double-click edits it with its
+#      limits; saved (the runner checks the file).
+#      (Its light bulb, Delete and Undo, the same for every kept analysis:
+#      accessibility-analysis.mitcad-ui.)
 expect-ever 'View area' 600
 wait-idle 600
 command view.fit
@@ -67,18 +68,6 @@ wait-idle 60
 expect-undo-depth ${before_ok} 1
 expect-no-log '^Section analysis at '
 
-# The light bulb hides and shows it.
-mark
-click-logged '^Browser eye Root/Analysis/Thickness1 at '
-wait-log '^Visibility Root/Analysis/Thickness1: hidden' 20
-wait-log '^Print overlay: none' 30
-wait-idle 60
-mark
-click-logged '^Browser eye Root/Analysis/Thickness1 at '
-wait-log '^Visibility Root/Analysis/Thickness1: shown' 20
-wait-log 'legend Thickness1: ' 60
-wait-idle 60
-
 # A double-click edits it with its limits; Esc leaves it as it was.
 mark
 dblclick-logged '^Browser Root/Analysis/Thickness1 at '
@@ -95,17 +84,4 @@ mark
 command file.save
 wait-log 'Saved .*thickness-analysis-part[.]mitcad' 30
 wait-idle
-
-# Deleted from its context menu, and undone.
-mark
-context-menu-logged '^Browser Root/Analysis/Thickness1 at ' 'Delete'
-wait-log '^Context menu: Edit Thickness Analysis [|] Hide [|] Rename [|] Delete' 20
-wait-log '^Deleted analysis Thickness1' 20
-wait-log '^Print overlay: none' 30
-wait-idle 60
-mark
-key ctrl+z
-wait-log '^Undo: Delete Thickness1' 20
-wait-log 'legend Thickness1: ' 60
-wait-idle 60
 expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

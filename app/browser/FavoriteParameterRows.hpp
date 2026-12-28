@@ -13,8 +13,7 @@ namespace mitcad {
 // The rows of the Published Parameters card (mitcad#2203, GitHub
 // mitcad/Mitcad#547, the Favorite Parameters card until mitcad#2691;
 // browser/FavoriteParametersCard): what it shows of each published
-// parameter, read from the `parameters` query, without any widget (the
-// unit test favorite_parameter_rows reads them).
+// parameter, read from the `parameters` query, without any widget.
 
 // A parameter's slider (mitcad#665, as the Parameters window's Slider
 // column has it): a minimum and a maximum of its own, in its steps when

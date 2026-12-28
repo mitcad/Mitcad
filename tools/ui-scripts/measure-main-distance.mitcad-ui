@@ -40,7 +40,6 @@ wait-log '^Panel Measure result values: Minimum distance = 26[.]5 mm, .x = 26[.]
 expect-widget-property input_main_distance visible true
 expect-widget-property input_main_distance currentText Minimum
 wait-log '^Measure readout: 0 lines [(][)], 4 callouts [(]distance: Minimum distance = 26[.]5 mm, .x = 26[.]5 mm [|] axis: Axis distance = 35 mm [|] pick1: '
-screenshot '${MITCAD_TEST_WORK}/measure-main-minimum.png'
 # Axis: the axes' distance drives the main row, Δx Δy Δz, the dimension
 # and the main callout.
 mark
@@ -51,7 +50,6 @@ expect-log 'distance 35, main axis, minimum distance 26[.]5, angle 0 deg, axis d
 wait-log '^Preview measurement wire lines: from 0[.]000,0[.]000,5[.]000 to 35[.]000,0[.]000,5[.]000; end marks 2$'
 wait-log '^Measure readout: 0 lines [(][)], 3 callouts [(]distance: Axis distance = 35 mm, .x = 35 mm [|] pick1: '
 expect-widget-property input_main_distance currentText Axis
-screenshot '${MITCAD_TEST_WORK}/measure-main-axis.png'
 # The Minimum distance's row paints its own points.
 mark
 hover-logged '^Panel Measure result Minimum distance at '
@@ -64,7 +62,6 @@ wait-log '^Panel Measure result values: Maximum distance = 43[.]5 mm, .x = 43[.]
 expect-log 'distance 43[.]5, main maximum, minimum distance 26[.]5, angle 0 deg, axis distance 35, maximum distance 43[.]5'
 wait-log '^Preview measurement wire lines: from -4[.]250,0[.]000,5[.]000 to 39[.]250,0[.]000,5[.]000; end marks 2$'
 wait-log '^Measure readout: 0 lines [(][)], 4 callouts [(]distance: Maximum distance = 43[.]5 mm, .x = 43[.]5 mm [|] axis: Axis distance = 35 mm [|] pick1: '
-screenshot '${MITCAD_TEST_WORK}/measure-main-maximum.png'
 # Minimum again: today's readout.
 mark
 qt-choice input_main_distance 'Minimum'
@@ -96,6 +93,10 @@ expect-log '^Command Measure cancelled$'
 mark
 command inspect.measure
 expect-log '^Command Measure started'
+wait-idle
+# The header revealed first: the Command card's page scrolls, its header
+# below the page's view (mitcad#5991).
+reveal-widget measureHistoryToggle
 wait-idle
 click-logged '^Measure history at '
 wait-log '^Measure history opened$'

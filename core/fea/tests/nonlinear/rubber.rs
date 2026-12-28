@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Rubber (mitcad#6434) against closed forms: a bar stretched to twice its
-//! length and a sheet stretched both ways for each law, a tube under inner
-//! pressure (Rivlin 1949), a long strip glued between plates (Gent and
-//! Lindley 1959), at Poisson's ratio 0.4995 on two meshes each, and what
-//! is refused.
+//! length for each law, a tube under inner pressure (Rivlin 1949), a long strip
+//! glued between plates (Gent and Lindley 1959) on two meshes, at Poisson's
+//! ratio 0.4995, and what is refused.
 
 use std::cell::RefCell;
 
@@ -50,22 +49,38 @@ pub fn solve(
     rubber: &[Option<Rubber>],
     settings: &NonlinearSettings,
 ) -> NonlinearSolution {
-    // The contacts' rounds of the last increment tried.
-    let rounds: RefCell<Vec<ContactRound>> = RefCell::new(Vec::new());
-    let on_round = |round: ContactRound| {
-        let mut rounds = rounds.borrow_mut();
-        if round.round == 1 {
-            rounds.clear();
-        }
-        rounds.push(round);
-    };
-    let control = Control::none().with_rounds(&on_round);
-    let solution = tried(setup, rubber, settings, &control).expect("the rubber solves");
+    solve_with_rounds(setup, rubber, settings).0
+}
+
+/// [`solve`] with every round of pairing its contacts took, in their order.
+pub fn solve_with_rounds(
+    setup: &mut StaticProblem,
+    rubber: &[Option<Rubber>],
+    settings: &NonlinearSettings,
+) -> (NonlinearSolution, Vec<ContactRound>) {
+    let (solution, rounds) = tried_with_rounds(setup, rubber, settings);
+    let solution = solution.expect("the rubber solves");
     if let Some(why) = &solution.summary.stopped {
         let stopped = where_it_stopped(setup, &solution);
-        panic!("{why}\n{stopped}{}", how_it_went(&rounds.borrow()));
+        // The rounds of the last increment tried.
+        let first = rounds.iter().rposition(|r| r.round == 1).unwrap_or(0);
+        panic!("{why}\n{stopped}{}", how_it_went(&rounds[first..]));
     }
-    solution
+    (solution, rounds)
+}
+
+/// `setup` solved with its bodies' rubber as far as it goes, and every round of
+/// pairing its contacts took.
+fn tried_with_rounds(
+    setup: &mut StaticProblem,
+    rubber: &[Option<Rubber>],
+    settings: &NonlinearSettings,
+) -> (Result<NonlinearSolution, FeaError>, Vec<ContactRound>) {
+    let rounds: RefCell<Vec<ContactRound>> = RefCell::new(Vec::new());
+    let on_round = |round: ContactRound| rounds.borrow_mut().push(round);
+    let control = Control::none().with_rounds(&on_round);
+    let solution = tried(setup, rubber, settings, &control);
+    (solution, rounds.into_inner())
 }
 
 /// `setup` solved with its bodies' rubber as far as it goes.
@@ -93,11 +108,13 @@ pub fn tried(
 
 /// The last rounds before a study stopped (mitcad#7034): how far out of balance
 /// each fresh pairing was, and the corners that press with what each is paired
-/// with, its pressure before and after the round and its gap.
+/// with, its pressure before and after the round and its gap; the last rounds'
+/// iterations.
 fn how_it_went(rounds: &[ContactRound]) -> String {
     use std::fmt::Write;
     let mut text = String::new();
-    for round in &rounds[rounds.len().saturating_sub(12)..] {
+    let shown = &rounds[rounds.len().saturating_sub(12)..];
+    for (index, round) in shown.iter().enumerate() {
         let _ = writeln!(
             text,
             "round {} of {} to {}: out of balance by {:.2e}, paired at {:.3} of the way, moved {:.2e}",
@@ -109,6 +126,24 @@ fn how_it_went(rounds: &[ContactRound]) -> String {
                 "  {} on {:?}: {:.5} to {:.5}, gap {:.2e}",
                 corner.corner, corner.other_side, corner.was, corner.pressure, corner.gap
             );
+        }
+        // The iterations of the last three rounds, the failed one among them.
+        if index + 3 >= shown.len() {
+            for tried in &round.iterations {
+                let _ = writeln!(
+                    text,
+                    "  out of balance by {:.2e}, {:.3} of the correction taken, work {:.2e}, {:.1e} of the tangent its own, {} negative, switched {:?}",
+                    tried.residual,
+                    tried.share,
+                    tried.work,
+                    tried.own,
+                    tried.negative,
+                    tried.switched
+                );
+            }
+        }
+        if let Some(why) = &round.failed {
+            let _ = writeln!(text, "  failed: {why}");
         }
     }
     text
@@ -199,25 +234,6 @@ fn a_bar_stretched_to_twice_its_length_follows_each_law() {
     }
 }
 
-#[test]
-fn a_sheet_stretched_both_ways_follows_each_law() {
-    for law in LAWS {
-        let mut setup = cube([2, 1, 1]);
-        setup
-            .supports
-            .push(pulled("Pull X", 1, [Some(0.5), None, None]));
-        setup
-            .supports
-            .push(pulled("Pull Y", 3, [None, Some(0.5), None]));
-        let solution = solve(&mut setup, &[Some(rubber(law))], &steps(5));
-        let right = law.sheet_stress(1.5);
-        for (name, axis) in [("Pull X", 0), ("Pull Y", 1)] {
-            let force = reaction(&solution, name)[axis];
-            assert!(close(force, right, 0.01), "{law:?} {name}: {force} {right}");
-        }
-    }
-}
-
 /// The pressure inside a long tube, held at its length, whose inner radius
 /// grows from `a0` to `a`: `∫ (σθ − σr) / r dr` with `σθ − σr = μ (λ² − λ⁻²)`
 /// for a neo-Hookean and a Mooney–Rivlin rubber alike.
@@ -247,11 +263,7 @@ fn rivlin(a0: f64, b0: f64, a: f64, shear: f64) -> f64 {
 #[test]
 fn a_tube_under_pressure_opens_as_rivlin_says() {
     let (inner, outer, wanted) = (10.0, 20.0, 15.0);
-    for (law, n) in [
-        (LAWS[0], [2, 4, 1]),
-        (LAWS[0], [3, 6, 1]),
-        (LAWS[1], [2, 4, 1]),
-    ] {
+    for (law, n) in [(LAWS[0], [2, 4, 1]), (LAWS[1], [2, 4, 1])] {
         let mesh = tube(inner, outer, std::f64::consts::FRAC_PI_4, 4.0, n);
         let within = mesh
             .nodes

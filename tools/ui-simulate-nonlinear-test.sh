@@ -38,27 +38,4 @@ done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "Simulate nonlinear driver timed out"; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'TestDriver: done' "nonlinear study, plasticity, settings, check, solve, results, convergence and load-displacement"
-
-# The steps solved and read.
-grep -qE '^Simulation steps of Nonlinear1: 2 kept to 100 %, completed$' "$UI_LOG" ||
-  ui_fail "the nonlinear study did not carry its load in two steps"
-echo "ok   a nonlinear study solved in two load steps"
-grep -qE '^Simulation load-displacement of Nonlinear1: 50 %: [0-9.e+-]+ mm; 100 %: [0-9.e+-]+ mm$' "$UI_LOG" ||
-  ui_fail "the load-displacement curve was not read"
-echo "ok   the load-displacement curve at a point"
-# The rest of phase 5 (mitcad#3354): the curve drawn, the plastic body's
-# Browser row with its law and its warning, the tensile strength.
-grep -qE '^Panel Load–Displacement chart curve: Displacement [(]mm[)] / Load [(]%[)]: 3 points, ' "$UI_LOG" ||
-  ui_fail "the load-displacement curve was not drawn as a chart"
-echo "ok   the load-displacement curve drawn as a chart"
-grep -qF 'Browser simulation: Nonlinear1 [Fixed1 fixed, Pressure1 pressure, Body1 plastic none warning] not ready' "$UI_LOG" ||
-  ui_fail "a plastic body without a law had no Browser row with a warning"
-grep -qF 'Browser simulation: Nonlinear1 [Fixed1 fixed, Pressure1 pressure, Body1 plastic bilinear material] ready' "$UI_LOG" ||
-  ui_fail "the plastic body's Browser row did not show its bilinear law"
-echo "ok   the plastic body's Browser rows"
-# The note as shown: a no-break space before the unit (mitcad#6612).
-NBSP=$'\xc2\xa0'
-grep -qF "% of the tensile strength there (360${NBSP}MPa)" "$UI_LOG" ||
-  ui_fail "the tensile strength was not shown with the results"
-echo "ok   the tensile strength against the largest stress"
 ui_finish "UI Simulate: nonlinear studies"

@@ -1,0 +1,155 @@
+# SPDX-License-Identifier: MIT
+# Report Sent's buttons after a report from Send Feedback's form, and
+# Preview… pressed while its preview waits (mitcad#7095), against the
+# stand-in service (mitcad-cli cloud test-server):
+#   1. Without an account: Report Sent's Open in MitCad Cloud.
+#   2. Signed in, the feedback policy's answer held by the runner
+#      (/fake/hold-answers, from signed-out-sent.png on): Preview… pressed
+#      twice starts one preview; Cancel then closes the form at once and no
+#      preview comes. Meanwhile the form says that it waits for MitCad
+#      Cloud (mitcad#7148).
+#   3. The report's case: Preview… pressed twice while the policy is held
+#      (the runner lets it go at pressed-twice.png), one Review Report,
+#      Send, Report Sent's Close. The waiting text shows during the wait and
+#      is gone after it.
+#   4. Report Sent's Open Report.
+#   5. Report Sent closed with Escape.
+# After each the form's close is logged and MitCad goes on.
+# Run by tools/ui-feedback-sent-buttons-test.sh (Linux),
+# tools/ui-windows-feedback-sent-buttons-test.ps1 (Windows) and
+# tools/ui-macos-feedback-sent-buttons-test.sh (macOS).
+wait-idle
+mark
+open-file ${MITCAD_FEEDBACK_DESIGN}
+wait-idle 60
+
+# 1. Open in MitCad Cloud, without an account.
+mark
+command help.send_feedback
+focus-dialog '^Send Feedback$'
+button '^Send Without an Account$'
+focus-dialog '^Send Feedback to MitCad Cloud$'
+focus-widget feedbackSummary
+type Sent without an account
+button '^Preview$'
+focus-dialog '^Review Report$' 30
+button '^Send$'
+# A message box by its title or, on macOS, by its text.
+focus-dialog '^Send Without an Account$|^MitCad makes a key on this computer' 30
+button '^Send$'
+wait-log '^Cloud report sent: issue 1, ' 60
+focus-dialog '^Report Sent$|^Your report is in MitCad Cloud as issue' 30
+button '^Open in MitCad Cloud$'
+wait-log '^Cloud report: Open in MitCad Cloud$'
+wait-log '^Send Feedback: the form closed after Send$'
+wait-log '^Cloud web link: opened$' 30
+focus-main
+expect-dialog-gone '^Send Feedback to MitCad Cloud$'
+screenshot ${MITCAD_TEST_WORK}/signed-out-sent.png
+
+mark
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as Ada Example$' 60
+focus-main
+
+# 2. Preview… twice, then Cancel, while the policy is held.
+mark
+command help.send_feedback
+focus-dialog '^Send Feedback to MitCad Cloud$'
+focus-widget feedbackSummary
+type Never sent
+button '^Preview$'
+wait-log '^Feedback form: kind bug, summary .Never sent.'
+wait-log '^Send Feedback: waiting text shown after [0-9]+ ms: Waiting for MitCad Cloud'
+mark
+# The default button's key: the second press.
+key Return
+sleep 300
+expect-no-log '^Feedback form: '
+expect-no-log '^Report preview: '
+button '^Cancel$'
+wait-log '^Send Feedback cancelled$'
+wait-log '^Report not sent: the form closed before its preview$'
+focus-main
+expect-dialog-gone '^Send Feedback to MitCad Cloud$'
+expect-dialog-gone '^Review Report$'
+
+# 3. Close, after Preview… was pressed twice.
+mark
+command help.send_feedback
+focus-dialog '^Send Feedback to MitCad Cloud$'
+focus-widget feedbackSummary
+type Pressed twice
+button '^Preview$'
+wait-log '^Feedback form: kind bug, summary .Pressed twice.'
+wait-log '^Send Feedback: waiting text shown after [0-9]+ ms: Waiting for MitCad Cloud'
+mark
+key Return
+sleep 300
+expect-no-log '^Feedback form: '
+expect-no-log '^Report preview: '
+# Still waiting: the words and the mark show, whole, until the answer.
+expect-widget-property feedbackWaitingText visible true
+expect-widget-property feedbackWaiting visible true
+expect-no-log '^Send Feedback: waiting text hidden'
+screenshot-dialog ${MITCAD_TEST_WORK}/pressed-twice.png
+focus-dialog '^Review Report$' 30
+wait-log '^Send Feedback: waiting text hidden after [0-9]+ ms$'
+button '^Send$'
+wait-log '^Cloud report sent: issue 2, ' 60
+focus-dialog '^Report Sent$|^Your report is in MitCad Cloud as issue' 30
+button '^Close$'
+wait-log '^Send Feedback: the form closed after Send$'
+focus-main
+expect-dialog-gone '^Review Report$'
+expect-dialog-gone '^Send Feedback to MitCad Cloud$'
+wait-idle
+
+# 4. Open Report.
+mark
+command help.send_feedback
+focus-dialog '^Send Feedback to MitCad Cloud$'
+focus-widget feedbackSummary
+type Opened after
+button '^Preview$'
+focus-dialog '^Review Report$' 30
+button '^Send$'
+wait-log '^Cloud report sent: issue 3, ' 60
+focus-dialog '^Report Sent$|^Your report is in MitCad Cloud as issue' 30
+button '^Open Report$'
+wait-log '^Cloud report: Open Report$'
+wait-log '^Open URL [(]test, not opened[)]: '
+wait-log '^Send Feedback: the form closed after Send$'
+focus-main
+expect-dialog-gone '^Send Feedback to MitCad Cloud$'
+
+# 5. Escape.
+mark
+command help.send_feedback
+focus-dialog '^Send Feedback to MitCad Cloud$'
+focus-widget feedbackSummary
+type Closed with Escape
+button '^Preview$'
+focus-dialog '^Review Report$' 30
+button '^Send$'
+wait-log '^Cloud report sent: issue 4, ' 60
+focus-dialog '^Report Sent$|^Your report is in MitCad Cloud as issue' 30
+key Escape
+wait-log '^Send Feedback: the form closed after Send$'
+expect-no-log '^Cloud report: Open Report$'
+focus-main
+expect-dialog-gone '^Send Feedback to MitCad Cloud$'
+
+# MitCad goes on: the design and the form still work.
+command view.fit
+wait-idle
+mark
+command help.send_feedback
+focus-dialog '^Send Feedback to MitCad Cloud$'
+button '^Cancel$'
+wait-log '^Send Feedback cancelled$'
+focus-main
+expect-never 'TestDriver: FAIL'

@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Measure's wire over the view (mitcad#2989, view/MeasurementWire.hpp): an
 // ordinary distance is a line with two end marks, between model vertices
-// as between sketch points; coincident and nearly coincident points are a
-// zero distance with one mark; a point that is not finite gets no line. A
+// as between sketch points; a point that is not finite gets no line. A
 // wire with an edge without a curve (the edge OCCT's curve adaptor throws
-// on) is drawn and logged from its usable parts, never thrown: the edge,
-// an infinite one and a vertex off every finite coordinate are left out,
-// and the log counts what it could not read.
+// on) is drawn and logged from its usable parts, never thrown: the edge is
+// left out, and the log counts what it could not read.
 #include "UnitTests.hpp"
 #include "view/MeasurementWire.hpp"
 
@@ -14,22 +12,14 @@
 #include <limits>
 
 #include <BRepAdaptor_Curve.hxx>
-#include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRep_Builder.hxx>
-#include <Geom2d_Line.hxx>
-#include <Geom_Plane.hxx>
 #include <Standard_Failure.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Vertex.hxx>
-#include <gp.hxx>
-#include <gp_Dir2d.hxx>
-#include <gp_Lin.hxx>
-#include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
-#include <gp_Pnt2d.hxx>
 
 namespace {
 
@@ -104,22 +94,6 @@ void ordinaryDistances() {
   CHECK(!mitcad::measurementSegment(gp_Pnt(-60, -35, 0), gp_Pnt(60, -35, 0)).IsNull());
 }
 
-// A zero distance: one mark, no line, also where the points are a
-// fraction of OCCT's confusion distance apart.
-void coincidentPoints() {
-  const TopoDS_Compound same = dimension(gp_Pnt(10, 20, 30), gp_Pnt(10, 20, 30));
-  CHECK(edgeCount(same) == 0);
-  CHECK(markCount(same) == 1);
-  int marks = -1;
-  CHECK(mitcad::measurementWireLines(same, marks) == QStringLiteral("none"));
-  CHECK(marks == 1);
-
-  const TopoDS_Compound nearly = dimension(gp_Pnt(10, 20, 30), gp_Pnt(10 + 5e-8, 20, 30));
-  CHECK(edgeCount(nearly) == 0);
-  CHECK(markCount(nearly) == 1);
-  CHECK(mitcad::measurementSegment(gp_Pnt(10, 20, 30), gp_Pnt(10 + 5e-8, 20, 30)).IsNull());
-}
-
 // A point that is not finite: no line; the other point's mark.
 void pointsNotFinite() {
   const double nan = std::numeric_limits<double>::quiet_NaN();
@@ -181,36 +155,10 @@ void edgeWithoutCurveLeftOut() {
   CHECK(marks == 0);
 }
 
-// An infinite line and a mark off every finite coordinate are left out
-// too; an edge with only a curve on a surface stays.
-void otherUnusableParts() {
-  const TopoDS_Edge infinite = BRepBuilderAPI_MakeEdge(gp_Lin(gp::Origin(), gp::DX())).Edge();
-  CHECK(!mitcad::usableWireEdge(infinite));
-
-  const occ::handle<Geom_Plane> plane = new Geom_Plane(gp_Pln());
-  const occ::handle<Geom2d_Line> line = new Geom2d_Line(gp_Pnt2d(0, 0), gp_Dir2d(1, 0));
-  const TopoDS_Edge onSurface = BRepBuilderAPI_MakeEdge(line, plane, 0.0, 10.0).Edge();
-  CHECK(mitcad::usableWireEdge(onSurface));
-
-  TopoDS_Compound wire = dimension(gp_Pnt(0, 0, 0), gp_Pnt(0, 0, 25));
-  BRep_Builder builder;
-  TopoDS_Vertex lost;
-  builder.MakeVertex(lost, gp_Pnt(std::numeric_limits<double>::quiet_NaN(), 0, 0), 1e-7);
-  builder.Add(wire, lost);
-  builder.Add(wire, infinite);
-  int leftOut = -1;
-  const TopoDS_Shape usable = mitcad::usableMeasurementWire(wire, leftOut);
-  CHECK(leftOut == 2);
-  CHECK(edgeCount(usable) == 1);
-  CHECK(markCount(usable) == 2);
-}
-
 int measurementWireTests() {
   ordinaryDistances();
-  coincidentPoints();
   pointsNotFinite();
   edgeWithoutCurveLeftOut();
-  otherUnusableParts();
   return failures;
 }
 

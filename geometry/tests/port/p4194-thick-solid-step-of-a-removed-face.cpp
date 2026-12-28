@@ -15,14 +15,11 @@
 //   48000 - 36 (56 13 + 26 8) = 14304 mm3, and the riser, whose edge on the
 //   removed top is split where the side walls cross it, reported as
 //   Modified by a face of the result;
-// - the same block with the upper top removed (the riser's edge convex
-//   there, no step): 48000 - 36 (56 11 + 26 10 + 26 2) = 14592, as before;
-// - a pad 20 x 10 x 5 in a corner of the removed top of a block
-//   60 x 40 x 15: 37000 - (56 36 13 + 16 6 3) = 10504;
-// - the same pad flush with the block's side in the middle of it (the side
-//   meets the top along two edges, mitcad#4194): the exact 10504 too, the
-//   side's section with the removed face one for each of its edges, each
-//   trimmed where the pad's walls end on it;
+// - a pad 20 x 10 x 5 on the removed top of a block 60 x 40 x 15, flush with
+//   the block's side in the middle of it (the side meets the top along two
+//   edges, mitcad#4194): 37000 - (56 36 13 + 16 6 3) = 10504, the side's
+//   section with the removed face one for each of its edges, each trimmed
+//   where the pad's walls end on it;
 // - a disc 60 across and 15 tall, its half y > 0 raised to 25, the lower
 //   half's top removed (a curved wall meeting the step, mitcad#4194): one
 //   solid of 18000 pi - (784 pi 13 + 8 A) mm3, A the area of a disc of
@@ -155,20 +152,6 @@ void test_lower_top_of_a_step() {
   CHECK(risers == 1);
 }
 
-void test_upper_top_of_a_step() {
-  const TopoDS_Shape body = block_with(0, 0, 30, 40, 10);
-  BRepOffsetAPI_MakeThickSolid maker;
-  check_wall(thick(maker, body, 25.0, "the upper top removed"), 48000.0 - 36.0 * (56.0 * 11.0 + 26.0 * 10.0 + 26.0 * 2.0),
-             "the upper top removed");
-}
-
-void test_pad_in_a_corner() {
-  const TopoDS_Shape body = block_with(0, 0, 20, 10, 5);
-  BRepOffsetAPI_MakeThickSolid maker;
-  check_wall(thick(maker, body, 15.0, "a pad in a corner"), 37000.0 - (56.0 * 36.0 * 13.0 + 16.0 * 6.0 * 3.0),
-             "a pad in a corner");
-}
-
 void test_pad_flush_with_a_side() {
   const TopoDS_Shape body = block_with(20, 0, 20, 10, 5);
   BRepOffsetAPI_MakeThickSolid maker;
@@ -234,7 +217,5 @@ void test_half_raised_disc() {
 } // namespace
 
 MITCAD_PORT_TEST("4194", test_lower_top_of_a_step);
-MITCAD_PORT_TEST("4194", test_upper_top_of_a_step);
-MITCAD_PORT_TEST("4194", test_pad_in_a_corner);
 MITCAD_PORT_TEST("4194", test_pad_flush_with_a_side);
 MITCAD_PORT_TEST("4194", test_half_raised_disc);

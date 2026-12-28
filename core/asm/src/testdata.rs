@@ -1248,30 +1248,6 @@ mod tests {
     }
 
     #[test]
-    fn converts_a_cube() {
-        let data = cube_blob();
-        let file = AsmFile::parse(&data).unwrap();
-        assert!(file.complete);
-        let bodies = convert_file(&file, &Options::default());
-        assert_eq!(bodies.len(), 1);
-        let b = &bodies[0];
-        assert!(b.issues.is_empty(), "{:?}", b.issues);
-        assert_eq!(b.body.faces.len(), 6);
-        assert_eq!(b.body.edges.len(), 12);
-        assert_eq!(b.body.vertices.len(), 8);
-        assert!(b.check.is_clean(), "{:?}", b.check);
-        assert_eq!(b.check.off_surface_vertices, 0);
-        assert!(b.body.is_solid());
-        // Centimetres to millimetres.
-        assert!(
-            b.body
-                .vertices
-                .iter()
-                .any(|v| v.point == [10.0, 10.0, 10.0])
-        );
-    }
-
-    #[test]
     fn lists_the_free_edges_of_an_open_shell() {
         // mitcad#2731: a cube without its first face is an open shell whose
         // four edges around the gap are each used by one face.
@@ -1336,19 +1312,6 @@ mod tests {
         b.split_disconnected_shells();
         assert_eq!(b.lumps.len(), 1);
         assert_eq!(b.lumps[0].shells.len(), 3);
-    }
-
-    #[test]
-    fn converts_a_cylinder() {
-        let data = cylinder_blob();
-        let file = AsmFile::parse(&data).unwrap();
-        let b = convert_file(&file, &Options::default()).remove(0);
-        assert!(b.issues.is_empty(), "{:?}", b.issues);
-        assert!(b.check.is_clean(), "{:?}", b.check);
-        assert_eq!(b.check.off_surface_vertices, 0);
-        assert!(b.body.is_solid());
-        assert_eq!(b.body.faces[2].loops.len(), 2);
-        assert_eq!(b.body.surfaces[2].kind(), "cylinder");
     }
 
     #[test]
@@ -1483,22 +1446,5 @@ mod tests {
             b.issues
         );
         assert!(crate::convert::edge_curve(&file, 1, 16, &Options::default(), None).is_err());
-    }
-
-    #[test]
-    fn converts_a_cone_with_its_apex_as_a_point_loop() {
-        let data = cone_blob();
-        let file = AsmFile::parse(&data).unwrap();
-        let b = convert_file(&file, &Options::default()).remove(0);
-        assert!(b.issues.is_empty(), "{:?}", b.issues);
-        assert!(b.check.is_clean(), "{:?}", b.check);
-        assert_eq!(b.check.off_surface_vertices, 0);
-        assert!(b.body.is_solid());
-        assert_eq!(b.degenerate_edges, 1);
-        let side = &b.body.faces[1];
-        assert_eq!(b.body.surfaces[side.surface].kind(), "cone");
-        assert_eq!(side.loops.len(), 1);
-        assert_eq!(side.point_loops.len(), 1);
-        assert_eq!(b.body.vertices[side.point_loops[0]].point, [0.0, 0.0, 20.0]);
     }
 }

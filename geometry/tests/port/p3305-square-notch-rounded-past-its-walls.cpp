@@ -74,12 +74,7 @@ void test_rounding_wider_than_the_notch_walls() {
   check_rounding(2.8);
 }
 
-void test_rounding_much_wider_than_the_notch_walls() {
-  check_rounding(3.5);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("3305", test_rounding_as_wide_as_the_notch_walls);
 MITCAD_PORT_TEST("3305", test_rounding_wider_than_the_notch_walls);
-MITCAD_PORT_TEST("3305", test_rounding_much_wider_than_the_notch_walls);

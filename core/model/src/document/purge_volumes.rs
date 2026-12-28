@@ -137,7 +137,8 @@ impl<K: Kernel> Document<K> {
     pub(crate) fn purge_slots(&self, bodies: &[BodyUid]) -> Result<PurgeSlots, ModelError> {
         let all = self.bodies();
         let chosen: Vec<BodyUid> = if bodies.is_empty() {
-            all.iter().map(|b| b.uid).collect()
+            // Without the wings that are only references (mitcad#7196).
+            self.physical_bodies().iter().map(|b| b.uid).collect()
         } else {
             for uid in bodies {
                 if !all.iter().any(|b| b.uid == *uid) {

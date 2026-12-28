@@ -27,7 +27,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-supplier-us.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-supplier-us.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 export MITCAD_LIBRARIES_DIR=$WORK/cache
 LIB=$WORK/fasteners
@@ -68,6 +68,7 @@ echo "--- 2. Their sizes only, and the article's product page"
 ui_mark
 ui_step "search 4762"                       eval 'ui_key alt+s; ui_sync; xdotool type --delay 40 "4762"'
 ui_expect_new "Library search '4762': 1 components" "the search finds the socket head cap screw"
+ui_expect_new "Library browser selected mitcad-parts/iso4762: version " "its details are there"
 ui_mark
 ui_step "Insert (Alt+I)"                    ui_key alt+i
 ui_focus_main

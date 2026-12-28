@@ -83,7 +83,7 @@
   {"expect": {"feature": "Pipe4", "status": "ok", "body": "F14.b0", "volume": 197.39208802178717, "tolerance": 1e-5}},
   {"expect": {"body": "F14.b0", "min": [-11, -11, 13], "max": [11, 11, 15], "tolerance": 1e-3}},
 
-  {"comment": "The source links as saved for cli.surface_curves_3532_reopened."},
+  {"comment": "The source links as saved."},
   {"expect": {"query": {"query": "feature", "uid": "F3"}, "result": {"def": {"face": {"body": "F1.b0", "face": "F1:side0"}}}}},
   {"expect": {"query": {"query": "feature", "uid": "F7"}, "result": {"def": {"source": {"feature": "F6"}, "face": {"body": "F1.b0", "face": "F1:side0"}}}}}
 ]

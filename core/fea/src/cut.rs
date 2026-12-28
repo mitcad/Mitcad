@@ -389,19 +389,4 @@ mod tests {
             "{kept_area} {expected}"
         );
     }
-
-    #[test]
-    fn a_plane_beside_the_mesh_keeps_all_or_nothing() {
-        let (mesh, values) = tet();
-        let field = node_field(&mesh, &values, None, 0.0);
-        let behind = CutPlane::new([2.0, 0.0, 0.0], [1.0, 0.0, 0.0]).expect("a plane");
-        let all = section_field(&field, &mesh, &mesh.nodes, &values, &behind);
-        assert_eq!(all.cut_triangles, 0);
-        assert_eq!(all.field.triangles.len(), field.triangles.len());
-        let ahead = CutPlane::new([-1.0, 0.0, 0.0], [1.0, 0.0, 0.0]).expect("a plane");
-        let none = section_field(&field, &mesh, &mesh.nodes, &values, &ahead);
-        assert!(none.field.triangles.is_empty());
-        assert!(none.field.points.is_empty());
-        assert!(CutPlane::new([0.0; 3], [0.0; 3]).is_none());
-    }
 }

@@ -1,0 +1,81 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+ShapeUpgrade_UnifySameDomain: two pieces of one torus are joined whatever
+their 2D curves' error (mitcad#6423).
+
+Before it joins two faces that share an edge, IntUnifyFaces compares their
+normals at the edge's middle, with the angular tolerance: 1e-12 rad after a
+boolean. Each normal is taken at the point where that face's own 2D curve of
+the edge lies. The curves lie as far from the edge as its tolerance allows,
+and on a curved surface the normals are off by that distance over the radius:
+1e-6 mm on a tube of radius 2.5 is 4e-7 rad. Two pieces of one torus, their
+surfaces equal, were joined where both curves happened to agree to 1e-12, and
+left apart where not.
+
+A ring's outer rim, rounded over eight slot mouths, comes as 24 pieces of
+eight tori. After the next rounding the merge made 12 faces of them, and 13
+with the other last digits that the first 6423 patch gives the curves; now 8.
+
+Two pieces of one torus have one normal at a point of a shared edge, or
+opposite ones where they fold back on each other. So where both lie on one
+torus (the same one, or two equal ones in one place), they are now joined
+unless their normals point away from each other.
+
+For all other faces the angular tolerance holds as before. Joined the same
+way, the bottoms of a knurl's crossing grooves, all on one cylinder, gave a
+wrong body: 7276 mm3 for 7465 after the tenth cut.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6423.
+
+diff --git a/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx b/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
+index 2ba119f1..437f07a5 100644
+--- a/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
++++ b/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
+@@ -44,6 +44,7 @@
+ #include <Geom_Surface.hxx>
+ #include <Geom_SurfaceOfLinearExtrusion.hxx>
+ #include <Geom_SurfaceOfRevolution.hxx>
++#include <Geom_ToroidalSurface.hxx>
+ #include <Geom_SweptSurface.hxx>
+ #include <Geom_TrimmedCurve.hxx>
+ #include <GeomConvert.hxx>
+@@ -1943,6 +1944,19 @@ static occ::handle<Geom_Surface> ClearRts(const occ::handle<Geom_Surface>& aSurf
+   return aRTS.IsNull() ? aSurface : aRTS->BasisSurface();
+ }
+ 
++//=================================================================================================
++
++// Whether two faces lie on one torus, or on two equal ones in one place
++// (SameSurf), as the pieces of a rounding do (MitCad, mitcad#6423).
++static bool AreOnOneTorus(const TopoDS_Face& theFace1, const TopoDS_Face& theFace2)
++{
++  const occ::handle<Geom_Surface> aSurf1 = ClearRts(BRep_Tool::Surface(theFace1));
++  const occ::handle<Geom_Surface> aSurf2 = ClearRts(BRep_Tool::Surface(theFace2));
++  return !aSurf1.IsNull() && !aSurf2.IsNull()
++         && aSurf1->IsKind(STANDARD_TYPE(Geom_ToroidalSurface))
++         && aSurf2->IsKind(STANDARD_TYPE(Geom_ToroidalSurface)) && SameSurf(aSurf1, aSurf2);
++}
++
+ //=======================================================================
+ // function : GetNormalToSurface
+ // purpose  : Gets the normal to surface by the given parameter on edge.
+@@ -4133,8 +4147,16 @@ void ShapeUpgrade_UnifySameDomain::IntUnifyFaces(
+           if (GetNormalToSurface(aCheckedFace, edge, aTMid, aDN2))
+           {
+             // and check if the adjacent faces are having approximately same normals
++            // (MitCad, mitcad#6423: each normal is taken where the face's own 2D
++            // curve of the edge puts the point, which lies off the edge by up
++            // to its tolerance. Two pieces of one torus have one normal there,
++            // or opposite ones where they fold back on each other: an angle
++            // between is the curves' error, 1.e-8 and more beside the tolerance
++            // of 1.e-12, and whether a rounding's pieces were joined was
++            // chance. Faces on other surfaces keep the tolerance.)
+             double anAngle = aDN1.Angle(aDN2);
+-            if (anAngle > myAngTol)
++            if (anAngle > myAngTol
++                && (anAngle > M_PI / 2. || !AreOnOneTorus(aFace, aCheckedFace)))
+             {
+               continue;
+             }

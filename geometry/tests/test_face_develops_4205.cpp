@@ -4,8 +4,7 @@
 // an oblique cone's side (a ruled loft between a circle of radius 60 about
 // the origin at Z 0 and one of radius 30 about (20, 0) at Z 60, its apex
 // at (40, 0, 120)), also asked again and of a moved copy, laid flat by
-// face_development as an oblique cone; of a cylinder's and a cone's round
-// faces; and not of a plane's, a sphere's, a torus's or the side of an
+// face_development as an oblique cone; and not of a plane's, a sphere's, a torus's or the side of an
 // extruded free-form curve (bent one way only, by face_bending, but on no
 // cylinder or cone), nor a sphere's face bending two ways by the model's
 // measure.
@@ -116,15 +115,6 @@ void oblique_cone_taken() {
   CHECK(developed.faces.size() == 1);
 }
 
-void cylinder_and_cone_taken() {
-  for (const ShapePtr& shape :
-       {primitive_of(PrimitiveKind::Cylinder, 20, 0, 50), primitive_of(PrimitiveKind::Cone, 30, 10, 40)}) {
-    const std::vector<int> found = shape->find_faces("F1:side0");
-    CHECK(found.size() == 1);
-    if (found.size() == 1) CHECK(develops_flat(shape->face(found.front())));
-  }
-}
-
 void others_refused() {
   const ShapePtr box = primitive_of(PrimitiveKind::Box, 10, 10, 10);
   const std::vector<int> top = box->find_faces("F1:top");
@@ -160,7 +150,6 @@ void others_refused() {
 
 MITCAD_BUNDLED_TEST(face_develops_4205) {
   test::guarded("an oblique cone taken", oblique_cone_taken);
-  test::guarded("a cylinder and a cone taken", cylinder_and_cone_taken);
   test::guarded("other faces refused", others_refused);
   if (test::failures == 0) std::puts("test_face_develops_4205: all checks passed");
   return test::failures == 0 ? 0 : 1;

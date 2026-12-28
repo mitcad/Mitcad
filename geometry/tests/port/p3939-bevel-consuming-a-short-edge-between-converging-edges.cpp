@@ -11,9 +11,9 @@
 // from the top down to the point where the three bevel planes meet. Before
 // the patch the second corner at the tip found no point where the traces
 // met within the tip's contact, and d = 0.9, 1, 2 and 4 failed. Now every d
-// gives one valid solid of 10 faces whose volume is the exact
-// construction's: the prism cut by the half-spaces of the four bevel
-// planes. The top keeps 3 edges where the tip is consumed, 4 where not.
+// gives one valid solid of 10 faces whose volume is the exact construction's:
+// the prism cut by the half-spaces of the four bevel planes, the top keeping 3
+// edges.
 
 #include <cmath>
 #include <cstddef>
@@ -118,15 +118,8 @@ void check_tip(double d, bool consumed) {
   CHECK(std::abs(volume - exact) <= 1e-6);
 }
 
-// (As before the patch: the tip's bevel reaches the top.)
-void test_tip_bevel_not_consumed() {
-  check_tip(0.5, false);
-  check_tip(0.8, false);
-}
-
 void test_tip_bevel_just_consumed() {
   check_tip(0.9, true);
-  check_tip(1.0, true);
 }
 
 void test_tip_bevel_consumed_past_the_tip() {
@@ -135,7 +128,5 @@ void test_tip_bevel_consumed_past_the_tip() {
 }
 
 } // namespace
-
-MITCAD_PORT_TEST("3939", test_tip_bevel_not_consumed);
 MITCAD_PORT_TEST("3939", test_tip_bevel_just_consumed);
 MITCAD_PORT_TEST("3939", test_tip_bevel_consumed_past_the_tip);

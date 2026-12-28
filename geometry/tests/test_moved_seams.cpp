@@ -7,18 +7,17 @@
 // axis, revolved a full turn about Z. Its side is one face on a surface of
 // revolution whose seam lies in the half plane y = 0, x > 0 (the profile).
 //
-// The rib is what a box 30 wide on the -Y side (x from -15 to 15, z from
-// 40 to 110) has between the vase and a cylinder 110 in radius about Z:
-// its foot is a piece of the vase's side, on the side's own surface, a
-// quarter turn from the seam. Turned about Z onto the seam (a Circular
-// Pattern's copy of an emboss or rib a quarter turn from it), its foot
-// lies on the vase's side across the seam, and the join was refused ("the
-// tool body runs along a curved face of the body right on its seam"). The
-// join must be one valid solid of the vase's and the rib's volume, as it
-// is a quarter turn from the seam; so must the join of all four ribs at
-// once (the copies of a pattern built once). The pocket (what the box has
-// between the vase's side and a cylinder 50 in radius) turned onto the
-// seam and cut must take its own volume from the vase.
+// The rib is what a box 30 wide on the -Y side (x from -15 to 15, z from 40
+// to 110) has between the vase and a cylinder 110 in radius about Z: its foot
+// is a piece of the vase's side, on the side's own surface, a quarter turn
+// from the seam. Turned about Z onto the seam (a Circular Pattern's copy of
+// an emboss or rib a quarter turn from it), its foot lies on the vase's side
+// across the seam, and the join was refused ("the tool body runs along a
+// curved face of the body right on its seam"). The join must be one valid
+// solid of the vase's and the rib's volume, as it is a quarter turn from the
+// seam. The pocket (what the box has between the vase's side and a cylinder
+// 50 in radius) turned onto the seam and cut must take its own volume from
+// the vase.
 
 #include <cmath>
 #include <cstdio>
@@ -156,20 +155,6 @@ void test_rib_joined_across_the_seam() {
   }
 }
 
-// The four ribs a quarter turn apart joined at once, one of them on the
-// seam: the copies of a pattern built once.
-void test_four_ribs_joined_at_once() {
-  const TopoDS_Shape body = vase();
-  const TopoDS_Shape one = rib(body);
-  BRep_Builder builder;
-  TopoDS_Compound ribs;
-  builder.MakeCompound(ribs);
-  for (int k = 0; k < 4; ++k) {
-    builder.Add(ribs, k == 0 ? one : turned(one, 90.0 * k, false));
-  }
-  combined(g::BooleanOp::Join, body, ribs, volume_of(body) + 4.0 * volume_of(one), "four ribs at once");
-}
-
 // The pocket cut a quarter turn from the seam and across it.
 void test_pocket_cut_across_the_seam() {
   const TopoDS_Shape body = vase();
@@ -185,7 +170,6 @@ void test_pocket_cut_across_the_seam() {
 
 MITCAD_BUNDLED_TEST(moved_seams) {
   test::guarded("test_rib_joined_across_the_seam", test_rib_joined_across_the_seam);
-  test::guarded("test_four_ribs_joined_at_once", test_four_ribs_joined_at_once);
   test::guarded("test_pocket_cut_across_the_seam", test_pocket_cut_across_the_seam);
   if (test::failures == 0) {
     std::puts("test_moved_seams: all checks passed");

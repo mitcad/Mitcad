@@ -31,9 +31,16 @@
 //! order; a link none of whose bodies record anything is numbered by its
 //! places as before. Chosen parts (mitcad#2130) number their bodies
 //! themselves and are left as they are.
+//!
+//! The bodies of chosen parts keep their numbers by where they come from
+//! too (mitcad#7203, `keep_part_numbers`). Each part records it beside its
+//! numbers (`LinkPart::sources`), also of a body the design does not give
+//! now (its feature fails, or it is hidden or suppressed): no other body
+//! takes its number, and it has it again when it is back.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
+use crate::assembly::LinkPart;
 use crate::features::BaseBody;
 
 /// Where a linked body comes from in its design, when it records it.
@@ -211,10 +218,146 @@ pub(super) fn keep_chosen_numbers(
     }
 }
 
+/// The numbers of the bodies chosen parts have given, by number, each with
+/// its part (by its place in `parts`) and the body of the design it is
+/// (mitcad#7203): the bodies the link holds now, `before`, by their
+/// sources, then what the parts recorded. A body lies in the most
+/// particular part it is in; one in none of `parts` is left out.
+pub(super) fn part_sources(
+    before: &[BaseBody],
+    parts: &[LinkPart],
+) -> BTreeMap<u32, (usize, String)> {
+    let within: Vec<String> = parts
+        .iter()
+        .map(|part| {
+            let steps = part.occurrence.iter();
+            steps
+                .flat_map(|o| [o.to_string(), "/".to_owned()])
+                .collect()
+        })
+        .collect();
+    let part_with = |key: &str| {
+        (0..parts.len())
+            .filter(|k| match parts[*k].body {
+                Some(body) => body.to_string() == key,
+                None => !within[*k].is_empty() && key.starts_with(&within[*k]),
+            })
+            .max_by_key(|k| within[*k].len())
+    };
+    let held = before
+        .iter()
+        .zip(0u32..)
+        .filter_map(|(b, i)| Some((b.number.unwrap_or(i), from(b)?)));
+    let recorded = parts
+        .iter()
+        .flat_map(|part| &part.sources)
+        .map(|s| (s.number, s.body.as_str()));
+    let mut known = BTreeMap::new();
+    let mut listed = BTreeSet::new();
+    for (number, key) in held.chain(recorded) {
+        if known.contains_key(&number) || listed.contains(key) {
+            continue;
+        }
+        if let Some(part) = part_with(key) {
+            listed.insert(key);
+            known.insert(number, (part, key.to_owned()));
+        }
+    }
+    known
+}
+
+/// A body a chosen part gives now, for [`keep_part_numbers`].
+pub(super) struct PartBody {
+    /// Its part, by its place among the chosen parts.
+    pub part: usize,
+    /// The body of the design it is, as a source names it.
+    pub key: String,
+    /// It records its source (all but a mesh body).
+    pub recorded: bool,
+    /// Its number when nothing tells another: its place in the whole
+    /// design, which the link held until now.
+    pub place: Option<u32>,
+}
+
+/// The numbers of the bodies `bodies` that the chosen `parts` give now
+/// (mitcad#7203), one per body, each once: the number the body had
+/// (`known`, [`part_sources`] of `before`, the bodies the link holds now);
+/// else, in a part whose numbers do not tell their bodies (a link saved
+/// before they were recorded), the part's numbers in their order; else its
+/// place; else a new one after every number the parts and the bodies
+/// before have, those of bodies the design does not give now and of the
+/// parts gone (`saved`) too.
+pub(super) fn keep_part_numbers(
+    known: &BTreeMap<u32, (usize, String)>,
+    before: &[BaseBody],
+    parts: &[LinkPart],
+    saved: &BTreeSet<u32>,
+    bodies: &[PartBody],
+) -> Vec<u32> {
+    let mut taken = saved.clone();
+    let by_key: BTreeMap<&str, u32> = known.iter().map(|(n, (_, k))| (k.as_str(), *n)).collect();
+    let mut numbers: Vec<Option<u32>> = bodies
+        .iter()
+        .map(|body| {
+            by_key
+                .get(body.key.as_str())
+                .copied()
+                .filter(|n| taken.insert(*n))
+        })
+        .collect();
+    for (k, part) in parts.iter().enumerate() {
+        let untold: Vec<u32> = part
+            .bodies
+            .iter()
+            .copied()
+            .filter(|n| !known.contains_key(n))
+            .collect();
+        // Where the others of the part tell theirs, only a body that
+        // records nothing can be one of these.
+        let none_told = untold.len() == part.bodies.len();
+        let mut untold = untold.into_iter().filter(|n| !saved.contains(n));
+        for (body, number) in bodies.iter().zip(&mut numbers) {
+            if body.part == k && number.is_none() && (none_told || !body.recorded) {
+                *number = untold.next().filter(|n| taken.insert(*n));
+            }
+        }
+    }
+    for (body, number) in bodies.iter().zip(&mut numbers) {
+        if number.is_none() {
+            *number = body.place.filter(|n| taken.insert(*n));
+        }
+    }
+    let told = before
+        .iter()
+        .zip(0u32..)
+        .filter(|(b, _)| from(b).is_some())
+        .map(|(b, i)| b.number.unwrap_or(i));
+    let mut next = taken
+        .iter()
+        .chain(known.keys())
+        .chain(parts.iter().flat_map(|part| &part.bodies))
+        .copied()
+        .chain(told)
+        .max()
+        .map_or(0, |n| n.saturating_add(1));
+    numbers
+        .into_iter()
+        .map(|number| {
+            number.unwrap_or_else(|| {
+                let number = next;
+                next = next.saturating_add(1);
+                number
+            })
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::assembly::LinkPartSource;
     use crate::features::{Brep, LinkedSource};
+    use crate::ids::OccurrenceUid;
 
     fn faces(bodies: &[BaseBody]) -> Vec<(Option<u32>, Option<u32>)> {
         bodies.iter().map(|b| (b.number, b.first_face)).collect()
@@ -262,6 +405,8 @@ mod tests {
                 body: body.to_owned(),
                 ..LinkedSource::default()
             }),
+            reference: false,
+            wing: None,
         }
     }
 
@@ -361,6 +506,109 @@ mod tests {
         let mut after = vec![body(Some("O1/F4.b0"), None)];
         keep_source_numbers(&before, &mut after, &mut Vec::<()>::new());
         assert_eq!(numbers(&after), [(Some(1), "O1/F4.b0".to_owned())]);
+    }
+
+    /// The occurrence `path` of the design chosen, its bodies numbered.
+    fn part(path: &[u32], bodies: &[u32], sources: &[(u32, &str)]) -> LinkPart {
+        LinkPart {
+            occurrence: path.iter().map(|o| OccurrenceUid(*o)).collect(),
+            body: None,
+            name: String::new(),
+            bodies: bodies.to_vec(),
+            sources: sources
+                .iter()
+                .map(|(number, body)| LinkPartSource {
+                    number: *number,
+                    body: (*body).to_owned(),
+                })
+                .collect(),
+            gone: false,
+        }
+    }
+
+    /// The numbers of `given`: each body's part, its key and whether it
+    /// records its source.
+    fn part_numbers(
+        before: &[BaseBody],
+        parts: &[LinkPart],
+        saved: &[u32],
+        given: &[(usize, &str, bool)],
+    ) -> Vec<u32> {
+        let bodies: Vec<PartBody> = given
+            .iter()
+            .map(|(part, key, recorded)| PartBody {
+                part: *part,
+                key: (*key).to_owned(),
+                recorded: *recorded,
+                place: None,
+            })
+            .collect();
+        let saved = saved.iter().copied().collect();
+        keep_part_numbers(&part_sources(before, parts), before, parts, &saved, &bodies)
+    }
+
+    #[test]
+    fn a_chosen_parts_bodies_go_by_their_sources_not_by_their_order() {
+        // A link that records its bodies' sources alone, saved before its
+        // parts did: the first body goes, another is new.
+        let before = [
+            body(Some("O1/F2.b0"), Some(0)),
+            body(Some("O1/F3.b0"), Some(1)),
+        ];
+        let parts = [part(&[1], &[0, 1], &[])];
+        let given = [(0, "O1/F3.b0", true), (0, "O1/F9.b0", true)];
+        assert_eq!(part_numbers(&before, &parts, &[], &given), [1, 2]);
+
+        // It is away, by the part's record, and comes back.
+        let before = [body(Some("O1/F3.b0"), Some(1))];
+        let parts = [part(&[1], &[1], &[(0, "O1/F2.b0"), (1, "O1/F3.b0")])];
+        let given = [
+            (0, "O1/F2.b0", true),
+            (0, "O1/F3.b0", true),
+            (0, "O1/F9.b0", true),
+        ];
+        assert_eq!(part_numbers(&before, &parts, &[], &given), [0, 1, 2]);
+
+        // The parts gone keep theirs.
+        let parts = [part(&[1], &[1], &[]), part(&[2], &[4], &[])];
+        let given = [(0, "O1/F3.b0", true), (0, "O1/F9.b0", true)];
+        assert_eq!(part_numbers(&before, &parts, &[4], &given), [1, 5]);
+    }
+
+    #[test]
+    fn a_mesh_body_of_a_chosen_part_has_its_number_by_the_parts_record() {
+        // The mesh of `F2.b0` records nothing itself. Before the part did,
+        // it takes the number no other body tells.
+        let before = [body(None, Some(0)), body(Some("O1/F3.b0"), Some(1))];
+        let given = [(0, "O1/F2.b0", false), (0, "O1/F3.b0", true)];
+        let parts = [part(&[1], &[0, 1], &[])];
+        assert_eq!(part_numbers(&before, &parts, &[], &given), [0, 1]);
+        // Of two, the first goes: the second keeps its own.
+        let before = [body(None, Some(0)), body(None, Some(1))];
+        let parts = [part(&[1], &[0, 1], &[(0, "O1/F2.b0"), (1, "O1/F4.b0")])];
+        let given = [(0, "O1/F4.b0", false)];
+        assert_eq!(part_numbers(&before, &parts, &[], &given), [1]);
+    }
+
+    #[test]
+    fn a_body_is_recorded_with_the_most_particular_part_it_lies_in() {
+        let before = [
+            body(Some("O1/F2.b0"), Some(0)),
+            body(Some("O1/O3/F5.b0"), Some(1)),
+            body(Some("O11/F2.b0"), Some(2)),
+        ];
+        // O1/O3 chosen besides O1, which recorded its bodies until now.
+        let parts = [
+            part(&[1], &[0, 1], &[(1, "O1/O3/F5.b0"), (3, "O1/O3/F6.b0")]),
+            part(&[1, 3], &[], &[]),
+        ];
+        let known = part_sources(&before, &parts);
+        let expected = [
+            (0, (0, "O1/F2.b0".to_owned())),
+            (1, (1, "O1/O3/F5.b0".to_owned())),
+            (3, (1, "O1/O3/F6.b0".to_owned())),
+        ];
+        assert_eq!(known, BTreeMap::from(expected));
     }
 
     #[test]

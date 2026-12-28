@@ -26,6 +26,7 @@ struct RecoverableSession {
   QString document;   // the window's name of the document ("Untitled", "block.mitcad")
   QString path;       // the file it was opened from or saved to, or empty
   QString baseDigest; // that file's content then (fileDigest), or empty
+  QString baseSha256; // the same content's SHA-256, or empty
   QDateTime savedAt;  // when it was written (UTC)
   qint64 size = 0;    // of the design file
   QString digest;     // of the design file

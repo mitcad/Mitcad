@@ -25,7 +25,7 @@
   {"expect": {"query": {"query": "simulation_results", "study": "Feet"}, "tolerance": 0.0005,
     "result": {"current": true, "cases": [{"max_displacement": {"value": 0.05}}]}}},
 
-  {"comment": "Refused in words: no stiffness; a topology study takes neither an elastic support nor a point mass."},
+  {"comment": "Refused in words: no stiffness; a topology optimization takes neither an elastic support nor a point mass."},
   {"expect": {"command": {"cmd": "edit_simulation_study", "name": "Feet",
       "supports": [{"name": "Rubber", "faces": ["F1:bottom"], "type": "elastic", "stiffness": 0}]},
     "error_contains": "its stiffness must be positive"}},
@@ -35,9 +35,9 @@
     "loads": [{"name": "Push", "faces": ["F1:top"], "type": "force", "force": [0, 0, -100]},
               {"name": "Motor", "faces": ["F1:top"], "type": "point_mass", "point": [10, 10, 20], "mass": 1}]},
   {"expect": {"query": {"query": "simulation_check", "study": "Shape"}, "at": "problems",
-    "some": "support Rubber: a topology study takes no elastic support; hold the faces instead"}},
+    "some": "support Rubber: a topology optimization takes no elastic support; hold the faces instead"}},
   {"expect": {"query": {"query": "simulation_check", "study": "Shape"}, "at": "problems",
-    "some": "load Motor: a topology study takes no point mass, as it takes no gravity and no rotation"}},
+    "some": "load Motor: a topology optimization takes no point mass, as it takes no gravity and no rotation"}},
 
   {"comment": "A cantilever 100 x 10 x 10 (Box2, F2; side3 at x = 0, side1 at x = 100) with 1 kg at its tip's middle. Its tip's stiffness is 520.9 N/mm (bending 3 E I / L³ and shear in series), so it vibrates at 113.8 Hz with 33/140 of its own 0.0785 kg, and sinks by 0.0194 mm under gravity (m g / k and its own weight)."},
   {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},

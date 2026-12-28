@@ -5,7 +5,7 @@
 # check-all sources: app/MainWindow.cpp app/view/ViewController.cpp app/sketch/SketchController.cpp
 # check-all sources: app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/message-band-hints.mitcad-ui tools/ui-scripts/sketch-drag-join.json
-# Preferences › Display › Show hints in the message band (mitcad#4535,
+# Preferences › Appearance › Show hints in the message band (mitcad#4535,
 # GitHub mitcad/Mitcad#1486) through the real UI in the Floating layout, on
 # a design that mitcad-cli makes (tools/ui-scripts/sketch-drag-join.json):
 # with the default (on) a sketch point's drag shows its hint in full in the

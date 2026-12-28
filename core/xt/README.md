@@ -554,6 +554,5 @@ the embedded data:
   current mark, not the changes themselves. The changes are not applied.
 
 `Writer::deltas`, `testdata::cube_with_attributes` and
-`square_with_attributes` write such data. Tests: `a_body_s_and_a_face_s_attributes_read`,
-`a_square_surface_body_converts` and
-`a_partition_s_changes_say_which_way_they_lead`.
+`square_with_attributes` write such data. Tests: `a_body_s_and_a_face_s_attributes_read`
+and `core.par`.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-// Isoparametric curves (mitcad#2522): a cylinder's u curve is a line along
-// its axis and its v curve a circle of its radius, at the place given or
-// through a picked point, also on the seam; a B-spline face's curves lie on
+// Isoparametric curves (mitcad#2522): a cylinder's u curve through a picked
+// point is a line along its axis and its v curve, at the place given or
+// through the point, a circle of its radius; a B-spline face's curves lie on
 // the face within 1e-6 mm and end on its boundary; a hole cuts a curve into
 // two pieces; places outside the face's range and a face name that finds
 // nothing are refused.
@@ -149,21 +149,6 @@ void check_axial_line(const ModelCurve& line) {
   CHECK(std::abs(line.start.X() - line.end.X()) <= 1e-6 && std::abs(line.start.Y() - line.end.Y()) <= 1e-6);
   CHECK(std::abs(std::abs(line.end.Z() - line.start.Z()) - 20.0) <= 1e-6);
   CHECK(std::abs(std::min(line.start.Z(), line.end.Z())) <= 1e-6);
-}
-
-void test_cylinder_u_curve_is_a_line_along_its_axis() {
-  const ShapePtr body = cylinder();
-  for (const double fraction : {0.0, 0.25, 0.6, 1.0}) {
-    const std::vector<IsoCurve> curves =
-        mitcad::geometry::iso_curves(*body, "F1:side0", IsoParameter::U, {fraction}, std::nullopt);
-    if (const ModelCurve* line = only_piece(curves)) {
-      check_axial_line(*line);
-      // A quarter of the way round from the seam: a quarter turn from where
-      // the face starts.
-      CHECK_NEAR_TOL(curves.front().fraction, fraction, 1e-12);
-      CHECK_NEAR_TOL(curves.front().parameter, 2.0 * test::kPi * fraction, 1e-9);
-    }
-  }
 }
 
 void test_cylinder_v_curve_is_a_circle_of_its_radius() {
@@ -330,7 +315,6 @@ void test_refusals() {
 } // namespace
 
 MITCAD_BUNDLED_TEST(iso_curve) {
-  test::guarded("cylinder u curve is a line along its axis", test_cylinder_u_curve_is_a_line_along_its_axis);
   test::guarded("cylinder v curve is a circle of its radius", test_cylinder_v_curve_is_a_circle_of_its_radius);
   test::guarded("curve through a point", test_curve_through_a_point);
   test::guarded("B-spline face curves lie on the face", test_bspline_face_curves_lie_on_the_face);

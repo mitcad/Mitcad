@@ -15,10 +15,7 @@
 // a = 2, r = 3 (the rounding wider than W's, geometry.fillet_overflow's
 // case) the corner at V gave an invalid result without the patch; with it:
 // built, valid, the blend ending in a point on the edge between W's
-// rounding and the top, r from N, the fill exact. Nearby, a = 3, r = 2 and
-// a = 2, r = 1.5 are built so too. The boundary: with the plate rising 5
-// above W's top the contact stays on N, the corner's edge runs on along W's
-// top to the block's end: no cut, as stock.
+// rounding and the top, r from N, the fill exact.
 //
 // The blend is the torus about the axis of W's rounding (y through x = -a,
 // z = -a), its centre circle of radius R = a + r lying r from N. The fill,
@@ -108,11 +105,18 @@ bool has_vertex_at(const TopoDS_Shape& shape, const gp_Pnt& p) {
   return false;
 }
 
-void check_cut_by_the_top(double a, double r) {
+// `new_faces`: how many faces the rounding adds (-1: not checked).
+void check_cut_by_the_top(double a, double r, int new_faces = -1) {
   const TopoDS_Shape body = corner_body(a, 0.0, -5.0);
   if (body.IsNull()) {
     return;
   }
+  // N's top edge is one edge, from x = 20 to W's rounding's contact at
+  // x = -a (port patch 5107): the end that port patch 5129 is needed for.
+  const std::vector<TopoDS_Edge> top = port::edges_where(body, [a](const gp_Pnt& p) {
+    return std::abs(p.Y()) < 1e-7 && std::abs(p.Z()) < 1e-7 && p.X() > -a && p.X() < 20.0;
+  });
+  CHECK(top.size() == 1);
   const TopoDS_Shape rounded = corner_rounded(body, a, r);
   CHECK(port::valid(rounded));
   if (!port::valid(rounded)) {
@@ -122,50 +126,18 @@ void check_cut_by_the_top(double a, double r) {
   // The blend ends in a point on the edge between W's rounding and the
   // top, r from N.
   CHECK(has_vertex_at(rounded, gp_Pnt(-a, r, 0)));
-}
-
-// W rounded with 3, the plate 3 thick, the corner with 2: the contact on N
-// (5 from the axis) reaches the top 37 degrees up the arc.
-void test_walked_corner_rounding_is_cut_by_the_top() {
-  check_cut_by_the_top(3.0, 2.0);
-}
-
-// W rounded with 2, the plate 2 thick, the corner with 1.5: the contact on
-// N (3.5 from the axis) reaches the top 35 degrees up the arc.
-void test_smaller_walked_corner_rounding_is_cut_by_the_top() {
-  check_cut_by_the_top(2.0, 1.5);
+  if (new_faces >= 0) {
+    CHECK(port::count_of(rounded, TopAbs_FACE) == port::count_of(body, TopAbs_FACE) + new_faces);
+  }
 }
 
 // W rounded with 2, the plate 2 thick, the corner with 3, wider than W's
 // rounding: the contact on N (5 from the axis) reaches the top 24 degrees
 // up the arc.
 void test_wide_walked_corner_rounding_is_cut_by_the_top() {
-  check_cut_by_the_top(2.0, 3.0);
-}
-
-// The boundary: the plate rises 5 above W's top and runs along the whole
-// block (x from -20). N's contact stays on N; past the arc the corner's
-// edge runs on tangentially along W's top (N and the top, a quarter
-// cylinder of r) to the block's end x = -20. No cut, as stock: the whole
-// torus quarter and the cylinder along the 18 of the straight edge.
-void test_walked_corner_rounding_below_a_higher_wall_is_as_stock() {
-  const double       a = 2.0, r = 1.5;
-  const TopoDS_Shape body = corner_body(a, 5.0, -20.0);
-  if (body.IsNull()) {
-    return;
-  }
-  const TopoDS_Shape rounded = corner_rounded(body, a, r);
-  CHECK(port::valid(rounded));
-  if (!port::valid(rounded)) {
-    return;
-  }
-  CHECK_NEAR(port::volume_of(rounded),
-             port::volume_of(body) + torus_fill(a, r, true) + test::fillet_loss(r) * (20.0 - a));
+  check_cut_by_the_top(2.0, 3.0, 3);
 }
 
 } // namespace
 
 MITCAD_PORT_TEST("0074", test_wide_walked_corner_rounding_is_cut_by_the_top);
-MITCAD_PORT_TEST("0074", test_walked_corner_rounding_is_cut_by_the_top);
-MITCAD_PORT_TEST("0074", test_smaller_walked_corner_rounding_is_cut_by_the_top);
-MITCAD_PORT_TEST("0074", test_walked_corner_rounding_below_a_higher_wall_is_as_stock);

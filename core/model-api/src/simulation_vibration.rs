@@ -1296,6 +1296,7 @@ mod tests {
                 dofs: 12,
                 memory: 0,
                 device: "CPU".to_owned(),
+                gpu_full: None,
             },
             eigen: None,
             thermal: None,

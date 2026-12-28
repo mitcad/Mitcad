@@ -24,7 +24,7 @@ trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 # The user's library in the test's own folder: empty.
 export MITCAD_PRINT_LIBRARY_DIR=$WORK/print-library
 ui_start_display
-MITCAD_TEST_INPUT=$here/ui-scripts/processes-by-printer.mitcad-ui MITCAD_TEST_STEP_MS=70 \
+MITCAD_TEST_INPUT=$here/ui-scripts/processes-by-printer.mitcad-ui \
   ui_start_app --ui=qt --no-mcp --no-native-dialogs --open "$WORK/processes.mitcad"
 for _ in $(seq 1 1500); do
   kill -0 "$UI_RUNNER" 2>/dev/null || break

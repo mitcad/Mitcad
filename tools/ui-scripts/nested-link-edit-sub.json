@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The linked subassembly of tools/ui-nested-link-edit-test.sh (mitcad#7205), run in the folder of part.mitcad (tools/ui-scripts/edit-in-place-part.json): Bracket, a 10 mm cube of its own (1000 mm3), and part.mitcad linked beside it at x = 20 (its cube 1000 mm3)."},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "create_component", "name": "Bracket"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"}, "corner": [0, 0],
+    "length": 10, "width": 10, "height": 10, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "insert_component", "path": "part.mitcad", "transform": [[1, 0, 0, 20], [0, 1, 0, 0], [0, 0, 1, 0]]},
+  {"expect": {"bodies": 2, "instances": 2, "world_volume": 2000}}
+]

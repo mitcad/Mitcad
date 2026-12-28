@@ -77,14 +77,13 @@ expect-setting start/browseRow cloud
 
 # 4. New Folder, its name typed in place.
 wait-idle
-sleep 300
+wait-log '^Start page group public at ' 10
 mark
 context-menu-logged '^Start page group public at ' 'New Folder'
 expect-log '^Context menu: New Folder \| New Public Project…$'
 wait-log '^Start page name field: New folder$' 10
 wait-log '^Start page name field at ' 10
 wait-idle
-sleep 300
 type Garden
 key Return
 wait-log '^Cloud spaces: folder made Garden in My public projects$' 30
@@ -93,13 +92,11 @@ wait-log '^Start page cloud folder Garden at ' 10
 
 # 5. Rename… in place, its notice with Undo.
 wait-idle
-sleep 300
 mark
 context-menu-logged '^Start page cloud folder Garden at ' 'Rename…'
 wait-log '^Start page name field: Garden$' 10
 wait-log '^Start page name field at ' 10
 wait-idle
-sleep 300
 key ctrl+a
 type 'Garden shed'
 key Return
@@ -107,7 +104,9 @@ wait-log '^Cloud spaces: renamed Garden to Garden shed$' 30
 wait-log '^Start page notice: Renamed Garden to Garden shed\. \[Undo\]$' 10
 wait-log '^Start page cloud folder Garden shed at ' 10
 
-# 6. Lamp shade dragged onto the folder.
+# 6. Lamp shade dragged onto the folder. The pause: drag-logged takes the
+# last places logged and does not wait for ones about to be, as
+# click-logged does.
 wait-idle
 sleep 300
 mark
@@ -120,7 +119,6 @@ wait-log '^Start page notice undo at ' 10
 
 # 7. Undo: back where it was.
 wait-idle
-sleep 300
 mark
 click-logged '^Start page notice undo at '
 expect-log '^Start page notice: undo$'
@@ -131,7 +129,6 @@ wait-log '^Start page group public: Archive/ \| Garden shed/ \| Workshop/ \| Lam
 #     with Undo; Undo takes it back from the service's trash (mitcad#2386).
 wait-log '^Start page cloud folder Garden shed at ' 10
 wait-idle
-sleep 300
 mark
 context-menu-logged '^Start page cloud folder Garden shed at ' 'Delete from MitCad Cloud…'
 expect-log '^Context menu: Open \| Rename… \| Move to Folder… \| New Folder \| View on the Web \| Delete from MitCad Cloud…$'
@@ -141,7 +138,6 @@ wait-log '^Start page notice: Deleted Garden shed from MitCad Cloud\. \[Undo\]$'
 wait-log '^Start page group public: Archive/ \| Workshop/ \| Lamp shade \| Terrace$' 10
 wait-log '^Start page notice undo at ' 10
 wait-idle
-sleep 300
 mark
 click-logged '^Start page notice undo at '
 expect-log '^Start page notice: undo$'
@@ -150,7 +146,7 @@ wait-log '^Start page group public: Archive/ \| Garden shed/ \| Workshop/ \| Lam
 
 # 8. New Public Project… from its add row.
 wait-idle
-sleep 300
+wait-log '^Start page add public at ' 10
 mark
 click-logged '^Start page add public at '
 expect-log '^Start page add: public$'
@@ -158,23 +154,23 @@ wait-log '^Start page add card: New Public Project$' 10
 wait-log '^Start page add card name at ' 10
 wait-log '^Start page add card license at ' 10
 wait-idle
-sleep 300
 type 'Bird feeder'
 key Return
 wait-log '^Cloud spaces: made project Bird feeder in My public projects$' 60
 wait-log '^Start page add card: made Bird feeder$' 10
 
-# 9. The Projects group folded and unfolded.
+# 9. The Projects group folded and unfolded. The background sync of the
+# page's show may end between the press and the release: the click counts
+# all the same (app/framework/HeldRows.hpp).
 mark
 click-logged '^Ribbon tab START at '
 expect-ever '^Start page group projects at ' 30
 wait-idle
-sleep 300
 mark
 click-logged '^Start page group projects at '
 expect-log '^Start page group folded: projects$'
 wait-idle
-sleep 300
+wait-log '^Start page group projects at ' 10
 mark
 click-logged '^Start page group projects at '
 expect-log '^Start page group unfolded: projects$'
@@ -183,14 +179,14 @@ wait-log '^Start page project Team at ' 10
 # 10. Add Project's three ways keep the card in place: its first field's
 #     line and its buttons stay where they are in New, Clone and Open.
 wait-idle
-sleep 300
+wait-log '^Start page add projects at ' 10
 mark
 click-logged '^Start page add projects at '
 wait-log '^Start page add card: Add Project \(new\)$' 10
 capture newCreate '^Start page add card create at \d+,(\d+)$' 10
 capture newLocation '^Start page add card browse at \d+,(\d+)$' 10
 wait-idle
-sleep 300
+wait-log '^Start page add card way Clone from a Git Remote at ' 10
 mark
 click-logged '^Start page add card way Clone from a Git Remote at '
 wait-log '^Start page add card: Add Project \(clone\)$' 10
@@ -199,7 +195,7 @@ capture cloneLocation '^Start page add card browse at \d+,(\d+)$' 10
 expect-near ${cloneCreate} ${newCreate} 0
 expect-near ${cloneLocation} ${newLocation} 0
 wait-idle
-sleep 300
+wait-log '^Start page add card way Open a Folder at ' 10
 mark
 click-logged '^Start page add card way Open a Folder at '
 wait-log '^Start page add card: Add Project \(open\)$' 10

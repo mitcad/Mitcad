@@ -4,6 +4,10 @@
 //! ends the process (Rust's allocation failures cannot be caught), so the
 //! import gives up its remaining definitions before the memory runs out.
 
+use std::marker::PhantomData;
+
+use mitcad_model::monitor::memory_guard::MemoryReading;
+
 #[cxx::bridge(namespace = "mitcad::bridge")]
 pub mod ffi {
     /// The process's memory against the tightest of its limits.
@@ -22,6 +26,17 @@ pub mod ffi {
         /// How many allocations inside the geometry kernel have failed in
         /// the process so far (mitcad#132), also those it caught inside.
         failed_allocations: u64,
+        /// Windows (elsewhere 0): the process's committed memory in bytes.
+        committed: u64,
+        /// Windows: what the process can commit now, before the system's
+        /// page files grow (mitcad#7468).
+        commit_left: u64,
+        /// Windows: the system's commit limit as it is now; 0 when it is
+        /// not known.
+        commit_limit: u64,
+        /// Windows: the commit limit with the page files grown; 0 when
+        /// that is not known.
+        commit_limit_most: u64,
     }
 
     unsafe extern "C++" {
@@ -33,12 +48,74 @@ pub mod ffi {
         /// Gives the memory the C library's allocator holds free back to
         /// the system (glibc's `malloc_trim`; elsewhere nothing).
         fn release_free_memory();
+
+        /// Writes the figures of a refusal of the commands' guard to the
+        /// application's log, or to stderr (mitcad#7468).
+        fn log_memory_refusal(line: &str);
+
+        /// Whether the commands of this thread open a design (an
+        /// `OpeningDesign` lives on it, C++'s or this module's,
+        /// mitcad#7468).
+        fn opening_design() -> bool;
+        fn begin_opening_design();
+        fn end_opening_design();
     }
 }
 
-pub use ffi::{MemoryUse, memory_use, release_free_memory};
+pub use ffi::{MemoryUse, log_memory_refusal, memory_use, opening_design, release_free_memory};
+
+/// While one lives, the commands this thread gives open a design, as with
+/// C++'s `OpeningDesign` (`bridge/memory.hpp`): the headless MCP server's
+/// opens. It stays on its thread.
+pub struct OpeningDesign(PhantomData<*const ()>);
+
+impl OpeningDesign {
+    pub fn begin() -> Self {
+        ffi::begin_opening_design();
+        Self(PhantomData)
+    }
+}
+
+impl Drop for OpeningDesign {
+    fn drop(&mut self) {
+        ffi::end_opening_design();
+    }
+}
 
 impl MemoryUse {
+    /// What a memory guard reads of it.
+    pub fn reading(&self) -> MemoryReading {
+        MemoryReading {
+            share: self.share(),
+            held: self.held_share(),
+            left: (self.limit > 0).then(|| self.limit.saturating_sub(self.used)),
+            left_now: (self.commit_limit > 0).then_some(self.commit_left),
+            text: self.describe(),
+            failed_allocations: self.failed_allocations,
+        }
+    }
+
+    /// The figures a refusal is judged by afterwards (mitcad#7468), for the
+    /// log: what the process holds, on Windows the system's commit limit now
+    /// and grown, and what was measured against which limit.
+    pub fn figures(&self) -> String {
+        let measured = self.describe();
+        if self.commit_limit == 0 {
+            return format!("resident={}, measured={measured}", size(self.resident));
+        }
+        let most = match self.commit_limit_most {
+            0 => "unknown".to_owned(),
+            most => size(most),
+        };
+        format!(
+            "committed={}, commit_limit={} (left={}), commit_limit_grown={most}, \
+             measured={measured}",
+            size(self.committed),
+            size(self.commit_limit),
+            size(self.commit_left),
+        )
+    }
+
     /// The share of the limit in use (0 without a limit).
     pub fn share(&self) -> f64 {
         if self.limit == 0 {
@@ -88,6 +165,18 @@ impl MemoryUse {
     /// answers with a smaller stack (mitcad#58).
     pub fn refuses_beyond_limit(&self) -> bool {
         self.limit_kind == "address-space limit" || self.limit_kind == "data limit"
+    }
+
+    /// The share of the limit that is memory the process holds, for the
+    /// guards' look-ahead at its growth (mitcad#7110): under a limit that
+    /// counts reserved address space ([`MemoryUse::refuses_beyond_limit`])
+    /// the resident memory against it, else [`MemoryUse::share`].
+    pub fn held_share(&self) -> f64 {
+        if self.limit > 0 && self.refuses_beyond_limit() {
+            self.resident as f64 / self.limit as f64
+        } else {
+            self.share()
+        }
     }
 
     /// E.g. "9.8 GiB of 11.4 GiB (address-space limit)".

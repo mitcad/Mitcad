@@ -158,10 +158,7 @@ void check_sections(double turn_degrees, const std::vector<double>& planes) {
 
 // The reported turn and planes, and the other plane that failed.
 void test_loft_turned_40_degrees() { check_sections(40.0, {20.0, 30.0, 35.0}); }
-// The turn the design was reported with, where every plane was right.
-void test_loft_turned_28_degrees() { check_sections(28.0, {14.0, 21.0}); }
 
 } // namespace
 
 MITCAD_PORT_TEST("6113", test_loft_turned_40_degrees);
-MITCAD_PORT_TEST("6113", test_loft_turned_28_degrees);

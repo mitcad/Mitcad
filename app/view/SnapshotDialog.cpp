@@ -97,7 +97,7 @@ std::optional<SnapshotChoice> askSnapshot(QWidget* parent, const QString& path, 
   widthLabel->setBuddy(width);
   form->addRow(widthLabel, widthRow);
   auto* transparent = new QCheckBox(QObject::tr("&Transparent background"));
-  transparent->setToolTip(QObject::tr("Only the bodies and the annotations: the background left out (PNG)"));
+  transparent->setToolTip(QObject::tr("Only the bodies and the annotations, without the background, as a PNG"));
   transparent->setChecked(store.value(kGroup + QStringLiteral("transparent"), false).toBool());
   form->addRow(QString(), transparent);
   // The annotations drawn over it (mitcad#702): every shown one, none, or

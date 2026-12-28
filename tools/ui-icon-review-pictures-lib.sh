@@ -10,9 +10,11 @@
 # #5574 waited for one. Each test runs the look for its state with a folder
 # of its own as the look's <dir>: MITCAD_UI_LOG_DIR/ui-icon-review-pictures-
 # <state> when the check gives a log folder, else
-# build/ui-icon-review-pictures-<state> (the look's design project is kept
-# there for the next run). A state a test of its own, so that the four run
-# side by side and each stays inside a UI test's time limit (the look starts
+# build/ui-icon-review-pictures-<state>. The look's design project is in the
+# test's own temporary folder when it has one (TMPDIR), not with the
+# pictures, which a node writes over the network (mitcad#7444); without one
+# it is kept beside them for the next run. A state a test of its own, so
+# that the four run side by side and each stays inside a UI test's time limit (the look starts
 # MitCad twice a state, mitcad#6529, mitcad#6532: once with the design, for
 # every place in it, and once on the Start page). A look review takes the
 # pictures from there (look-reviews/ in the test files) and judges them
@@ -38,6 +40,11 @@ icon_review_pictures() {
   mkdir -p "$pictures/logs"
   started=$pictures/started.stamp
   touch "$started"
+  if [ -n "${TMPDIR:-}" ]; then
+    ICON_REVIEW_WORK=$(mktemp -d "$TMPDIR/ui-icon-review-$state.XXXXXX") || return 1
+    export ICON_REVIEW_WORK
+    trap 'rm -rf -- "${ICON_REVIEW_WORK:?}"' EXIT
+  fi
 
   # The look's own failure pictures and kept logs apart from the pictures.
   if [ -n "${MITCAD_UI_LOG_DIR:-}" ]; then

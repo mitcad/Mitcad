@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/drawings app/browser/DocumentHost app/MainWindowNative app/framework/TestDriver
 # check-all sources: app/platform/macos/NativeDialogs app/platform/macos/NativeLayout core/model-api/src/cut_sheets.rs
-# Cut Sheet (mitcad#853) through actual Qt/AppKit controls, both themes:
+# Cut Sheet (mitcad#853) through actual Qt/AppKit controls (AppKit in both themes):
 # kind visibility, multiple body selection/count, cancel, material/undo,
 # native/Qt part context menus, copy/delete/undo, DXF file panel and output.
 set -uo pipefail
@@ -21,7 +21,10 @@ mkdir -p "$UI_OUT/files"
 # The real Save panel resolves symlinks in Go to Folder. Use the same
 # physical destination for its pre-save path assertion and output checks.
 export MITCAD_TEST_WORK=$(cd "$UI_OUT/files" && pwd -P)
-for scheme in light dark; do
+# Nothing in the Qt steps looks at the theme: qt runs light, native both.
+schemes=light
+[ "$frontend" = qt ] || schemes='light dark'
+for scheme in $schemes; do
   rm -rf "$MITCAD_SETTINGS_DIR"
   mkdir -p "$MITCAD_SETTINGS_DIR"
   model=$MITCAD_TEST_WORK/cut-$frontend-$scheme.mitcad
@@ -70,4 +73,4 @@ print("Verified: saved material/parts/rotation, real DXF layers and circle, and 
 PY
   [ "$?" -eq 0 ] || exit 1
 done
-echo "PASS: Cut Sheet UI parity ($frontend, light and dark)"
+echo "PASS: Cut Sheet UI parity ($frontend, ${schemes/ / and })"

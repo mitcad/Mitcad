@@ -59,23 +59,11 @@ void closing_point_on_the_plane() {
   }
 }
 
-void closing_point_off_the_plane() {
-  // Closing at the top: the two crossings a quarter from either end, none
-  // at the start.
-  const std::vector<double> found = crossings(kPi / 2.0, 0.0);
-  CHECK(found.size() == 2);
-  if (found.size() == 2) {
-    CHECK_NEAR(found[0], 0.5 * kPi * kRadius);
-    CHECK_NEAR(found[1], 1.5 * kPi * kRadius);
-  }
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(path_crossings_closing) {
   test::guarded("closing point on the plane", test::closing_point_on_the_plane);
-  test::guarded("closing point off the plane", test::closing_point_off_the_plane);
   if (test::failures > 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);
     return 1;

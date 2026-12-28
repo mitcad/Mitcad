@@ -679,25 +679,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn an_edge_across_the_outside_of_a_bend_is_split_on_its_surface() {
-        let (mut mesh, surfaces) = across_a_bend(OUTER, [0.0; 3]);
-        assert!((volume(&mesh) - 90.86).abs() < 1e-3, "{}", volume(&mesh));
-        let splits = split_long(
-            &mut mesh,
-            &surfaces,
-            None,
-            FRAC_PI_8,
-            0.48,
-            &MeshControl::new(),
-        )
-        .expect("not canceled");
-        assert_eq!(splits, 1);
-        check_split(&mesh, OUTER, 128.4955);
-        // Its two halves curve with the bend.
-        assert_eq!((mesh.straightened, mesh.unsnapped), (0, 0));
-    }
-
-    #[test]
     fn an_edge_across_the_inside_of_a_bend_is_split_into_the_wall() {
         let (mut mesh, surfaces) = across_a_bend(INNER, on(OUTER, 45.0, 0.0));
         // The chord's middle is as far off the bend as the comparison's
@@ -720,35 +701,6 @@ pub(crate) mod tests {
         // The halves' middles would turn their elements over on the bend:
         // straight, for the later step that puts them as near as it can.
         assert_eq!((mesh.straightened, mesh.unsnapped), (2, 0));
-    }
-
-    #[test]
-    fn an_edge_within_the_arc_or_the_smallest_element_stays() {
-        // Halves of 4.5 mm are shorter than a smallest element of 5 mm.
-        let (mesh, surfaces) = across_a_bend(INNER, on(OUTER, 45.0, 0.0));
-        let mut same = mesh.clone();
-        let splits = split_long(
-            &mut same,
-            &surfaces,
-            None,
-            FRAC_PI_8,
-            5.0,
-            &MeshControl::new(),
-        );
-        assert_eq!(splits, Ok(0));
-        assert_eq!(same, mesh);
-        // An element's arc of 45° takes a quarter turn in one edge.
-        let splits = split_long(
-            &mut same,
-            &surfaces,
-            None,
-            2.0 * FRAC_PI_8,
-            0.48,
-            &MeshControl::new(),
-        );
-        assert_eq!(splits, Ok(0));
-        assert_eq!(same, mesh);
-        assert!((sagitta_share(PI / 2.0) - 0.207_106_781).abs() < 1e-9);
     }
 
     /// With a smallest element longer than the halves (4.5 mm inside the

@@ -82,7 +82,6 @@ expect-model-bodies 0 0
 expect-design-chrome
 
 # The Start page with two designs: the designs' tabs lead back.
-sleep 300
 mark
 click-logged '^Ribbon tab START at '
 wait-log '^Start page shown$'

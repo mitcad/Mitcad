@@ -160,7 +160,9 @@ then tells what the screen shows (Help › Open Log Folder):
 - `Screen check …: presented` or `not presented`, about a second after
   the window was shown, resized or maximized, after the Start page was
   left and after a design opened: the screen under the window compared
-  with the image MitCad drew. `unknown` means another window covered it.
+  with the image MitCad drew. `unknown` means other windows covered it;
+  MitCad then checks again when its window comes to the front. Bring the
+  window to the front and wait a few seconds before you send the log.
   Only numbers are logged; set `MITCAD_DIAG_SCREEN_IMAGES` to an existing
   folder to save both images there as PNG files. `MITCAD_DIAG_SCREEN_CHECK=0`
   turns the checks off.
@@ -188,13 +190,14 @@ view without smoothing.
 On Windows with Intel graphics the 3D view draws without smoothing
 (multisampling) by default: with it, such computers froze or showed a
 white window as soon as the window was resized or maximized. The log
-says `Viewport MSAA off on Intel GPU`. If your computer draws well with
-it, choose **4x** (or 2x or 8x) under **Anti-aliasing** on the Display
-page of Tools › Preferences: the view is smooth again at once and at the
-next start. `MITCAD_VIEWPORT_AA=msaa4` (or `msaa2`) also turns the
-smoothing on, and decides over Preferences while it is set; elsewhere
-the view draws with four samples, and `MITCAD_VIEWPORT_AA=off` turns
-them off.
+says `Viewport MSAA off on Intel GPU`. **Anti-aliasing** on the Graphics
+page of Tools › Preferences then shows Off and cannot be changed, and a
+2x, 4x or 8x chosen there in an earlier version is not used (up to 0.97 it
+was, and could leave the window white from the start). To try the
+smoothing on such a computer, set `MITCAD_VIEWPORT_AA=msaa4` (or `msaa2`)
+before MitCad starts; if the window freezes or stays white, remove the
+variable again. Elsewhere the view draws with four samples unless
+Anti-aliasing says otherwise, and `MITCAD_VIEWPORT_AA=off` turns them off.
 
 When the view orbits or pans slowly, even with nothing in it, turn on
 the [debug log](preferences-and-diagnostics.md#debug-log) and orbit and pan for a few seconds. Each
@@ -206,6 +209,12 @@ draw one, and the size and samples the view drew at. A long frame with a
 short draw means the time went to the graphics driver or to composing
 the window; a long draw means it went to the scene. A smaller window or
 Anti-aliasing **Off** shows how much the size and the smoothing cost.
+
+In a large assembly that draws slowly, the view draws less while you orbit,
+pan or zoom: each edge and face once, and no edges if that is still slow. The
+full picture is back as soon as the view stops. MitCad decides this by itself.
+The line `View navigation cost:` in the debug log tells how many frames were
+drawn this way (`lighter frame(s)`) and how long they took.
 
 ### Linux
 
