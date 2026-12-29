@@ -25,8 +25,9 @@ if [ $# -lt 2 ] || [ $# -gt 3 ]; then
 fi
 cli=$2
 ui_init "$1" "${3:-ui-macos-simulate-drop}"
-export MITCAD_TEST_WORK=$UI_OUT/files
-mkdir -p "$MITCAD_TEST_WORK"
+# Keep the reports from earlier runs and avoid their overwrite prompts.
+MITCAD_TEST_WORK=$(mktemp -d "$UI_OUT/files.XXXXXX") || exit 2
+export MITCAD_TEST_WORK
 UI_TIMEOUT=400
 made=$MITCAD_TEST_WORK/simulate-drop.mitcad
 "$cli" run "$here/ui-scripts/simulate-drop.json" --save "$made" \

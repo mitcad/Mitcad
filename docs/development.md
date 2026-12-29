@@ -2219,7 +2219,9 @@ sketch and profile hits), or window-server bounds (two Projects cases keep these
 The remaining Aqua tests share `macos_desktop` and the shell's per-user
 GUI lock, protecting focus, menus and native input across checkouts.
 Audited `macos_gui_harness` workflows may prepare fixtures or verify files
-in parallel, acquiring Aqua only for each application lifetime. Viewport
+in parallel, acquiring Aqua only for each application lifetime. The scheduler
+runs these harnesses apart from tests holding `macos_desktop`, so those tests
+do not spend their CTest deadline waiting for Aqua. Viewport
 pixels/picking, native controls, system dialogs and physical input retain
 their actual platform tests. Headless XPC and offscreen unit tests need no
 desktop exclusion. Cargo test builds share `cargo_build`, reserve compiler

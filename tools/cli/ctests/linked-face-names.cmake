@@ -11,12 +11,18 @@
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
   foreach(part spline holes components)
+    set(timeout 100)
+    if(APPLE AND part STREQUAL "spline")
+      # This case reopens the curvature-continuous part three times. On the
+      # release Mac the complete sequence can exceed 100 seconds even alone.
+      set(timeout 180)
+    endif()
     add_test(NAME cli.linked_face_names.${part}
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/linked-face-names-test.py"
               --cli "$<TARGET_FILE:mitcad-cli>"
               --work "${CMAKE_CURRENT_BINARY_DIR}/linked-face-names-${part}"
               --part ${part})
-    set_tests_properties(cli.linked_face_names.${part} PROPERTIES TIMEOUT 100
+    set_tests_properties(cli.linked_face_names.${part} PROPERTIES TIMEOUT ${timeout}
       ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
   endforeach()
 endif()

@@ -27,6 +27,9 @@ the two cuts at most.
   surface all along. It is kept where it then lies within the rounding's
   tolerance of the cut; a cut that truly runs on past the surface stays as it
   was. A curve with no pole outside is not touched.
+  If moving those poles exceeds the same distance tolerance, insert knots
+  into the original curve before trying again. Shorter pole supports keep
+  the adjustment local to the end of the blend. The tolerance is unchanged.
 
 The patch's test and its before/after proof:
 third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7070.
@@ -34,10 +37,9 @@ third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7070.
 Upstream: new.
 
 diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
-index 4d61d91b..12c0fe9f 100644
 --- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
 +++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
-@@ -10182,6 +10182,81 @@ static occ::handle<Geom2d_Curve> ChFi3d_PCurveByPoints(const occ::handle<Geom_Cu
+@@ -10182,6 +10182,125 @@ static occ::handle<Geom2d_Curve> ChFi3d_PCurveByPoints(const occ::handle<Geom_Cu
    }
  }
  
@@ -68,58 +70,102 @@ index 4d61d91b..12c0fe9f 100644
 +    return;
 +  }
 +  const occ::handle<Geom2d_TrimmedCurve> aTrim = occ::down_cast<Geom2d_TrimmedCurve>(P);
-+  occ::handle<Geom2d_BSplineCurve>       aB =
++  occ::handle<Geom2d_BSplineCurve>       aBasis =
 +    occ::down_cast<Geom2d_BSplineCurve>(aTrim.IsNull() ? P : aTrim->BasisCurve());
-+  if (aB.IsNull() || aB->IsPeriodic())
++  if (aBasis.IsNull() || aBasis->IsPeriodic())
 +  {
 +    return;
 +  }
 +  double u1 = 0., u2 = 0., v1 = 0., v2 = 0.;
 +  S->Bounds(u1, u2, v1, v2);
-+  aB           = occ::down_cast<Geom2d_BSplineCurve>(aB->Copy());
-+  bool isMoved = false;
-+  for (int i = 1; i <= aB->NbPoles(); i++)
++
++  const int aMaxRefinements = 2;
++  for (int attempt = 0; attempt <= aMaxRefinements; ++attempt)
 +  {
-+    const gp_Pnt2d p = aB->Pole(i);
-+    const gp_Pnt2d q(std::min(std::max(p.X(), u1), u2), std::min(std::max(p.Y(), v1), v2));
-+    if (q.X() != p.X() || q.Y() != p.Y())
++    const auto aBounded = occ::down_cast<Geom2d_BSplineCurve>(aBasis->Copy());
++    bool       isMoved = false;
++    for (int i = 1; i <= aBounded->NbPoles(); ++i)
 +    {
-+      aB->SetPole(i, q);
-+      isMoved = true;
-+    }
-+  }
-+  if (!isMoved)
-+  {
-+    return;
-+  }
-+  for (int k = 1; k < aB->NbKnots(); k++)
-+  {
-+    const double a = std::max(f, aB->Knot(k)), b = std::min(l, aB->Knot(k + 1));
-+    const int    n = 2 * aB->Degree();
-+    for (int i = 0; i <= n && a < b; i++)
-+    {
-+      const double   t  = a + (b - a) * i / n;
-+      const gp_Pnt2d uv = aB->Value(t);
-+      if (S->Value(uv.X(), uv.Y()).Distance(C->Value(t)) > Tol)
++      const gp_Pnt2d p = aBounded->Pole(i);
++      const gp_Pnt2d q(std::min(std::max(p.X(), u1), u2), std::min(std::max(p.Y(), v1), v2));
++      if (q.X() != p.X() || q.Y() != p.Y())
 +      {
-+        return;
++        aBounded->SetPole(i, q);
++        isMoved = true;
 +      }
 +    }
-+  }
-+  if (aTrim.IsNull())
-+  {
-+    P = aB;
-+  }
-+  else
-+  {
-+    P = new Geom2d_TrimmedCurve(aB, aTrim->FirstParameter(), aTrim->LastParameter());
++    if (!isMoved && attempt == 0)
++    {
++      return;
++    }
++
++    bool      isWithinTolerance = true;
++    const int n                 = 2 * aBounded->Degree();
++    for (int k = 1; k < aBounded->NbKnots() && isWithinTolerance; ++k)
++    {
++      const double a = std::max(f, aBounded->Knot(k)), b = std::min(l, aBounded->Knot(k + 1));
++      for (int i = 0; i <= n && a < b; ++i)
++      {
++        const double   t  = a + (b - a) * i / n;
++        const gp_Pnt2d uv = aBounded->Value(t);
++        if (S->Value(uv.X(), uv.Y()).Distance(C->Value(t)) > Tol)
++        {
++          isWithinTolerance = false;
++          break;
++        }
++      }
++    }
++    if (isWithinTolerance)
++    {
++      if (aTrim.IsNull())
++      {
++        P = aBounded;
++      }
++      else
++      {
++        P = new Geom2d_TrimmedCurve(aBounded, aTrim->FirstParameter(), aTrim->LastParameter());
++      }
++      return;
++    }
++    if (attempt == aMaxRefinements)
++    {
++      return;
++    }
++
++    // Knot insertion does not change the original curve. It shortens the
++    // support of a moved pole, limiting the clamping error in adjacent spans.
++    std::vector<double> aMidpoints;
++    for (int k = 1; k < aBasis->NbKnots(); ++k)
++    {
++      const double a = aBasis->Knot(k), b = aBasis->Knot(k + 1);
++      const double m = a + (b - a) * 0.5;
++      if (a < m && m < b && a < l && b > f)
++      {
++        aMidpoints.push_back(m);
++      }
++    }
++    if (aMidpoints.empty())
++    {
++      return;
++    }
++    const int                  aCount = static_cast<int>(aMidpoints.size());
++    NCollection_Array1<double> aKnots(1, aCount);
++    NCollection_Array1<int>    aMultiplicities(1, aCount);
++    aMultiplicities.Init(1);
++    for (int i = 1; i <= aCount; ++i)
++    {
++      aKnots.SetValue(i, aMidpoints[static_cast<std::size_t>(i - 1)]);
++    }
++    auto aRefined = occ::down_cast<Geom2d_BSplineCurve>(aBasis->Copy());
++    aRefined->InsertKnots(aKnots, aMultiplicities, 0.0, false);
++    aBasis = aRefined;
 +  }
 +}
 +
  //=======================================================================
  // function : ChFi3d_KPartCutCurve
  // purpose  : The cut of an analytic blend S by the face beyond B, from P1
-@@ -10725,6 +10800,7 @@ static bool ChFi3d_KPartCutCurve(const occ::handle<Geom_Surface>& S,
+@@ -10725,6 +10844,7 @@ static bool ChFi3d_KPartCutCurve(const occ::handle<Geom_Surface>& S,
        };
        toPeriod(aP1, S, uvS1);
        toPeriod(aP2, SB, uvB1);

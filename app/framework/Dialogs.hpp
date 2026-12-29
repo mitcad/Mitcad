@@ -28,6 +28,8 @@ void prepareModal(QDialog* dialog);
 // Shared dialog/menu dispatch. The native frontend uses AppKit controls;
 // the other frontends retain their existing Qt presentations.
 int execDialog(QDialog* dialog);
+// The supplied title, including on platforms that hide message-box titles.
+inline constexpr char kMessageBoxTitleProperty[] = "mitcadMessageBoxTitle";
 // Whether execDialog shows the system's own file dialog for it, not Qt's
 // (Windows: Explorer's, with its shell extensions, on the UI thread). While
 // it runs, a hang's line has kSystemFileDialogStep (mitcad#6553,

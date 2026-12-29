@@ -16,8 +16,12 @@ if [ "$#" != 3 ]; then
   exit 2
 fi
 ui_init "$1" "$3"
+# The shared workflow chooses Hybrid in the New Design dialog.
+export MITCAD_DESIGN_PRESET=ask
 export MITCAD_TEST_WORK=$UI_OUT/files
-mkdir -p "$MITCAD_TEST_WORK"
+mkdir -p "$MITCAD_TEST_WORK" "$MITCAD_SETTINGS_DIR/mitcad.org" || exit 1
+# The shared workflow selects its STEP fixtures in this directory.
+printf '[fileDialogs]\nimport=%s\n' "$MITCAD_TEST_WORK" > "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini" || exit 1
 python3 "$here/ui-step-annotations-test.py" prepare "$2" "$MITCAD_TEST_WORK" || exit 1
 UI_TIMEOUT=210
 MITCAD_TEST_INPUT=$MITCAD_TEST_WORK/step-annotations.mitcad-ui \

@@ -32,7 +32,7 @@ export MITCAD_TEST_FINE=alt
 MITCAD_TEST_STEP_MS=70 MITCAD_TEST_INPUT=$here/ui-scripts/build-piping.mitcad-ui \
   ui_run_app build-piping --ui=qt --no-recovery --no-mcp --open "$files/build-piping.mitcad"
 ui_expect_log 'Piping: shown' 'the group comes with the library'
-ui_expect_log '0 library design(s) read' "the panel opens without a library's design"
+ui_expect_log '0 library design[(]s[)] read' "the panel opens without a library's design"
 ui_expect_log 'length 568.000 to an end' 'a pipe as long as it is to the end picked'
 ui_expect_log 'Piping flange set: gasket, flange, bolt' 'a flange with what goes with it'
 ui_expect_log 'TestDriver: done' 'a line of pipes, a flange set, an edit and Undo'

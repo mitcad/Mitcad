@@ -338,7 +338,7 @@ index 68721e27..6fbd3abb 100644
          for (int k = 0; k < 2; ++k)
          {
            aGiven(aTipSmooth[k], aTipSec[k]);
-@@ -1531,6 +1631,318 @@ void BRepOffset_Inter3d::CuspTipsByArc(const TopoDS_Shape&       theShapeInit,
+@@ -1531,6 +1631,349 @@ void BRepOffset_Inter3d::CuspTipsByArc(const TopoDS_Shape&       theShapeInit,
    }
  }
  
@@ -393,10 +393,12 @@ index 68721e27..6fbd3abb 100644
 +    const TopoDS_Face              aOF1 = TopoDS::Face(theInitOffsetFace.Image(aF1).First());
 +    const TopoDS_Face              aOF2 = TopoDS::Face(theInitOffsetFace.Image(aF2).First());
 +    NCollection_List<TopoDS_Shape> aLE;
-+    if (myAsDes->HasDescendant(aOF1) && myAsDes->HasDescendant(aOF2) && myAsDes->HasCommonDescendant(aOF1, aOF2, aLE)
-+        && !aLE.IsEmpty())
++    if (myAsDes->HasDescendant(aOF1) && myAsDes->HasDescendant(aOF2))
 +    {
-+      // (found, or got here with another edge of the two faces)
++      myAsDes->HasCommonDescendant(aOF1, aOF2, aLE);
++    }
++    if (!aLE.IsEmpty() && !BRep_Tool::IsClosed(aE))
++    {
 +      continue;
 +    }
 +    // (Copies of the offsets are enlarged: EnLargeFace gives the face it is
@@ -480,6 +482,35 @@ index 68721e27..6fbd3abb 100644
 +      if (isATube)
 +      {
 +        continue;
++      }
++      if (!aLE.IsEmpty())
++      {
++        // For a closed crease, a section already found on one side of the
++        // seam can leave the other side missing. Add only a continuation
++        // that meets the existing section at exactly one end.
++        bool joinsFirst = false;
++        bool joinsLast = false;
++        bool covered = false;
++        const gp_Pnt aStart = aC->Value(aCF), aEnd = aC->Value(aCL);
++        for (NCollection_List<TopoDS_Shape>::Iterator aOld(aLE); aOld.More(); aOld.Next())
++        {
++          const TopoDS_Edge anOldEdge = TopoDS::Edge(aOld.Value());
++          double anOF = 0., anOL = 0.;
++          const auto anOldCurve = BRep_Tool::Curve(anOldEdge, anOF, anOL);
++          if (anOldCurve.IsNull())
++          {
++            continue;
++          }
++          const double aTol = std::max({10. * Precision::Confusion(), BRep_Tool::Tolerance(anOldEdge), BRep_Tool::Tolerance(aNE)});
++          const gp_Pnt anOldStart = anOldCurve->Value(anOF), anOldEnd = anOldCurve->Value(anOL);
++          joinsFirst = joinsFirst || std::min(aStart.Distance(anOldStart), aStart.Distance(anOldEnd)) <= aTol;
++          joinsLast = joinsLast || std::min(aEnd.Distance(anOldStart), aEnd.Distance(anOldEnd)) <= aTol;
++          covered = covered || PointToEdge(aPM, anOldEdge) <= aTol;
++        }
++        if (joinsFirst == joinsLast || covered)
++        {
++          continue;
++        }
 +      }
 +      // (the offsets themselves, not enlarged, carry it)
 +      BOPTools_AlgoTools2D::BuildPCurveForEdgeOnFace(aNE, aOF1);

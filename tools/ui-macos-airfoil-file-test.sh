@@ -17,9 +17,13 @@ fi
 ui_init "$1" "$2"
 UI_TIMEOUT=60
 for chrome in floating docked; do
-  mkdir -p "$UI_OUT/files-$chrome"
-  cp "$here"/ui-fixtures/airfoil-file/*.dat "$UI_OUT/files-$chrome/" || exit 1
-  MITCAD_TEST_WORK=$UI_OUT/files-$chrome MITCAD_TEST_STEP_MS=50 \
+  files=$UI_OUT/files-$chrome
+  export MITCAD_SETTINGS_DIR=$UI_ROOT/settings-$chrome
+  mkdir -p "$files" "$MITCAD_SETTINGS_DIR/mitcad.org" || exit 1
+  cp "$here"/ui-fixtures/airfoil-file/*.dat "$files/" || exit 1
+  # Open the file dialog in the fixture folder, away from the user's Documents.
+  printf '[fileDialogs]\nimport=%s\n' "$files" > "$MITCAD_SETTINGS_DIR/mitcad.org/Mitcad.ini" || exit 1
+  MITCAD_TEST_WORK=$files MITCAD_TEST_STEP_MS=50 \
     MITCAD_TEST_INPUT=$here/ui-scripts/airfoil-file.mitcad-ui \
     ui_run_app "airfoil-file-$chrome" --ui=qt --no-recovery --no-mcp --no-native-dialogs --chrome="$chrome"
   ui_expect_log '^TestDriver: done' \

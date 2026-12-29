@@ -745,6 +745,11 @@ int runApplication(int argc, char* argv[]) {
   // The interface language (mitcad#1460): its catalogues installed before
   // any window or command definition takes its texts.
   mitcad::startInterfaceLanguage(parser.value(languageOption));
+  // A scripted UI test can pin numeric formatting without changing the
+  // user's system locale or the language used by the interface.
+  if (!qEnvironmentVariableIsEmpty("MITCAD_TEST_INPUT") && qEnvironmentVariableIntValue("MITCAD_TEST_C_LOCALE") == 1) {
+    QLocale::setDefault(QLocale::c());
+  }
   // Names written as raw bytes of a legacy code page in STEP files
   // (mitcad#5274): the code page of the system's language is tried first
   // (on Linux the environment's says UTF-8 and nothing of the language).

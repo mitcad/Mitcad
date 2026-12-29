@@ -1488,6 +1488,10 @@ void BodyStencilView::RedrawImmediate() {
 
 void BodyStencilView::ZFitAllBounds(Bnd_Box& primary, Bnd_Box& graphic) const {
   OpenGl_View::ZFitAllBounds(primary, graphic);
+  // OCCT's Window() dereferences the GL window even in offscreen views.
+  if (GlWindow().IsNull()) {
+    return;
+  }
   const occ::handle<Aspect_Window> window = Window();
   const occ::handle<Graphic3d_Camera>& camera = Camera();
   if (m_groups.size() < 2 || window.IsNull() || camera.IsNull()) {

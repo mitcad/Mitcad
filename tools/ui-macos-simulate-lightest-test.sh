@@ -21,6 +21,8 @@ fi
 cli=$2
 ui_init "$1" "${3:-ui-macos-simulate-lightest}"
 export MITCAD_TEST_WORK=$UI_OUT/files
+# The shared result assertions use decimal points regardless of the host locale.
+export MITCAD_TEST_C_LOCALE=1
 mkdir -p "$MITCAD_TEST_WORK"
 UI_TIMEOUT=420
 for chrome in floating docked; do

@@ -681,6 +681,7 @@ QMessageBox::StandardButton show(QMessageBox::Icon icon, QWidget* parent, const 
   // A warning, an error or a note may be (or end in) the model's message:
   // shown in the interface language (mitcad#1284). A question is MitCad's.
   QMessageBox box(icon, title, icon == QMessageBox::Question ? text : modelMessage(text), buttons, parent);
+  box.setProperty(kMessageBoxTitleProperty, title);
   if (defaultButton != QMessageBox::NoButton) {
     box.setDefaultButton(defaultButton);
   }

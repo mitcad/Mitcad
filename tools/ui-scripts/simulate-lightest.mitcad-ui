@@ -39,6 +39,10 @@ wait-log '^Simulation topology settings panel: Shape$'
 wait-log '^Panel Topology Settings input volume_fraction at [-0-9]+,[-0-9]+$'
 wait-log '^Panel Topology Settings input lightest_safety_factor at .*[(]hidden[)]$'
 wait-log '^Panel Topology Settings input min_safety_factor at [-0-9]+,[-0-9]+$'
+# The opening hint can move the Floating card between the popup row's
+# press and release. Let its row clear before opening the real popup.
+wait-log '^Message band (freed|stub): hint Topology Settings: Enter to confirm.*[(]faded[)]$' 30
+wait-idle
 mark
 qt-choice input_target 'Lightest'
 wait-log '^Panel Topology Settings input volume_fraction at .*[(]hidden[)]$'

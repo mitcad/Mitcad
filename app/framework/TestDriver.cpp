@@ -1106,6 +1106,14 @@ bool revealedPanelPlace(QWidget* main, QWidget* top, const QString& logged, QPoi
       revealedChoicePlace(main, top, logged, at) || revealedMakeCardPlace(main, top, logged, at)) {
     return true;
   }
+  // The confirmation button moves with the floating card when a hint fades.
+  static const QRegularExpression okLine(QStringLiteral("^Panel .* OK at "));
+  if (top != nullptr && okLine.match(logged).hasMatch()) {
+    if (QWidget* button = namedWidget(main, QStringLiteral("commandOk"), true)) {
+      at = top->mapFromGlobal(button->mapToGlobal(button->rect().center()));
+      return true;
+    }
+  }
   // The button beside a choice ("Panel Joint button_animate at x,y"):
   // scrolled into view as its row is, and aimed at where it is now (0.83.0
   // on Windows: Joint's Play lay below the Command card's fold in the
@@ -1579,11 +1587,11 @@ bool TestDriver::drawingSheetPoint(double x, double y, QPoint& out) const {
 // Windows
 
 // Whether a window is the dialog a script asks for: its title matches, or,
-// for a message box with no title (macOS drops it: QMessageBox::setWindowTitle
-// does nothing there), its text or its informative text does. A window that
-// names its design in a row under its title bar (DesignCueRow, the Parameters
-// window's) also matches as "<title> — <design>", since every design's has
-// the same title (mitcad#6769, mitcad#6873).
+// for a message box, its supplied title, text, or informative text does.
+// macOS hides message-box titles, so MitCad's sheets retain theirs separately.
+// A window that names its design in a row under its title bar (DesignCueRow,
+// used by the Parameters window) also matches as "<title> — <design>", since
+// every design's has the same title (mitcad#6769, mitcad#6873).
 bool TestDriver::dialogMatches(const QWidget* window, const QRegularExpression& re) {
   const QString title = window->windowTitle();
   if (re.match(title).hasMatch()) {
@@ -1597,10 +1605,14 @@ bool TestDriver::dialogMatches(const QWidget* window, const QRegularExpression& 
     return true;
   }
   const auto* box = qobject_cast<const QMessageBox*>(window);
+  if (box == nullptr) {
+    return false;
+  }
   // A message box's question identifies the document even when all its
   // windows share an application title. Native sheets match that text too.
-  return box != nullptr &&
-         (re.match(box->text()).hasMatch() || re.match(box->informativeText()).hasMatch());
+  const QString suppliedTitle = box->property(kMessageBoxTitleProperty).toString();
+  return (!suppliedTitle.isEmpty() && re.match(suppliedTitle).hasMatch()) || re.match(box->text()).hasMatch() ||
+         re.match(box->informativeText()).hasMatch();
 }
 
 bool TestDriver::findMain() {
@@ -2647,7 +2659,7 @@ void TestDriver::queueClickFollowing(const QString& logged, const QPoint& at, Qt
   // (A Sketch Palette button too, whose rows can move under the pointer,
   // mitcad#5508.)
   static const QRegularExpression movingButton(
-      QStringLiteral("^(?:Panel .* button_\\S+|3D sketch control .+|Palette \\S+|Start page .+) at "));
+      QStringLiteral("^(?:Panel .* (?:button_\\S+|OK)|3D sketch control .+|Palette \\S+|Start page .+) at "));
   const bool reaimRelease = movingButton.match(logged).hasMatch();
   queue([this, aim, point, modifiers] {
     aim();

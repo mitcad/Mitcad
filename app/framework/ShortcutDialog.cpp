@@ -25,6 +25,9 @@
 #include <QSettings>
 #include <QSignalBlocker>
 #include <QStyle>
+#ifdef Q_OS_MACOS
+#include <QStyleHints>
+#endif
 #include <QStyledItemDelegate>
 #include <QTimer>
 #include <QToolTip>
@@ -177,6 +180,9 @@ ShortcutDialog::ShortcutDialog(CommandRegistry& registry, std::function<QString(
   m_setChooser->setMinimumContentsLength(16);
   setLabel->setBuddy(m_setChooser);
   m_setChooser->setAccessibleName(setLabel->text());
+#ifdef Q_OS_MACOS
+  m_setChooser->installEventFilter(this);
+#endif
   auto* saveSetAs = new QPushButton(tr("Save As…"));
   saveSetAs->setObjectName(QStringLiteral("shortcutSetSaveAs"));
   saveSetAs->setToolTip(tr("Saves the shortcuts shown as a new set"));
@@ -1146,6 +1152,22 @@ bool ShortcutDialog::eventFilter(QObject* watched, QEvent* event) {
     const auto* key = static_cast<QKeyEvent*>(event);
     const bool plain = (key->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier;
     const bool enter = key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter;
+#ifdef Q_OS_MACOS
+    // QWidget advances to Save As in this dialog even in text-and-list mode.
+    // Keep the chooser and search adjacent when the system skips buttons.
+    if ((watched == m_setChooser || watched == m_search) &&
+        QGuiApplication::styleHints()->tabFocusBehavior() != Qt::TabFocusAllControls) {
+      if (watched == m_setChooser && key->key() == Qt::Key_Tab && plain) {
+        m_search->setFocus(Qt::TabFocusReason);
+        return true;
+      }
+      if (watched == m_search && key->key() == Qt::Key_Backtab &&
+          key->modifiers() == Qt::ShiftModifier) {
+        m_setChooser->setFocus(Qt::BacktabFocusReason);
+        return true;
+      }
+    }
+#endif
     if (watched == m_search && key->key() == Qt::Key_Down && plain) {
       if (QTreeWidgetItem* first = firstRow()) {
         m_tree->setCurrentItem(first);

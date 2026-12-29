@@ -9,6 +9,7 @@ if(APPLE AND BUILD_TESTING AND MITCAD_MACOS_UI_TESTS AND TARGET mitcad AND TARGE
     COMMAND "${BASH_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ui-macos-simulate-aerodynamics-test.sh"
             "$<TARGET_FILE:mitcad>" "$<TARGET_FILE:mitcad-cli>"
             "${CMAKE_BINARY_DIR}/ui-macos-simulate-aerodynamics")
+  # Leave room for both 48 s layouts and the GUI watchdog margin.
   set_tests_properties(app.ui-macos-simulate-aerodynamics PROPERTIES
-    TIMEOUT 100 SKIP_RETURN_CODE 77 RESOURCE_LOCK macos_desktop)
+    TIMEOUT 160 SKIP_RETURN_CODE 77 RESOURCE_LOCK macos_desktop)
 endif()

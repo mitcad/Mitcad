@@ -272,6 +272,23 @@ class EnterKeyName : public QTranslator {
   QString m_name;
 };
 
+#ifdef Q_OS_MACOS
+// Qt's Cocoa application menu still asks for its old English label, even
+// when the Settings action has the current macOS name.
+class MacSettingsMenuName : public QTranslator {
+ public:
+  bool isEmpty() const override { return false; }
+
+  QString translate(const char* context, const char* source, const char*, int) const override {
+    if (context != nullptr && source != nullptr && std::strcmp(context, "MAC_APPLICATION_MENU") == 0 &&
+        std::strcmp(source, "Preferences...") == 0) {
+      return QStringLiteral("Settings…");
+    }
+    return {};
+  }
+};
+#endif
+
 // The recorder of the translation lookups (MITCAD_RECORD_LOOKUPS,
 // mitcad#2755): installed last, so asked first, it writes each lookup it has
 // not seen before and gives no translation, so that the catalogues below it
@@ -569,6 +586,13 @@ QString startInterfaceLanguage(const QString& option) {
     }
   }
   QCoreApplication::installTranslator(enterKeyTranslator().release());
+#ifdef Q_OS_MACOS
+  if (code == kEnglish) {
+    auto* settingsMenuName = new MacSettingsMenuName;
+    settingsMenuName->setParent(QCoreApplication::instance());
+    QCoreApplication::installTranslator(settingsMenuName);
+  }
+#endif
   current.code = code;
   // Only English is there to choose then, whatever the preference: where
   // the catalogues were looked for (mitcad#7064).

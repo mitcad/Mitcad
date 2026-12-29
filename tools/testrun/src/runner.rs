@@ -2723,22 +2723,23 @@ impl<'o> Runner<'o> {
     /// cluster nodes), else here.
     fn start_by_own_rules(&mut self) {
         loop {
-            let harnesses = self
-                .tests
-                .iter()
-                .filter(|t| {
-                    t.running()
-                        && crate::macos_policy::labelled(&t.def, crate::macos_policy::HARNESS_LABEL)
-                })
-                .count();
+            let mut harnesses = 0;
+            let mut desktop_running = false;
+            for test in self.tests.iter().filter(|test| test.running()) {
+                harnesses += usize::from(crate::macos_policy::labelled(
+                    &test.def,
+                    crate::macos_policy::HARNESS_LABEL,
+                ));
+                desktop_running |= crate::macos_policy::uses_desktop(&test.def);
+            }
             let ready: Vec<usize> = (0..self.tests.len())
                 .filter(|&i| {
                     self.ready(i)
-                        && (harnesses < crate::macos_policy::HARNESS_MAX
-                            || !crate::macos_policy::labelled(
-                                &self.tests[i].def,
-                                crate::macos_policy::HARNESS_LABEL,
-                            ))
+                        && crate::macos_policy::admits_aqua(
+                            &self.tests[i].def,
+                            harnesses,
+                            desktop_running,
+                        )
                 })
                 .collect();
             if ready.is_empty() {
